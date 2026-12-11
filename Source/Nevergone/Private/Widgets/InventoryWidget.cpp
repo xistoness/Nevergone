@@ -100,7 +100,12 @@ void UInventoryWidget::CloseInventory()
 
 void UInventoryWidget::NavigateUp()
 {
-    if (bContextMenuOpen) return;
+    // Menu open: Up moves its highlight instead of the grid cursor.
+    if (bContextMenuOpen)
+    {
+        if (IsValid(ActiveContextMenuWidget)) ActiveContextMenuWidget->MoveHighlight(-1);
+        return;
+    }
 
     if (ActivePanel == EInventoryPanel::Left)
     {
@@ -118,7 +123,11 @@ void UInventoryWidget::NavigateUp()
 
 void UInventoryWidget::NavigateDown()
 {
-    if (bContextMenuOpen) return;
+    if (bContextMenuOpen)
+    {
+        if (IsValid(ActiveContextMenuWidget)) ActiveContextMenuWidget->MoveHighlight(1);
+        return;
+    }
 
     if (ActivePanel == EInventoryPanel::Left)
     {
@@ -177,7 +186,12 @@ void UInventoryWidget::NavigateRight()
 
 bool UInventoryWidget::ConfirmSelection()
 {
-    if (bContextMenuOpen) return false;
+    // Menu open: run the highlighted option, same path as its click.
+    if (bContextMenuOpen)
+    {
+        if (IsValid(ActiveContextMenuWidget)) ActiveContextMenuWidget->ConfirmHighlighted();
+        return false;
+    }
 
     OpenContextMenuForFocusedSlot();
     return true;
@@ -189,7 +203,7 @@ bool UInventoryWidget::CancelSelection()
     {
         BP_HideContextMenu();
         bContextMenuOpen = false;
-        UE_LOG(LogTemp, Log, TEXT("[InventoryWidget] Context menu closed via Cancel."));
+        UE_LOG(LogTemp, Verbose, TEXT("[InventoryWidget] Context menu closed via Cancel."));
         return true;
     }
 
@@ -268,7 +282,7 @@ void UInventoryWidget::RegisterContextMenuWidget(UInventoryContextMenuWidget* Wi
     Widget->SetOwnerInventoryWidget(this);
     ActiveContextMenuWidget = Widget;
     bContextMenuOpen = true;
-    UE_LOG(LogTemp, Log, TEXT("[InventoryWidget] Context menu widget registered."));
+    UE_LOG(LogTemp, Verbose, TEXT("[InventoryWidget] Context menu opened (widget registered)."));
 }
 
 // ---------------------------------------------------------------------------
@@ -470,6 +484,8 @@ void UInventoryWidget::OnContextMenuCancel()
     bPendingIsConsumable  = false;
     PendingConsumableSlot = INDEX_NONE;
     BP_HideContextMenu();
+
+    UE_LOG(LogTemp, Verbose, TEXT("[InventoryWidget] Context menu closed via its Cancel button."));
 }
 
 // ---------------------------------------------------------------------------

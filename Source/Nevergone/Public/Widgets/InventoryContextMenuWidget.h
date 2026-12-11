@@ -10,6 +10,21 @@
 class UInventoryWidget;
 
 // ---------------------------------------------------------------------------
+// EInventoryContextOption
+//
+// The options the context menu can show, in display order.
+// None is reported when the menu has no option to highlight.
+// ---------------------------------------------------------------------------
+UENUM(BlueprintType)
+enum class EInventoryContextOption : uint8
+{
+    None   UMETA(DisplayName = "None"),
+    Equip  UMETA(DisplayName = "Equip"),
+    Use    UMETA(DisplayName = "Use"),
+    Drop   UMETA(DisplayName = "Drop"),
+};
+
+// ---------------------------------------------------------------------------
 // UInventoryContextMenuWidget
 //
 // The popup menu shown when the player clicks an inventory item slot.
@@ -23,6 +38,10 @@ class UInventoryWidget;
 //   - Bind UButton::OnClicked to each On* method below.
 //   - Implement BP_OnConfigured to show/hide buttons and update item labels.
 //   - For consumables, show a slot-picker sub-panel and call OnEquipConsumableToSlot().
+//   - Implement BP_OnHighlightChanged to show the gamepad highlight (display only).
+//
+// Gamepad: UInventoryWidget forwards Up/Down to MoveHighlight and Confirm to
+// ConfirmHighlighted, which runs the same callback as the button's click.
 // ---------------------------------------------------------------------------
 UCLASS()
 class NEVERGONE_API UInventoryContextMenuWidget : public UUserWidget
@@ -62,6 +81,19 @@ public:
     void OnCancelPressed();
 
     // -----------------------------------------------------------------------
+    // Gamepad highlight — driven by UInventoryWidget
+    // -----------------------------------------------------------------------
+
+    // Moves the highlight by Delta over the shown options, stopping at the ends.
+    void MoveHighlight(int32 Delta);
+
+    // Runs the highlighted option through the same path as its button click.
+    void ConfirmHighlighted();
+
+    UFUNCTION(BlueprintPure, Category = "Inventory|ContextMenu")
+    EInventoryContextOption GetHighlightedOption() const;
+
+    // -----------------------------------------------------------------------
     // Read access for BP — drives button visibility
     // -----------------------------------------------------------------------
 
@@ -84,6 +116,11 @@ protected:
     UFUNCTION(BlueprintImplementableEvent, Category = "Inventory|ContextMenu")
     void BP_OnConfigured(const FInventoryEntry& Entry, bool bEquip, bool bUse, bool bDrop);
 
+    // Called after Configure() and on each highlight move. Index counts only the
+    // shown options; Option is None (Index INDEX_NONE) when the menu has none.
+    UFUNCTION(BlueprintImplementableEvent, Category = "Inventory|ContextMenu")
+    void BP_OnHighlightChanged(EInventoryContextOption Option, int32 Index);
+
 private:
 
     // Direct reference to the owning InventoryWidget.
@@ -96,4 +133,8 @@ private:
     bool bCanUse       = false;
     bool bCanDrop      = false;
     bool bIsConsumable = false;
+
+    // Shown options in display order, rebuilt by Configure().
+    TArray<EInventoryContextOption> Options;
+    int32 HighlightIndex = INDEX_NONE;
 };

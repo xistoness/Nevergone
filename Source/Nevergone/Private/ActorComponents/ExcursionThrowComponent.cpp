@@ -43,7 +43,9 @@ void UExcursionThrowComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	SetTrackInventory(false);
 
-	StopAiming();
+	// CancelAim, not StopAiming: an open ring must broadcast OnRingClosed so
+	// its input context is removed even when the pawn dies without unpossess.
+	CancelAim();
 
 	Super::EndPlay(EndPlayReason);
 }

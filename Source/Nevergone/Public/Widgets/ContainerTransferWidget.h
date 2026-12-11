@@ -22,6 +22,10 @@ class UItemDefinition;
 // when stack > 1 the BP_ShowQuantityPrompt is fired and the confirmation
 // is deferred until ConfirmQuantitySelection is called back.
 //
+// With the prompt open, the gamepad adjusts the quantity here: Left/Right
+// step by one, Up jumps to the stack size, Down to one, Confirm transfers.
+// BP shows the value through BP_OnPromptQuantityChanged.
+//
 // The transfer pipeline itself goes through UItemContainerSubsystem so the
 // widget never mutates inventory state directly. Equip / Use are NOT
 // available from this screen by design.
@@ -75,7 +79,8 @@ public:
     
     // Confirms the focused slot. Stack > 1 → opens the quantity prompt.
     // Stack == 1 → transfers one unit immediately.
-    // Returns false when the prompt is already open (input absorbed).
+    // With the prompt open, transfers the prompt's quantity.
+    // Returns false when the focused slot is empty.
     UFUNCTION(BlueprintCallable, Category = "Container|Navigation")
     bool ConfirmSelection();
 
@@ -96,6 +101,15 @@ public:
     // Called by BP if the player cancels the prompt without choosing.
     UFUNCTION(BlueprintCallable, Category = "Container|Prompt")
     void CancelQuantitySelection();
+
+    // Called by BP when the mouse changes the quantity (slider or +/- buttons),
+    // so a gamepad Confirm afterwards transfers what the prompt shows.
+    // Clamped to [1, stack size]; ignored with no prompt open.
+    UFUNCTION(BlueprintCallable, Category = "Container|Prompt")
+    void SetPromptQuantity(int32 Quantity);
+
+    UFUNCTION(BlueprintPure, Category = "Container|Prompt")
+    int32 GetPromptQuantity() const { return PromptQuantity; }
 
 protected:
 
@@ -132,6 +146,11 @@ protected:
     UFUNCTION(BlueprintImplementableEvent, Category = "Container")
     void BP_HideQuantityPrompt();
 
+    // The prompt's quantity changed from C++ (on open and on each gamepad
+    // adjustment). BP only displays it: slider value and label.
+    UFUNCTION(BlueprintImplementableEvent, Category = "Container")
+    void BP_OnPromptQuantityChanged(int32 Quantity);
+
     // Result == EInventoryResult::Success means the transfer succeeded.
     // Other codes (FailedInventoryFull, etc.) are surfaced for toast/sound feedback.
     UFUNCTION(BlueprintImplementableEvent, Category = "Container")
@@ -162,6 +181,16 @@ private:
     int32  PendingPromptSlotIndex = INDEX_NONE;
     EContainerPanel PendingPromptPanel = EContainerPanel::PlayerInventory;
     bool            bPromptOpen = false;
+
+    // Quantity the prompt currently holds, in [1, PromptMaxQuantity].
+    int32 PromptQuantity    = 0;
+    int32 PromptMaxQuantity = 0;
+
+    // Moves PromptQuantity by Delta (clamped) and tells BP.
+    void StepPromptQuantity(int32 Delta);
+
+    // Sets PromptQuantity (clamped) and tells BP when it changed.
+    void ApplyPromptQuantity(int32 Quantity);
 
     // -----------------------------------------------------------------------
     // Subsystem delegate handlers

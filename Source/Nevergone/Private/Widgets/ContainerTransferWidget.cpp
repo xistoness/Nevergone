@@ -6,6 +6,7 @@
 #include "Data/ItemDefinition.h"
 #include "World/InventorySubsystem.h"
 #include "World/ItemContainerSubsystem.h"
+#include "Types/MenuNavigationRules.h"
 
 namespace
 {
@@ -101,10 +102,17 @@ void UContainerTransferWidget::Close()
         Container->OnContainerClose();
     }
 
+    if (bPromptOpen)
+    {
+        UE_LOG(LogTemp, Verbose, TEXT("[ContainerTransferWidget] Quantity prompt closed with the container."));
+    }
+
     ActiveContainer = nullptr;
     bIsOpen         = false;
     bPromptOpen     = false;
     PendingPromptSlotIndex = INDEX_NONE;
+    PromptQuantity    = 0;
+    PromptMaxQuantity = 0;
 
     BP_HideQuantityPrompt();
     BP_OnClosed();
@@ -120,7 +128,12 @@ void UContainerTransferWidget::Close()
 
 void UContainerTransferWidget::NavigateUp()
 {
-    if (bPromptOpen) return;
+    // Prompt open: Up jumps to the whole stack.
+    if (bPromptOpen)
+    {
+        ApplyPromptQuantity(PromptMaxQuantity);
+        return;
+    }
     if (FocusedSlotIndex - GridColumns >= 0)
     {
         FocusedSlotIndex -= GridColumns;
@@ -130,7 +143,12 @@ void UContainerTransferWidget::NavigateUp()
 
 void UContainerTransferWidget::NavigateDown()
 {
-    if (bPromptOpen) return;
+    // Prompt open: Down drops to a single unit.
+    if (bPromptOpen)
+    {
+        ApplyPromptQuantity(1);
+        return;
+    }
 
     const int32 PanelMaxSlots =
         (FocusedPanel == EContainerPanel::PlayerInventory)
@@ -146,7 +164,11 @@ void UContainerTransferWidget::NavigateDown()
 
 void UContainerTransferWidget::NavigateLeft()
 {
-    if (bPromptOpen) return;
+    if (bPromptOpen)
+    {
+        StepPromptQuantity(-1);
+        return;
+    }
 
     // If we're on the leftmost column of the right panel, jump to the right
     // edge of the left panel at the same row. Otherwise just move one column.
@@ -170,7 +192,11 @@ void UContainerTransferWidget::NavigateLeft()
 
 void UContainerTransferWidget::NavigateRight()
 {
-    if (bPromptOpen) return;
+    if (bPromptOpen)
+    {
+        StepPromptQuantity(1);
+        return;
+    }
 
     const int32 Col = FocusedSlotIndex % GridColumns;
     if (Col == GridColumns - 1 && FocusedPanel == EContainerPanel::PlayerInventory)
@@ -199,7 +225,12 @@ void UContainerTransferWidget::FocusOnClicked(EContainerPanel ContainerFocusedPa
 
 bool UContainerTransferWidget::ConfirmSelection()
 {
-    if (bPromptOpen) return false;
+    // Prompt open: same path as the prompt's own Confirm button.
+    if (bPromptOpen)
+    {
+        ConfirmQuantitySelection(PromptQuantity);
+        return true;
+    }
 
     const FInventoryEntry* Entry = GetFocusedEntry();
     if (!Entry || !Entry->IsValid())
@@ -218,13 +249,17 @@ bool UContainerTransferWidget::ConfirmSelection()
     PendingPromptSlotIndex = FocusedSlotIndex;
     PendingPromptPanel     = FocusedPanel;
     bPromptOpen            = true;
+    PromptMaxQuantity      = Entry->Quantity;
+    // Starts on the whole stack.
+    PromptQuantity         = PromptMaxQuantity;
 
     UItemDefinition* Def = Entry->Definition.LoadSynchronous();
     BP_ShowQuantityPrompt(Def ? Def->DisplayName : FText::GetEmpty(), 1, Entry->Quantity);
+    BP_OnPromptQuantityChanged(PromptQuantity);
 
-    UE_LOG(LogTemp, Log, TEXT("[ContainerTransferWidget] Quantity prompt opened: '%s' (max=%d)."),
+    UE_LOG(LogTemp, Verbose, TEXT("[ContainerTransferWidget] Quantity prompt opened: '%s' (max=%d, start=%d)."),
         Def ? *Def->DisplayName.ToString() : TEXT("null"),
-        Entry->Quantity);
+        Entry->Quantity, PromptQuantity);
     return true;
 }
 
@@ -261,6 +296,9 @@ void UContainerTransferWidget::ConfirmQuantitySelection(int32 Quantity)
     {
         UE_LOG(LogTemp, Warning, TEXT("[ContainerTransferWidget] ConfirmQuantitySelection: pending entry vanished."));
         bPromptOpen = false;
+        PendingPromptSlotIndex = INDEX_NONE;
+        PromptQuantity    = 0;
+        PromptMaxQuantity = 0;
         BP_HideQuantityPrompt();
         return;
     }
@@ -269,7 +307,12 @@ void UContainerTransferWidget::ConfirmQuantitySelection(int32 Quantity)
 
     bPromptOpen = false;
     PendingPromptSlotIndex = INDEX_NONE;
+    PromptQuantity    = 0;
+    PromptMaxQuantity = 0;
     BP_HideQuantityPrompt();
+
+    UE_LOG(LogTemp, Verbose, TEXT("[ContainerTransferWidget] Quantity prompt confirmed: %d of %d."),
+        ClampedQty, Entry->Quantity);
 
     DoTransfer(ClampedQty);
 }
@@ -280,9 +323,31 @@ void UContainerTransferWidget::CancelQuantitySelection()
 
     bPromptOpen = false;
     PendingPromptSlotIndex = INDEX_NONE;
+    PromptQuantity    = 0;
+    PromptMaxQuantity = 0;
     BP_HideQuantityPrompt();
 
-    UE_LOG(LogTemp, Log, TEXT("[ContainerTransferWidget] Quantity prompt cancelled."));
+    UE_LOG(LogTemp, Verbose, TEXT("[ContainerTransferWidget] Quantity prompt cancelled."));
+}
+
+void UContainerTransferWidget::SetPromptQuantity(int32 Quantity)
+{
+    if (!bPromptOpen) return;
+    ApplyPromptQuantity(Quantity);
+}
+
+void UContainerTransferWidget::StepPromptQuantity(int32 Delta)
+{
+    ApplyPromptQuantity(MenuNavigationRules::StepQuantity(PromptQuantity, Delta, 1, PromptMaxQuantity));
+}
+
+void UContainerTransferWidget::ApplyPromptQuantity(int32 Quantity)
+{
+    const int32 Clamped = MenuNavigationRules::StepQuantity(Quantity, 0, 1, PromptMaxQuantity);
+    if (Clamped == PromptQuantity) return;
+
+    PromptQuantity = Clamped;
+    BP_OnPromptQuantityChanged(PromptQuantity);
 }
 
 // ===========================================================================

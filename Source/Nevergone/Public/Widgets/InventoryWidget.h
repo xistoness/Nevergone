@@ -45,6 +45,7 @@ enum class EInventoryPanel : uint8
 //                NavigateLeft → returns to left panel.
 //   Confirm (UIConfirm) → opens context menu on the focused slot.
 //   Cancel          → closes context menu if open, otherwise signals controller to close.
+//   Menu open: Up/Down move the menu's highlight, Confirm runs it.
 //
 // Context menu positioning:
 //   CapturePositionFromWidget(UWidget*) stores the anchor from the widget's
@@ -88,7 +89,7 @@ public:
     void NavigateRight();
 
     // Confirms the currently focused slot — opens its context menu.
-    // Returns false when the context menu is already open (input absorbed by menu).
+    // With the menu open, runs its highlighted option and returns false.
     UFUNCTION(BlueprintCallable, Category = "Inventory|Navigation")
     bool ConfirmSelection();
 
