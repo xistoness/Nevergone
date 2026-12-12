@@ -43,7 +43,7 @@ enum class EInventoryPanel : uint8
 //                NavigateRight from column 5 → jumps to right panel.
 //   Right panel: single column of 8 slots (rows 0-3 = gear, 4-7 = consumables).
 //                NavigateLeft → returns to left panel.
-//   Confirm (UIConfirm) → opens context menu on the focused slot.
+//   Confirm (UIConfirm) → opens context menu on the focused item (equipment has none).
 //   Cancel          → closes context menu if open, otherwise signals controller to close.
 //   Menu open: Up/Down move the menu's highlight, Confirm runs it.
 //
@@ -88,7 +88,8 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Inventory|Navigation")
     void NavigateRight();
 
-    // Confirms the currently focused slot — opens its context menu.
+    // Confirms the currently focused slot — opens the context menu of an item
+    // in the grid; the equipment panel has no options.
     // With the menu open, runs its highlighted option and returns false.
     UFUNCTION(BlueprintCallable, Category = "Inventory|Navigation")
     bool ConfirmSelection();
@@ -325,10 +326,7 @@ private:
     // Returns INDEX_NONE if the slot is empty or out of range.
     int32 GetFocusedInventorySlotIndex() const;
 
-    // Returns the equipment slot enum for the current right panel cursor (rows 0-3).
-    EEquipmentSlot GetFocusedEquipmentSlot() const;
-
-    // Opens the context menu for whichever slot is currently focused by the cursor.
+    // Opens the context menu for the grid item under the cursor, if any.
     // Used by ConfirmSelection() to unify mouse and input paths.
     void OpenContextMenuForFocusedSlot();
 };

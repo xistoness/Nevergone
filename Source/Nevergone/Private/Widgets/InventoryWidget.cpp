@@ -11,6 +11,7 @@
 #include "Data/ItemDefinition.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
 #include "Blueprint/SlateBlueprintLibrary.h"
+#include "Components/PanelWidget.h"
 #include "Engine/World.h"
 #include "Characters/CharacterBase.h"
 
@@ -69,7 +70,6 @@ void UInventoryWidget::OpenInventory()
     ClampCharacterIndex();
     SetupSceneCapture();
     RefreshAll();
-    BroadcastCursorVisual();
 
     UE_LOG(LogTemp, Log, TEXT("[InventoryWidget] Opened. Character index %d."), SelectedCharacterIndex);
 }
@@ -568,6 +568,10 @@ void UInventoryWidget::RefreshAll()
             BP_RefreshCharacterNavigation(SelectedCharacterIndex, Members.Num());
         }
     }
+
+    // The slots may have been rebuilt: show the cursor again, as the
+    // container screen does after a refresh.
+    BroadcastCursorVisual();
 }
 
 // ---------------------------------------------------------------------------
@@ -653,19 +657,6 @@ int32 UInventoryWidget::GetFocusedInventorySlotIndex() const
     return Index;
 }
 
-EEquipmentSlot UInventoryWidget::GetFocusedEquipmentSlot() const
-{
-    // Rows 0-3 map to the four gear slots in declaration order.
-    switch (EquipCursorRow)
-    {
-    case 0: return EEquipmentSlot::Armor;
-    case 1: return EEquipmentSlot::Weapon;
-    case 2: return EEquipmentSlot::Necklace;
-    case 3: return EEquipmentSlot::Belt;
-    default: return EEquipmentSlot::None; // Rows 4-7 are consumable slots.
-    }
-}
-
 void UInventoryWidget::OpenContextMenuForFocusedSlot()
 {
     if (ActivePanel == EInventoryPanel::Left)
@@ -688,11 +679,18 @@ void UInventoryWidget::OpenContextMenuForFocusedSlot()
         const bool bCanUse   = Def && Def->Category == EItemCategory::Consumable;
         const bool bCanDrop  = Def && !Def->bIsKeyItem;
 
-        // For input navigation, position is derived from the slot's index geometry.
-        // BP_UpdateCursorVisual keeps the focused slot highlighted, so BP can
-        // pass the slot widget reference via GetContextMenuPosition if needed.
-        // As a fallback, set to zero — BP should always use GetContextMenuPosition.
-        LastContextMenuPosition = FVector2D::ZeroVector;
+        // Anchor on the focused slot, as the click path does. At (0,0) the menu
+        // is drawn above the screen: open, absorbing input and invisible.
+        // The grid is the WBP's "ItemGrid", children in slot order. Looked up by
+        // name: a BindWidget property would clash with the WBP's own variable.
+        const UPanelWidget* ItemGrid = Cast<UPanelWidget>(GetWidgetFromName(TEXT("ItemGrid")));
+        UWidget* SlotWidget = ItemGrid ? ItemGrid->GetChildAt(SlotIndex) : nullptr;
+        if (!SlotWidget)
+        {
+            UE_LOG(LogTemp, Warning, TEXT("[InventoryWidget] OpenContextMenuForFocusedSlot: no widget for slot %d in ItemGrid; menu not opened."), SlotIndex);
+            return;
+        }
+        CapturePositionFromWidget(SlotWidget);
         BP_ShowContextMenu(Entry, bCanEquip, bCanUse, bCanDrop);
 
         UE_LOG(LogTemp, Log, TEXT("[InventoryWidget] ConfirmSelection: slot %d — '%s'."),
@@ -700,31 +698,9 @@ void UInventoryWidget::OpenContextMenuForFocusedSlot()
     }
     else // Right panel
     {
-        const EEquipmentSlot FocusedSlot = GetFocusedEquipmentSlot();
-
-        if (FocusedSlot != EEquipmentSlot::None)
-        {
-            // Gear slot
-            PendingSlotIndex      = INDEX_NONE;
-            PendingEquipmentSlot  = FocusedSlot;
-            bPendingIsConsumable  = false;
-            PendingConsumableSlot = INDEX_NONE;
-        }
-        else
-        {
-            // Consumable slot (rows 4-7)
-            const int32 ConsumableIndex = EquipCursorRow - 4;
-            PendingSlotIndex      = INDEX_NONE;
-            PendingEquipmentSlot  = EEquipmentSlot::None;
-            bPendingIsConsumable  = true;
-            PendingConsumableSlot = ConsumableIndex;
-        }
-
-        LastContextMenuPosition = FVector2D::ZeroVector;
-        FInventoryEntry DummyEntry;
-        BP_ShowContextMenu(DummyEntry, false, false, false);
-
-        UE_LOG(LogTemp, Log, TEXT("[InventoryWidget] ConfirmSelection: equipment row %d."), EquipCursorRow);
+        // Equipment and consumable slots have no menu option yet, so there is
+        // nothing for the gamepad to open.
+        UE_LOG(LogTemp, Verbose, TEXT("[InventoryWidget] ConfirmSelection: equipment row %d has no options."), EquipCursorRow);
     }
 }
 
