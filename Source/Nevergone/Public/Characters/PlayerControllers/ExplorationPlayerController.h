@@ -26,6 +26,7 @@ class UExcursionResultWidget;
 class UExcursionThrowComponent;
 class UToolRingWidget;
 class UThrowableHudWidget;
+class IInputProcessor;
 struct FExcursionResult;
 struct FThrowableOption;
 
@@ -72,6 +73,10 @@ public:
     virtual void OnUnPossess() override;
 
     virtual void BeginPlay() override;
+
+    // Registers the screen focus guard: only here is a controller spawned
+    // mid-game (SwapPlayerControllers) known to be the local one.
+    virtual void ReceivedPlayer() override;
 
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
@@ -379,4 +384,8 @@ private:
 
     UPROPERTY()
     UQuestSubsystem* QuestSubsystem = nullptr;
+
+    // Gives Slate focus back to the game viewport before a key reaches the
+    // inventory or container screen. Registered from ReceivedPlayer to EndPlay.
+    TSharedPtr<IInputProcessor> ScreenFocusProcessor;
 };

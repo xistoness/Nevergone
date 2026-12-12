@@ -4,6 +4,9 @@
 
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "Framework/Application/IInputProcessor.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Widgets/SViewport.h"
 #include "InputMappingContext.h"
 #include "InputAction.h"
 #include "Widgets/ExcursionResultWidget.h"
@@ -1185,6 +1188,54 @@ void AExplorationPlayerController::CreatePartyManagerWidget()
 // Lifecycle
 // ---------------------------------------------------------------------------
 
+namespace
+{
+    // The controller drives the inventory and container screens itself. A
+    // widget holding Slate focus (a clicked button, a SetKeyboardFocus in a
+    // widget Blueprint) turns the D-pad into Slate navigation and swallows it,
+    // so focus goes back to the game viewport before the key is routed.
+    class FScreenFocusInputProcessor : public IInputProcessor
+    {
+    public:
+        explicit FScreenFocusInputProcessor(TFunction<bool()> InIsScreenOpen)
+            : IsScreenOpen(MoveTemp(InIsScreenOpen))
+        {
+        }
+
+        virtual void Tick(const float DeltaTime, FSlateApplication& SlateApp, TSharedRef<ICursor> Cursor) override {}
+
+        virtual bool HandleKeyDownEvent(FSlateApplication& SlateApp, const FKeyEvent& InKeyEvent) override
+        {
+            ReturnFocus(SlateApp);
+            return false;
+        }
+
+        // The left stick also drives Slate navigation; ignore its dead zone.
+        virtual bool HandleAnalogInputEvent(FSlateApplication& SlateApp, const FAnalogInputEvent& InAnalogInputEvent) override
+        {
+            if (FMath::Abs(InAnalogInputEvent.GetAnalogValue()) > 0.5f)
+            {
+                ReturnFocus(SlateApp);
+            }
+            return false;
+        }
+
+    private:
+        // Only takes focus from inside the game viewport: in PIE, typing in an
+        // editor field must not be pulled back into the game.
+        void ReturnFocus(FSlateApplication& SlateApp) const
+        {
+            const TSharedPtr<SViewport> GameViewport = SlateApp.GetGameViewport();
+            if (IsScreenOpen() && GameViewport && SlateApp.HasFocusedDescendants(GameViewport.ToSharedRef()))
+            {
+                SlateApp.SetAllUserFocusToGameViewport();
+            }
+        }
+
+        TFunction<bool()> IsScreenOpen;
+    };
+}
+
 void AExplorationPlayerController::BeginPlay()
 {
     Super::BeginPlay();
@@ -1195,6 +1246,24 @@ void AExplorationPlayerController::BeginPlay()
 
     PauseMenuComponent->OnPauseOpened.AddUObject(this, &AExplorationPlayerController::HandlePauseOpened);
     PauseMenuComponent->OnPauseClosed.AddUObject(this, &AExplorationPlayerController::HandlePauseClosed);
+}
+
+void AExplorationPlayerController::ReceivedPlayer()
+{
+    Super::ReceivedPlayer();
+
+    if (!ScreenFocusProcessor && IsLocalController() && FSlateApplication::IsInitialized())
+    {
+        ScreenFocusProcessor = MakeShared<FScreenFocusInputProcessor>(
+            [WeakThis = TWeakObjectPtr<AExplorationPlayerController>(this)]()
+            {
+                const AExplorationPlayerController* Controller = WeakThis.Get();
+                return Controller
+                    && (Controller->CurrentInputMode == EExplorationInputMode::Inventory
+                        || Controller->CurrentInputMode == EExplorationInputMode::Container);
+            });
+        FSlateApplication::Get().RegisterInputPreProcessor(ScreenFocusProcessor);
+    }
 }
 
 void AExplorationPlayerController::OnPossess(APawn* InPawn)
@@ -1259,6 +1328,12 @@ void AExplorationPlayerController::OnUnPossess()
 
 void AExplorationPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+    if (ScreenFocusProcessor && FSlateApplication::IsInitialized())
+    {
+        FSlateApplication::Get().UnregisterInputPreProcessor(ScreenFocusProcessor);
+    }
+    ScreenFocusProcessor.Reset();
+
     if (DialogueSubsystem)
     {
         DialogueSubsystem->OnDialogueStarted.RemoveAll(this);
