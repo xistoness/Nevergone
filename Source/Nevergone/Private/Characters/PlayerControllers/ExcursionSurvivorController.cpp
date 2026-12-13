@@ -362,7 +362,7 @@ void AExcursionSurvivorController::AbandonOrder(const TCHAR* Reason)
 void AExcursionSurvivorController::EndOrder()
 {
 	// Asked while the order is still here to say what it was.
-	const bool bFollow = FollowerOrderRules::ShouldFollowAfterOrder(CurrentOrder.Action, WouldUndoOrder());
+	const bool bFollow = ShouldFollowNow();
 
 	ClearOrder();
 
@@ -372,22 +372,39 @@ void AExcursionSurvivorController::EndOrder()
 	}
 }
 
-bool AExcursionSurvivorController::WouldUndoOrder() const
+bool AExcursionSurvivorController::ShouldFollowNow() const
 {
-	const ADoor* Door = Cast<ADoor>(CurrentOrder.OperableActor.Get());
-
 	const ACharacter* Leader = GetLeader();
 
-	if (!Door || !Leader || !Door->WouldBeUnlatchedBy(GetPawn(), Leader->GetNavAgentLocation()))
+	TArray<FollowerOrderRules::FDoorOnWay> DoorsOnWay;
+
+	// An order to wait needs no path.
+	if (Leader && CurrentOrder.Action != EFollowerAction::None)
 	{
-		return false;
+		for (const FDoorOnPath& Found : ADoor::FindShutDoorsOnPath(GetPawn(), Leader->GetNavAgentLocation()))
+		{
+			FollowerOrderRules::FDoorOnWay Door;
+			Door.bOrderDoor = Found.Door == CurrentOrder.OperableActor.Get();
+			Door.bLatched = Found.Door->IsLatched();
+			Door.bOnLatchSide = Found.bOnLatchSide;
+
+			DoorsOnWay.Add(Door);
+
+			const FollowerOrderRules::EStayReason Reason = FollowerOrderRules::ResolveStayReason(Door);
+
+			if (Reason != FollowerOrderRules::EStayReason::None)
+			{
+				UE_LOG(LogNevergone, Verbose,
+					TEXT("[ExcursionSurvivorController] %s stays: the way to %s goes through %s, %s"),
+					*GetNameSafe(GetPawn()), *GetNameSafe(Leader), *GetNameSafe(Found.Door),
+					Reason == FollowerOrderRules::EStayReason::Latch
+						? TEXT("latched on its side")
+						: TEXT("the order's door, shut"));
+			}
+		}
 	}
 
-	UE_LOG(LogNevergone, Verbose,
-		TEXT("[ExcursionSurvivorController] %s stays: the way to %s goes through %s, left latched"),
-		*GetNameSafe(GetPawn()), *GetNameSafe(Leader), *GetNameSafe(Door));
-
-	return true;
+	return FollowerOrderRules::ShouldFollowAfterOrder(CurrentOrder.Action, DoorsOnWay);
 }
 
 void AExcursionSurvivorController::ClearOrder()

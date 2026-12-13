@@ -52,7 +52,30 @@ bool FollowerOrderRules::IsSwitchActionDone(bool bIsOn, EFollowerAction Action)
 	}
 }
 
-bool FollowerOrderRules::ShouldFollowAfterOrder(EFollowerAction Action, bool bWouldUndoOrder)
+FollowerOrderRules::EStayReason FollowerOrderRules::ResolveStayReason(const FDoorOnWay& Door)
 {
-	return Action != EFollowerAction::None && !bWouldUndoOrder;
+	if (Door.bLatched && Door.bOnLatchSide)
+	{
+		return EStayReason::Latch;
+	}
+
+	return Door.bOrderDoor ? EStayReason::OrderDoor : EStayReason::None;
+}
+
+bool FollowerOrderRules::ShouldFollowAfterOrder(EFollowerAction Action, TConstArrayView<FDoorOnWay> DoorsOnWay)
+{
+	if (Action == EFollowerAction::None)
+	{
+		return false;
+	}
+
+	for (const FDoorOnWay& Door : DoorsOnWay)
+	{
+		if (ResolveStayReason(Door) != EStayReason::None)
+		{
+			return false;
+		}
+	}
+
+	return true;
 }

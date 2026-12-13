@@ -21,6 +21,16 @@ class UItemDefinition;
 class UNoiseDefinition;
 class UNavLinkCustomComponent;
 class UPathFollowingComponent;
+class ADoor;
+
+// A shut door (closed, latched or locked) a path goes through.
+struct FDoorOnPath
+{
+    ADoor* Door = nullptr;
+
+    // The path comes to the door from its latch side.
+    bool bOnLatchSide = false;
+};
 
 // ---------------------------------------------------------------------------
 // ADoor
@@ -185,9 +195,10 @@ public:
     // not a capture.
     bool BlocksCaptureBetween(const FVector& From, const FVector& To) const;
 
-    // True when Walker, a follower, would take this latch off on its way to
-    // Goal: latched, Walker on the latch side and its path through the doorway.
-    bool WouldBeUnlatchedBy(const APawn* Walker, const FVector& Goal) const;
+    // Every shut door Walker's path to Goal goes through; none when there is
+    // no path. The latch side is judged where the path comes to each door, not
+    // where Walker stands: from another room the door plane says nothing.
+    static TArray<FDoorOnPath> FindShutDoorsOnPath(const APawn* Walker, const FVector& Goal);
 
     // The first door in World that BlocksCaptureBetween From and To, or null.
     static ADoor* FindClosedDoorBetween(const UWorld* World, const FVector& From, const FVector& To);

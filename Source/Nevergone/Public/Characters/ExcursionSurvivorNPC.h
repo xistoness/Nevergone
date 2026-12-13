@@ -26,7 +26,8 @@ enum class EExcursionSurvivorState : uint8
 
 	// Recruited and carrying out an order (go there, go and use that). Ends
 	// in Following after something to do, in Waiting after an order to be
-	// somewhere (FollowerOrderRules::ShouldFollowAfterOrder), done or not.
+	// somewhere, done or not. It waits after something to do as well when a
+	// door on the way back keeps it (FollowerOrderRules::ShouldFollowAfterOrder).
 	Ordered,
 
 	// Caught by an enemy, or died with the player. No longer a survivor

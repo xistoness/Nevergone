@@ -866,34 +866,38 @@ bool ADoor::BlocksCaptureBetween(const FVector& From, const FVector& To) const
         DoorCollisionBox->GetScaledBoxExtent());
 }
 
-bool ADoor::WouldBeUnlatchedBy(const APawn* Walker, const FVector& Goal) const
+TArray<FDoorOnPath> ADoor::FindShutDoorsOnPath(const APawn* Walker, const FVector& Goal)
 {
-    if (!IsLatched() || !IsOnLatchSide(Walker))
-    {
-        return false;
-    }
+    TArray<FDoorOnPath> Doors;
 
+    // Empty without a Walker too.
     const TArray<FVector> Points = NevergoneNav::GetPathPoints(Walker, Goal);
 
     if (Points.Num() < 2)
     {
-        return false;
+        return Doors;
     }
 
     // Path points lie on the floor, at or under the bottom of the box: judged
     // at the height of the walker's middle.
     const FVector Lift(0.f, 0.f, Walker->GetActorLocation().Z - Walker->GetNavAgentLocation().Z);
 
-    for (int32 Index = 1; Index < Points.Num(); ++Index)
+    for (TActorIterator<ADoor> It(Walker->GetWorld()); It; ++It)
     {
-        // The same doorway test as a capture: the door shut between the two.
-        if (BlocksCaptureBetween(Points[Index - 1] + Lift, Points[Index] + Lift))
+        for (int32 Index = 1; Index < Points.Num(); ++Index)
         {
-            return true;
+            const FVector From = Points[Index - 1] + Lift;
+
+            // The same doorway test as a capture: the door shut between the two.
+            if (It->BlocksCaptureBetween(From, Points[Index] + Lift))
+            {
+                Doors.Add({ *It, DoorRules::IsOnLatchSide(It->LatchSide, It->GetSideOfLocation(From)) });
+                break;
+            }
         }
     }
 
-    return false;
+    return Doors;
 }
 
 ADoor* ADoor::FindClosedDoorBetween(const UWorld* World, const FVector& From, const FVector& To)

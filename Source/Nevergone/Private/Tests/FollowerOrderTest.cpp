@@ -136,16 +136,54 @@ bool FNevergoneFollowerOrderAfterTest::RunTest(const FString& Parameters)
 {
 	using namespace FollowerOrderRules;
 
+	// A door on the way back: the order's or another, latched or not, and the
+	// side the way comes to it from.
+	auto Way = [](bool bOrderDoor, bool bLatched, bool bLatchSide)
+	{
+		FDoorOnWay Door;
+		Door.bOrderDoor = bOrderDoor;
+		Door.bLatched = bLatched;
+		Door.bOnLatchSide = bLatchSide;
+
+		return Door;
+	};
+
 	// Something to do there: done, it follows again.
 	for (const EFollowerAction Action : { EFollowerAction::SwitchOn, EFollowerAction::SwitchOff,
 		EFollowerAction::CloseDoor, EFollowerAction::LatchDoor, EFollowerAction::UnlatchDoor })
 	{
-		TestTrue(TEXT("An action order ends in following"), ShouldFollowAfterOrder(Action, false));
-		TestFalse(TEXT("Unless following would undo it"), ShouldFollowAfterOrder(Action, true));
+		TestTrue(TEXT("An action order ends in following"), ShouldFollowAfterOrder(Action, {}));
+		TestFalse(TEXT("Unless following would undo it"), ShouldFollowAfterOrder(Action, { Way(true, true, true) }));
 	}
 
 	// A point, or a door with nothing to do to it: an order to wait there.
-	TestFalse(TEXT("Nothing but being there: waits"), ShouldFollowAfterOrder(EFollowerAction::None, false));
+	TestFalse(TEXT("Nothing but being there: waits"), ShouldFollowAfterOrder(EFollowerAction::None, {}));
+
+	// Any door latched on its side, not only the order's.
+	TestTrue(TEXT("Another door latched on its side: the latch keeps it"),
+		ResolveStayReason(Way(false, true, true)) == EStayReason::Latch);
+	TestFalse(TEXT("Locked in by an earlier order, sent to a device: waits"),
+		ShouldFollowAfterOrder(EFollowerAction::SwitchOn, { Way(false, true, true) }));
+
+	// The order's door left shut, latch or no latch, from either side.
+	TestTrue(TEXT("Order door closed, latch side"),
+		ResolveStayReason(Way(true, false, true)) == EStayReason::OrderDoor);
+	TestTrue(TEXT("Order door closed, other side"),
+		ResolveStayReason(Way(true, false, false)) == EStayReason::OrderDoor);
+	TestTrue(TEXT("Order door latched from the far side"),
+		ResolveStayReason(Way(true, true, false)) == EStayReason::OrderDoor);
+	TestFalse(TEXT("Told to close with the player beyond: waits"),
+		ShouldFollowAfterOrder(EFollowerAction::CloseDoor, { Way(true, false, false) }));
+
+	// Other doors it can open, or can only wait at: it goes.
+	TestTrue(TEXT("Another door just closed: it opens it on the way"),
+		ShouldFollowAfterOrder(EFollowerAction::SwitchOn, { Way(false, false, true) }));
+	TestTrue(TEXT("Another door latched from the far side: it goes and waits at it"),
+		ShouldFollowAfterOrder(EFollowerAction::SwitchOn, { Way(false, true, false) }));
+
+	// One door with a reason is enough, wherever it is on the way.
+	TestFalse(TEXT("A harmless door, then a latched one"),
+		ShouldFollowAfterOrder(EFollowerAction::SwitchOff, { Way(false, false, false), Way(false, true, true) }));
 
 	return true;
 }

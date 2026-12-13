@@ -106,9 +106,37 @@ namespace FollowerOrderRules
 	// action that is not about a device.
 	NEVERGONE_API bool IsSwitchActionDone(bool bIsOn, EFollowerAction Action);
 
+	// A shut door (closed, latched or locked) on the follower's way back to
+	// the player, as it stands when an order is over.
+	struct FDoorOnWay
+	{
+		// The door the order was about.
+		bool bOrderDoor = false;
+
+		bool bLatched = false;
+
+		// The way comes to it from the latch side.
+		bool bOnLatchSide = false;
+	};
+
+	// Why a door on the way keeps the follower where it is.
+	enum class EStayReason : uint8
+	{
+		// It does not: the follower goes through it, or waits at it.
+		None,
+
+		// Following would take a latch off.
+		Latch,
+
+		// Following would open again the door the order left shut.
+		OrderDoor,
+	};
+
+	NEVERGONE_API EStayReason ResolveStayReason(const FDoorOnWay& Door);
+
 	// Whether the follower goes back to following once an order is over, done
 	// or not. Only an order with something to do there does: one with nothing
-	// but to be there is an order to wait. Nor when following would undo it
-	// (bWouldUndoOrder).
-	NEVERGONE_API bool ShouldFollowAfterOrder(EFollowerAction Action, bool bWouldUndoOrder);
+	// but to be there is an order to wait. Nor when a door on the way to the
+	// player has a reason to keep it (ResolveStayReason).
+	NEVERGONE_API bool ShouldFollowAfterOrder(EFollowerAction Action, TConstArrayView<FDoorOnWay> DoorsOnWay);
 }
