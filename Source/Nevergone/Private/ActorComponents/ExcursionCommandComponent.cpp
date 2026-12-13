@@ -135,6 +135,12 @@ void UExcursionCommandComponent::ReleaseAim()
 	Order.bCrouched = Character && Character->bIsCrouched;
 	Order.bSprinting = Mode && Mode->IsSprinting();
 
+	// What to do there is settled now, not on arrival.
+	if (const IFollowerOperable* Operable = Cast<IFollowerOperable>(Target.OperableActor.Get()))
+	{
+		Order.Action = Operable->PlanFollowerAction(Follower);
+	}
+
 	Follower->GiveOrder(Order);
 }
 

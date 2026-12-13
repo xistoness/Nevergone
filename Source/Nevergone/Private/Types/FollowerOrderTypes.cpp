@@ -31,3 +31,23 @@ int32 FollowerOrderRules::PickShortestPath(TConstArrayView<TOptional<float>> Len
 
 	return Best;
 }
+
+EFollowerAction FollowerOrderRules::PlanSwitch(bool bIsOn)
+{
+	return bIsOn ? EFollowerAction::SwitchOff : EFollowerAction::SwitchOn;
+}
+
+bool FollowerOrderRules::IsSwitchActionDone(bool bIsOn, EFollowerAction Action)
+{
+	switch (Action)
+	{
+	case EFollowerAction::SwitchOn:
+		return bIsOn;
+
+	case EFollowerAction::SwitchOff:
+		return !bIsOn;
+
+	default:
+		return true;
+	}
+}

@@ -16,19 +16,29 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneDoorAgentPassageTest, "Nevergone.Excu
 bool FNevergoneDoorAgentPassageTest::RunTest(const FString& Parameters)
 {
 	TestTrue(TEXT("Open: walk through"),
-		DoorRules::ResolveAgentPassage(EDoorState::Open) == EDoorAgentPassage::Pass);
+		DoorRules::ResolveAgentPassage(EDoorState::Open, false) == EDoorAgentPassage::Pass);
 
 	TestTrue(TEXT("Closed: stop and open first"),
-		DoorRules::ResolveAgentPassage(EDoorState::Closed) == EDoorAgentPassage::OpenFirst);
+		DoorRules::ResolveAgentPassage(EDoorState::Closed, false) == EDoorAgentPassage::OpenFirst);
 
 	TestTrue(TEXT("Locked key door: a wall"),
-		DoorRules::ResolveAgentPassage(EDoorState::Locked) == EDoorAgentPassage::Blocked);
+		DoorRules::ResolveAgentPassage(EDoorState::Locked, false) == EDoorAgentPassage::Blocked);
 
 	TestTrue(TEXT("Latched: barred, nobody opens it"),
-		DoorRules::ResolveAgentPassage(EDoorState::Latched) == EDoorAgentPassage::Barred);
+		DoorRules::ResolveAgentPassage(EDoorState::Latched, false) == EDoorAgentPassage::Barred);
 
 	TestTrue(TEXT("Broken: walk through"),
-		DoorRules::ResolveAgentPassage(EDoorState::Broken) == EDoorAgentPassage::Pass);
+		DoorRules::ResolveAgentPassage(EDoorState::Broken, false) == EDoorAgentPassage::Pass);
+
+	// An agent that can take the latch off changes nothing but a latched door.
+	TestTrue(TEXT("Latch side: a latched door is one more to open"),
+		DoorRules::ResolveAgentPassage(EDoorState::Latched, true) == EDoorAgentPassage::OpenFirst);
+	TestTrue(TEXT("Latch side: a key door stays a wall"),
+		DoorRules::ResolveAgentPassage(EDoorState::Locked, true) == EDoorAgentPassage::Blocked);
+	TestTrue(TEXT("Latch side: a closed door as before"),
+		DoorRules::ResolveAgentPassage(EDoorState::Closed, true) == EDoorAgentPassage::OpenFirst);
+	TestTrue(TEXT("Latch side: an open door as before"),
+		DoorRules::ResolveAgentPassage(EDoorState::Open, true) == EDoorAgentPassage::Pass);
 
 	TestTrue(TEXT("Link on while open"), DoorRules::IsAgentLinkEnabled(EDoorState::Open));
 	TestTrue(TEXT("Link on while closed"), DoorRules::IsAgentLinkEnabled(EDoorState::Closed));

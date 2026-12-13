@@ -120,9 +120,23 @@ bool AExcursionDevice::GetFollowerUsePoint(const APawn* Follower, FVector& OutPo
 	return NevergoneNav::FindUsePointBeside(Follower, this, DeviceMesh->Bounds, OutPoint);
 }
 
-void AExcursionDevice::OperateAsFollower(APawn* Follower)
+EFollowerAction AExcursionDevice::PlanFollowerAction(const APawn* Follower) const
 {
-	Toggle(Follower);
+	return FollowerOrderRules::PlanSwitch(bIsOn);
+}
+
+void AExcursionDevice::OperateAsFollower(APawn* Follower, EFollowerAction Action)
+{
+	if (FollowerOrderRules::IsSwitchActionDone(bIsOn, Action))
+	{
+		UE_LOG(LogNevergone, Verbose,
+			TEXT("[ExcursionDevice] %s is %s already; %s only waits"),
+			*GetNameSafe(this), bIsOn ? TEXT("on") : TEXT("off"), *GetNameSafe(Follower));
+
+		return;
+	}
+
+	SetOn(Action == EFollowerAction::SwitchOn, Follower);
 }
 
 // ===========================================================================

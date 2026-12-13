@@ -338,7 +338,7 @@ void AExcursionSurvivorController::CompleteOrder()
 			return;
 		}
 
-		Operable->OperateAsFollower(Survivor);
+		Operable->OperateAsFollower(Survivor, CurrentOrder.Action);
 	}
 
 	UE_LOG(LogNevergone, Verbose,

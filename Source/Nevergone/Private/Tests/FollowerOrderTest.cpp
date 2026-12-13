@@ -63,20 +63,68 @@ bool FNevergoneFollowerOrderDoorTest::RunTest(const FString& Parameters)
 {
 	using namespace DoorRules;
 
-	TestTrue(TEXT("Open, latch side: close and latch"), ResolveFollowerOrder(EDoorState::Open, true) == EDoorInteraction::CloseAndLatch);
-	TestTrue(TEXT("Open, other side: close"), ResolveFollowerOrder(EDoorState::Open, false) == EDoorInteraction::Close);
-	TestTrue(TEXT("Closed, latch side: latch"), ResolveFollowerOrder(EDoorState::Closed, true) == EDoorInteraction::Latch);
-	TestTrue(TEXT("Closed, other side: only waits"), ResolveFollowerOrder(EDoorState::Closed, false) == EDoorInteraction::None);
-	TestTrue(TEXT("Latched, latch side: unlatch, leaving it closed"), ResolveFollowerOrder(EDoorState::Latched, true) == EDoorInteraction::Unlatch);
-	TestTrue(TEXT("Latched, other side: only waits"), ResolveFollowerOrder(EDoorState::Latched, false) == EDoorInteraction::None);
-	TestTrue(TEXT("Locked: nothing, never the key"), ResolveFollowerOrder(EDoorState::Locked, true) == EDoorInteraction::None);
-	TestTrue(TEXT("Broken: nothing"), ResolveFollowerOrder(EDoorState::Broken, true) == EDoorInteraction::None);
+	// What the order asks for, from the door and the side when it is given.
+	TestTrue(TEXT("Open, latch side: latch"), ResolveFollowerOrder(EDoorState::Open, true) == EFollowerAction::LatchDoor);
+	TestTrue(TEXT("Open, other side: close"), ResolveFollowerOrder(EDoorState::Open, false) == EFollowerAction::CloseDoor);
+	TestTrue(TEXT("Closed, latch side: latch"), ResolveFollowerOrder(EDoorState::Closed, true) == EFollowerAction::LatchDoor);
+	TestTrue(TEXT("Closed, other side: only waits"), ResolveFollowerOrder(EDoorState::Closed, false) == EFollowerAction::None);
+	TestTrue(TEXT("Latched, latch side: unlatch"), ResolveFollowerOrder(EDoorState::Latched, true) == EFollowerAction::UnlatchDoor);
+	TestTrue(TEXT("Latched, other side: only waits"), ResolveFollowerOrder(EDoorState::Latched, false) == EFollowerAction::None);
+	TestTrue(TEXT("Locked: nothing, never the key"), ResolveFollowerOrder(EDoorState::Locked, true) == EFollowerAction::None);
+	TestTrue(TEXT("Broken: nothing"), ResolveFollowerOrder(EDoorState::Broken, true) == EFollowerAction::None);
+
+	// Somebody got there first.
+	TestTrue(TEXT("Told to close, found closed"), IsFollowerActionDone(EDoorState::Closed, EFollowerAction::CloseDoor));
+	TestTrue(TEXT("Told to close, found latched"), IsFollowerActionDone(EDoorState::Latched, EFollowerAction::CloseDoor));
+	TestFalse(TEXT("Told to close, still open"), IsFollowerActionDone(EDoorState::Open, EFollowerAction::CloseDoor));
+	TestTrue(TEXT("Told to latch, found latched"), IsFollowerActionDone(EDoorState::Latched, EFollowerAction::LatchDoor));
+	TestFalse(TEXT("Told to latch, only closed"), IsFollowerActionDone(EDoorState::Closed, EFollowerAction::LatchDoor));
+	TestTrue(TEXT("Told to unlatch, found closed"), IsFollowerActionDone(EDoorState::Closed, EFollowerAction::UnlatchDoor));
+	TestTrue(TEXT("Told to unlatch, found open"), IsFollowerActionDone(EDoorState::Open, EFollowerAction::UnlatchDoor));
+	TestFalse(TEXT("Told to unlatch, still latched"), IsFollowerActionDone(EDoorState::Latched, EFollowerAction::UnlatchDoor));
+
+	// Arrival: what is left of the order.
+	auto Check = [this](const TCHAR* What, EDoorState State, EFollowerAction Action, bool bLatchSide, EDoorInteraction Expected)
+	{
+		TestTrue(What, ResolveFollowerArrival(State, Action, bLatchSide) == Expected);
+	};
+
+	Check(TEXT("Close an open door"), EDoorState::Open, EFollowerAction::CloseDoor, false, EDoorInteraction::Close);
+	Check(TEXT("Close, already closed: nothing"), EDoorState::Closed, EFollowerAction::CloseDoor, true, EDoorInteraction::None);
+	Check(TEXT("Latch an open door"), EDoorState::Open, EFollowerAction::LatchDoor, true, EDoorInteraction::CloseAndLatch);
+	Check(TEXT("Latch a closed door"), EDoorState::Closed, EFollowerAction::LatchDoor, true, EDoorInteraction::Latch);
+	Check(TEXT("Latch, already latched: the latch stays"), EDoorState::Latched, EFollowerAction::LatchDoor, true, EDoorInteraction::None);
+	Check(TEXT("Latch from the other side: closes"), EDoorState::Open, EFollowerAction::LatchDoor, false, EDoorInteraction::Close);
+	Check(TEXT("Latch a closed door from the other side: nothing"), EDoorState::Closed, EFollowerAction::LatchDoor, false, EDoorInteraction::None);
+	Check(TEXT("Unlatch"), EDoorState::Latched, EFollowerAction::UnlatchDoor, true, EDoorInteraction::Unlatch);
+	Check(TEXT("Unlatch, already open: stays open"), EDoorState::Open, EFollowerAction::UnlatchDoor, true, EDoorInteraction::None);
+	Check(TEXT("Unlatch from the other side: nothing"), EDoorState::Latched, EFollowerAction::UnlatchDoor, false, EDoorInteraction::None);
+	Check(TEXT("Nothing asked: nothing"), EDoorState::Open, EFollowerAction::None, true, EDoorInteraction::None);
 
 	TestTrue(TEXT("Open door takes orders"), CanFollowerOperate(EDoorState::Open));
 	TestTrue(TEXT("Closed door takes orders"), CanFollowerOperate(EDoorState::Closed));
 	TestTrue(TEXT("Latched door takes orders"), CanFollowerOperate(EDoorState::Latched));
 	TestFalse(TEXT("Key door is a wall"), CanFollowerOperate(EDoorState::Locked));
 	TestFalse(TEXT("Broken door is gone"), CanFollowerOperate(EDoorState::Broken));
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneFollowerOrderSwitchTest, "Nevergone.Excursion.FollowerOrder.Switch",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneFollowerOrderSwitchTest::RunTest(const FString& Parameters)
+{
+	using namespace FollowerOrderRules;
+
+	TestTrue(TEXT("Off device: switch on"), PlanSwitch(false) == EFollowerAction::SwitchOn);
+	TestTrue(TEXT("On device: switch off"), PlanSwitch(true) == EFollowerAction::SwitchOff);
+
+	TestTrue(TEXT("Told to switch on, found on"), IsSwitchActionDone(true, EFollowerAction::SwitchOn));
+	TestFalse(TEXT("Told to switch on, still off"), IsSwitchActionDone(false, EFollowerAction::SwitchOn));
+	TestTrue(TEXT("Told to switch off, found off"), IsSwitchActionDone(false, EFollowerAction::SwitchOff));
+	TestFalse(TEXT("Told to switch off, still on"), IsSwitchActionDone(true, EFollowerAction::SwitchOff));
+	TestTrue(TEXT("Nothing asked: nothing to switch"), IsSwitchActionDone(false, EFollowerAction::None));
 
 	return true;
 }

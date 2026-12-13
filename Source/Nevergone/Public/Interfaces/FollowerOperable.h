@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "UObject/Interface.h"
+#include "Types/FollowerOrderTypes.h"
 #include "FollowerOperable.generated.h"
 
 class APawn;
@@ -20,7 +21,8 @@ class UFollowerOperable : public UInterface
 // Something the player can order a follower to go and work (ADoor,
 // AExcursionDevice). The actor decides who may use it, where they stand and
 // what using it does; AExcursionSurvivorController only walks there and
-// calls OperateAsFollower.
+// calls OperateAsFollower. What it does is decided when the order is given
+// (PlanFollowerAction), not on arrival.
 //
 // Separate from IInteractable: what a follower does at a door is not what
 // the player's interact does, and most interactables are nothing a follower
@@ -40,6 +42,10 @@ public:
 	// when there is none.
 	virtual bool GetFollowerUsePoint(const APawn* Follower, FVector& OutPoint) const = 0;
 
-	// Follower is at the use point and uses it.
-	virtual void OperateAsFollower(APawn* Follower) = 0;
+	// What an order given now asks of this.
+	virtual EFollowerAction PlanFollowerAction(const APawn* Follower) const = 0;
+
+	// Follower is at the use point and does what the order asked. Nothing
+	// when it is done already.
+	virtual void OperateAsFollower(APawn* Follower, EFollowerAction Action) = 0;
 };

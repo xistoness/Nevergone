@@ -22,6 +22,23 @@ enum class EFollowerCommandTarget : uint8
 	Follower,
 };
 
+// What an order asks of an operable. Settled when the order is given and
+// carried with it: the state may change while the follower walks there.
+enum class EFollowerAction : uint8
+{
+	// Nothing to do there but wait.
+	None,
+
+	// A device.
+	SwitchOn,
+	SwitchOff,
+
+	// A door. LatchDoor leaves it closed with the latch on, closing it first.
+	CloseDoor,
+	LatchDoor,
+	UnlatchDoor,
+};
+
 // ---------------------------------------------------------------------------
 // FFollowerOrder
 //
@@ -39,6 +56,9 @@ struct FFollowerOrder
 
 	// An IFollowerOperable.
 	TWeakObjectPtr<AActor> OperableActor;
+
+	// What to do to OperableActor, as it stood when the order was given.
+	EFollowerAction Action = EFollowerAction::None;
 
 	// The player's stance when the order was given, kept until it is done.
 	bool bCrouched = false;
@@ -78,4 +98,11 @@ namespace FollowerOrderRules
 	// Index of the shortest path, or INDEX_NONE when every one is unset:
 	// a way that does not exist.
 	NEVERGONE_API int32 PickShortestPath(TConstArrayView<TOptional<float>> Lengths);
+
+	// What an order to a device asks for: the other state.
+	NEVERGONE_API EFollowerAction PlanSwitch(bool bIsOn);
+
+	// Whether the device already is as the order wants it. True too for an
+	// action that is not about a device.
+	NEVERGONE_API bool IsSwitchActionDone(bool bIsOn, EFollowerAction Action);
 }

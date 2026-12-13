@@ -31,7 +31,9 @@ class UPathFollowingComponent;
 //   - IInteractable    — the player's interact: unlock with the key, open,
 //                        close; held on the latch side, the latch.
 //   - IFollowerOperable — a follower ordered to the door: closes it, works
-//                        the latch (DoorRules::ResolveFollowerOrder).
+//                        the latch. What it will do is settled when the order
+//                        is given (DoorRules::ResolveFollowerOrder) and carried
+//                        out on arrival (ResolveFollowerArrival).
 //   - ISaveParticipant — persists the bIsUnlocked flag via SaveableComponent.
 //
 // State machine (the door stays as it was left):
@@ -48,8 +50,9 @@ class UPathFollowingComponent;
 //                       +---------+  BreakSeconds   +--------+
 //
 //   Open never re-locks; bIsUnlocked is one-way. Latched opens from the
-//   latch side only (a tap unlatches and opens, a hold only unlatches);
-//   from the other side it jolts. Broken stays open for the rest of the
+//   latch side only (a tap unlatches and opens, a hold only unlatches; a
+//   follower in the way does both too); from the other side it jolts.
+//   Broken stays open for the rest of the
 //   excursion. Neither the latch nor a broken door is saved: the excursion
 //   never saves halfway.
 //
@@ -63,9 +66,10 @@ class UPathFollowingComponent;
 // doorway out of it. DoorNavLink is a smart link across the carve. When an
 // agent's path reaches it, DoorRules::ResolveAgentPassage decides by state:
 // walk through (Open, Broken), stop, open after AgentOpenDelaySeconds and
-// walk through (Closed), stop and wait (Latched: the controller hears it
-// through IDoorAgent, and an enemy knocks until TryBreak), or never offered
-// to pathfinding (Locked, link off).
+// walk through (Closed; Latched too for an agent that works latches and
+// stands on the latch side, which takes the latch off as it opens), stop and
+// wait (Latched: the controller hears it through IDoorAgent, and an enemy
+// knocks until TryBreak), or never offered to pathfinding (Locked, link off).
 //
 // The leaf swing is C++: DoorMesh yaws OpenAngleDegrees around its pivot
 // (the hinge) over SwingDurationSeconds, always away from whoever opened
@@ -131,7 +135,9 @@ public:
     // without crossing the door.
     virtual bool GetFollowerUsePoint(const APawn* Follower, FVector& OutPoint) const override;
 
-    virtual void OperateAsFollower(APawn* Follower) override;
+    virtual EFollowerAction PlanFollowerAction(const APawn* Follower) const override;
+
+    virtual void OperateAsFollower(APawn* Follower, EFollowerAction Action) override;
 
     // -----------------------------------------------------------------------
     // ISaveParticipant
@@ -236,7 +242,8 @@ protected:
 
     // Side of the doorway the latch is on, set per placed door. From that
     // side, holding interact puts the latch on or takes it off; from the
-    // other side a latched door does not open for anybody.
+    // other side a latched door does not open for anybody. A follower whose
+    // path crosses it from this side takes it off and goes through.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door|Config")
     EDoorLatchSide LatchSide = EDoorLatchSide::None;
 
@@ -245,7 +252,8 @@ protected:
     // -----------------------------------------------------------------------
 
     // How long an agent (enemy or follower) stands at a closed door before
-    // it opens and walks through.
+    // it opens and walks through. The same wait at a latched door for who
+    // takes the latch off.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door|AI", meta = (ClampMin = "0.0", Units = "s"))
     float AgentOpenDelaySeconds = 0.6f;
 
@@ -417,7 +425,9 @@ private:
     // crosses and the leaf swings towards.
     FVector GetDoorwayAxis() const;
 
-    // Signed distance of Actor from the doorway along GetDoorwayAxis.
+    // Signed distance of a world location from the doorway along
+    // GetDoorwayAxis, and of an actor.
+    float GetSideOfLocation(const FVector& Location) const;
     float GetSideOf(const AActor* Actor) const;
 
     bool IsOnLatchSide(const AActor* Actor) const;
@@ -485,17 +495,22 @@ private:
     // Bound to DoorNavLink: an agent's path just reached the link.
     void HandleAgentReachedLink(UNavLinkCustomComponent* Link, UObject* PathComp, const FVector& DestPoint);
 
-    // AgentOpenDelaySeconds after the first agent stopped at the closed door.
+    // AgentOpenDelaySeconds after the first agent stopped at a door it can
+    // open. A latched one is unlatched first, by who can.
     void HandleAgentOpenDelayElapsed();
 
     // Lets every waiting agent walk through and clears the open delay.
     void ReleaseWaitingAgents();
 
     // After a state change: a Closed door starts the open delay for agents
-    // already waiting; a Latched one stops it and tells them it is barred.
+    // already waiting; a Latched one restarts it for those who can unlatch and
+    // tells the others it is barred.
     void UpdateWaitingAgents();
 
     void StartAgentOpenTimer();
+
+    // True when this agent works latches and stands on this door's latch side.
+    bool CanAgentUnlatch(const UPathFollowingComponent* PathFollowing) const;
 
     // Tells the agent's controller, if it is an IDoorAgent, that the door is barred.
     void NotifyAgentBarred(UPathFollowingComponent* PathFollowing);

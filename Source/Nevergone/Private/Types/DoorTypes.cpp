@@ -53,7 +53,7 @@ void FDoorKnock::Reset()
 	bStarted = false;
 }
 
-EDoorAgentPassage DoorRules::ResolveAgentPassage(EDoorState State)
+EDoorAgentPassage DoorRules::ResolveAgentPassage(EDoorState State, bool bCanUnlatch)
 {
 	switch (State)
 	{
@@ -65,8 +65,9 @@ EDoorAgentPassage DoorRules::ResolveAgentPassage(EDoorState State)
 		return EDoorAgentPassage::OpenFirst;
 
 	case EDoorState::Latched:
-		// No agent works the latch: an enemy knocks, anyone else waits.
-		return EDoorAgentPassage::Barred;
+		// Opens only for who can take the latch off: an enemy knocks, anyone
+		// else waits.
+		return bCanUnlatch ? EDoorAgentPassage::OpenFirst : EDoorAgentPassage::Barred;
 
 	case EDoorState::Locked:
 	default:
@@ -77,7 +78,7 @@ EDoorAgentPassage DoorRules::ResolveAgentPassage(EDoorState State)
 
 bool DoorRules::IsAgentLinkEnabled(EDoorState State)
 {
-	return ResolveAgentPassage(State) != EDoorAgentPassage::Blocked;
+	return ResolveAgentPassage(State, /*bCanUnlatch=*/false) != EDoorAgentPassage::Blocked;
 }
 
 bool DoorRules::IsOnLatchSide(EDoorLatchSide LatchSide, float OpenerSide)
@@ -131,21 +132,67 @@ EDoorInteraction DoorRules::ResolveInteraction(EDoorState State, bool bOnLatchSi
 	}
 }
 
-EDoorInteraction DoorRules::ResolveFollowerOrder(EDoorState State, bool bOnLatchSide)
+EFollowerAction DoorRules::ResolveFollowerOrder(EDoorState State, bool bOnLatchSide)
 {
 	switch (State)
 	{
 	case EDoorState::Open:
-		return bOnLatchSide ? EDoorInteraction::CloseAndLatch : EDoorInteraction::Close;
+		return bOnLatchSide ? EFollowerAction::LatchDoor : EFollowerAction::CloseDoor;
 
 	case EDoorState::Closed:
-		return bOnLatchSide ? EDoorInteraction::Latch : EDoorInteraction::None;
+		return bOnLatchSide ? EFollowerAction::LatchDoor : EFollowerAction::None;
 
 	case EDoorState::Latched:
-		return bOnLatchSide ? EDoorInteraction::Unlatch : EDoorInteraction::None;
+		return bOnLatchSide ? EFollowerAction::UnlatchDoor : EFollowerAction::None;
 
 	case EDoorState::Locked:
 	case EDoorState::Broken:
+	default:
+		return EFollowerAction::None;
+	}
+}
+
+bool DoorRules::IsFollowerActionDone(EDoorState State, EFollowerAction Action)
+{
+	switch (Action)
+	{
+	case EFollowerAction::CloseDoor:
+		return State != EDoorState::Open;
+
+	case EFollowerAction::LatchDoor:
+		return State == EDoorState::Latched;
+
+	case EFollowerAction::UnlatchDoor:
+		return State != EDoorState::Latched;
+
+	default:
+		return true;
+	}
+}
+
+EDoorInteraction DoorRules::ResolveFollowerArrival(EDoorState State, EFollowerAction Action, bool bOnLatchSide)
+{
+	if (IsFollowerActionDone(State, Action))
+	{
+		return EDoorInteraction::None;
+	}
+
+	switch (Action)
+	{
+	case EFollowerAction::CloseDoor:
+		return EDoorInteraction::Close;
+
+	case EFollowerAction::LatchDoor:
+		if (State == EDoorState::Open)
+		{
+			return bOnLatchSide ? EDoorInteraction::CloseAndLatch : EDoorInteraction::Close;
+		}
+
+		return State == EDoorState::Closed && bOnLatchSide ? EDoorInteraction::Latch : EDoorInteraction::None;
+
+	case EFollowerAction::UnlatchDoor:
+		return bOnLatchSide ? EDoorInteraction::Unlatch : EDoorInteraction::None;
+
 	default:
 		return EDoorInteraction::None;
 	}

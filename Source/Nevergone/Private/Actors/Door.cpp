@@ -202,17 +202,22 @@ FVector ADoor::GetDoorwayAxis() const
     return Axis.IsNearlyZero() ? FVector::ForwardVector : Axis;
 }
 
-float ADoor::GetSideOf(const AActor* Actor) const
+float ADoor::GetSideOfLocation(const FVector& Location) const
 {
-    if (!Actor || !DoorCollisionBox)
+    if (!DoorCollisionBox)
     {
         return 0.f;
     }
 
     // In actor space, from the middle of the box along its thickness axis.
-    const FVector ActorLocal = GetActorTransform().InverseTransformPosition(Actor->GetActorLocation());
+    const FVector LocalLocation = GetActorTransform().InverseTransformPosition(Location);
 
-    return FVector::DotProduct(ActorLocal - DoorCollisionBox->GetRelativeLocation(), GetDoorwayAxis());
+    return FVector::DotProduct(LocalLocation - DoorCollisionBox->GetRelativeLocation(), GetDoorwayAxis());
+}
+
+float ADoor::GetSideOf(const AActor* Actor) const
+{
+    return Actor ? GetSideOfLocation(Actor->GetActorLocation()) : 0.f;
 }
 
 bool ADoor::IsOnLatchSide(const AActor* Actor) const
@@ -574,9 +579,44 @@ bool ADoor::GetFollowerUsePoint(const APawn* Follower, FVector& OutPoint) const
     return true;
 }
 
-void ADoor::OperateAsFollower(APawn* Follower)
+EFollowerAction ADoor::PlanFollowerAction(const APawn* Follower) const
 {
-    const EDoorInteraction Interaction = DoorRules::ResolveFollowerOrder(CurrentState, IsOnLatchSide(Follower));
+    // The side it will work the door from, which is not always the one it
+    // stands on now.
+    FVector UsePoint;
+
+    // Halfway through this door it finishes crossing before it starts the
+    // walk, so it works it from where it comes out. Paths from inside the
+    // carved doorway say nothing.
+    const FAgentMove* Crossing = CrossingAgents.FindByPredicate([this, Follower](const FAgentMove& Agent)
+    {
+        return IsStillCrossing(Agent) && GetAgentPawn(Agent.PathFollowing.Get()) == Follower;
+    });
+
+    if (Crossing)
+    {
+        UsePoint = Crossing->Exit;
+    }
+    else if (!GetFollowerUsePoint(Follower, UsePoint))
+    {
+        return EFollowerAction::None;
+    }
+
+    return DoorRules::ResolveFollowerOrder(CurrentState,
+        DoorRules::IsOnLatchSide(LatchSide, GetSideOfLocation(UsePoint)));
+}
+
+void ADoor::OperateAsFollower(APawn* Follower, EFollowerAction Action)
+{
+    if (Action != EFollowerAction::None && DoorRules::IsFollowerActionDone(CurrentState, Action))
+    {
+        UE_LOG(LogTemp, Verbose, TEXT("[Door] '%s' is %s already; follower '%s' only waits."),
+            *GetName(), *UEnum::GetValueAsString(CurrentState), *GetNameSafe(Follower));
+
+        return;
+    }
+
+    const EDoorInteraction Interaction = DoorRules::ResolveFollowerArrival(CurrentState, Action, IsOnLatchSide(Follower));
 
     UE_LOG(LogTemp, Verbose, TEXT("[Door] '%s' worked by follower '%s': state=%s, action=%s"),
         *GetName(), *GetNameSafe(Follower),
@@ -980,7 +1020,7 @@ void ADoor::HandleAgentReachedLink(UNavLinkCustomComponent* Link, UObject* PathC
         return;
     }
 
-    const EDoorAgentPassage Passage = DoorRules::ResolveAgentPassage(CurrentState);
+    const EDoorAgentPassage Passage = DoorRules::ResolveAgentPassage(CurrentState, CanAgentUnlatch(PathFollowing));
 
     UE_LOG(LogTemp, Verbose, TEXT("[Door] '%s' agent '%s' reached the link: state=%s, passage=%s."),
         *GetName(),
@@ -1052,6 +1092,28 @@ void ADoor::HandleAgentOpenDelayElapsed()
         return;
     }
 
+    // Latched: only who can take the latch off opens it, the others waiting
+    // for it (or knocking) are let through by that.
+    if (CurrentState == EDoorState::Latched)
+    {
+        const FAgentMove* Unlatcher = WaitingAgents.FindByPredicate([this](const FAgentMove& Agent)
+        {
+            return CanAgentUnlatch(Agent.PathFollowing.Get());
+        });
+
+        if (Unlatcher)
+        {
+            AActor* Pawn = GetAgentPawn(Unlatcher->PathFollowing.Get());
+
+            UE_LOG(LogTemp, Verbose, TEXT("[Door] '%s' is in the way of '%s', who takes the latch off."),
+                *GetName(), *GetNameSafe(Pawn));
+
+            ApplyInteraction(EDoorInteraction::UnlatchAndOpen, Pawn);
+        }
+
+        return;
+    }
+
     // The first agent still waiting is the one who opens it: the noise is
     // theirs. TryOpen releases everybody.
     AActor* Opener = GetAgentPawn(WaitingAgents[0].PathFollowing.Get());
@@ -1115,7 +1177,7 @@ void ADoor::UpdateWaitingAgents()
         return !IsStillWaiting(Agent);
     });
 
-    switch (DoorRules::ResolveAgentPassage(CurrentState))
+    switch (DoorRules::ResolveAgentPassage(CurrentState, /*bCanUnlatch=*/false))
     {
     case EDoorAgentPassage::OpenFirst:
         // Unlatched with agents still at the door: they open it after the
@@ -1136,9 +1198,23 @@ void ADoor::UpdateWaitingAgents()
 
         const TArray<FAgentMove> Barred = WaitingAgents;
 
+        bool bSomebodyUnlatches = false;
+
         for (const FAgentMove& Agent : Barred)
         {
-            NotifyAgentBarred(Agent.PathFollowing.Get());
+            if (CanAgentUnlatch(Agent.PathFollowing.Get()))
+            {
+                bSomebodyUnlatches = true;
+            }
+            else
+            {
+                NotifyAgentBarred(Agent.PathFollowing.Get());
+            }
+        }
+
+        if (bSomebodyUnlatches)
+        {
+            StartAgentOpenTimer();
         }
         break;
     }
@@ -1161,6 +1237,13 @@ void ADoor::StartAgentOpenTimer()
             FMath::Max(AgentOpenDelaySeconds, DoorConstants::MinAgentOpenDelaySeconds),
             /*bLoop=*/false);
     }
+}
+
+bool ADoor::CanAgentUnlatch(const UPathFollowingComponent* PathFollowing) const
+{
+    const IDoorAgent* Agent = PathFollowing ? Cast<IDoorAgent>(PathFollowing->GetOwner()) : nullptr;
+
+    return Agent && Agent->WorksLatches() && IsOnLatchSide(GetAgentPawn(PathFollowing));
 }
 
 void ADoor::NotifyAgentBarred(UPathFollowingComponent* PathFollowing)

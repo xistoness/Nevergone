@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Types/FollowerOrderTypes.h"
 #include "DoorTypes.generated.h"
 
 // ---------------------------------------------------------------------------
@@ -44,7 +45,7 @@ enum class EDoorAgentPassage : uint8
 	// Stop, open the door after the door's agent delay, then walk through.
 	OpenFirst,
 
-	// Stop: the door does not open for an agent. An enemy knocks until it
+	// Stop: the door does not open for this agent. An enemy knocks until it
 	// breaks it; anyone else waits until somebody opens it.
 	Barred,
 
@@ -126,7 +127,9 @@ private:
 // ---------------------------------------------------------------------------
 namespace DoorRules
 {
-	NEVERGONE_API EDoorAgentPassage ResolveAgentPassage(EDoorState State);
+	// bCanUnlatch: the agent works latches and stands on the latch side. It
+	// takes the latch off on the way, so a latched door is one more to open.
+	NEVERGONE_API EDoorAgentPassage ResolveAgentPassage(EDoorState State, bool bCanUnlatch);
 
 	// Whether the door's nav link is offered to pathfinding at all. A link
 	// that is off makes the door a wall for every path query.
@@ -147,11 +150,20 @@ namespace DoorRules
 	// open door first. A hold that cannot do anything acts as a tap.
 	NEVERGONE_API EDoorInteraction ResolveInteraction(EDoorState State, bool bOnLatchSide, bool bHold);
 
-	// What a follower ordered to a door does there. It secures the door:
-	// closes it when open, and puts the latch on from the latch side. Sent
-	// again to a latched door, it takes the latch off and leaves it closed.
-	// None means there is nothing to do but wait at the door.
-	NEVERGONE_API EDoorInteraction ResolveFollowerOrder(EDoorState State, bool bOnLatchSide);
+	// What an order to a door asks for, from the door as it is when the order
+	// is given and the side the follower will stand on (bOnLatchSide). It
+	// secures the door: closes it when open, and puts the latch on from the
+	// latch side. Sent to a latched door, it takes the latch off and leaves it
+	// closed. None means there is nothing to do but wait at the door.
+	NEVERGONE_API EFollowerAction ResolveFollowerOrder(EDoorState State, bool bOnLatchSide);
+
+	// Whether the door already is as the order wants it: somebody got there
+	// first. True too for an action that is not about a door.
+	NEVERGONE_API bool IsFollowerActionDone(EDoorState State, EFollowerAction Action);
+
+	// What the follower does to the door on arrival to carry out Action. None
+	// when it is done, or when the side it stands on allows nothing of it.
+	NEVERGONE_API EDoorInteraction ResolveFollowerArrival(EDoorState State, EFollowerAction Action, bool bOnLatchSide);
 
 	// Whether ordering a follower to the door means anything: a broken door
 	// never closes again, and a locked key door is a wall for AI.

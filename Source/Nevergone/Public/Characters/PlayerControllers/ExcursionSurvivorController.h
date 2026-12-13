@@ -48,8 +48,9 @@ enum class EExcursionSurvivorState : uint8;
 // link end it was heading to (the door tells it, IDoorAgent). Both rules
 // live in FDoorwayCrossing, shared with the enemies.
 //
-// At a latched door the follower waits, its move paused by the door, until
-// somebody opens it.
+// A latched door in its way: from the latch side the follower takes the latch
+// off and goes through (WorksLatches); from the other side it waits, its move
+// paused by the door, until somebody opens it.
 //
 // The leader is read from player 0 every tick instead of cached, so swapping
 // the party leader mid-excursion needs no notification.
@@ -73,8 +74,11 @@ public:
 
 	// --- IDoorAgent ---
 
-	// Nothing to do at a latched door: the follower waits there.
+	// Nothing to do at a door barred to it: the follower waits there.
 	virtual void HandleDoorBarred(ADoor* Door) override {}
+
+	// A latch in the way comes off, whether it follows or walks an order.
+	virtual bool WorksLatches() const override { return true; }
 
 	virtual void HandleDoorCrossing(ADoor* Door, const FVector& Exit) override;
 

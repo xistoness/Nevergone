@@ -34,8 +34,9 @@ class UStaticMeshComponent;
 //   3. LoopSound starts, for the player only: it is no AI noise. A running
 //      device makes no noise of its own after the first one.
 //
-// The player switches it through Interact, a follower ordered to it through
-// IFollowerOperable. Both end in Toggle.
+// The player switches it through Interact, which toggles it. A follower
+// ordered to it switches it to the state the order asked for when it was
+// given: nothing when somebody already did.
 //
 // The starting state is per placed instance (bStartOn). Deliberately not
 // saveable: the excursion never saves halfway, so every load starts with
@@ -70,7 +71,9 @@ public:
 	// The spot beside the mesh nearest to Follower by path.
 	virtual bool GetFollowerUsePoint(const APawn* Follower, FVector& OutPoint) const override;
 
-	virtual void OperateAsFollower(APawn* Follower) override;
+	virtual EFollowerAction PlanFollowerAction(const APawn* Follower) const override;
+
+	virtual void OperateAsFollower(APawn* Follower, EFollowerAction Action) override;
 
 	// -----------------------------------------------------------------------
 	// Switching — shared by the player (through Interact) and anybody else
