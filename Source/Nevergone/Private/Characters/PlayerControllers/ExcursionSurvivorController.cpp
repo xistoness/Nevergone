@@ -7,6 +7,7 @@
 #include "Actors/Door.h"
 #include "Characters/ExcursionSurvivorNPC.h"
 #include "Interfaces/FollowerOperable.h"
+#include "Types/FollowerOrderTypes.h"
 
 #include "GameFramework/Character.h"
 #include "Kismet/GameplayStatics.h"
@@ -346,9 +347,7 @@ void AExcursionSurvivorController::CompleteOrder()
 		*GetNameSafe(Survivor),
 		CurrentOrder.bOperate ? *GetNameSafe(CurrentOrder.OperableActor.Get()) : TEXT("at the point"));
 
-	ClearOrder();
-
-	Survivor->FinishOrder();
+	EndOrder();
 }
 
 void AExcursionSurvivorController::AbandonOrder(const TCHAR* Reason)
@@ -357,12 +356,38 @@ void AExcursionSurvivorController::AbandonOrder(const TCHAR* Reason)
 		TEXT("[ExcursionSurvivorController] %s gives up its order: %s"),
 		*GetNameSafe(GetPawn()), Reason);
 
+	EndOrder();
+}
+
+void AExcursionSurvivorController::EndOrder()
+{
+	// Asked while the order is still here to say what it was.
+	const bool bFollow = FollowerOrderRules::ShouldFollowAfterOrder(CurrentOrder.Action, WouldUndoOrder());
+
 	ClearOrder();
 
 	if (ControlledSurvivor.IsValid())
 	{
-		ControlledSurvivor->FinishOrder();
+		ControlledSurvivor->FinishOrder(bFollow);
 	}
+}
+
+bool AExcursionSurvivorController::WouldUndoOrder() const
+{
+	const ADoor* Door = Cast<ADoor>(CurrentOrder.OperableActor.Get());
+
+	const ACharacter* Leader = GetLeader();
+
+	if (!Door || !Leader || !Door->WouldBeUnlatchedBy(GetPawn(), Leader->GetNavAgentLocation()))
+	{
+		return false;
+	}
+
+	UE_LOG(LogNevergone, Verbose,
+		TEXT("[ExcursionSurvivorController] %s stays: the way to %s goes through %s, left latched"),
+		*GetNameSafe(GetPawn()), *GetNameSafe(Leader), *GetNameSafe(Door));
+
+	return true;
 }
 
 void AExcursionSurvivorController::ClearOrder()

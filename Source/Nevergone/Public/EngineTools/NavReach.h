@@ -18,6 +18,10 @@ namespace NevergoneNav
 	// Length of Walker's path to Goal, unset when there is none.
 	NEVERGONE_API TOptional<float> GetPathLength(const APawn* Walker, const FVector& Goal);
 
+	// The points of Walker's path to Goal, on the navmesh, empty when there
+	// is none.
+	NEVERGONE_API TArray<FVector> GetPathPoints(const APawn* Walker, const FVector& Goal);
+
 	// The navmesh point nearest to Point within Extent.
 	NEVERGONE_API bool ProjectToNavMesh(const APawn* Walker, const FVector& Point, const FVector& Extent, FVector& OutPoint);
 

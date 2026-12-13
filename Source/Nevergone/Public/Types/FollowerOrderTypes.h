@@ -15,7 +15,7 @@ enum class EFollowerCommandTarget : uint8
 	// A point of the navmesh: go there and wait.
 	Point,
 
-	// Something the follower knows how to use: go, use it and wait.
+	// Something the follower knows how to use: go and use it.
 	Operable,
 
 	// The follower: follow again.
@@ -47,7 +47,7 @@ enum class EFollowerAction : uint8
 // ---------------------------------------------------------------------------
 struct FFollowerOrder
 {
-	// Go to Location and wait, or go to OperableActor, use it and wait.
+	// Go to Location and wait, or go to OperableActor and do Action there.
 	bool bOperate = false;
 
 	// The point to go to. Unused when bOperate: the use point is asked again
@@ -105,4 +105,10 @@ namespace FollowerOrderRules
 	// Whether the device already is as the order wants it. True too for an
 	// action that is not about a device.
 	NEVERGONE_API bool IsSwitchActionDone(bool bIsOn, EFollowerAction Action);
+
+	// Whether the follower goes back to following once an order is over, done
+	// or not. Only an order with something to do there does: one with nothing
+	// but to be there is an order to wait. Nor when following would undo it
+	// (bWouldUndoOrder).
+	NEVERGONE_API bool ShouldFollowAfterOrder(EFollowerAction Action, bool bWouldUndoOrder);
 }

@@ -22,7 +22,7 @@ class UStaticMeshComponent;
 // Releasing gives it:
 //   - the follower itself: it follows again;
 //   - something it knows how to use (IFollowerOperable): it goes there, uses
-//     it and waits;
+//     it and follows again (waits when there is nothing to do to it);
 //   - anywhere else: it goes to the navmesh point below the aim and waits.
 // Without a marker there is nothing to order and releasing does nothing.
 // Only what the follower can walk to is a target, so the marker never

@@ -38,28 +38,59 @@ namespace
 	}
 }
 
+namespace
+{
+	// Walker's whole path to Goal, null when there is none.
+	FNavPathSharedPtr FindWholePath(const APawn* Walker, const FVector& Goal)
+	{
+		UNavigationSystemV1* NavSys = nullptr;
+
+		const ANavigationData* NavData = GetNavData(Walker, NavSys);
+
+		if (!NavData)
+		{
+			return nullptr;
+		}
+
+		FPathFindingQuery Query(Walker, *NavData, Walker->GetNavAgentLocation(), Goal);
+		Query.SetAllowPartialPaths(false);
+
+		const FPathFindingResult Result = NavSys->FindPathSync(Walker->GetNavAgentPropertiesRef(), Query);
+
+		if (!Result.IsSuccessful() || Result.IsPartial())
+		{
+			return nullptr;
+		}
+
+		return Result.Path;
+	}
+}
+
 TOptional<float> NevergoneNav::GetPathLength(const APawn* Walker, const FVector& Goal)
 {
-	UNavigationSystemV1* NavSys = nullptr;
+	const FNavPathSharedPtr Path = FindWholePath(Walker, Goal);
 
-	const ANavigationData* NavData = GetNavData(Walker, NavSys);
-
-	if (!NavData)
+	if (!Path.IsValid())
 	{
 		return {};
 	}
 
-	FPathFindingQuery Query(Walker, *NavData, Walker->GetNavAgentLocation(), Goal);
-	Query.SetAllowPartialPaths(false);
+	return static_cast<float>(Path->GetLength());
+}
 
-	const FPathFindingResult Result = NavSys->FindPathSync(Walker->GetNavAgentPropertiesRef(), Query);
+TArray<FVector> NevergoneNav::GetPathPoints(const APawn* Walker, const FVector& Goal)
+{
+	TArray<FVector> Points;
 
-	if (!Result.IsSuccessful() || Result.IsPartial() || !Result.Path.IsValid())
+	if (const FNavPathSharedPtr Path = FindWholePath(Walker, Goal))
 	{
-		return {};
+		for (const FNavPathPoint& Point : Path->GetPathPoints())
+		{
+			Points.Add(Point.Location);
+		}
 	}
 
-	return static_cast<float>(Result.Path->GetLength());
+	return Points;
 }
 
 bool NevergoneNav::ProjectToNavMesh(const APawn* Walker, const FVector& Point, const FVector& Extent, FVector& OutPoint)

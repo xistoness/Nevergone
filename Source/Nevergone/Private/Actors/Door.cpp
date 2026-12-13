@@ -610,7 +610,7 @@ void ADoor::OperateAsFollower(APawn* Follower, EFollowerAction Action)
 {
     if (Action != EFollowerAction::None && DoorRules::IsFollowerActionDone(CurrentState, Action))
     {
-        UE_LOG(LogTemp, Verbose, TEXT("[Door] '%s' is %s already; follower '%s' only waits."),
+        UE_LOG(LogTemp, Verbose, TEXT("[Door] '%s' is %s already; follower '%s' leaves it."),
             *GetName(), *UEnum::GetValueAsString(CurrentState), *GetNameSafe(Follower));
 
         return;
@@ -864,6 +864,36 @@ bool ADoor::BlocksCaptureBetween(const FVector& From, const FVector& To) const
         BoxTransform.InverseTransformPositionNoScale(From),
         BoxTransform.InverseTransformPositionNoScale(To),
         DoorCollisionBox->GetScaledBoxExtent());
+}
+
+bool ADoor::WouldBeUnlatchedBy(const APawn* Walker, const FVector& Goal) const
+{
+    if (!IsLatched() || !IsOnLatchSide(Walker))
+    {
+        return false;
+    }
+
+    const TArray<FVector> Points = NevergoneNav::GetPathPoints(Walker, Goal);
+
+    if (Points.Num() < 2)
+    {
+        return false;
+    }
+
+    // Path points lie on the floor, at or under the bottom of the box: judged
+    // at the height of the walker's middle.
+    const FVector Lift(0.f, 0.f, Walker->GetActorLocation().Z - Walker->GetNavAgentLocation().Z);
+
+    for (int32 Index = 1; Index < Points.Num(); ++Index)
+    {
+        // The same doorway test as a capture: the door shut between the two.
+        if (BlocksCaptureBetween(Points[Index - 1] + Lift, Points[Index] + Lift))
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 ADoor* ADoor::FindClosedDoorBetween(const UWorld* World, const FVector& From, const FVector& To)

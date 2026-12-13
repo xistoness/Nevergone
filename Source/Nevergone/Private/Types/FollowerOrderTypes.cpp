@@ -51,3 +51,8 @@ bool FollowerOrderRules::IsSwitchActionDone(bool bIsOn, EFollowerAction Action)
 		return true;
 	}
 }
+
+bool FollowerOrderRules::ShouldFollowAfterOrder(EFollowerAction Action, bool bWouldUndoOrder)
+{
+	return Action != EFollowerAction::None && !bWouldUndoOrder;
+}

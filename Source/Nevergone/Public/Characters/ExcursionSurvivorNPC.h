@@ -25,7 +25,8 @@ enum class EExcursionSurvivorState : uint8
 	Waiting,
 
 	// Recruited and carrying out an order (go there, go and use that). Ends
-	// in Waiting, done or not.
+	// in Following after something to do, in Waiting after an order to be
+	// somewhere (FollowerOrderRules::ShouldFollowAfterOrder), done or not.
 	Ordered,
 
 	// Caught by an enemy, or died with the player. No longer a survivor
@@ -85,9 +86,9 @@ public:
 	// recruitment.
 	void GiveOrder(const FFollowerOrder& Order);
 
-	// The order is over, done or not: waits where it stands. Called by the
-	// controller.
-	void FinishOrder();
+	// The order is over, done or not: follows again, or waits where it
+	// stands. Called by the controller.
+	void FinishOrder(bool bFollow);
 
 	// Called by UExcursionEncounterSubsystem when an enemy catches the
 	// survivor or the player dies. Leaves exploration mode, so the body

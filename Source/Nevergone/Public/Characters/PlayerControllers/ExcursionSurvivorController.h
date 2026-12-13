@@ -37,9 +37,10 @@ enum class EExcursionSurvivorState : uint8;
 //
 // While Ordered it walks to the point of the order, or to the use point of
 // what it was sent to work (IFollowerOperable), in the stance the player had
-// when giving the order, instead of mimicking. Once there it uses the thing,
-// once, and waits. An order that cannot be carried out (no way there, the
-// thing gone) ends in the same wait, where the follower stands.
+// when giving the order, instead of mimicking. An order to a point ends in a
+// wait there. An order to do something (the thing, once) ends in following
+// again, done or not: no way there, the thing gone. Except when following
+// would undo it, a door left latched on the way to the player: it waits.
 //
 // The follower never stands still in a doorway: the doorway is carved out of
 // the navmesh, and a path started from there can begin on either side of the
@@ -126,11 +127,18 @@ private:
 	// Requests the order's move. False when there is no way there.
 	bool StartOrderMove();
 
-	// At the end of the order's move: uses what it was sent to use, then waits.
+	// At the end of the order's move: uses what it was sent to use, and ends
+	// the order.
 	void CompleteOrder();
 
-	// Ends the order without carrying it out; the follower waits.
+	// Ends the order without carrying it out.
 	void AbandonOrder(const TCHAR* Reason);
+
+	// Leaves the order behind: follows again or waits.
+	void EndOrder();
+
+	// Whether following again would take off the latch the order left on.
+	bool WouldUndoOrder() const;
 
 	void ClearOrder();
 

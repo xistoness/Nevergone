@@ -129,6 +129,27 @@ bool FNevergoneFollowerOrderSwitchTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneFollowerOrderAfterTest, "Nevergone.Excursion.FollowerOrder.After",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneFollowerOrderAfterTest::RunTest(const FString& Parameters)
+{
+	using namespace FollowerOrderRules;
+
+	// Something to do there: done, it follows again.
+	for (const EFollowerAction Action : { EFollowerAction::SwitchOn, EFollowerAction::SwitchOff,
+		EFollowerAction::CloseDoor, EFollowerAction::LatchDoor, EFollowerAction::UnlatchDoor })
+	{
+		TestTrue(TEXT("An action order ends in following"), ShouldFollowAfterOrder(Action, false));
+		TestFalse(TEXT("Unless following would undo it"), ShouldFollowAfterOrder(Action, true));
+	}
+
+	// A point, or a door with nothing to do to it: an order to wait there.
+	TestFalse(TEXT("Nothing but being there: waits"), ShouldFollowAfterOrder(EFollowerAction::None, false));
+
+	return true;
+}
+
 // A recruited state left out of IsRecruited is invisible to the enemies. Goes
 // through the enum, so a state added later fails here until it is decided.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneFollowerOrderRecruitedTest, "Nevergone.Excursion.FollowerOrder.Recruited",

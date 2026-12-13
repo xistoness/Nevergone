@@ -121,11 +121,11 @@ void AExcursionSurvivorNPC::GiveOrder(const FFollowerOrder& Order)
 	OnOrderGiven.Broadcast(this, Order);
 }
 
-void AExcursionSurvivorNPC::FinishOrder()
+void AExcursionSurvivorNPC::FinishOrder(bool bFollow)
 {
 	if (SurvivorState == EExcursionSurvivorState::Ordered)
 	{
-		SetSurvivorState(EExcursionSurvivorState::Waiting);
+		SetSurvivorState(bFollow ? EExcursionSurvivorState::Following : EExcursionSurvivorState::Waiting);
 	}
 }
 
