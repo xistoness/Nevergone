@@ -19,7 +19,7 @@ class UStaticMeshComponent;
 // screen follows. Placed by hand, one per building.
 //
 // Survivors count as rescued only if they are following at that moment: one
-// left waiting inside stays inside.
+// waiting or carrying out an order stays inside.
 //
 // Component layout mirrors ADoor:
 //   Root (USceneComponent)

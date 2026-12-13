@@ -6,6 +6,7 @@
 #include "AIController.h"
 #include "EngineTools/AINavLinks.h"
 #include "Interfaces/DoorAgent.h"
+#include "Types/FollowerOrderTypes.h"
 #include "ExcursionSurvivorController.generated.h"
 
 class ACharacter;
@@ -17,8 +18,8 @@ enum class EExcursionSurvivorState : uint8;
 // ---------------------------------------------------------------------------
 // AExcursionSurvivorController
 //
-// The brain of a rescued survivor. It only acts while the survivor is
-// Following, and does two things:
+// The brain of a rescued survivor. While the survivor is Following, it does
+// two things:
 //
 //   Follow  Walks toward the player-controlled survivor and stops at
 //           StopDistance. Starts again only past ResumeDistance, so small
@@ -32,7 +33,13 @@ enum class EExcursionSurvivorState : uint8;
 //
 // While Waiting the follower stops, keeps the stance it had and lets go of
 // the sprint. Stamina and panting belong to its own component and keep
-// working in both states.
+// working in every state.
+//
+// While Ordered it walks to the point of the order, or to the use point of
+// what it was sent to work (IFollowerOperable), in the stance the player had
+// when giving the order, instead of mimicking. Once there it uses the thing,
+// once, and waits. An order that cannot be carried out (no way there, the
+// thing gone) ends in the same wait, where the follower stands.
 //
 // The follower never stands still in a doorway: the doorway is carved out of
 // the navmesh, and a path started from there can begin on either side of the
@@ -87,9 +94,52 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Survivor AI", meta = (ClampMin = "0.0"))
 	float MimicDelaySeconds = 0.3f;
 
+	// How close to the point of an order the follower gets.
+	UPROPERTY(EditDefaultsOnly, Category = "Survivor AI", meta = (ClampMin = "1.0"))
+	float OrderAcceptanceRadius = 20.0f;
+
 private:
 
 	void HandleSurvivorStateChanged(AExcursionSurvivorNPC* Survivor, EExcursionSurvivorState NewState);
+
+	// --- Orders ---
+
+	enum class EOrderPhase : uint8
+	{
+		None,
+
+		// Given, not walking for it yet: it may be crossing a doorway.
+		Pending,
+
+		// Its move was requested.
+		Moving,
+	};
+
+	void HandleOrderGiven(AExcursionSurvivorNPC* Survivor, const FFollowerOrder& Order);
+
+	void TickOrder();
+
+	// Requests the order's move. False when there is no way there.
+	bool StartOrderMove();
+
+	// At the end of the order's move: uses what it was sent to use, then waits.
+	void CompleteOrder();
+
+	// Ends the order without carrying it out; the follower waits.
+	void AbandonOrder(const TCHAR* Reason);
+
+	void ClearOrder();
+
+	// Stops now, or once out of the doorway it is crossing.
+	void StopOutsideDoorway();
+
+	FFollowerOrder CurrentOrder;
+
+	EOrderPhase OrderPhase = EOrderPhase::None;
+
+	FAIRequestID OrderMoveRequest;
+
+	bool bOrderMoveSucceeded = false;
 
 	void TickFollow(ACharacter* Leader);
 

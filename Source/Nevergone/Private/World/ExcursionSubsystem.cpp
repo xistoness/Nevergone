@@ -178,7 +178,7 @@ void UExcursionSubsystem::EndExcursion(EExcursionEndReason Reason)
 			else if (It->IsRecruited())
 			{
 				UE_LOG(LogNevergone, Log,
-					TEXT("[ExcursionSubsystem] %s was left waiting inside; not rescued"), *GetNameSafe(*It));
+					TEXT("[ExcursionSubsystem] %s was not following and is left inside; not rescued"), *GetNameSafe(*It));
 			}
 		}
 	}

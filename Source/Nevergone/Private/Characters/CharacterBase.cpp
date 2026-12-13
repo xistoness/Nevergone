@@ -10,6 +10,7 @@
 #include "GameInstance/SaveKeys.h"
 #include "ActorComponents/BattleModeComponent.h"
 #include "ActorComponents/ExplorationModeComponent.h"
+#include "ActorComponents/ExcursionCommandComponent.h"
 #include "ActorComponents/ExcursionThrowComponent.h"
 #include "ActorComponents/MyAbilitySystemComponent.h"
 
@@ -43,6 +44,7 @@ ACharacterBase::ACharacterBase()
 	ExplorationMode = CreateDefaultSubobject<UExplorationModeComponent>(TEXT("ExplorationMode"));
 	BattleMode      = CreateDefaultSubobject<UBattleModeComponent>(TEXT("BattleMode"));
 	ThrowComponent  = CreateDefaultSubobject<UExcursionThrowComponent>(TEXT("ThrowComponent"));
+	CommandComponent = CreateDefaultSubobject<UExcursionCommandComponent>(TEXT("CommandComponent"));
 	AbilitySystemComponent = CreateDefaultSubobject<UMyAbilitySystemComponent>(TEXT("AbilitySystem"));
 	
 	

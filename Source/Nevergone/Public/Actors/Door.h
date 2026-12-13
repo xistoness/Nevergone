@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "AITypes.h"
 #include "GameFramework/Actor.h"
+#include "Interfaces/FollowerOperable.h"
 #include "Interfaces/Interactable.h"
 #include "Interfaces/SaveParticipant.h"
 #include "Types/DoorTypes.h"
@@ -29,6 +30,8 @@ class UPathFollowingComponent;
 // Implements:
 //   - IInteractable    — the player's interact: unlock with the key, open,
 //                        close; held on the latch side, the latch.
+//   - IFollowerOperable — a follower ordered to the door: closes it, works
+//                        the latch (DoorRules::ResolveFollowerOrder).
 //   - ISaveParticipant — persists the bIsUnlocked flag via SaveableComponent.
 //
 // State machine (the door stays as it was left):
@@ -53,7 +56,8 @@ class UPathFollowingComponent;
 // Player and AI share TryOpen / TryClose. The player reaches them through
 // Interact, which is also the only path that spends the party's key and
 // works the latch (DoorRules::ResolveInteraction). AI reaches them through
-// the nav link and never calls Interact.
+// the nav link and never calls Interact; a follower ordered to the door
+// works it through IFollowerOperable.
 //
 // AI navigation: the navmesh stays static and the collision box carves the
 // doorway out of it. DoorNavLink is a smart link across the carve. When an
@@ -100,6 +104,7 @@ class UPathFollowingComponent;
 UCLASS(Blueprintable)
 class NEVERGONE_API ADoor : public AActor,
                             public IInteractable,
+                            public IFollowerOperable,
                             public ISaveParticipant
 {
     GENERATED_BODY()
@@ -116,6 +121,17 @@ public:
     // Holding interact works the latch, from the latch side only.
     virtual bool CanInteractHold(const AActor* Interactor) const override;
     virtual void InteractHold(AActor* Interactor) override;
+
+    // -----------------------------------------------------------------------
+    // IFollowerOperable
+    // -----------------------------------------------------------------------
+    virtual bool CanFollowerOperate(const APawn* Follower) const override;
+
+    // The nav link end on the side Follower is on: the one it reaches
+    // without crossing the door.
+    virtual bool GetFollowerUsePoint(const APawn* Follower, FVector& OutPoint) const override;
+
+    virtual void OperateAsFollower(APawn* Follower) override;
 
     // -----------------------------------------------------------------------
     // ISaveParticipant
@@ -376,7 +392,7 @@ private:
     // Internal — state transitions
     // -----------------------------------------------------------------------
 
-    // Carries out what the player's interact resolved to.
+    // Carries out what the player's interact or a follower's order resolved to.
     void ApplyInteraction(EDoorInteraction Interaction, AActor* Interactor);
 
     void HandleKeyInteraction(AActor* Interactor);

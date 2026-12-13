@@ -18,6 +18,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineTools/CollisionChannels.h"
+#include "EngineTools/NavReach.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
 #include "GameInstance/SaveKeys.h"
@@ -30,6 +31,7 @@
 #include "Serialization/MemoryWriter.h"
 #include "Serialization/ObjectAndNameAsStringProxyArchive.h"
 #include "TimerManager.h"
+#include "Types/FollowerOrderTypes.h"
 #include "Widgets/ExplorationPromptWidget.h"
 #include "World/ExcursionNoiseSubsystem.h"
 #include "World/InventorySubsystem.h"
@@ -531,6 +533,56 @@ void ADoor::InteractHold(AActor* Interactor)
         *GetNameSafe(Interactor));
 
     ApplyInteraction(DoorRules::ResolveInteraction(CurrentState, IsOnLatchSide(Interactor), /*bHold=*/true), Interactor);
+}
+
+// ===========================================================================
+// IFollowerOperable
+// ===========================================================================
+
+bool ADoor::CanFollowerOperate(const APawn* Follower) const
+{
+    return DoorRules::CanFollowerOperate(CurrentState);
+}
+
+bool ADoor::GetFollowerUsePoint(const APawn* Follower, FVector& OutPoint) const
+{
+    if (!DoorNavLink)
+    {
+        return false;
+    }
+
+    // By path, not by which half of the space the follower is in: from
+    // another room the door plane says nothing about its side. The far end
+    // is always the longer walk, around or through the door.
+    const FVector Ends[2] = { DoorNavLink->GetStartPoint(), DoorNavLink->GetEndPoint() };
+
+    const TOptional<float> Lengths[2] =
+    {
+        NevergoneNav::GetPathLength(Follower, Ends[0]),
+        NevergoneNav::GetPathLength(Follower, Ends[1]),
+    };
+
+    const int32 Nearest = FollowerOrderRules::PickShortestPath(Lengths);
+
+    if (Nearest == INDEX_NONE)
+    {
+        return false;
+    }
+
+    OutPoint = Ends[Nearest];
+
+    return true;
+}
+
+void ADoor::OperateAsFollower(APawn* Follower)
+{
+    const EDoorInteraction Interaction = DoorRules::ResolveFollowerOrder(CurrentState, IsOnLatchSide(Follower));
+
+    UE_LOG(LogTemp, Verbose, TEXT("[Door] '%s' worked by follower '%s': state=%s, action=%s"),
+        *GetName(), *GetNameSafe(Follower),
+        *UEnum::GetValueAsString(CurrentState), *UEnum::GetValueAsString(Interaction));
+
+    ApplyInteraction(Interaction, Follower);
 }
 
 void ADoor::ApplyInteraction(EDoorInteraction Interaction, AActor* Interactor)

@@ -147,6 +147,16 @@ namespace DoorRules
 	// open door first. A hold that cannot do anything acts as a tap.
 	NEVERGONE_API EDoorInteraction ResolveInteraction(EDoorState State, bool bOnLatchSide, bool bHold);
 
+	// What a follower ordered to a door does there. It secures the door:
+	// closes it when open, and puts the latch on from the latch side. Sent
+	// again to a latched door, it takes the latch off and leaves it closed.
+	// None means there is nothing to do but wait at the door.
+	NEVERGONE_API EDoorInteraction ResolveFollowerOrder(EDoorState State, bool bOnLatchSide);
+
+	// Whether ordering a follower to the door means anything: a broken door
+	// never closes again, and a locked key door is a wall for AI.
+	NEVERGONE_API bool CanFollowerOperate(EDoorState State);
+
 	// +1 or -1: the yaw direction that swings the leaf to the side of the
 	// doorway opposite the opener, so it never swings into them.
 	//   OpenerSide       the opener's distance along Axis from the doorway (signed)

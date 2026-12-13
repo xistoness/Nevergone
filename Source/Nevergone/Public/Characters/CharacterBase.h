@@ -16,6 +16,7 @@ class UCharacterModeComponent;
 class UExplorationModeComponent;
 class UBattleModeComponent;
 class UExcursionThrowComponent;
+class UExcursionCommandComponent;
 class UUnitStatsComponent;
 class UMyAbilitySystemComponent;
 class UFloatingCombatTextWidget;
@@ -113,6 +114,10 @@ protected:
 	// Distraction throwing during excursions. Driven by ExplorationMode.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Excursion")
 	TObjectPtr<UExcursionThrowComponent> ThrowComponent;
+
+	// Ordering the follower during excursions. Driven by ExplorationMode.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Excursion")
+	TObjectPtr<UExcursionCommandComponent> CommandComponent;
 	
 	UPROPERTY()
 	UCharacterModeComponent* ActiveMode;

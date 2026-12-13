@@ -8,11 +8,13 @@
 #include "ActorComponents/InteractableComponent.h"
 #include "Audio/AudioSubsystem.h"
 #include "Data/NoiseDefinition.h"
+#include "EngineTools/NavReach.h"
 #include "World/ExcursionNoiseSubsystem.h"
 
 #include "Components/AudioComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/GameInstance.h"
+#include "GameFramework/Pawn.h"
 #include "Sound/SoundBase.h"
 
 AExcursionDevice::AExcursionDevice()
@@ -107,6 +109,20 @@ void AExcursionDevice::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void AExcursionDevice::Interact_Implementation(AActor* Interactor)
 {
 	Toggle(Interactor);
+}
+
+// ===========================================================================
+// IFollowerOperable
+// ===========================================================================
+
+bool AExcursionDevice::GetFollowerUsePoint(const APawn* Follower, FVector& OutPoint) const
+{
+	return NevergoneNav::FindUsePointBeside(Follower, this, DeviceMesh->Bounds, OutPoint);
+}
+
+void AExcursionDevice::OperateAsFollower(APawn* Follower)
+{
+	Toggle(Follower);
 }
 
 // ===========================================================================

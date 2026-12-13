@@ -2,6 +2,7 @@
 
 
 #include "ActorComponents/ExplorationModeComponent.h"
+#include "ActorComponents/ExcursionCommandComponent.h"
 #include "ActorComponents/ExcursionThrowComponent.h"
 
 #include "Nevergone.h"
@@ -58,10 +59,7 @@ void UExplorationModeComponent::ExitMode()
 
 	bInputSuspended = false;
 
-	if (UExcursionThrowComponent* Throw = GetThrowComponent())
-	{
-		Throw->CancelAim();
-	}
+	CancelHeldAims();
 
 	CancelInteractHold();
 
@@ -255,6 +253,12 @@ void UExplorationModeComponent::CancelInteractHold()
 
 void UExplorationModeComponent::Input_ThrowPressed()
 {
+	// One aim at a time: the first one held wins.
+	if (const UExcursionCommandComponent* Command = GetCommandComponent(); Command && Command->IsAiming())
+	{
+		return;
+	}
+
 	if (UExcursionThrowComponent* Throw = GetThrowComponent())
 	{
 		Throw->BeginAim();
@@ -269,8 +273,36 @@ void UExplorationModeComponent::Input_ThrowReleased()
 	}
 }
 
+void UExplorationModeComponent::Input_CommandPressed()
+{
+	// One aim at a time: the first one held wins.
+	if (const UExcursionThrowComponent* Throw = GetThrowComponent(); Throw && (Throw->IsAiming() || Throw->IsRingOpen()))
+	{
+		return;
+	}
+
+	if (UExcursionCommandComponent* Command = GetCommandComponent())
+	{
+		Command->BeginAim();
+	}
+}
+
+void UExplorationModeComponent::Input_CommandReleased()
+{
+	if (UExcursionCommandComponent* Command = GetCommandComponent())
+	{
+		Command->ReleaseAim();
+	}
+}
+
 void UExplorationModeComponent::Input_ToolRingPressed()
 {
+	// The ring ends an aim in progress, the throw's and the command's.
+	if (UExcursionCommandComponent* Command = GetCommandComponent())
+	{
+		Command->CancelAim();
+	}
+
 	if (UExcursionThrowComponent* Throw = GetThrowComponent())
 	{
 		Throw->OpenRing();
@@ -308,6 +340,26 @@ UExcursionThrowComponent* UExplorationModeComponent::GetThrowComponent() const
 	return Owner ? Owner->FindComponentByClass<UExcursionThrowComponent>() : nullptr;
 }
 
+UExcursionCommandComponent* UExplorationModeComponent::GetCommandComponent() const
+{
+	const AActor* Owner = GetOwner();
+
+	return Owner ? Owner->FindComponentByClass<UExcursionCommandComponent>() : nullptr;
+}
+
+void UExplorationModeComponent::CancelHeldAims()
+{
+	if (UExcursionThrowComponent* Throw = GetThrowComponent())
+	{
+		Throw->CancelAim();
+	}
+
+	if (UExcursionCommandComponent* Command = GetCommandComponent())
+	{
+		Command->CancelAim();
+	}
+}
+
 void UExplorationModeComponent::SetInputSuspended(bool bSuspended)
 {
 	if (bInputSuspended == bSuspended)
@@ -325,11 +377,8 @@ void UExplorationModeComponent::SetInputSuspended(bool bSuspended)
 		SetSprinting(false);
 
 		// Same for a held aim: its release would never arrive, and a screen
-		// or a capture is no moment to throw.
-		if (UExcursionThrowComponent* Throw = GetThrowComponent())
-		{
-			Throw->CancelAim();
-		}
+		// or a capture is no moment to throw or to give an order.
+		CancelHeldAims();
 
 		CancelInteractHold();
 

@@ -11,6 +11,7 @@
 #include "InputAction.h"
 #include "Widgets/ExcursionResultWidget.h"
 #include "World/ExcursionSubsystem.h"
+#include "ActorComponents/ExcursionCommandComponent.h"
 #include "ActorComponents/ExcursionThrowComponent.h"
 #include "ActorComponents/ExplorationModeComponent.h"
 #include "ActorComponents/PauseMenuComponent.h"
@@ -73,6 +74,15 @@ void AExplorationPlayerController::SetupInputComponent()
         EIC->BindAction(ThrowInput, ETriggerEvent::Started, this, &AExplorationPlayerController::OnThrowStart);
         EIC->BindAction(ThrowInput, ETriggerEvent::Completed, this, &AExplorationPlayerController::OnThrowStop);
         EIC->BindAction(ThrowInput, ETriggerEvent::Canceled, this, &AExplorationPlayerController::OnThrowStop);
+    }
+
+    if (CommandInput)
+    {
+        // Canceled as well as Completed, like the throw: the aim must not
+        // stay open once the button is no longer held.
+        EIC->BindAction(CommandInput, ETriggerEvent::Started, this, &AExplorationPlayerController::OnCommandStart);
+        EIC->BindAction(CommandInput, ETriggerEvent::Completed, this, &AExplorationPlayerController::OnCommandStop);
+        EIC->BindAction(CommandInput, ETriggerEvent::Canceled, this, &AExplorationPlayerController::OnCommandStop);
     }
 
     if (ToolRingInput)
@@ -406,6 +416,22 @@ void AExplorationPlayerController::OnThrowStop()
     if (IExplorationInputReceiver* Actions = GetInputReceiver())
     {
         Actions->Input_ThrowReleased();
+    }
+}
+
+void AExplorationPlayerController::OnCommandStart()
+{
+    if (IExplorationInputReceiver* Actions = GetInputReceiver())
+    {
+        Actions->Input_CommandPressed();
+    }
+}
+
+void AExplorationPlayerController::OnCommandStop()
+{
+    if (IExplorationInputReceiver* Actions = GetInputReceiver())
+    {
+        Actions->Input_CommandReleased();
     }
 }
 
@@ -991,6 +1017,12 @@ void AExplorationPlayerController::UnbindThrowWidgets()
         if (UExcursionThrowComponent* Throw = HeldPawn->FindComponentByClass<UExcursionThrowComponent>())
         {
             Throw->CancelAim();
+        }
+
+        // Same for a command aim: its release would never arrive.
+        if (UExcursionCommandComponent* Command = HeldPawn->FindComponentByClass<UExcursionCommandComponent>())
+        {
+            Command->CancelAim();
         }
     }
 

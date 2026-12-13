@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Characters/DialogueNPC.h"
+#include "Types/FollowerOrderTypes.h"
 #include "ExcursionSurvivorNPC.generated.h"
 
 class AExcursionSurvivorNPC;
@@ -23,6 +24,10 @@ enum class EExcursionSurvivorState : uint8
 	// Recruited and told to hold position.
 	Waiting,
 
+	// Recruited and carrying out an order (go there, go and use that). Ends
+	// in Waiting, done or not.
+	Ordered,
+
 	// Caught by an enemy, or died with the player. No longer a survivor
 	// body: enemies ignore it and the excursion does not count it.
 	Dead,
@@ -31,13 +36,18 @@ enum class EExcursionSurvivorState : uint8
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnExcursionSurvivorStateChanged,
 	AExcursionSurvivorNPC* /*Survivor*/, EExcursionSurvivorState /*NewState*/);
 
+// A new order, also when it replaces one still being carried out.
+DECLARE_MULTICAST_DELEGATE_TwoParams(FOnExcursionSurvivorOrderGiven,
+	AExcursionSurvivorNPC* /*Survivor*/, const FFollowerOrder& /*Order*/);
+
 // ---------------------------------------------------------------------------
 // AExcursionSurvivorNPC
 //
 // A survivor found inside the building. Talks through the regular dialogue
 // flow, and a choice carrying the FollowPlayer effect recruits them. Once
 // recruited, interacting again toggles between following and waiting
-// without opening a dialogue.
+// without opening a dialogue, and the player can order them around
+// (UExcursionCommandComponent).
 //
 // Inherits ACharacterBase through ADialogueNPC on purpose: the survivor gets
 // the same UExplorationModeComponent as the player, so speeds, crouched
@@ -63,8 +73,21 @@ public:
 	// nothing once the survivor is already recruited.
 	void Recruit();
 
-	// Following <-> Waiting. Ignored before recruitment.
+	// Following <-> Waiting. In the middle of an order, drops it and follows.
+	// Ignored before recruitment.
 	void ToggleFollow();
+
+	// Drops whatever it was told to do and follows. Ignored before
+	// recruitment.
+	void FollowAgain();
+
+	// Carries out Order, replacing the one in progress. Ignored before
+	// recruitment.
+	void GiveOrder(const FFollowerOrder& Order);
+
+	// The order is over, done or not: waits where it stands. Called by the
+	// controller.
+	void FinishOrder();
 
 	// Called by UExcursionEncounterSubsystem when an enemy catches the
 	// survivor or the player dies. Leaves exploration mode, so the body
@@ -75,14 +98,20 @@ public:
 
 	const FText& GetDisplayName() const { return DisplayName; }
 
-	// Recruited and alive: following or waiting.
-	bool IsRecruited() const
+	// Recruited and alive: following, waiting or carrying out an order. A
+	// state missing here is invisible to the enemies.
+	static bool IsRecruitedState(EExcursionSurvivorState State)
 	{
-		return SurvivorState == EExcursionSurvivorState::Following ||
-			SurvivorState == EExcursionSurvivorState::Waiting;
+		return State == EExcursionSurvivorState::Following ||
+			State == EExcursionSurvivorState::Waiting ||
+			State == EExcursionSurvivorState::Ordered;
 	}
 
+	bool IsRecruited() const { return IsRecruitedState(SurvivorState); }
+
 	FOnExcursionSurvivorStateChanged OnSurvivorStateChanged;
+
+	FOnExcursionSurvivorOrderGiven OnOrderGiven;
 
 	// --- Survivor bodies ---
 	//

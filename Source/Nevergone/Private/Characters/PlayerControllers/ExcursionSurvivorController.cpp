@@ -6,6 +6,7 @@
 #include "ActorComponents/ExplorationModeComponent.h"
 #include "Actors/Door.h"
 #include "Characters/ExcursionSurvivorNPC.h"
+#include "Interfaces/FollowerOperable.h"
 
 #include "GameFramework/Character.h"
 #include "Kismet/GameplayStatics.h"
@@ -41,6 +42,7 @@ void AExcursionSurvivorController::OnPossess(APawn* InPawn)
 	}
 
 	ControlledSurvivor->OnSurvivorStateChanged.AddUObject(this, &AExcursionSurvivorController::HandleSurvivorStateChanged);
+	ControlledSurvivor->OnOrderGiven.AddUObject(this, &AExcursionSurvivorController::HandleOrderGiven);
 
 	UE_LOG(LogNevergone, Log,
 		TEXT("[ExcursionSurvivorController] %s possessed"),
@@ -52,7 +54,10 @@ void AExcursionSurvivorController::OnUnPossess()
 	if (ControlledSurvivor.IsValid())
 	{
 		ControlledSurvivor->OnSurvivorStateChanged.RemoveAll(this);
+		ControlledSurvivor->OnOrderGiven.RemoveAll(this);
 	}
+
+	ClearOrder();
 
 	StopMovement();
 
@@ -91,8 +96,19 @@ void AExcursionSurvivorController::Tick(float DeltaTime)
 			*GetNameSafe(GetPawn()));
 	}
 
-	if (!ControlledSurvivor.IsValid() ||
-		ControlledSurvivor->GetSurvivorState() != EExcursionSurvivorState::Following)
+	if (!ControlledSurvivor.IsValid())
+	{
+		return;
+	}
+
+	if (ControlledSurvivor->GetSurvivorState() == EExcursionSurvivorState::Ordered)
+	{
+		TickOrder();
+
+		return;
+	}
+
+	if (ControlledSurvivor->GetSurvivorState() != EExcursionSurvivorState::Following)
 	{
 		return;
 	}
@@ -131,6 +147,19 @@ void AExcursionSurvivorController::HandleSurvivorStateChanged(AExcursionSurvivor
 	// A stop still waiting for the nav link belonged to the previous state.
 	bStopAfterNavLink = false;
 
+	// Any other state drops the order. Its walk must not go on either: a
+	// follower called back would first finish the walk it was sent on.
+	if (NewState != EExcursionSurvivorState::Ordered && OrderPhase != EOrderPhase::None)
+	{
+		UE_LOG(LogNevergone, Verbose,
+			TEXT("[ExcursionSurvivorController] %s order cancelled"),
+			*GetNameSafe(Survivor));
+
+		ClearOrder();
+
+		StopOutsideDoorway();
+	}
+
 	switch (NewState)
 	{
 	case EExcursionSurvivorState::Following:
@@ -145,18 +174,7 @@ void AExcursionSurvivorController::HandleSurvivorStateChanged(AExcursionSurvivor
 		// Hold position in whatever stance the follower is in. A crouched
 		// follower left behind a counter stays hidden behind it. Halfway
 		// through a door, it finishes crossing first.
-		if (IsCrossingDoorway())
-		{
-			bStopAfterNavLink = true;
-
-			UE_LOG(LogNevergone, Verbose,
-				TEXT("[ExcursionSurvivorController] %s wait postponed until it is off the nav link"),
-				*GetNameSafe(Survivor));
-		}
-		else
-		{
-			StopMovement();
-		}
+		StopOutsideDoorway();
 
 		ApplyStance(Survivor->bIsCrouched, false);
 		StanceDelayLeft = 0.0f;
@@ -172,20 +190,196 @@ void AExcursionSurvivorController::HandleSurvivorStateChanged(AExcursionSurvivor
 	}
 }
 
+void AExcursionSurvivorController::StopOutsideDoorway()
+{
+	if (!IsCrossingDoorway())
+	{
+		StopMovement();
+
+		return;
+	}
+
+	bStopAfterNavLink = true;
+
+	UE_LOG(LogNevergone, Verbose,
+		TEXT("[ExcursionSurvivorController] %s stop postponed until it is off the nav link"),
+		*GetNameSafe(GetPawn()));
+}
+
+// ---------------------------------------------------------------------------
+// Orders
+// ---------------------------------------------------------------------------
+
+void AExcursionSurvivorController::HandleOrderGiven(AExcursionSurvivorNPC* Survivor, const FFollowerOrder& Order)
+{
+	if (OrderPhase != EOrderPhase::None)
+	{
+		UE_LOG(LogNevergone, Verbose,
+			TEXT("[ExcursionSurvivorController] %s order cancelled by a new one"),
+			*GetNameSafe(Survivor));
+	}
+
+	ClearOrder();
+
+	// A stop still waiting for the nav link would end the new walk: an order
+	// replacing another does not change the state.
+	bStopAfterNavLink = false;
+
+	CurrentOrder = Order;
+	OrderPhase = EOrderPhase::Pending;
+
+	UE_LOG(LogNevergone, Verbose,
+		TEXT("[ExcursionSurvivorController] %s ordered to %s (crouched %d, sprinting %d)"),
+		*GetNameSafe(Survivor),
+		Order.bOperate ? *GetNameSafe(Order.OperableActor.Get()) : *Order.Location.ToCompactString(),
+		Order.bCrouched ? 1 : 0, Order.bSprinting ? 1 : 0);
+}
+
+void AExcursionSurvivorController::TickOrder()
+{
+	// Ordered with no order to carry out: it was lost with a possession.
+	if (OrderPhase == EOrderPhase::None)
+	{
+		AbandonOrder(TEXT("the order was lost"));
+
+		return;
+	}
+
+	ApplyStance(CurrentOrder.bCrouched, CurrentOrder.bSprinting);
+
+	// Halfway through a door: neither a new walk nor the arrival counts yet.
+	if (IsCrossingDoorway())
+	{
+		return;
+	}
+
+	if (OrderPhase == EOrderPhase::Pending)
+	{
+		OrderPhase = EOrderPhase::Moving;
+
+		if (!StartOrderMove())
+		{
+			AbandonOrder(TEXT("no way there"));
+		}
+
+		return;
+	}
+
+	// Walking, or paused at a door that will not open: the follower waits
+	// there until somebody opens it or it is told something else.
+	if (GetMoveStatus() != EPathFollowingStatus::Idle)
+	{
+		return;
+	}
+
+	if (bOrderMoveSucceeded)
+	{
+		CompleteOrder();
+	}
+	else
+	{
+		AbandonOrder(TEXT("the walk was cut short"));
+	}
+}
+
+bool AExcursionSurvivorController::StartOrderMove()
+{
+	FVector Goal = CurrentOrder.Location;
+
+	if (CurrentOrder.bOperate)
+	{
+		const IFollowerOperable* Operable = Cast<IFollowerOperable>(CurrentOrder.OperableActor.Get());
+
+		// Asked again here: a follower told while crossing a door comes out
+		// on the other side of it.
+		if (!Operable || !Operable->CanFollowerOperate(GetPawn()) || !Operable->GetFollowerUsePoint(GetPawn(), Goal))
+		{
+			return false;
+		}
+	}
+
+	const EPathFollowingRequestResult::Type Result = MoveToLocation(Goal, OrderAcceptanceRadius,
+		/*bStopOnOverlap=*/false,
+		/*bUsePathfinding=*/true,
+		/*bProjectDestinationToNavigation=*/true,
+		/*bCanStrafe=*/false,
+		/*FilterClass=*/nullptr,
+		/*bAllowPartialPath=*/false);
+
+	switch (Result)
+	{
+	case EPathFollowingRequestResult::AlreadyAtGoal:
+		bOrderMoveSucceeded = true;
+		return true;
+
+	case EPathFollowingRequestResult::RequestSuccessful:
+		OrderMoveRequest = GetCurrentMoveRequestID();
+		return true;
+
+	case EPathFollowingRequestResult::Failed:
+	default:
+		return false;
+	}
+}
+
+void AExcursionSurvivorController::CompleteOrder()
+{
+	AExcursionSurvivorNPC* Survivor = ControlledSurvivor.Get();
+
+	if (CurrentOrder.bOperate)
+	{
+		IFollowerOperable* Operable = Cast<IFollowerOperable>(CurrentOrder.OperableActor.Get());
+
+		// It may have changed on the way: broken down, for a door.
+		if (!Operable || !Operable->CanFollowerOperate(Survivor))
+		{
+			AbandonOrder(TEXT("it can no longer be used"));
+
+			return;
+		}
+
+		Operable->OperateAsFollower(Survivor);
+	}
+
+	UE_LOG(LogNevergone, Verbose,
+		TEXT("[ExcursionSurvivorController] %s order done (%s)"),
+		*GetNameSafe(Survivor),
+		CurrentOrder.bOperate ? *GetNameSafe(CurrentOrder.OperableActor.Get()) : TEXT("at the point"));
+
+	ClearOrder();
+
+	Survivor->FinishOrder();
+}
+
+void AExcursionSurvivorController::AbandonOrder(const TCHAR* Reason)
+{
+	UE_LOG(LogNevergone, Verbose,
+		TEXT("[ExcursionSurvivorController] %s gives up its order: %s"),
+		*GetNameSafe(GetPawn()), Reason);
+
+	ClearOrder();
+
+	if (ControlledSurvivor.IsValid())
+	{
+		ControlledSurvivor->FinishOrder();
+	}
+}
+
+void AExcursionSurvivorController::ClearOrder()
+{
+	CurrentOrder = FFollowerOrder();
+	OrderPhase = EOrderPhase::None;
+	OrderMoveRequest = FAIRequestID::InvalidRequest;
+	bOrderMoveSucceeded = false;
+}
+
 void AExcursionSurvivorController::RefreshLeader(ACharacter* Leader)
 {
 	// A running move targets the previous leader. Halfway through a door,
 	// it stops once across.
 	if (CachedLeader.IsValid())
 	{
-		if (IsCrossingDoorway())
-		{
-			bStopAfterNavLink = true;
-		}
-		else
-		{
-			StopMovement();
-		}
+		StopOutsideDoorway();
 	}
 
 	CachedLeader = Leader;
@@ -254,6 +448,11 @@ void AExcursionSurvivorController::HandleDoorCrossing(ADoor* Door, const FVector
 void AExcursionSurvivorController::OnMoveCompleted(FAIRequestID RequestID, const FPathFollowingResult& Result)
 {
 	Super::OnMoveCompleted(RequestID, Result);
+
+	if (OrderMoveRequest.IsValid() && RequestID == OrderMoveRequest)
+	{
+		bOrderMoveSucceeded = Result.IsSuccess();
+	}
 
 	DoorwayCrossing.HandleMoveCompleted(*this, RequestID, Result);
 }

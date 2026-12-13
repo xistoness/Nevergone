@@ -12,6 +12,7 @@ class UCharacterMovementComponent;
 class UInteractableComponent;
 class UNoiseDefinition;
 class UExcursionThrowComponent;
+class UExcursionCommandComponent;
 
 // ---------------------------------------------------------------------------
 // UExplorationModeComponent
@@ -53,6 +54,8 @@ public:
 	virtual void Input_InteractReleased() override;
 	virtual void Input_ThrowPressed() override;
 	virtual void Input_ThrowReleased() override;
+	virtual void Input_CommandPressed() override;
+	virtual void Input_CommandReleased() override;
 	virtual void Input_ToolRingPressed() override;
 	virtual void Input_ToolRingReleased() override;
 	virtual void Input_ToolRingPoint(const FVector2D& Delta) override;
@@ -185,4 +188,10 @@ private:
 
 	// Sibling on the same survivor. Throw input is forwarded to it.
 	UExcursionThrowComponent* GetThrowComponent() const;
+
+	// Sibling on the same survivor. Command input is forwarded to it.
+	UExcursionCommandComponent* GetCommandComponent() const;
+
+	// Ends a held throw aim, tool ring or command aim with nothing done.
+	void CancelHeldAims();
 };

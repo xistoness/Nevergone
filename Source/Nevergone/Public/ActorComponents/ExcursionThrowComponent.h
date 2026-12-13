@@ -113,6 +113,13 @@ public:
 
 	int32 GetSelectedQuantity() const { return SelectedQuantity; }
 
+	// While aiming the survivor faces the camera instead of its movement.
+	// Shared with the command aim (UExcursionCommandComponent), which is
+	// never open together with this one.
+	void SetAimRotation(bool bAim);
+
+	UStaticMesh* GetLandingMarkerMesh() const { return LandingMarkerMesh; }
+
 	// The player's survivor keeps the selection (and so the HUD icon) current
 	// as the inventory changes. Other bodies carrying this component do not.
 	void SetTrackInventory(bool bTrack);
@@ -214,9 +221,6 @@ private:
 	void EnsureArcComponents();
 
 	void HideArc();
-
-	// While aiming the survivor faces the camera instead of its movement.
-	void SetAimRotation(bool bAim);
 
 	void ShowPrompt(const FText& Message) const;
 

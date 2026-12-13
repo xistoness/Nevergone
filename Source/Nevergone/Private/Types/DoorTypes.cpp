@@ -131,6 +131,31 @@ EDoorInteraction DoorRules::ResolveInteraction(EDoorState State, bool bOnLatchSi
 	}
 }
 
+EDoorInteraction DoorRules::ResolveFollowerOrder(EDoorState State, bool bOnLatchSide)
+{
+	switch (State)
+	{
+	case EDoorState::Open:
+		return bOnLatchSide ? EDoorInteraction::CloseAndLatch : EDoorInteraction::Close;
+
+	case EDoorState::Closed:
+		return bOnLatchSide ? EDoorInteraction::Latch : EDoorInteraction::None;
+
+	case EDoorState::Latched:
+		return bOnLatchSide ? EDoorInteraction::Unlatch : EDoorInteraction::None;
+
+	case EDoorState::Locked:
+	case EDoorState::Broken:
+	default:
+		return EDoorInteraction::None;
+	}
+}
+
+bool DoorRules::CanFollowerOperate(EDoorState State)
+{
+	return State == EDoorState::Open || State == EDoorState::Closed || State == EDoorState::Latched;
+}
+
 float DoorRules::ChooseSwingSign(float OpenerSide, const FVector& LeafCentre, float OpenAngleDegrees, const FVector& Axis)
 {
 	// Where the middle of the leaf ends up for a positive yaw. Judged at 90

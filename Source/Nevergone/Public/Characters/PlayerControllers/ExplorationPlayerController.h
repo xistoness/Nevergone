@@ -125,6 +125,10 @@ public:
 
     void OnThrowStop();
 
+    void OnCommandStart();
+
+    void OnCommandStop();
+
     void OnToolRingStart();
 
     void OnToolRingStop();
@@ -152,6 +156,9 @@ public:
 
     UPROPERTY(EditDefaultsOnly, Category = "Input|Gameplay", meta = (ToolTip = "Action for throwing a distraction. Held to aim, released to throw."))
     UInputAction* ThrowInput;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Input|Gameplay", meta = (ToolTip = "Action for ordering the follower. Held to aim, released to give the order."))
+    TObjectPtr<UInputAction> CommandInput;
 
     UPROPERTY(EditDefaultsOnly, Category = "Input|Gameplay", meta = (ToolTip = "Action for the tool ring. Held to open it on the throwables, released to choose the highlighted one."))
     UInputAction* ToolRingInput;

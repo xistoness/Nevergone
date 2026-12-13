@@ -55,6 +55,10 @@ public:
 	virtual void Input_ThrowPressed() = 0;
 	virtual void Input_ThrowReleased() = 0;
 
+	// Held to aim an order for the follower; releasing gives it.
+	virtual void Input_CommandPressed() = 0;
+	virtual void Input_CommandReleased() = 0;
+
 	// Held to open the tool ring on the throwables; releasing chooses the
 	// highlighted one. The world keeps running meanwhile.
 	virtual void Input_ToolRingPressed() = 0;

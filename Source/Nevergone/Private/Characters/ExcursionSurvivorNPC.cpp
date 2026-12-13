@@ -79,6 +79,7 @@ void AExcursionSurvivorNPC::ToggleFollow()
 		break;
 
 	case EExcursionSurvivorState::Waiting:
+	case EExcursionSurvivorState::Ordered:
 		SetSurvivorState(EExcursionSurvivorState::Following);
 		break;
 
@@ -87,6 +88,44 @@ void AExcursionSurvivorNPC::ToggleFollow()
 			TEXT("[ExcursionSurvivorNPC] %s cannot toggle follow before being recruited"),
 			*GetNameSafe(this));
 		break;
+	}
+}
+
+void AExcursionSurvivorNPC::FollowAgain()
+{
+	if (!IsRecruited())
+	{
+		UE_LOG(LogNevergone, Warning,
+			TEXT("[ExcursionSurvivorNPC] %s cannot be called before being recruited"),
+			*GetNameSafe(this));
+
+		return;
+	}
+
+	SetSurvivorState(EExcursionSurvivorState::Following);
+}
+
+void AExcursionSurvivorNPC::GiveOrder(const FFollowerOrder& Order)
+{
+	if (!IsRecruited())
+	{
+		UE_LOG(LogNevergone, Warning,
+			TEXT("[ExcursionSurvivorNPC] %s cannot take orders before being recruited"),
+			*GetNameSafe(this));
+
+		return;
+	}
+
+	SetSurvivorState(EExcursionSurvivorState::Ordered);
+
+	OnOrderGiven.Broadcast(this, Order);
+}
+
+void AExcursionSurvivorNPC::FinishOrder()
+{
+	if (SurvivorState == EExcursionSurvivorState::Ordered)
+	{
+		SetSurvivorState(EExcursionSurvivorState::Waiting);
 	}
 }
 

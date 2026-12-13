@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Interfaces/FollowerOperable.h"
 #include "Interfaces/Interactable.h"
 #include "ExcursionDevice.generated.h"
 
@@ -33,8 +34,8 @@ class UStaticMeshComponent;
 //   3. LoopSound starts, for the player only: it is no AI noise. A running
 //      device makes no noise of its own after the first one.
 //
-// The player switches it through Interact. SetOn / Toggle are public and
-// separate from Interact, for anybody else who works the device.
+// The player switches it through Interact, a follower ordered to it through
+// IFollowerOperable. Both end in Toggle.
 //
 // The starting state is per placed instance (bStartOn). Deliberately not
 // saveable: the excursion never saves halfway, so every load starts with
@@ -47,7 +48,8 @@ class UStaticMeshComponent;
 // ---------------------------------------------------------------------------
 UCLASS(Blueprintable)
 class NEVERGONE_API AExcursionDevice : public AActor,
-                                       public IInteractable
+                                       public IInteractable,
+                                       public IFollowerOperable
 {
 	GENERATED_BODY()
 
@@ -59,6 +61,16 @@ public:
 	// IInteractable
 	// -----------------------------------------------------------------------
 	virtual void Interact_Implementation(AActor* Interactor) override;
+
+	// -----------------------------------------------------------------------
+	// IFollowerOperable
+	// -----------------------------------------------------------------------
+	virtual bool CanFollowerOperate(const APawn* Follower) const override { return true; }
+
+	// The spot beside the mesh nearest to Follower by path.
+	virtual bool GetFollowerUsePoint(const APawn* Follower, FVector& OutPoint) const override;
+
+	virtual void OperateAsFollower(APawn* Follower) override;
 
 	// -----------------------------------------------------------------------
 	// Switching — shared by the player (through Interact) and anybody else
