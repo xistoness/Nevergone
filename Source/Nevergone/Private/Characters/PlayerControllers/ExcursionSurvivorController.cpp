@@ -378,10 +378,12 @@ bool AExcursionSurvivorController::ShouldFollowNow() const
 
 	TArray<FollowerOrderRules::FDoorOnWay> DoorsOnWay;
 
-	// An order to wait needs no path.
-	if (Leader && CurrentOrder.Action != EFollowerAction::None)
+	// An order to wait needs no path, and holding a door is one. With no whole path to the player (a key
+	// door between them), the doors of the part it does get to still count:
+	// the follower goes as far as it can.
+	if (Leader && CurrentOrder.Action != EFollowerAction::None && CurrentOrder.Action != EFollowerAction::HoldDoor)
 	{
-		for (const FDoorOnPath& Found : ADoor::FindShutDoorsOnPath(GetPawn(), Leader->GetNavAgentLocation()))
+		for (const FDoorOnPath& Found : ADoor::FindShutDoorsOnPath(GetPawn(), Leader->GetNavAgentLocation(), /*bAllowPartial=*/true))
 		{
 			FollowerOrderRules::FDoorOnWay Door;
 			Door.bOrderDoor = Found.Door == CurrentOrder.OperableActor.Get();
@@ -390,7 +392,7 @@ bool AExcursionSurvivorController::ShouldFollowNow() const
 
 			DoorsOnWay.Add(Door);
 
-			const FollowerOrderRules::EStayReason Reason = FollowerOrderRules::ResolveStayReason(Door);
+			const FollowerOrderRules::EStayReason Reason = FollowerOrderRules::ResolveStayReason(CurrentOrder.Action, Door);
 
 			if (Reason != FollowerOrderRules::EStayReason::None)
 			{

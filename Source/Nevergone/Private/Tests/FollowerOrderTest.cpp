@@ -65,18 +65,21 @@ bool FNevergoneFollowerOrderDoorTest::RunTest(const FString& Parameters)
 
 	// What the order asks for, from the door and the side when it is given.
 	TestTrue(TEXT("Open, latch side: latch"), ResolveFollowerOrder(EDoorState::Open, true) == EFollowerAction::LatchDoor);
-	TestTrue(TEXT("Open, other side: close"), ResolveFollowerOrder(EDoorState::Open, false) == EFollowerAction::CloseDoor);
+	TestTrue(TEXT("Open, no latch on its side: hold"), ResolveFollowerOrder(EDoorState::Open, false) == EFollowerAction::HoldDoor);
 	TestTrue(TEXT("Closed, latch side: latch"), ResolveFollowerOrder(EDoorState::Closed, true) == EFollowerAction::LatchDoor);
-	TestTrue(TEXT("Closed, other side: only waits"), ResolveFollowerOrder(EDoorState::Closed, false) == EFollowerAction::None);
+	TestTrue(TEXT("Closed, no latch on its side: hold"), ResolveFollowerOrder(EDoorState::Closed, false) == EFollowerAction::HoldDoor);
+	TestTrue(TEXT("Held, no latch on its side: stays held"), ResolveFollowerOrder(EDoorState::Held, false) == EFollowerAction::HoldDoor);
+	TestTrue(TEXT("Held, latch side: only waits"), ResolveFollowerOrder(EDoorState::Held, true) == EFollowerAction::None);
 	TestTrue(TEXT("Latched, latch side: unlatch"), ResolveFollowerOrder(EDoorState::Latched, true) == EFollowerAction::UnlatchDoor);
 	TestTrue(TEXT("Latched, other side: only waits"), ResolveFollowerOrder(EDoorState::Latched, false) == EFollowerAction::None);
 	TestTrue(TEXT("Locked: nothing, never the key"), ResolveFollowerOrder(EDoorState::Locked, true) == EFollowerAction::None);
 	TestTrue(TEXT("Broken: nothing"), ResolveFollowerOrder(EDoorState::Broken, true) == EFollowerAction::None);
 
 	// Somebody got there first.
-	TestTrue(TEXT("Told to close, found closed"), IsFollowerActionDone(EDoorState::Closed, EFollowerAction::CloseDoor));
-	TestTrue(TEXT("Told to close, found latched"), IsFollowerActionDone(EDoorState::Latched, EFollowerAction::CloseDoor));
-	TestFalse(TEXT("Told to close, still open"), IsFollowerActionDone(EDoorState::Open, EFollowerAction::CloseDoor));
+	TestTrue(TEXT("Told to hold, found held"), IsFollowerActionDone(EDoorState::Held, EFollowerAction::HoldDoor));
+	TestFalse(TEXT("Told to hold, found closed"), IsFollowerActionDone(EDoorState::Closed, EFollowerAction::HoldDoor));
+	TestFalse(TEXT("Told to hold, still open"), IsFollowerActionDone(EDoorState::Open, EFollowerAction::HoldDoor));
+	TestFalse(TEXT("Told to hold, found latched: not held"), IsFollowerActionDone(EDoorState::Latched, EFollowerAction::HoldDoor));
 	TestTrue(TEXT("Told to latch, found latched"), IsFollowerActionDone(EDoorState::Latched, EFollowerAction::LatchDoor));
 	TestFalse(TEXT("Told to latch, only closed"), IsFollowerActionDone(EDoorState::Closed, EFollowerAction::LatchDoor));
 	TestTrue(TEXT("Told to unlatch, found closed"), IsFollowerActionDone(EDoorState::Closed, EFollowerAction::UnlatchDoor));
@@ -89,8 +92,12 @@ bool FNevergoneFollowerOrderDoorTest::RunTest(const FString& Parameters)
 		TestTrue(What, ResolveFollowerArrival(State, Action, bLatchSide) == Expected);
 	};
 
-	Check(TEXT("Close an open door"), EDoorState::Open, EFollowerAction::CloseDoor, false, EDoorInteraction::Close);
-	Check(TEXT("Close, already closed: nothing"), EDoorState::Closed, EFollowerAction::CloseDoor, true, EDoorInteraction::None);
+	Check(TEXT("Hold an open door: close it, then hold"), EDoorState::Open, EFollowerAction::HoldDoor, false, EDoorInteraction::CloseAndHold);
+	Check(TEXT("Hold a closed door"), EDoorState::Closed, EFollowerAction::HoldDoor, false, EDoorInteraction::Hold);
+	Check(TEXT("Hold, already held: nothing"), EDoorState::Held, EFollowerAction::HoldDoor, false, EDoorInteraction::None);
+	Check(TEXT("Hold from the latch side: only closes"), EDoorState::Open, EFollowerAction::HoldDoor, true, EDoorInteraction::Close);
+	Check(TEXT("Hold a closed door from the latch side: nothing"), EDoorState::Closed, EFollowerAction::HoldDoor, true, EDoorInteraction::None);
+	Check(TEXT("Hold a latched door: nothing"), EDoorState::Latched, EFollowerAction::HoldDoor, false, EDoorInteraction::None);
 	Check(TEXT("Latch an open door"), EDoorState::Open, EFollowerAction::LatchDoor, true, EDoorInteraction::CloseAndLatch);
 	Check(TEXT("Latch a closed door"), EDoorState::Closed, EFollowerAction::LatchDoor, true, EDoorInteraction::Latch);
 	Check(TEXT("Latch, already latched: the latch stays"), EDoorState::Latched, EFollowerAction::LatchDoor, true, EDoorInteraction::None);
@@ -104,6 +111,7 @@ bool FNevergoneFollowerOrderDoorTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Open door takes orders"), CanFollowerOperate(EDoorState::Open));
 	TestTrue(TEXT("Closed door takes orders"), CanFollowerOperate(EDoorState::Closed));
 	TestTrue(TEXT("Latched door takes orders"), CanFollowerOperate(EDoorState::Latched));
+	TestTrue(TEXT("Held door takes orders: it can be held again"), CanFollowerOperate(EDoorState::Held));
 	TestFalse(TEXT("Key door is a wall"), CanFollowerOperate(EDoorState::Locked));
 	TestFalse(TEXT("Broken door is gone"), CanFollowerOperate(EDoorState::Broken));
 
@@ -150,30 +158,60 @@ bool FNevergoneFollowerOrderAfterTest::RunTest(const FString& Parameters)
 
 	// Something to do there: done, it follows again.
 	for (const EFollowerAction Action : { EFollowerAction::SwitchOn, EFollowerAction::SwitchOff,
-		EFollowerAction::CloseDoor, EFollowerAction::LatchDoor, EFollowerAction::UnlatchDoor })
+		EFollowerAction::LatchDoor, EFollowerAction::UnlatchDoor })
 	{
 		TestTrue(TEXT("An action order ends in following"), ShouldFollowAfterOrder(Action, {}));
 		TestFalse(TEXT("Unless following would undo it"), ShouldFollowAfterOrder(Action, { Way(true, true, true) }));
 	}
+
+	// Holding a door is an order to wait, with no door on the way or with one.
+	TestFalse(TEXT("Holding a door: waits there"), ShouldFollowAfterOrder(EFollowerAction::HoldDoor, {}));
+	TestFalse(TEXT("Holding a door, with doors on the way: waits there"),
+		ShouldFollowAfterOrder(EFollowerAction::HoldDoor, { Way(false, false, false) }));
 
 	// A point, or a door with nothing to do to it: an order to wait there.
 	TestFalse(TEXT("Nothing but being there: waits"), ShouldFollowAfterOrder(EFollowerAction::None, {}));
 
 	// Any door latched on its side, not only the order's.
 	TestTrue(TEXT("Another door latched on its side: the latch keeps it"),
-		ResolveStayReason(Way(false, true, true)) == EStayReason::Latch);
+		ResolveStayReason(EFollowerAction::SwitchOn, Way(false, true, true)) == EStayReason::Latch);
 	TestFalse(TEXT("Locked in by an earlier order, sent to a device: waits"),
 		ShouldFollowAfterOrder(EFollowerAction::SwitchOn, { Way(false, true, true) }));
 
-	// The order's door left shut, latch or no latch, from either side.
+	// The order's door left shut on purpose (latched, held), from either side.
 	TestTrue(TEXT("Order door closed, latch side"),
-		ResolveStayReason(Way(true, false, true)) == EStayReason::OrderDoor);
+		ResolveStayReason(EFollowerAction::LatchDoor, Way(true, false, true)) == EStayReason::OrderDoor);
 	TestTrue(TEXT("Order door closed, other side"),
-		ResolveStayReason(Way(true, false, false)) == EStayReason::OrderDoor);
+		ResolveStayReason(EFollowerAction::LatchDoor, Way(true, false, false)) == EStayReason::OrderDoor);
 	TestTrue(TEXT("Order door latched from the far side"),
-		ResolveStayReason(Way(true, true, false)) == EStayReason::OrderDoor);
-	TestFalse(TEXT("Told to close with the player beyond: waits"),
-		ShouldFollowAfterOrder(EFollowerAction::CloseDoor, { Way(true, false, false) }));
+		ResolveStayReason(EFollowerAction::LatchDoor, Way(true, true, false)) == EStayReason::OrderDoor);
+	TestTrue(TEXT("Order door held"),
+		ResolveStayReason(EFollowerAction::HoldDoor, Way(true, false, false)) == EStayReason::OrderDoor);
+	TestFalse(TEXT("Told to latch with the player beyond: waits"),
+		ShouldFollowAfterOrder(EFollowerAction::LatchDoor, { Way(true, false, false) }));
+
+	// Taking the latch off is no reason to stay: it follows, opens that door
+	// and goes through.
+	TestTrue(TEXT("Latch off, the player beyond: the order door is no reason"),
+		ResolveStayReason(EFollowerAction::UnlatchDoor, Way(true, false, true)) == EStayReason::None);
+	TestTrue(TEXT("Latch off, the player beyond: it follows"),
+		ShouldFollowAfterOrder(EFollowerAction::UnlatchDoor, { Way(true, false, true) }));
+	TestTrue(TEXT("Latch off, the player beyond, from the far side: it follows"),
+		ShouldFollowAfterOrder(EFollowerAction::UnlatchDoor, { Way(true, false, false) }));
+
+	// But any other latch on its side still keeps it, and so does the order's
+	// own when it was not taken off.
+	TestFalse(TEXT("Latch off, then another door latched on its side: waits"),
+		ShouldFollowAfterOrder(EFollowerAction::UnlatchDoor, { Way(true, false, true), Way(false, true, true) }));
+	TestFalse(TEXT("Latch not taken off: still latched on its side, waits"),
+		ShouldFollowAfterOrder(EFollowerAction::UnlatchDoor, { Way(true, true, true) }));
+
+	// The doors of a partial path (no whole way to the player) are judged the
+	// same: the door the order closed is reason enough, the others are not.
+	TestFalse(TEXT("Partial path through the order's latched door: waits"),
+		ShouldFollowAfterOrder(EFollowerAction::LatchDoor, { Way(false, false, false), Way(true, false, false) }));
+	TestTrue(TEXT("Partial path through doors it can open: it goes as far as it can"),
+		ShouldFollowAfterOrder(EFollowerAction::SwitchOn, { Way(false, false, false), Way(false, true, false) }));
 
 	// Other doors it can open, or can only wait at: it goes.
 	TestTrue(TEXT("Another door just closed: it opens it on the way"),

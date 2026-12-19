@@ -34,9 +34,11 @@ enum class EFollowerAction : uint8
 	SwitchOff,
 
 	// A door. LatchDoor leaves it closed with the latch on, closing it first.
-	CloseDoor,
+	// HoldDoor leaves it closed with the follower holding it shut there, and
+	// ends in waiting, not in following.
 	LatchDoor,
 	UnlatchDoor,
+	HoldDoor,
 };
 
 // ---------------------------------------------------------------------------
@@ -119,6 +121,12 @@ namespace FollowerOrderRules
 		bool bOnLatchSide = false;
 	};
 
+	// Whether Action leaves the order's door shut on purpose: the door the
+	// order was about, when it is on the way back, then keeps the follower
+	// from opening it again. Taking the latch off does not: the follower goes
+	// back to following and opens that door like any other.
+	NEVERGONE_API bool LeavesDoorShut(EFollowerAction Action);
+
 	// Why a door on the way keeps the follower where it is.
 	enum class EStayReason : uint8
 	{
@@ -132,11 +140,14 @@ namespace FollowerOrderRules
 		OrderDoor,
 	};
 
-	NEVERGONE_API EStayReason ResolveStayReason(const FDoorOnWay& Door);
+	// Action is the order that was carried out (or tried): the same shut door
+	// keeps the follower after some actions and not after others.
+	NEVERGONE_API EStayReason ResolveStayReason(EFollowerAction Action, const FDoorOnWay& Door);
 
 	// Whether the follower goes back to following once an order is over, done
 	// or not. Only an order with something to do there does: one with nothing
-	// but to be there is an order to wait. Nor when a door on the way to the
-	// player has a reason to keep it (ResolveStayReason).
+	// but to be there is an order to wait, and so is holding a door. Nor when
+	// a door on the way to the player has a reason to keep it
+	// (ResolveStayReason).
 	NEVERGONE_API bool ShouldFollowAfterOrder(EFollowerAction Action, TConstArrayView<FDoorOnWay> DoorsOnWay);
 }

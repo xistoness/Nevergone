@@ -1370,9 +1370,9 @@ void AExplorationEnemyController::TickDoorKnock(float DeltaTime)
 		return;
 	}
 
-	// Unlatched, opened, or broken by somebody else: nothing left to knock
-	// at. Only an unlatched door that stays closed keeps the knocking done.
-	if (!Door->IsLatched())
+	// Unlatched, let go, opened, or broken by somebody else: nothing left to
+	// knock at. Only a door that stays closed keeps the knocking done.
+	if (!Door->CanBeBroken())
 	{
 		if (Door->GetState() != EDoorState::Closed)
 		{
@@ -1429,7 +1429,7 @@ bool AExplorationEnemyController::IsKnocking() const
 {
 	const ADoor* Door = KnockDoor.Get();
 
-	return Door && Door->IsLatched() && Door->IsAgentWaiting(GetPathFollowingComponent());
+	return Door && Door->CanBeBroken() && Door->IsAgentWaiting(GetPathFollowingComponent());
 }
 
 ECaptureLineBlock AExplorationEnemyController::FindCaptureLineBlock(const AActor* Target, const AActor*& OutBlocker) const

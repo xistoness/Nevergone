@@ -69,6 +69,10 @@ EDoorAgentPassage DoorRules::ResolveAgentPassage(EDoorState State, bool bCanUnla
 		// else waits.
 		return bCanUnlatch ? EDoorAgentPassage::OpenFirst : EDoorAgentPassage::Barred;
 
+	case EDoorState::Held:
+		// Nobody takes a hold off: an enemy knocks, anyone else waits.
+		return EDoorAgentPassage::Barred;
+
 	case EDoorState::Locked:
 	default:
 		// A locked key door is a wall for AI: agents never use the party's key.
@@ -126,6 +130,10 @@ EDoorInteraction DoorRules::ResolveInteraction(EDoorState State, bool bOnLatchSi
 
 		return bLatchHold ? EDoorInteraction::Unlatch : EDoorInteraction::UnlatchAndOpen;
 
+	case EDoorState::Held:
+		// From either side: the player pushes and the follower lets go.
+		return EDoorInteraction::ReleaseAndOpen;
+
 	case EDoorState::Broken:
 	default:
 		return EDoorInteraction::None;
@@ -137,13 +145,14 @@ EFollowerAction DoorRules::ResolveFollowerOrder(EDoorState State, bool bOnLatchS
 	switch (State)
 	{
 	case EDoorState::Open:
-		return bOnLatchSide ? EFollowerAction::LatchDoor : EFollowerAction::CloseDoor;
-
 	case EDoorState::Closed:
-		return bOnLatchSide ? EFollowerAction::LatchDoor : EFollowerAction::None;
+		return bOnLatchSide ? EFollowerAction::LatchDoor : EFollowerAction::HoldDoor;
 
 	case EDoorState::Latched:
 		return bOnLatchSide ? EFollowerAction::UnlatchDoor : EFollowerAction::None;
+
+	case EDoorState::Held:
+		return bOnLatchSide ? EFollowerAction::None : EFollowerAction::HoldDoor;
 
 	case EDoorState::Locked:
 	case EDoorState::Broken:
@@ -156,8 +165,8 @@ bool DoorRules::IsFollowerActionDone(EDoorState State, EFollowerAction Action)
 {
 	switch (Action)
 	{
-	case EFollowerAction::CloseDoor:
-		return State != EDoorState::Open;
+	case EFollowerAction::HoldDoor:
+		return State == EDoorState::Held;
 
 	case EFollowerAction::LatchDoor:
 		return State == EDoorState::Latched;
@@ -179,8 +188,15 @@ EDoorInteraction DoorRules::ResolveFollowerArrival(EDoorState State, EFollowerAc
 
 	switch (Action)
 	{
-	case EFollowerAction::CloseDoor:
-		return EDoorInteraction::Close;
+	case EFollowerAction::HoldDoor:
+		// From the latch side it can only close: the door was planned from
+		// another side.
+		if (State == EDoorState::Open)
+		{
+			return bOnLatchSide ? EDoorInteraction::Close : EDoorInteraction::CloseAndHold;
+		}
+
+		return State == EDoorState::Closed && !bOnLatchSide ? EDoorInteraction::Hold : EDoorInteraction::None;
 
 	case EFollowerAction::LatchDoor:
 		if (State == EDoorState::Open)
@@ -200,7 +216,18 @@ EDoorInteraction DoorRules::ResolveFollowerArrival(EDoorState State, EFollowerAc
 
 bool DoorRules::CanFollowerOperate(EDoorState State)
 {
-	return State == EDoorState::Open || State == EDoorState::Closed || State == EDoorState::Latched;
+	return State == EDoorState::Open || State == EDoorState::Closed || State == EDoorState::Latched ||
+		State == EDoorState::Held;
+}
+
+bool DoorRules::CanBeBroken(EDoorState State)
+{
+	return State == EDoorState::Latched || State == EDoorState::Held;
+}
+
+bool DoorRules::ShouldReleaseHold(float DistanceCm, float RadiusCm)
+{
+	return DistanceCm > RadiusCm;
 }
 
 float DoorRules::ChooseSwingSign(float OpenerSide, const FVector& LeafCentre, float OpenAngleDegrees, const FVector& Axis)
@@ -225,6 +252,7 @@ bool DoorRules::DoesDoorBlockCapture(EDoorState State)
 	case EDoorState::Locked:
 	case EDoorState::Closed:
 	case EDoorState::Latched:
+	case EDoorState::Held:
 		return true;
 
 	case EDoorState::Open:

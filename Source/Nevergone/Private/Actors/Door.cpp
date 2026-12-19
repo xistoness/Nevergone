@@ -5,6 +5,7 @@
 #include "ActorComponents/CombatPresenceComponent.h"
 #include "ActorComponents/InteractableComponent.h"
 #include "ActorComponents/SaveableComponent.h"
+#include "Characters/ExcursionSurvivorNPC.h"
 #include "Characters/PlayerControllers/ExplorationPlayerController.h"
 #include "CollisionQueryParams.h"
 #include "Components/BoxComponent.h"
@@ -172,6 +173,11 @@ void ADoor::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
 
+    if (CurrentState == EDoorState::Held)
+    {
+        TickHold();
+    }
+
     const float Speed = OpenAngleDegrees / FMath::Max(SwingDurationSeconds, DoorConstants::MinSwingDurationSeconds);
 
     SwingYaw = FMath::FInterpConstantTo(SwingYaw, TargetSwingYaw, DeltaSeconds, Speed);
@@ -185,7 +191,8 @@ void ADoor::Tick(float DeltaSeconds)
 
     ApplyLeafRotation();
 
-    if (!bJolting && FMath::IsNearlyEqual(SwingYaw, TargetSwingYaw))
+    // A held door keeps ticking: the holder may stray.
+    if (!bJolting && FMath::IsNearlyEqual(SwingYaw, TargetSwingYaw) && CurrentState != EDoorState::Held)
     {
         SetActorTickEnabled(false);
     }
@@ -426,7 +433,7 @@ void ADoor::StartSwing(float NewTargetYaw)
 {
     TargetSwingYaw = NewTargetYaw;
 
-    SetActorTickEnabled(bJolting || !FMath::IsNearlyEqual(SwingYaw, TargetSwingYaw));
+    SetActorTickEnabled(bJolting || !FMath::IsNearlyEqual(SwingYaw, TargetSwingYaw) || CurrentState == EDoorState::Held);
 }
 
 void ADoor::StartJolt(float Sign, AActor* JoltInstigator)
@@ -505,8 +512,13 @@ void ADoor::BeginPlay()
 
 void ADoor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-    // Nobody stays paused at a door that no longer exists.
+    // Nobody stays paused at a door that no longer exists, nor holds it.
     ReleaseWaitingAgents();
+
+    if (CurrentState == EDoorState::Held)
+    {
+        EndHold(TEXT("the door is gone"));
+    }
 
     Super::EndPlay(EndPlayReason);
 }
@@ -674,6 +686,23 @@ void ADoor::ApplyInteraction(EDoorInteraction Interaction, AActor* Interactor)
         StartJolt(ChooseSwingSign(Interactor), Interactor);
         break;
 
+    case EDoorInteraction::CloseAndHold:
+        // Somebody in the doorway: the leaf jolts and nobody holds it.
+        if (!TryClose(Interactor))
+        {
+            break;
+        }
+        [[fallthrough]];
+
+    case EDoorInteraction::Hold:
+        BeginHold(Interactor);
+        break;
+
+    case EDoorInteraction::ReleaseAndOpen:
+        ReleaseHold(TEXT("the door was opened"));
+        TryOpen(Interactor);
+        break;
+
     case EDoorInteraction::None:
     default:
         UE_LOG(LogTemp, Verbose, TEXT("[Door] '%s' interact by '%s' does nothing: %s."),
@@ -711,6 +740,7 @@ bool ADoor::TryOpen(AActor* Opener)
     {
     case EDoorState::Locked:
     case EDoorState::Latched:
+    case EDoorState::Held:
         UE_LOG(LogTemp, Verbose, TEXT("[Door] '%s' TryOpen by '%s' refused: %s."),
             *GetName(), *GetNameSafe(Opener), *UEnum::GetValueAsString(CurrentState));
         return false;
@@ -817,12 +847,18 @@ bool ADoor::IsDoorwayOccupied() const
 
 bool ADoor::TryBreak(AActor* Breaker)
 {
-    if (CurrentState != EDoorState::Latched)
+    if (!CanBeBroken())
     {
         return false;
     }
 
-    UE_LOG(LogTemp, Verbose, TEXT("[Door] '%s' Latched -> Broken by '%s'."), *GetName(), *GetNameSafe(Breaker));
+    UE_LOG(LogTemp, Verbose, TEXT("[Door] '%s' %s -> Broken by '%s'."),
+        *GetName(), *UEnum::GetValueAsString(CurrentState), *GetNameSafe(Breaker));
+
+    if (CurrentState == EDoorState::Held)
+    {
+        EndHold(TEXT("an enemy broke the door down"));
+    }
 
     SetState(EDoorState::Broken);
 
@@ -866,12 +902,12 @@ bool ADoor::BlocksCaptureBetween(const FVector& From, const FVector& To) const
         DoorCollisionBox->GetScaledBoxExtent());
 }
 
-TArray<FDoorOnPath> ADoor::FindShutDoorsOnPath(const APawn* Walker, const FVector& Goal)
+TArray<FDoorOnPath> ADoor::FindShutDoorsOnPath(const APawn* Walker, const FVector& Goal, bool bAllowPartial)
 {
     TArray<FDoorOnPath> Doors;
 
     // Empty without a Walker too.
-    const TArray<FVector> Points = NevergoneNav::GetPathPoints(Walker, Goal);
+    const TArray<FVector> Points = NevergoneNav::GetPathPoints(Walker, Goal, bAllowPartial);
 
     if (Points.Num() < 2)
     {
@@ -965,6 +1001,107 @@ void ADoor::HandleUnlockAndOpen(AActor* Interactor)
     TryOpen(Interactor);
 }
 
+// ===========================================================================
+// Holding
+// ===========================================================================
+
+void ADoor::BeginHold(AActor* Holder)
+{
+    AExcursionSurvivorNPC* Survivor = Cast<AExcursionSurvivorNPC>(Holder);
+
+    if (!Survivor)
+    {
+        UE_LOG(LogTemp, Verbose, TEXT("[Door] '%s' cannot be held by '%s': not a follower."),
+            *GetName(), *GetNameSafe(Holder));
+
+        return;
+    }
+
+    HeldBy = Survivor;
+
+    HolderStateHandle = Survivor->OnSurvivorStateChanged.AddUObject(this, &ADoor::HandleHolderStateChanged);
+    HolderOrderHandle = Survivor->OnOrderGiven.AddUObject(this, &ADoor::HandleHolderOrderGiven);
+
+    UE_LOG(LogTemp, Verbose, TEXT("[Door] '%s' Closed -> Held by '%s'."), *GetName(), *GetNameSafe(Survivor));
+
+    SetState(EDoorState::Held);
+
+    Survivor->SetHoldingDoor(true);
+
+    SetActorTickEnabled(true);
+}
+
+void ADoor::ReleaseHold(const TCHAR* Reason)
+{
+    if (CurrentState != EDoorState::Held)
+    {
+        return;
+    }
+
+    EndHold(Reason);
+
+    // Closed, not open: whoever waits on the other side opens it from there.
+    SetState(EDoorState::Closed);
+}
+
+void ADoor::EndHold(const TCHAR* Reason)
+{
+    UE_LOG(LogTemp, Verbose, TEXT("[Door] '%s' no longer held by '%s': %s."),
+        *GetName(), *GetNameSafe(HeldBy.Get()), Reason);
+
+    if (AExcursionSurvivorNPC* Survivor = HeldBy.Get())
+    {
+        Survivor->OnSurvivorStateChanged.Remove(HolderStateHandle);
+        Survivor->OnOrderGiven.Remove(HolderOrderHandle);
+
+        Survivor->SetHoldingDoor(false);
+    }
+
+    HeldBy.Reset();
+    HolderStateHandle.Reset();
+    HolderOrderHandle.Reset();
+
+    SetActorTickEnabled(bJolting || !FMath::IsNearlyEqual(SwingYaw, TargetSwingYaw));
+}
+
+void ADoor::TickHold()
+{
+    const AExcursionSurvivorNPC* Holder = HeldBy.Get();
+
+    if (!Holder)
+    {
+        ReleaseHold(TEXT("the follower is gone"));
+
+        return;
+    }
+
+    const float Distance = FVector::Dist2D(Holder->GetActorLocation(), GetNoiseLocation());
+
+    if (DoorRules::ShouldReleaseHold(Distance, HoldReleaseRadius))
+    {
+        ReleaseHold(TEXT("the follower strayed away"));
+    }
+}
+
+void ADoor::HandleHolderStateChanged(AExcursionSurvivorNPC* Survivor, EExcursionSurvivorState NewState)
+{
+    // Waiting and Ordered are the states it holds in: the order that ends in
+    // the hold is still Ordered when the door is taken.
+    if (NewState == EExcursionSurvivorState::Following)
+    {
+        ReleaseHold(TEXT("the follower was called back"));
+    }
+    else if (NewState == EExcursionSurvivorState::Dead)
+    {
+        ReleaseHold(TEXT("the follower died"));
+    }
+}
+
+void ADoor::HandleHolderOrderGiven(AExcursionSurvivorNPC* Survivor, const FFollowerOrder& Order)
+{
+    ReleaseHold(TEXT("the follower got a new order"));
+}
+
 void ADoor::HandleLockedAttempt(AActor* Interactor)
 {
     UE_LOG(LogTemp, Log, TEXT("[Door] '%s' LOCKED ATTEMPT — player has no valid key."), *GetName());
@@ -992,6 +1129,12 @@ void ADoor::HandleLockedAttempt(AActor* Interactor)
 
 void ADoor::SetState(EDoorState NewState)
 {
+    // Whatever takes the door out of Held, the holder lets go.
+    if (CurrentState == EDoorState::Held && NewState != EDoorState::Held && HeldBy.IsValid())
+    {
+        EndHold(TEXT("the door changed state"));
+    }
+
     CurrentState = NewState;
     ApplyState();
     UpdateWaitingAgents();
@@ -1006,6 +1149,7 @@ void ADoor::ApplyState()
         case EDoorState::Locked:
         case EDoorState::Closed:
         case EDoorState::Latched:
+        case EDoorState::Held:
             // Solid box: blocks pawns, sight and hearing occlusion.
             DoorCollisionBox->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
             InteractionSphere->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
@@ -1126,9 +1270,9 @@ void ADoor::HandleAgentOpenDelayElapsed()
         return;
     }
 
-    // Latched: only who can take the latch off opens it, the others waiting
-    // for it (or knocking) are let through by that.
-    if (CurrentState == EDoorState::Latched)
+    // Latched or held: only who can take the latch off opens it, the others
+    // waiting for it (or knocking) are let through by that.
+    if (DoorRules::CanBeBroken(CurrentState))
     {
         const FAgentMove* Unlatcher = WaitingAgents.FindByPredicate([this](const FAgentMove& Agent)
         {
@@ -1277,7 +1421,8 @@ bool ADoor::CanAgentUnlatch(const UPathFollowingComponent* PathFollowing) const
 {
     const IDoorAgent* Agent = PathFollowing ? Cast<IDoorAgent>(PathFollowing->GetOwner()) : nullptr;
 
-    return Agent && Agent->WorksLatches() && IsOnLatchSide(GetAgentPawn(PathFollowing));
+    // A hold is no latch: nobody takes it off.
+    return CurrentState == EDoorState::Latched && Agent && Agent->WorksLatches() && IsOnLatchSide(GetAgentPawn(PathFollowing));
 }
 
 void ADoor::NotifyAgentBarred(UPathFollowingComponent* PathFollowing)

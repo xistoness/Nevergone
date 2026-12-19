@@ -22,6 +22,8 @@ class UNoiseDefinition;
 class UNavLinkCustomComponent;
 class UPathFollowingComponent;
 class ADoor;
+class AExcursionSurvivorNPC;
+enum class EExcursionSurvivorState : uint8;
 
 // A shut door (closed, latched or locked) a path goes through.
 struct FDoorOnPath
@@ -40,8 +42,9 @@ struct FDoorOnPath
 // Implements:
 //   - IInteractable    — the player's interact: unlock with the key, open,
 //                        close; held on the latch side, the latch.
-//   - IFollowerOperable — a follower ordered to the door: closes it, works
-//                        the latch. What it will do is settled when the order
+//   - IFollowerOperable — a follower ordered to the door: works the latch,
+//                        or holds it shut when there is no latch on its side.
+//                        What it will do is settled when the order
 //                        is given (DoorRules::ResolveFollowerOrder) and carried
 //                        out on arrival (ResolveFollowerArrival).
 //   - ISaveParticipant — persists the bIsUnlocked flag via SaveableComponent.
@@ -59,9 +62,16 @@ struct FDoorOnPath
 //                       | Latched | --------------> | Broken |
 //                       +---------+  BreakSeconds   +--------+
 //
+//   Closed <-> Held: the follower, ordered to a door with no latch on its
+//   side, closes it and holds it shut (HeldBy). It lets go when the player
+//   opens the door, a new order comes, it is called back, it dies or it
+//   strays further than HoldReleaseRadius. An enemy knocks at a held door
+//   like at a latched one and breaks it the same way (Held -> Broken).
+//
 //   Open never re-locks; bIsUnlocked is one-way. Latched opens from the
 //   latch side only (a tap unlatches and opens, a hold only unlatches; a
 //   follower in the way does both too); from the other side it jolts.
+//   Held opens for the player from either side.
 //   Broken stays open for the rest of the
 //   excursion. Neither the latch nor a broken door is saved: the excursion
 //   never saves halfway.
@@ -171,8 +181,8 @@ public:
     // door is closed afterwards (already closed counts); false when broken.
     bool TryClose(AActor* Closer);
 
-    // A latched door gives way to Breaker: Broken, open for good, every
-    // waiting agent walks through. False unless Latched.
+    // A latched or held door gives way to Breaker: Broken, open for good,
+    // every waiting agent walks through. False unless it CanBeBroken.
     bool TryBreak(AActor* Breaker);
 
     // True while a pawn's capsule overlaps the box (the doorway), or an
@@ -196,9 +206,11 @@ public:
     bool BlocksCaptureBetween(const FVector& From, const FVector& To) const;
 
     // Every shut door Walker's path to Goal goes through; none when there is
-    // no path. The latch side is judged where the path comes to each door, not
-    // where Walker stands: from another room the door plane says nothing.
-    static TArray<FDoorOnPath> FindShutDoorsOnPath(const APawn* Walker, const FVector& Goal);
+    // no path. With bAllowPartial a path that stops short counts, and the doors
+    // are the ones it goes through. The latch side is judged where the path
+    // comes to each door, not where Walker stands: from another room the door
+    // plane says nothing.
+    static TArray<FDoorOnPath> FindShutDoorsOnPath(const APawn* Walker, const FVector& Goal, bool bAllowPartial);
 
     // The first door in World that BlocksCaptureBetween From and To, or null.
     static ADoor* FindClosedDoorBetween(const UWorld* World, const FVector& From, const FVector& To);
@@ -221,6 +233,12 @@ public:
 
     UFUNCTION(BlueprintPure, Category = "Door")
     bool IsLatched() const { return CurrentState == EDoorState::Latched; }
+
+    UFUNCTION(BlueprintPure, Category = "Door")
+    bool IsHeld() const { return CurrentState == EDoorState::Held; }
+
+    // An enemy knocking at it can break it down: latched or held.
+    bool CanBeBroken() const { return DoorRules::CanBeBroken(CurrentState); }
 
     // The doorway blocker. The one non-mesh component allowed to muffle
     // noise: it stands for the closed leaf.
@@ -283,6 +301,11 @@ protected:
     // plus the agent radius, 42). Changing it requires rebuilding paths.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door|AI", meta = (ClampMin = "0.0", Units = "cm"))
     float NavLinkHalfLength = 80.f;
+
+    // How far the follower holding the door may stray before it lets go
+    // (flat distance from the door's centre). Provisional value.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door|AI", meta = (ClampMin = "0.0", Units = "cm"))
+    float HoldReleaseRadius = 250.f;
 
     // -----------------------------------------------------------------------
     // Swing
@@ -421,6 +444,34 @@ private:
     void HandleKeyInteraction(AActor* Interactor);
     void HandleUnlockAndOpen(AActor* Interactor);
     void HandleLockedAttempt(AActor* Interactor);
+
+    // -----------------------------------------------------------------------
+    // Holding (the follower)
+    // -----------------------------------------------------------------------
+
+    // Holder holds the closed door shut: Held. Nothing when Holder is not a
+    // follower.
+    void BeginHold(AActor* Holder);
+
+    // Lets go for Reason and leaves the door closed.
+    void ReleaseHold(const TCHAR* Reason);
+
+    // Forgets the holder: its montage stops and its events are unbound. Does
+    // not touch the state; SetState calls it on the way out of Held.
+    void EndHold(const TCHAR* Reason);
+
+    // Called every frame while held: lets go when the holder is gone or has
+    // strayed further than HoldReleaseRadius.
+    void TickHold();
+
+    void HandleHolderStateChanged(AExcursionSurvivorNPC* Survivor, EExcursionSurvivorState NewState);
+    void HandleHolderOrderGiven(AExcursionSurvivorNPC* Survivor, const FFollowerOrder& Order);
+
+    // Who holds the door while it is Held (weak: the follower may be gone).
+    TWeakObjectPtr<AExcursionSurvivorNPC> HeldBy;
+
+    FDelegateHandle HolderStateHandle;
+    FDelegateHandle HolderOrderHandle;
 
     // Sets the state and applies everything that follows from it, including
     // what agents already waiting at the door do now.

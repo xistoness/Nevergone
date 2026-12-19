@@ -30,6 +30,9 @@ bool FNevergoneDoorAgentPassageTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Broken: walk through"),
 		DoorRules::ResolveAgentPassage(EDoorState::Broken, false) == EDoorAgentPassage::Pass);
 
+	TestTrue(TEXT("Held: barred, like a latched door"),
+		DoorRules::ResolveAgentPassage(EDoorState::Held, false) == EDoorAgentPassage::Barred);
+
 	// An agent that can take the latch off changes nothing but a latched door.
 	TestTrue(TEXT("Latch side: a latched door is one more to open"),
 		DoorRules::ResolveAgentPassage(EDoorState::Latched, true) == EDoorAgentPassage::OpenFirst);
@@ -39,10 +42,13 @@ bool FNevergoneDoorAgentPassageTest::RunTest(const FString& Parameters)
 		DoorRules::ResolveAgentPassage(EDoorState::Closed, true) == EDoorAgentPassage::OpenFirst);
 	TestTrue(TEXT("Latch side: an open door as before"),
 		DoorRules::ResolveAgentPassage(EDoorState::Open, true) == EDoorAgentPassage::Pass);
+	TestTrue(TEXT("Latch side: a held door is no latch, still barred"),
+		DoorRules::ResolveAgentPassage(EDoorState::Held, true) == EDoorAgentPassage::Barred);
 
 	TestTrue(TEXT("Link on while open"), DoorRules::IsAgentLinkEnabled(EDoorState::Open));
 	TestTrue(TEXT("Link on while closed"), DoorRules::IsAgentLinkEnabled(EDoorState::Closed));
 	TestTrue(TEXT("Link on while latched: agents reach it and knock"), DoorRules::IsAgentLinkEnabled(EDoorState::Latched));
+	TestTrue(TEXT("Link on while held: agents reach it and knock"), DoorRules::IsAgentLinkEnabled(EDoorState::Held));
 	TestTrue(TEXT("Link on while broken"), DoorRules::IsAgentLinkEnabled(EDoorState::Broken));
 	TestFalse(TEXT("Link off while locked"), DoorRules::IsAgentLinkEnabled(EDoorState::Locked));
 
@@ -67,6 +73,7 @@ bool FNevergoneDoorLatchSideTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("No hold from the other side"), DoorRules::CanHoldInteract(EDoorState::Closed, false));
 	TestFalse(TEXT("No hold on a key door"), DoorRules::CanHoldInteract(EDoorState::Locked, true));
 	TestFalse(TEXT("No hold on a broken door"), DoorRules::CanHoldInteract(EDoorState::Broken, true));
+	TestFalse(TEXT("No hold on a door the follower holds"), DoorRules::CanHoldInteract(EDoorState::Held, true));
 
 	return true;
 }
@@ -99,9 +106,36 @@ bool FNevergoneDoorInteractionTest::RunTest(const FString& Parameters)
 	Check(TEXT("Tap latched, other side: jolt"), EDoorState::Latched, false, false, EDoorInteraction::Jolt);
 	Check(TEXT("Hold latched, other side: jolt"), EDoorState::Latched, false, true, EDoorInteraction::Jolt);
 
+	// A door the follower holds opens for the player from either side, and
+	// the follower lets go.
+	Check(TEXT("Tap held, latch side: release and open"), EDoorState::Held, true, false, EDoorInteraction::ReleaseAndOpen);
+	Check(TEXT("Tap held, other side: release and open"), EDoorState::Held, false, false, EDoorInteraction::ReleaseAndOpen);
+	Check(TEXT("Hold held: acts as a tap"), EDoorState::Held, true, true, EDoorInteraction::ReleaseAndOpen);
+
 	Check(TEXT("Key door: the key"), EDoorState::Locked, true, true, EDoorInteraction::UseKey);
 	Check(TEXT("Broken: nothing"), EDoorState::Broken, true, false, EDoorInteraction::None);
 	Check(TEXT("Broken, held: nothing"), EDoorState::Broken, true, true, EDoorInteraction::None);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneDoorHoldTest, "Nevergone.Excursion.DoorHold",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneDoorHoldTest::RunTest(const FString& Parameters)
+{
+	// What an enemy knocking at the door can break down.
+	TestTrue(TEXT("Latched door breaks"), DoorRules::CanBeBroken(EDoorState::Latched));
+	TestTrue(TEXT("Held door breaks"), DoorRules::CanBeBroken(EDoorState::Held));
+	TestFalse(TEXT("Closed door is opened, not broken"), DoorRules::CanBeBroken(EDoorState::Closed));
+	TestFalse(TEXT("Open door"), DoorRules::CanBeBroken(EDoorState::Open));
+	TestFalse(TEXT("Key door"), DoorRules::CanBeBroken(EDoorState::Locked));
+	TestFalse(TEXT("Broken door"), DoorRules::CanBeBroken(EDoorState::Broken));
+
+	// The holder lets go only past the radius.
+	TestFalse(TEXT("Next to the door: holds"), DoorRules::ShouldReleaseHold(40.0f, 250.0f));
+	TestFalse(TEXT("At the radius: still holds"), DoorRules::ShouldReleaseHold(250.0f, 250.0f));
+	TestTrue(TEXT("Past the radius: lets go"), DoorRules::ShouldReleaseHold(250.1f, 250.0f));
 
 	return true;
 }
@@ -334,6 +368,7 @@ bool FNevergoneDoorCaptureBlockTest::RunTest(const FString& Parameters)
 {
 	TestTrue(TEXT("Closed door blocks the capture"), DoorRules::DoesDoorBlockCapture(EDoorState::Closed));
 	TestTrue(TEXT("Latched door blocks the capture"), DoorRules::DoesDoorBlockCapture(EDoorState::Latched));
+	TestTrue(TEXT("Held door blocks the capture"), DoorRules::DoesDoorBlockCapture(EDoorState::Held));
 	TestTrue(TEXT("Locked door blocks the capture"), DoorRules::DoesDoorBlockCapture(EDoorState::Locked));
 	TestFalse(TEXT("Open door: the leaf hides, but does not block"), DoorRules::DoesDoorBlockCapture(EDoorState::Open));
 	TestFalse(TEXT("Broken door does not block"), DoorRules::DoesDoorBlockCapture(EDoorState::Broken));

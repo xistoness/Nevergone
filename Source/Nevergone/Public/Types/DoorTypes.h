@@ -11,8 +11,8 @@
 //
 // Runtime state of an ADoor. Only Locked / not-Locked is persisted (the
 // door's bIsUnlocked flag). The rest is transient: a door restored from save
-// always materializes Closed (or Locked), unlatched and whole, and an open
-// door stays open until somebody closes it.
+// always materializes Closed (or Locked), unlatched, unheld and whole, and an
+// open door stays open until somebody closes it.
 // ---------------------------------------------------------------------------
 UENUM(BlueprintType)
 enum class EDoorState : uint8
@@ -21,6 +21,7 @@ enum class EDoorState : uint8
 	Closed	UMETA(DisplayName = "Closed"),	// Blocks pawns; anyone who reaches it can open it.
 	Open	UMETA(DisplayName = "Open"),	// Walkable; stays open until somebody closes it.
 	Latched	UMETA(DisplayName = "Latched"),	// Closed with the latch on: opens only from the latch side.
+	Held	UMETA(DisplayName = "Held"),	// Closed and held shut by the follower: the player opening it frees the follower; an enemy knocks it down like a latched one.
 	Broken	UMETA(DisplayName = "Broken"),	// Broken down by an enemy: open for good, never closes again.
 };
 
@@ -80,6 +81,15 @@ enum class EDoorInteraction : uint8
 
 	// The leaf moves, catches and comes back: the latch holds it.
 	Jolt,
+
+	// The follower holds a closed door shut.
+	Hold,
+
+	// Close the open door, then hold it shut.
+	CloseAndHold,
+
+	// The player opens a held door: the follower lets go, the door opens.
+	ReleaseAndOpen,
 };
 
 // ---------------------------------------------------------------------------
@@ -152,9 +162,11 @@ namespace DoorRules
 
 	// What an order to a door asks for, from the door as it is when the order
 	// is given and the side the follower will stand on (bOnLatchSide). It
-	// secures the door: closes it when open, and puts the latch on from the
-	// latch side. Sent to a latched door, it takes the latch off and leaves it
-	// closed. None means there is nothing to do but wait at the door.
+	// secures the door: from the latch side it closes it and puts the latch
+	// on; from a side with no latch it closes it and holds it shut (a door
+	// already held stays held). Sent to a latched door, it takes the latch off
+	// and leaves it closed. None means there is nothing to do but wait at the
+	// door.
 	NEVERGONE_API EFollowerAction ResolveFollowerOrder(EDoorState State, bool bOnLatchSide);
 
 	// Whether the door already is as the order wants it: somebody got there
@@ -178,9 +190,17 @@ namespace DoorRules
 	// +1 when the opener stands in the doorway plane.
 	NEVERGONE_API float ChooseSwingSign(float OpenerSide, const FVector& LeafCentre, float OpenAngleDegrees, const FVector& Axis);
 
+	// True when an enemy knocking at the door can break it down: latched, or
+	// held shut by the follower.
+	NEVERGONE_API bool CanBeBroken(EDoorState State);
+
+	// True when the follower holding a door lets go because it moved away:
+	// farther than RadiusCm (flat distance). Stays held at exactly the radius.
+	NEVERGONE_API bool ShouldReleaseHold(float DistanceCm, float RadiusCm);
+
 	// True when the door stands between an enemy and its victim as a wall
-	// for the capture: closed, latched or locked. An open or broken door
-	// never blocks it, whatever the leaf hides.
+	// for the capture: closed, latched, held or locked. An open or broken
+	// door never blocks it, whatever the leaf hides.
 	NEVERGONE_API bool DoesDoorBlockCapture(EDoorState State);
 
 	// True when the segment from LocalFrom to LocalTo goes through the

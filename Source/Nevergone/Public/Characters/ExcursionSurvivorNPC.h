@@ -8,6 +8,7 @@
 #include "ExcursionSurvivorNPC.generated.h"
 
 class AExcursionSurvivorNPC;
+class UAnimMontage;
 
 // Where the survivor stands in the rescue. The pawn owns it so any system
 // (enemy perception, the excursion exit, the AnimInstance) can read it
@@ -96,6 +97,10 @@ public:
 	// stops breathing hard and making noise.
 	void MarkDead();
 
+	// Starts or stops the montage of holding a door shut. Called by the door
+	// that this survivor holds.
+	void SetHoldingDoor(bool bHolding);
+
 	EExcursionSurvivorState GetSurvivorState() const { return SurvivorState; }
 
 	const FText& GetDisplayName() const { return DisplayName; }
@@ -136,6 +141,11 @@ protected:
 	// Name shown on the excursion result when this survivor is rescued.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survivor")
 	FText DisplayName;
+
+	// Played while this survivor holds a door shut, until it lets go. Loop it
+	// in the montage itself (a looping section); none plays nothing.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survivor|Animation")
+	TObjectPtr<UAnimMontage> HoldDoorMontage;
 
 private:
 

@@ -40,8 +40,9 @@ namespace
 
 namespace
 {
-	// Walker's whole path to Goal, null when there is none.
-	FNavPathSharedPtr FindWholePath(const APawn* Walker, const FVector& Goal)
+	// Walker's path to Goal, null when there is none. A path that stops
+	// short counts only with bAllowPartial.
+	FNavPathSharedPtr FindPath(const APawn* Walker, const FVector& Goal, bool bAllowPartial)
 	{
 		UNavigationSystemV1* NavSys = nullptr;
 
@@ -53,11 +54,11 @@ namespace
 		}
 
 		FPathFindingQuery Query(Walker, *NavData, Walker->GetNavAgentLocation(), Goal);
-		Query.SetAllowPartialPaths(false);
+		Query.SetAllowPartialPaths(bAllowPartial);
 
 		const FPathFindingResult Result = NavSys->FindPathSync(Walker->GetNavAgentPropertiesRef(), Query);
 
-		if (!Result.IsSuccessful() || Result.IsPartial())
+		if (!Result.IsSuccessful() || (Result.IsPartial() && !bAllowPartial))
 		{
 			return nullptr;
 		}
@@ -68,7 +69,7 @@ namespace
 
 TOptional<float> NevergoneNav::GetPathLength(const APawn* Walker, const FVector& Goal)
 {
-	const FNavPathSharedPtr Path = FindWholePath(Walker, Goal);
+	const FNavPathSharedPtr Path = FindPath(Walker, Goal, /*bAllowPartial=*/false);
 
 	if (!Path.IsValid())
 	{
@@ -78,11 +79,11 @@ TOptional<float> NevergoneNav::GetPathLength(const APawn* Walker, const FVector&
 	return static_cast<float>(Path->GetLength());
 }
 
-TArray<FVector> NevergoneNav::GetPathPoints(const APawn* Walker, const FVector& Goal)
+TArray<FVector> NevergoneNav::GetPathPoints(const APawn* Walker, const FVector& Goal, bool bAllowPartial)
 {
 	TArray<FVector> Points;
 
-	if (const FNavPathSharedPtr Path = FindWholePath(Walker, Goal))
+	if (const FNavPathSharedPtr Path = FindPath(Walker, Goal, bAllowPartial))
 	{
 		for (const FNavPathPoint& Point : Path->GetPathPoints())
 		{

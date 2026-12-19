@@ -52,26 +52,32 @@ bool FollowerOrderRules::IsSwitchActionDone(bool bIsOn, EFollowerAction Action)
 	}
 }
 
-FollowerOrderRules::EStayReason FollowerOrderRules::ResolveStayReason(const FDoorOnWay& Door)
+bool FollowerOrderRules::LeavesDoorShut(EFollowerAction Action)
+{
+	return Action == EFollowerAction::LatchDoor || Action == EFollowerAction::HoldDoor;
+}
+
+FollowerOrderRules::EStayReason FollowerOrderRules::ResolveStayReason(EFollowerAction Action, const FDoorOnWay& Door)
 {
 	if (Door.bLatched && Door.bOnLatchSide)
 	{
 		return EStayReason::Latch;
 	}
 
-	return Door.bOrderDoor ? EStayReason::OrderDoor : EStayReason::None;
+	return Door.bOrderDoor && LeavesDoorShut(Action) ? EStayReason::OrderDoor : EStayReason::None;
 }
 
 bool FollowerOrderRules::ShouldFollowAfterOrder(EFollowerAction Action, TConstArrayView<FDoorOnWay> DoorsOnWay)
 {
-	if (Action == EFollowerAction::None)
+	// Nothing to do there, or holding a door: an order to wait.
+	if (Action == EFollowerAction::None || Action == EFollowerAction::HoldDoor)
 	{
 		return false;
 	}
 
 	for (const FDoorOnWay& Door : DoorsOnWay)
 	{
-		if (ResolveStayReason(Door) != EStayReason::None)
+		if (ResolveStayReason(Action, Door) != EStayReason::None)
 		{
 			return false;
 		}

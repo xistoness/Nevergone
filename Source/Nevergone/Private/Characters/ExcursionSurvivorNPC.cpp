@@ -5,6 +5,7 @@
 #include "Nevergone.h"
 #include "Characters/PlayerControllers/ExcursionSurvivorController.h"
 
+#include "Animation/AnimMontage.h"
 #include "Components/CapsuleComponent.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -140,6 +141,30 @@ void AExcursionSurvivorNPC::MarkDead()
 	SetMode(nullptr);
 
 	SetSurvivorState(EExcursionSurvivorState::Dead);
+}
+
+void AExcursionSurvivorNPC::SetHoldingDoor(bool bHolding)
+{
+	if (!HoldDoorMontage)
+	{
+		if (bHolding)
+		{
+			UE_LOG(LogNevergone, Verbose,
+				TEXT("[ExcursionSurvivorNPC] %s has no HoldDoorMontage; holds the door without animation"),
+				*GetNameSafe(this));
+		}
+
+		return;
+	}
+
+	if (bHolding)
+	{
+		PlayAnimMontage(HoldDoorMontage);
+	}
+	else
+	{
+		StopAnimMontage(HoldDoorMontage);
+	}
 }
 
 bool AExcursionSurvivorNPC::IsSurvivorBody(const AActor* Actor)
