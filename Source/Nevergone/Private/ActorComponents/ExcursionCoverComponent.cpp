@@ -170,7 +170,7 @@ bool UExcursionCoverComponent::HandleCoverMove(const FVector& Move)
 		// walking speed behind high.
 		Character->AddMovementInput(Direction, FMath::Abs(Axis));
 	}
-	else if (CoverRules::HasPushedLongEnough(PushElapsed, EnterPushSeconds))
+	else if (CoverRules::HasPushedLongEnough(PushElapsed, SwitchPushSeconds))
 	{
 		ResetPush();
 
@@ -227,7 +227,7 @@ void UExcursionCoverComponent::TickEntry(float DeltaTime, bool bHadInput)
 
 	// The stick must be held, and the survivor pressed against something:
 	// walking by a wall is not entering.
-	if (Flat(Move).Size() < MinStickMagnitude || Character->GetVelocity().Size2D() > EntryMaxSpeed)
+	if (Flat(Move).Size() < MinStickMagnitude)
 	{
 		ResetPush();
 
@@ -242,18 +242,19 @@ void UExcursionCoverComponent::TickEntry(float DeltaTime, bool bHadInput)
 	FCoverContact Found;
 
 	if (!ProbeSurface(Character->GetActorLocation(), Move, Reach, /*bEntryChecks=*/true, Found)
-		|| !CoverRules::IsPushingIntoSurface(Move, Found.Normal, MinPushDot))
+		|| !CoverRules::IsPushingIntoSurface(Move, Found.Normal, MinPushDot)
+		|| CoverRules::SpeedIntoSurface(Character->GetVelocity(), Found.Normal) > EntryMaxSpeed)
 	{
 		ResetPush();
 
 		return;
 	}
 
+	// The time keeps running along a wall made of several pieces, and when the
+	// push slides from one surface to another: only the log notes the change.
 	if (Found.Component != PushComponent)
 	{
 		PushComponent = Found.Component;
-
-		PushElapsed = 0.0f;
 
 		UE_LOG(LogNevergone, Verbose,
 			TEXT("[ExcursionCoverComponent] %s pushes against %s: %s cover"),
@@ -552,6 +553,7 @@ void UExcursionCoverComponent::TrySwitch(const FVector& Direction)
 
 	TArray<FCoverContact> Candidates;
 	TArray<FVector> Points;
+	TArray<FVector> Normals;
 
 	for (int32 Ray = 0; Ray < SwitchProbeRays; ++Ray)
 	{
@@ -565,13 +567,10 @@ void UExcursionCoverComponent::TrySwitch(const FVector& Direction)
 			continue;
 		}
 
-		// The cover it is in does not count, and a cover seen by two rays
-		// counts once.
-		const bool bKnown = Candidate.Component == Contact.Component
-			|| Candidates.ContainsByPredicate([&Candidate](const FCoverContact& Other)
-				{ return Other.Component == Candidate.Component; });
-
-		if (bKnown)
+		// The piece the survivor leans on does not count, unless it is a far
+		// part of the same mesh past a gap (a wall with a doorway cut in it).
+		if (Candidate.Component == Contact.Component
+			&& FVector::DotProduct(Flat(Candidate.Point - Location), Direction) < SwitchSameCoverMinDistance)
 		{
 			continue;
 		}
@@ -580,9 +579,12 @@ void UExcursionCoverComponent::TrySwitch(const FVector& Direction)
 
 		// Where the survivor would stand against it.
 		Points.Add(Candidate.Point + Candidate.Normal * StandOff);
+
+		Normals.Add(Candidate.Normal);
 	}
 
-	const int32 Picked = CoverRules::PickAdjacent(Location, Direction, Points, SwitchRadius, SwitchMinDot);
+	const int32 Picked = CoverRules::PickAdjacent(Location, Direction, Points, Normals, Contact.Normal,
+		SwitchRadius, SwitchMinDot, SwitchSameFacingDot);
 
 	if (Picked == INDEX_NONE)
 	{
@@ -855,8 +857,12 @@ bool UExcursionCoverComponent::ProbeSurface(const FVector& Origin, const FVector
 
 		const FVector HalfWidth = Tangent * (MinCoverWidth * 0.5f);
 
-		bBigEnough = BlocksAtHeight(Point + HalfWidth, Normal, CrouchedHideHeight)
-			&& BlocksAtHeight(Point - HalfWidth, Normal, CrouchedHideHeight);
+		// Centred on the part of the surface next to the survivor, not on where
+		// the sweep happened to hit: an angled push lands off to one side.
+		const FVector Center = Point + Tangent * FVector::DotProduct(Flat(Origin - Point), Tangent);
+
+		bBigEnough = BlocksAtHeight(Center + HalfWidth, Normal, CrouchedHideHeight)
+			&& BlocksAtHeight(Center - HalfWidth, Normal, CrouchedHideHeight);
 
 		// Nobody stops in a doorway: neither the surface nor the survivor can be in one.
 		bInDoorway = IsInAnyDoorway(Point) || IsInAnyDoorway(Character->GetActorLocation());

@@ -114,8 +114,21 @@ bool CoverRules::CanEnter(ECoverHeight Height, bool bSurfaceUsable, bool bBigEno
 	return Height != ECoverHeight::None && bSurfaceUsable && bBigEnough && !bInDoorway;
 }
 
+float CoverRules::SpeedIntoSurface(const FVector& Velocity, const FVector& Normal)
+{
+	const FVector Flat(Normal.X, Normal.Y, 0.0);
+
+	if (Flat.IsNearlyZero())
+	{
+		return 0.0f;
+	}
+
+	return static_cast<float>(FMath::Max(0.0, -FVector::DotProduct(FVector(Velocity.X, Velocity.Y, 0.0), Flat.GetSafeNormal())));
+}
+
 int32 CoverRules::PickAdjacent(const FVector& Origin, const FVector& Direction, const TArray<FVector>& Points,
-	float MaxDistance, float MinDot)
+	const TArray<FVector>& Normals, const FVector& CurrentNormal, float MaxDistance, float MinDot,
+	float MinSameFacingDot)
 {
 	const FVector Wanted = FVector(Direction.X, Direction.Y, 0.0).GetSafeNormal();
 
@@ -124,9 +137,18 @@ int32 CoverRules::PickAdjacent(const FVector& Origin, const FVector& Direction, 
 		return INDEX_NONE;
 	}
 
+	if (Normals.Num() != Points.Num())
+	{
+		return INDEX_NONE;
+	}
+
+	const FVector Current = FVector(CurrentNormal.X, CurrentNormal.Y, 0.0).GetSafeNormal();
+
 	int32 Best = INDEX_NONE;
 
 	double BestDistance = 0.0;
+
+	bool bBestSameFacing = false;
 
 	for (int32 Index = 0; Index < Points.Num(); ++Index)
 	{
@@ -144,11 +166,21 @@ int32 CoverRules::PickAdjacent(const FVector& Origin, const FVector& Direction, 
 			continue;
 		}
 
-		if (Best == INDEX_NONE || Distance < BestDistance)
+		const bool bSameFacing = FVector::DotProduct(FVector(Normals[Index].X, Normals[Index].Y, 0.0).GetSafeNormal(), Current)
+			>= MinSameFacingDot;
+
+		// Facing like the cover left beats being nearer; between equals, the nearer.
+		const bool bBetter = Best == INDEX_NONE
+			|| (bSameFacing && !bBestSameFacing)
+			|| (bSameFacing == bBestSameFacing && Distance < BestDistance);
+
+		if (bBetter)
 		{
 			Best = Index;
 
 			BestDistance = Distance;
+
+			bBestSameFacing = bSameFacing;
 		}
 	}
 

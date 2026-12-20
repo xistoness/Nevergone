@@ -149,8 +149,29 @@ bool FNevergoneCoverAdjacentTest::RunTest(const FString& Parameters)
 {
 	const FVector Origin(0.0, 0.0, 100.0);
 
-	// Pushing to Y+.
+	// Pushing to Y+, away from a wall that faces X+.
 	const FVector Direction(0.0, 1.0, 0.0);
+
+	const FVector Facing(1.0, 0.0, 0.0);
+
+	// Every point faces like the cover left, unless a test says otherwise.
+	const auto Same = [&Facing](int32 Count)
+	{
+		TArray<FVector> Normals;
+
+		for (int32 Index = 0; Index < Count; ++Index)
+		{
+			Normals.Add(Facing);
+		}
+
+		return Normals;
+	};
+
+	const auto Pick = [&](const TArray<FVector>& Points, const TArray<FVector>& Normals, const FVector& Toward,
+		float MaxDistance)
+	{
+		return CoverRules::PickAdjacent(Origin, Toward, Points, Normals, Facing, MaxDistance, 0.5f, 0.7f);
+	};
 
 	TArray<FVector> Points;
 	Points.Add(FVector(0.0, 300.0, 0.0));    // 0: ahead but too far
@@ -158,24 +179,65 @@ bool FNevergoneCoverAdjacentTest::RunTest(const FString& Parameters)
 	Points.Add(FVector(10.0, 150.0, 50.0));  // 2: ahead, within reach (Z is ignored)
 	Points.Add(FVector(0.0, 90.0, 0.0));     // 3: ahead and nearer
 
-	TestEqual(TEXT("The nearest one ahead"), CoverRules::PickAdjacent(Origin, Direction, Points, 200.0f, 0.5f), 3);
+	TestEqual(TEXT("The nearest one ahead"), Pick(Points, Same(4), Direction, 200.0f), 3);
 
 	// Without the nearer one the next is picked.
 	Points.RemoveAt(3);
 
-	TestEqual(TEXT("The next one"), CoverRules::PickAdjacent(Origin, Direction, Points, 200.0f, 0.5f), 2);
+	TestEqual(TEXT("The next one"), Pick(Points, Same(3), Direction, 200.0f), 2);
 
 	// Out of reach, or behind, picks nothing.
-	TestEqual(TEXT("Out of reach"), CoverRules::PickAdjacent(Origin, Direction, Points, 100.0f, 0.5f), (int32)INDEX_NONE);
-	TestEqual(TEXT("Behind"), CoverRules::PickAdjacent(Origin, FVector(0.0, -1.0, 0.0), TArray<FVector>{ FVector(0.0, 150.0, 0.0) }, 200.0f, 0.5f), (int32)INDEX_NONE);
+	TestEqual(TEXT("Out of reach"), Pick(Points, Same(3), Direction, 100.0f), (int32)INDEX_NONE);
+	TestEqual(TEXT("Behind"), Pick(TArray<FVector>{ FVector(0.0, 150.0, 0.0) }, Same(1), FVector(0.0, -1.0, 0.0), 200.0f),
+		(int32)INDEX_NONE);
 
 	// A point to the side is outside the cone.
-	TestEqual(TEXT("To the side"),
-		CoverRules::PickAdjacent(Origin, Direction, TArray<FVector>{ FVector(150.0, 10.0, 0.0) }, 200.0f, 0.5f), (int32)INDEX_NONE);
+	TestEqual(TEXT("To the side"), Pick(TArray<FVector>{ FVector(150.0, 10.0, 0.0) }, Same(1), Direction, 200.0f),
+		(int32)INDEX_NONE);
 
-	// Nothing to pick from, or no direction.
-	TestEqual(TEXT("No points"), CoverRules::PickAdjacent(Origin, Direction, TArray<FVector>(), 200.0f, 0.5f), (int32)INDEX_NONE);
-	TestEqual(TEXT("No direction"), CoverRules::PickAdjacent(Origin, FVector::ZeroVector, Points, 200.0f, 0.5f), (int32)INDEX_NONE);
+	// Nothing to pick from, no direction, or normals that do not match the points.
+	TestEqual(TEXT("No points"), Pick(TArray<FVector>(), TArray<FVector>(), Direction, 200.0f), (int32)INDEX_NONE);
+	TestEqual(TEXT("No direction"), Pick(Points, Same(3), FVector::ZeroVector, 200.0f), (int32)INDEX_NONE);
+	TestEqual(TEXT("Normals missing"), Pick(Points, Same(1), Direction, 200.0f), (int32)INDEX_NONE);
+
+	// A doorway: the wall turning a corner is nearer, the wall that goes on
+	// past the gap is farther and faces the same way. The one that goes on wins.
+	TArray<FVector> Corner;
+	Corner.Add(FVector(40.0, 80.0, 0.0));    // 0: the room's wall, at a right angle (faces Y-)
+	Corner.Add(FVector(34.0, 170.0, 0.0));   // 1: the wall past the gap (faces X+)
+
+	TArray<FVector> CornerNormals;
+	CornerNormals.Add(FVector(0.0, -1.0, 0.0));
+	CornerNormals.Add(Facing);
+
+	TestEqual(TEXT("The wall that goes on beats the corner"), Pick(Corner, CornerNormals, Direction, 250.0f), 1);
+
+	// With only the corner around, the corner is still a cover to go to.
+	TestEqual(TEXT("The corner when nothing goes on"),
+		Pick(TArray<FVector>{ Corner[0] }, TArray<FVector>{ CornerNormals[0] }, Direction, 250.0f), 0);
+
+	// Between two that face alike the nearer wins, and between two that do not, too.
+	TestEqual(TEXT("The nearer of those that go on"),
+		Pick(TArray<FVector>{ FVector(34.0, 200.0, 0.0), FVector(34.0, 150.0, 0.0) }, Same(2), Direction, 250.0f), 1);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCoverSpeedTest, "Nevergone.Excursion.Cover.Speed",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneCoverSpeedTest::RunTest(const FString& Parameters)
+{
+	// A wall that faces X+: into it is X-.
+	const FVector Normal(1.0, 0.0, 0.0);
+
+	TestEqual(TEXT("Straight into it"), CoverRules::SpeedIntoSurface(FVector(-300.0, 0.0, 0.0), Normal), 300.0f);
+	TestEqual(TEXT("Sliding along it"), CoverRules::SpeedIntoSurface(FVector(0.0, 300.0, 0.0), Normal), 0.0f);
+	TestEqual(TEXT("Backing off it"), CoverRules::SpeedIntoSurface(FVector(200.0, 0.0, 0.0), Normal), 0.0f);
+	TestEqual(TEXT("At rest"), CoverRules::SpeedIntoSurface(FVector::ZeroVector, Normal), 0.0f);
+	TestEqual(TEXT("A scrape: only the part into it"), CoverRules::SpeedIntoSurface(FVector(-20.0, 250.0, 0.0), Normal), 20.0f);
+	TestEqual(TEXT("Falling is not into it"), CoverRules::SpeedIntoSurface(FVector(0.0, 0.0, -900.0), Normal), 0.0f);
+	TestEqual(TEXT("A flat normal"), CoverRules::SpeedIntoSurface(FVector(-300.0, 0.0, 0.0), FVector(0.0, 0.0, 1.0)), 0.0f);
 
 	return true;
 }

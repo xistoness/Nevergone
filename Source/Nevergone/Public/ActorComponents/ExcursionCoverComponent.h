@@ -105,10 +105,9 @@ protected:
 
 	// --- Entering. All the numbers here are provisional. ---
 
-	// How long the stick must be held against a surface to enter, and to
-	// switch at the edge.
+	// How long the stick must be held against a surface to enter.
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Enter", meta = (ClampMin = "0.0", Units = "s"))
-	float EnterPushSeconds = 0.2f;
+	float EnterPushSeconds = 0.1f;
 
 	// The stick length (0 to 1) below which nothing is a push or an exit.
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Enter", meta = (ClampMin = "0.0", ClampMax = "1.0"))
@@ -119,8 +118,9 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Enter", meta = (ClampMin = "0.1", ClampMax = "1.0"))
 	float MinPushDot = 0.5f;
 
-	// The horizontal speed above which the survivor is not pressed against a
-	// surface, just walking by it.
+	// The speed into the surface above which the survivor is not pressed
+	// against it, just coming up to it. Sliding along it does not count: an
+	// angled push that scrapes the wall still enters.
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Enter", meta = (ClampMin = "0.0", Units = "cm/s"))
 	float EntryMaxSpeed = 30.0f;
 
@@ -193,6 +193,21 @@ protected:
 	// How far from the survivor another cover can be to switch to it.
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Switch", meta = (ClampMin = "0.0", Units = "cm"))
 	float SwitchRadius = 250.0f;
+
+	// How long the stick must be held on at the edge to switch.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Switch", meta = (ClampMin = "0.0", Units = "s"))
+	float SwitchPushSeconds = 0.2f;
+
+	// A cover whose normal is this alike (cosine) to the one left faces the
+	// same way: the wall that goes on past a gap. It wins over a nearer cover
+	// that does not, such as a wall turning a corner.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Switch", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float SwitchSameFacingDot = 0.7f;
+
+	// A piece of the cover the survivor is in (one wall mesh with a gap in it)
+	// counts as another cover when it lies at least this far along the way.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Switch", meta = (ClampMin = "0.0", Units = "cm"))
+	float SwitchSameCoverMinDistance = 60.0f;
 
 	// How far in front of a candidate cover the survivor would stand, past the
 	// capsule, to pick the one to switch to.

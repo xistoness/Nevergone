@@ -109,11 +109,20 @@ namespace CoverRules
 	// true: nobody stops there.
 	NEVERGONE_API bool CanEnter(ECoverHeight Height, bool bSurfaceUsable, bool bBigEnough, bool bInDoorway);
 
+	// How fast the survivor moves into the surface, in cm/s: the part of the
+	// velocity against the normal, never negative. Sliding along a wall or
+	// backing off it is zero.
+	NEVERGONE_API float SpeedIntoSurface(const FVector& Velocity, const FVector& Normal);
+
 	// The cover to switch to: the nearest of Points within MaxDistance of
 	// Origin whose direction from it lies within MinDot (cosine) of Direction.
-	// INDEX_NONE when there is none.
+	// A cover that faces like the one left (its normal within MinSameFacingDot
+	// of CurrentNormal, so the wall that goes on past a gap) wins over a nearer
+	// one that does not (a wall turning a corner). Normals has one entry per
+	// point. INDEX_NONE when there is none.
 	NEVERGONE_API int32 PickAdjacent(const FVector& Origin, const FVector& Direction, const TArray<FVector>& Points,
-		float MaxDistance, float MinDot);
+		const TArray<FVector>& Normals, const FVector& CurrentNormal, float MaxDistance, float MinDot,
+		float MinSameFacingDot);
 
 	NEVERGONE_API const TCHAR* HeightName(ECoverHeight Height);
 
