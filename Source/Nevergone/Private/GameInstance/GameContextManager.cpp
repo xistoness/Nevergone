@@ -92,9 +92,10 @@ void UGameContextManager::RequestBattlePreparation(
 			ActiveBattleSession.ExplorationControlRotation = PC->GetControlRotation();
 		}
 
-		if (USpringArmComponent* Boom = Character->GetCameraBoom())
+		if (Character->GetCameraBoom())
 		{
-			ActiveBattleSession.ExplorationArmLength = Boom->TargetArmLength;
+			// Never the shortened length of the cover framing.
+			ActiveBattleSession.ExplorationArmLength = Character->GetExplorationArmLength();
 		}
 
 		UE_LOG(LogTemp, Warning,

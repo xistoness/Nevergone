@@ -1,0 +1,380 @@
+// Copyright Xyzto Works
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "Types/CoverRules.h"
+#include "ExcursionCoverComponent.generated.h"
+
+class ACharacter;
+class UPrimitiveComponent;
+
+// ---------------------------------------------------------------------------
+// UExcursionCoverComponent
+//
+// Taking cover during an excursion: leaning against a wall or crouching
+// behind furniture, sliding along it, switching to another one nearby and the
+// camera that goes with it. It is the owner of the cover state, the detection,
+// the movement while in cover and the player's camera framing. The survivor's
+// whole body is the user: the follower will take cover through TryEnterCover
+// and ExitCover with no input at all (slice 4b), which is why nothing here
+// depends on one.
+//
+// Walls and fixed obstacles are cover by their geometry, height included:
+// a sweep in the direction of the push finds the surface, and two horizontal
+// probes (at the height of hiding standing and crouched) tell a wall (High:
+// the survivor stands, back to the wall) from furniture (Low: crouched). A
+// UCoverSpotComponent on an actor forces the height, excludes it or makes it
+// count at all. Nothing uses ECC_Visibility and there is no collision channel
+// of its own: the queries go by object type, like the throw's arc.
+//
+// Entering takes a push: the stick held against a valid surface, with the
+// survivor almost still, for EnterPushSeconds. Getting close is not enough.
+// Pointing the stick away leaves, and so does sprint (which then runs), a
+// jump, a throw or an order aim, and anything that takes the player's
+// control (the mode ending, a screen, a capture, death). The crouch button
+// does nothing in cover: the stance is the cover's height. Leaving low cover
+// brings back the stance from before it.
+//
+// The stick along the cover slides the survivor through the character
+// movement component, at crouch speed behind low cover and walking speed
+// behind high. It stops at the edge of the cover; pushing on there for the
+// same push time goes to another cover nearby in that direction, without
+// leaving the stance (which becomes the new cover's).
+//
+// While in cover the survivor makes no step noise: UAnimNotify_Footstep asks
+// IsInCover. The step sound goes with it, since both come out of the same
+// noise.
+//
+// The camera comes closer and over the shoulder, blending in and out, and
+// collides with the cover the player is in: what ignores the camera (furniture,
+// knockable props) blocks it only while the player (never the follower) is
+// there, and gets back exactly the response it had when he leaves. The length
+// the camera had before the cover is what a save keeps (GetArmLengthToSave).
+//
+// The state is transient and never saved: an excursion is a single session.
+// Driven by UExplorationModeComponent, which hands it the move input and
+// ends it with the mode.
+// ---------------------------------------------------------------------------
+UCLASS(ClassGroup = (Excursion))
+class NEVERGONE_API UExcursionCoverComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+
+	UExcursionCoverComponent();
+
+	// The move input of the frame (the raw axes, like Input_Move). Out of
+	// cover it only remembers it, for the push that enters, and returns false:
+	// the survivor moves as usual. In cover it slides, switches or leaves, and
+	// returns true when it took the input (the survivor must not also walk).
+	bool HandleMoveInput(float Right, float Forward);
+
+	// Takes cover against the surface in TowardDirection (horizontal, any
+	// length) at once, with no push to wait for. It looks MaxDistance from the
+	// survivor's centre, or just past the capsule when that is zero. False
+	// when there is no valid cover there or the owner is not exploring.
+	bool TryEnterCover(const FVector& TowardDirection, float MaxDistance = 0.0f);
+
+	// Leaves the cover, with the stance and the camera going back. Does
+	// nothing out of cover.
+	void ExitCover(ECoverExitReason Reason);
+
+	// Tells the cover which stance to bring back when it ends. Hold-to-crouch
+	// pressed or released while in cover changes what the player wants once
+	// out. Does nothing out of cover.
+	void SetStanceAfterCover(bool bCrouched);
+
+	// True from the moment the survivor is in cover, switching included.
+	bool IsInCover() const { return bInCover; }
+
+	ECoverHeight GetHeight() const { return bInCover ? Contact.Height : ECoverHeight::None; }
+
+	// The camera arm length a save must keep: the one from before the cover
+	// framing while it lasts, Current otherwise.
+	float GetArmLengthToSave(float Current) const;
+
+protected:
+
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType,
+		FActorComponentTickFunction* ThisTickFunction) override;
+
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	// --- Entering. All the numbers here are provisional. ---
+
+	// How long the stick must be held against a surface to enter, and to
+	// switch at the edge.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Enter", meta = (ClampMin = "0.0", Units = "s"))
+	float EnterPushSeconds = 0.2f;
+
+	// The stick length (0 to 1) below which nothing is a push or an exit.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Enter", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float MinStickMagnitude = 0.4f;
+
+	// How much of the stick must point into the surface (cosine of the angle)
+	// for it to count as a push.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Enter", meta = (ClampMin = "0.1", ClampMax = "1.0"))
+	float MinPushDot = 0.5f;
+
+	// The horizontal speed above which the survivor is not pressed against a
+	// surface, just walking by it.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Enter", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float EntryMaxSpeed = 30.0f;
+
+	// How far past the capsule the sweep looks for the surface.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Enter", meta = (ClampMin = "0.0", Units = "cm"))
+	float EntryReachMargin = 14.0f;
+
+	// --- Detection ---
+
+	// Radius of the sphere that sweeps for the surface.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Detection", meta = (ClampMin = "1.0", Units = "cm"))
+	float SweepRadius = 12.0f;
+
+	// Height above the floor where hiding standing is told: a surface that
+	// stops here is a wall (high cover).
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Detection", meta = (ClampMin = "1.0", Units = "cm"))
+	float StandingHideHeight = 150.0f;
+
+	// Height above the floor where hiding crouched is told, and so the least
+	// height of any cover: what stops here and not above is low cover.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Detection", meta = (ClampMin = "1.0", Units = "cm"))
+	float CrouchedHideHeight = 55.0f;
+
+	// The surface must be this wide, to each side of the contact point in
+	// total, to be cover.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Detection", meta = (ClampMin = "0.0", Units = "cm"))
+	float MinCoverWidth = 80.0f;
+
+	// The highest normal Z a surface can have: 0 is a vertical wall.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Detection", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float MaxSurfaceNormalZ = 0.3f;
+
+	// How far in front of the surface the probes start and how far into it
+	// they end.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Detection", meta = (ClampMin = "1.0", Units = "cm"))
+	float ProbeStandoff = 30.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Detection", meta = (ClampMin = "1.0", Units = "cm"))
+	float ProbeDepth = 15.0f;
+
+	// How far around a doorway's box a cover is still not allowed.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Detection", meta = (ClampMin = "0.0", Units = "cm"))
+	float DoorwayMargin = 30.0f;
+
+	// --- In cover ---
+
+	// How much of the stick pointing away from the cover leaves it.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Move", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float ExitStickThreshold = 0.5f;
+
+	// How fast the body turns its back to the cover.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Move", meta = (ClampMin = "0.0", Units = "deg/s"))
+	float FacingTurnRate = 540.0f;
+
+	// How far ahead of the survivor's centre the slide looks to see whether
+	// the cover goes on.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Move", meta = (ClampMin = "0.0", Units = "cm"))
+	float EdgeLookahead = 12.0f;
+
+	// The stick along the cover (0 to 1) below which it does not slide.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Move", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float SlideDeadZone = 0.25f;
+
+	// How much alike two normals must be (cosine) to be the same surface.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Move", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float SameSurfaceDot = 0.9f;
+
+	// --- Switching ---
+
+	// How far from the survivor another cover can be to switch to it.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Switch", meta = (ClampMin = "0.0", Units = "cm"))
+	float SwitchRadius = 250.0f;
+
+	// How far in front of a candidate cover the survivor would stand, past the
+	// capsule, to pick the one to switch to.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Switch", meta = (ClampMin = "0.0", Units = "cm"))
+	float SwitchStandOff = 5.0f;
+
+	// How much alike the push and the way to the other cover must be
+	// (cosine).
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Switch", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float SwitchMinDot = 0.3f;
+
+	// Rays around the survivor looked along for another cover.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Switch", meta = (ClampMin = "4", ClampMax = "64"))
+	int32 SwitchProbeRays = 16;
+
+	// The distance from the other cover's spot at which the switch is done.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Switch", meta = (ClampMin = "1.0", Units = "cm"))
+	float SwitchArriveRadius = 20.0f;
+
+	// A switch that has not arrived by now is given up: back to the edge.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Switch", meta = (ClampMin = "0.1", Units = "s"))
+	float SwitchTimeoutSeconds = 2.5f;
+
+	// --- Camera ---
+
+	// The arm length in cover, as a fraction of the one before it.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "0.1", ClampMax = "1.0"))
+	float CoverArmLengthScale = 0.6f;
+
+	// The camera's offset from the arm in cover, in the arm's space (Y is to
+	// the right): over the shoulder.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera")
+	FVector CoverSocketOffset = FVector(0.0f, 50.0f, 30.0f);
+
+	// How fast the camera blends in, out and between covers.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "0.1"))
+	float CameraBlendSpeed = 6.0f;
+
+	// How close the arm length and the shoulder offset must be to the ones
+	// from before the cover for the blend-out to end.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "0.0", Units = "cm"))
+	float CameraSnapTolerance = 0.5f;
+
+private:
+
+	// What a probe found: one surface a survivor can take cover against.
+	struct FCoverContact
+	{
+		TWeakObjectPtr<AActor> Actor;
+
+		TWeakObjectPtr<UPrimitiveComponent> Component;
+
+		// Where the surface was touched.
+		FVector Point = FVector::ZeroVector;
+
+		// Horizontal, unit, out of the cover.
+		FVector Normal = FVector::ZeroVector;
+
+		ECoverHeight Height = ECoverHeight::None;
+	};
+
+	// How one hit of a probe reads.
+	enum class EHitRole : uint8
+	{
+		// Not in the way of cover (a movable prop without a marking).
+		Ignore,
+
+		// A surface that is not cover and covers what is behind it.
+		Blocked,
+
+		Cover,
+	};
+
+	// A camera response taken over, to hand back.
+	struct FCameraBlock
+	{
+		TWeakObjectPtr<UPrimitiveComponent> Component;
+
+		ECollisionResponse Previous = ECR_Ignore;
+	};
+
+	ACharacter* GetCharacter() const;
+
+	// The stick as a world direction (control yaw, like DoMove), as long as
+	// the stick.
+	FVector ToWorldMove(float Right, float Forward) const;
+
+	// --- Detection ---
+
+	// Finds a cover surface from Origin along Direction within Reach. Doors
+	// never are. With bEntryChecks it must also be wide enough and out of any
+	// doorway, which is what entering and switching ask and sliding does not.
+	bool ProbeSurface(const FVector& Origin, const FVector& Direction, float Reach, bool bEntryChecks,
+		FCoverContact& OutContact) const;
+
+	EHitRole ClassifyHit(const FHitResult& Hit) const;
+
+	// True when a line from Start to End meets cover.
+	bool LineHitsCover(const FVector& Start, const FVector& End) const;
+
+	// True when something stops the probe at Height above the floor in front
+	// of Point, against the surface whose horizontal normal is Normal.
+	bool BlocksAtHeight(const FVector& Point, const FVector& Normal, float Height) const;
+
+	bool IsInAnyDoorway(const FVector& Location) const;
+
+	float GetFloorZ() const;
+
+	// --- State ---
+
+	void TickEntry(float DeltaTime, bool bHadInput);
+
+	void TickInCover(float DeltaTime, bool bHadInput);
+
+	// The survivor can start a cover now: on the ground, and not busy with an
+	// aim, the tool ring or a screen.
+	bool CanTakeCover() const;
+
+	void EnterCover(const FCoverContact& NewContact);
+
+	bool HandleCoverMove(const FVector& Move);
+
+	// Whether the same cover goes on one step to Direction. When it does, the
+	// contact moves along with it.
+	bool CanSlideToward(const FVector& Direction);
+
+	void TrySwitch(const FVector& Direction);
+
+	void TickSwitch(float DeltaTime);
+
+	void ApplyPosture(ECoverHeight Height);
+
+	void ResetPush();
+
+	// --- Camera ---
+
+	bool IsPlayerCharacter() const;
+
+	void BeginCamera();
+
+	void UpdateCamera(float DeltaTime);
+
+	void RestoreCameraNow();
+
+	void BlockCameraWith(UPrimitiveComponent* Component);
+
+	void ReleaseCameraBlocks();
+
+	// --- Data ---
+
+	bool bInCover = false;
+
+	FCoverContact Contact;
+
+	// The stance before the cover: what leaving low cover goes back to.
+	bool bWasCrouchedBeforeCover = false;
+
+	// The move input of this frame, remembered out of cover for the push.
+	FVector PendingMove = FVector::ZeroVector;
+
+	bool bMoveInputThisFrame = false;
+
+	// The push that enters (out of cover) or switches (at the edge).
+	float PushElapsed = 0.0f;
+
+	TWeakObjectPtr<UPrimitiveComponent> PushComponent;
+
+	// The other cover being walked to, while switching.
+	bool bSwitching = false;
+
+	FCoverContact SwitchTarget;
+
+	FVector SwitchStandPoint = FVector::ZeroVector;
+
+	float SwitchElapsed = 0.0f;
+
+	// Camera framing: active from the entry until it has blended back out.
+	bool bCameraActive = false;
+
+	float BaseArmLength = 0.0f;
+
+	FVector BaseSocketOffset = FVector::ZeroVector;
+
+	TArray<FCameraBlock> CameraBlocks;
+};

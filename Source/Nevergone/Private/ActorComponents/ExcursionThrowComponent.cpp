@@ -4,6 +4,7 @@
 
 #include "Nevergone.h"
 #include "Actors/ExcursionThrowable.h"
+#include "Characters/CharacterBase.h"
 #include "Characters/PlayerControllers/ExplorationPlayerController.h"
 #include "Data/ItemDefinition.h"
 #include "Types/ToolRingRules.h"
@@ -607,27 +608,9 @@ void UExcursionThrowComponent::HandleInventoryChanged()
 
 void UExcursionThrowComponent::SetAimRotation(bool bAim)
 {
-	ACharacter* Character = GetCharacter();
-
-	UCharacterMovementComponent* Movement = Character ? Character->GetCharacterMovement() : nullptr;
-
-	if (!Movement)
+	if (ACharacterBase* Character = Cast<ACharacterBase>(GetOwner()))
 	{
-		return;
-	}
-
-	if (bAim)
-	{
-		bSavedOrientRotationToMovement = Movement->bOrientRotationToMovement;
-		bSavedUseControllerDesiredRotation = Movement->bUseControllerDesiredRotation;
-
-		Movement->bOrientRotationToMovement = false;
-		Movement->bUseControllerDesiredRotation = true;
-	}
-	else
-	{
-		Movement->bOrientRotationToMovement = bSavedOrientRotationToMovement;
-		Movement->bUseControllerDesiredRotation = bSavedUseControllerDesiredRotation;
+		Character->SetFacingClaim(EFacingSource::Aim, bAim);
 	}
 }
 

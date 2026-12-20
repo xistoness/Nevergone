@@ -3,6 +3,7 @@
 
 #include "ActorComponents/ExplorationModeComponent.h"
 #include "ActorComponents/ExcursionCommandComponent.h"
+#include "ActorComponents/ExcursionCoverComponent.h"
 #include "ActorComponents/ExcursionThrowComponent.h"
 
 #include "Nevergone.h"
@@ -59,6 +60,11 @@ void UExplorationModeComponent::ExitMode()
 
 	bInputSuspended = false;
 
+	if (UExcursionCoverComponent* Cover = GetCoverComponent())
+	{
+		Cover->ExitCover(ECoverExitReason::ModeEnded);
+	}
+
 	CancelHeldAims();
 
 	CancelInteractHold();
@@ -106,6 +112,16 @@ void UExplorationModeComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 
 void UExplorationModeComponent::Input_Move(float Right, float Forward)
 {
+	// In cover the stick slides, switches or leaves: the cover takes it, and
+	// out of cover it only keeps it for the push that enters.
+	if (UExcursionCoverComponent* Cover = GetCoverComponent())
+	{
+		if (Cover->HandleMoveInput(Right, Forward))
+		{
+			return;
+		}
+	}
+
 	if (ANevergoneCharacter* Character = Cast<ANevergoneCharacter>(GetOwner()))
 	{
 		Character->DoMove(Right, Forward);
@@ -114,6 +130,11 @@ void UExplorationModeComponent::Input_Move(float Right, float Forward)
 
 void UExplorationModeComponent::Input_JumpStart()
 {
+	if (UExcursionCoverComponent* Cover = GetCoverComponent())
+	{
+		Cover->ExitCover(ECoverExitReason::Jump);
+	}
+
 	if (ANevergoneCharacter* Character = Cast<ANevergoneCharacter>(GetOwner()))
 	{
 		Character->DoJumpStart();
@@ -131,6 +152,12 @@ void UExplorationModeComponent::Input_JumpStop()
 void UExplorationModeComponent::Input_SprintPressed()
 {
 	bSprintRequested = true;
+
+	// Sprint leaves the cover and runs on the same press.
+	if (UExcursionCoverComponent* Cover = GetCoverComponent())
+	{
+		Cover->ExitCover(ECoverExitReason::Sprint);
+	}
 }
 
 void UExplorationModeComponent::Input_SprintReleased()
@@ -152,6 +179,18 @@ void UExplorationModeComponent::Input_CrouchPressed()
 	// Toggle is the default, and the only behaviour when settings are missing.
 	const bool bToggle = !Settings || Settings->IsCrouchToggle();
 
+	// In cover the stance is the cover's height, not the player's. A held
+	// button only changes the stance that comes back when the cover ends.
+	if (UExcursionCoverComponent* Cover = GetCoverComponent(); Cover && Cover->IsInCover())
+	{
+		if (!bToggle)
+		{
+			Cover->SetStanceAfterCover(true);
+		}
+
+		return;
+	}
+
 	if (bToggle && Character->bIsCrouched)
 	{
 		Character->UnCrouch();
@@ -165,6 +204,16 @@ void UExplorationModeComponent::Input_CrouchPressed()
 void UExplorationModeComponent::Input_CrouchReleased()
 {
 	const UNevergoneGameUserSettings* Settings = UNevergoneGameUserSettings::GetNevergoneGameUserSettings();
+
+	if (UExcursionCoverComponent* Cover = GetCoverComponent(); Cover && Cover->IsInCover())
+	{
+		if (Settings && !Settings->IsCrouchToggle())
+		{
+			Cover->SetStanceAfterCover(false);
+		}
+
+		return;
+	}
 
 	if (Settings && !Settings->IsCrouchToggle())
 	{
@@ -262,6 +311,16 @@ void UExplorationModeComponent::Input_ThrowPressed()
 	if (UExcursionThrowComponent* Throw = GetThrowComponent())
 	{
 		Throw->BeginAim();
+
+		// Aiming leaves the cover: the body turns with the camera. Only when
+		// the aim began (with nothing to throw it does not).
+		if (Throw->IsAiming())
+		{
+			if (UExcursionCoverComponent* Cover = GetCoverComponent())
+			{
+				Cover->ExitCover(ECoverExitReason::Aim);
+			}
+		}
 	}
 }
 
@@ -284,6 +343,14 @@ void UExplorationModeComponent::Input_CommandPressed()
 	if (UExcursionCommandComponent* Command = GetCommandComponent())
 	{
 		Command->BeginAim();
+
+		if (Command->IsAiming())
+		{
+			if (UExcursionCoverComponent* Cover = GetCoverComponent())
+			{
+				Cover->ExitCover(ECoverExitReason::Aim);
+			}
+		}
 	}
 }
 
@@ -347,6 +414,20 @@ UExcursionCommandComponent* UExplorationModeComponent::GetCommandComponent() con
 	return Owner ? Owner->FindComponentByClass<UExcursionCommandComponent>() : nullptr;
 }
 
+UExcursionCoverComponent* UExplorationModeComponent::GetCoverComponent() const
+{
+	const AActor* Owner = GetOwner();
+
+	return Owner ? Owner->FindComponentByClass<UExcursionCoverComponent>() : nullptr;
+}
+
+bool UExplorationModeComponent::IsInCover() const
+{
+	const UExcursionCoverComponent* Cover = GetCoverComponent();
+
+	return Cover && Cover->IsInCover();
+}
+
 void UExplorationModeComponent::CancelHeldAims()
 {
 	if (UExcursionThrowComponent* Throw = GetThrowComponent())
@@ -375,6 +456,12 @@ void UExplorationModeComponent::SetInputSuspended(bool bSuspended)
 		// closes.
 		bSprintRequested = false;
 		SetSprinting(false);
+
+		// A screen or a capture takes the body from the player: no cover.
+		if (UExcursionCoverComponent* Cover = GetCoverComponent())
+		{
+			Cover->ExitCover(ECoverExitReason::InputSuspended);
+		}
 
 		// Same for a held aim: its release would never arrive, and a screen
 		// or a capture is no moment to throw or to give an order.
@@ -412,8 +499,12 @@ void UExplorationModeComponent::UpdateStamina(float DeltaTime)
 		return;
 	}
 
+	// A sprint held when the survivor took cover is not a sprint until it
+	// leaves: pressing it again is what leaves and runs.
+	const bool bSprintWanted = bSprintRequested && !IsInCover();
+
 	// Sprinting out of a crouch stands the survivor up first.
-	if (bSprintRequested && Character->bIsCrouched && Stamina >= MinStaminaToSprint)
+	if (bSprintWanted && Character->bIsCrouched && Stamina >= MinStaminaToSprint)
 	{
 		Character->UnCrouch();
 	}
@@ -421,7 +512,7 @@ void UExplorationModeComponent::UpdateStamina(float DeltaTime)
 	// Holding the button while standing still neither sprints nor drains.
 	const bool bMoving = Character->GetVelocity().Size2D() > 10.0f;
 
-	const bool bWantsSprint = bSprintRequested && bMoving && !Character->bIsCrouched;
+	const bool bWantsSprint = bSprintWanted && bMoving && !Character->bIsCrouched;
 
 	if (!bSprinting && bWantsSprint && Stamina >= MinStaminaToSprint)
 	{
@@ -497,6 +588,30 @@ void UExplorationModeComponent::UpdatePanting(float DeltaTime)
 		// Breathing has no surface: it does not come off the floor.
 		Noise->EmitNoise(PantingNoise, Owner->GetActorLocation(), Owner);
 	}
+}
+
+bool UExplorationModeComponent::AllowsCover() const
+{
+	if (bInputSuspended)
+	{
+		return false;
+	}
+
+	const UExcursionThrowComponent* Throw = GetThrowComponent();
+
+	if (Throw && (Throw->IsAiming() || Throw->IsRingOpen()))
+	{
+		return false;
+	}
+
+	const UExcursionCommandComponent* Command = GetCommandComponent();
+
+	return !(Command && Command->IsAiming());
+}
+
+void UExplorationModeComponent::EndSprint()
+{
+	SetSprinting(false);
 }
 
 void UExplorationModeComponent::SetSprinting(bool bNewSprinting)

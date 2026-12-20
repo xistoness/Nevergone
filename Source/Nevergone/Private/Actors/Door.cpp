@@ -1464,16 +1464,21 @@ bool ADoor::IsStillCrossing(const FAgentMove& Agent) const
 
 bool ADoor::IsInDoorway(const AActor* Pawn) const
 {
-    if (!Pawn || !DoorCollisionBox)
+    return Pawn && IsPointInDoorway(Pawn->GetActorLocation(), 0.f);
+}
+
+bool ADoor::IsPointInDoorway(const FVector& Point, float Margin) const
+{
+    if (!DoorCollisionBox)
     {
         return false;
     }
 
     // In the box's frame: X across the doorway (the link), Y along the leaf.
-    const FVector Local = DoorCollisionBox->GetComponentTransform().InverseTransformPositionNoScale(Pawn->GetActorLocation());
+    const FVector Local = DoorCollisionBox->GetComponentTransform().InverseTransformPositionNoScale(Point);
 
-    return FMath::Abs(Local.X) <= NavLinkHalfLength + DoorConstants::CrossingClearance &&
-        FMath::Abs(Local.Y) <= DoorCollisionBox->GetScaledBoxExtent().Y + DoorConstants::CrossingClearance;
+    return FMath::Abs(Local.X) <= NavLinkHalfLength + DoorConstants::CrossingClearance + Margin &&
+        FMath::Abs(Local.Y) <= DoorCollisionBox->GetScaledBoxExtent().Y + DoorConstants::CrossingClearance + Margin;
 }
 
 bool ADoor::IsStillWaiting(const FAgentMove& Agent)

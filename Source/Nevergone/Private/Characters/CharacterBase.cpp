@@ -11,6 +11,7 @@
 #include "ActorComponents/BattleModeComponent.h"
 #include "ActorComponents/ExplorationModeComponent.h"
 #include "ActorComponents/ExcursionCommandComponent.h"
+#include "ActorComponents/ExcursionCoverComponent.h"
 #include "ActorComponents/ExcursionThrowComponent.h"
 #include "ActorComponents/MyAbilitySystemComponent.h"
 
@@ -45,6 +46,7 @@ ACharacterBase::ACharacterBase()
 	BattleMode      = CreateDefaultSubobject<UBattleModeComponent>(TEXT("BattleMode"));
 	ThrowComponent  = CreateDefaultSubobject<UExcursionThrowComponent>(TEXT("ThrowComponent"));
 	CommandComponent = CreateDefaultSubobject<UExcursionCommandComponent>(TEXT("CommandComponent"));
+	CoverComponent = CreateDefaultSubobject<UExcursionCoverComponent>(TEXT("CoverComponent"));
 	AbilitySystemComponent = CreateDefaultSubobject<UMyAbilitySystemComponent>(TEXT("AbilitySystem"));
 	
 	
@@ -193,11 +195,8 @@ void ACharacterBase::WriteSaveData_Implementation(FActorSaveData& OutData) const
 		TempControllerRot = Ctrl->GetControlRotation();
 	}
 
-	float TempArmLength = ArmLength;
-	if (USpringArmComponent* Arm = GetCameraBoom())
-	{
-		TempArmLength = Arm->TargetArmLength;
-	}
+	// Never the shortened length of the cover framing.
+	float TempArmLength = GetExplorationArmLength();
 
 	UE_LOG(LogTemp, Verbose, TEXT("[BaseCharacter]: Saving BoomTargetArm=%s"),
 		*FString::SanitizeFloat(TempArmLength));
@@ -388,6 +387,73 @@ void ACharacterBase::ResetCamera()
 	if (AController* Ctrl = GetController())
 	{
 		Ctrl->SetControlRotation(ControllerRot);
+	}
+}
+
+float ACharacterBase::GetExplorationArmLength() const
+{
+	const USpringArmComponent* Arm = GetCameraBoom();
+
+	const float Current = Arm ? Arm->TargetArmLength : ArmLength;
+
+	return CoverComponent ? CoverComponent->GetArmLengthToSave(Current) : Current;
+}
+
+void ACharacterBase::SetFacingClaim(EFacingSource Source, bool bClaim)
+{
+	const uint8 Bit = static_cast<uint8>(1u << static_cast<uint8>(Source));
+
+	const bool bHadClaims = FacingClaims != 0;
+
+	if (bClaim)
+	{
+		FacingClaims |= Bit;
+	}
+	else
+	{
+		FacingClaims &= static_cast<uint8>(~Bit);
+	}
+
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		// What the body does by itself is saved once, with the first claim.
+		if (!bHadClaims && FacingClaims != 0)
+		{
+			bSavedOrientRotationToMovement = Movement->bOrientRotationToMovement;
+			bSavedUseControllerDesiredRotation = Movement->bUseControllerDesiredRotation;
+		}
+	}
+
+	ApplyFacing();
+}
+
+void ACharacterBase::ApplyFacing()
+{
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+
+	if (!Movement)
+	{
+		return;
+	}
+
+	const uint8 AimBit = static_cast<uint8>(1u << static_cast<uint8>(EFacingSource::Aim));
+
+	if (FacingClaims & AimBit)
+	{
+		// The body turns with the camera.
+		Movement->bOrientRotationToMovement = false;
+		Movement->bUseControllerDesiredRotation = true;
+	}
+	else if (FacingClaims != 0)
+	{
+		// Cover sets the rotation itself, back to the surface.
+		Movement->bOrientRotationToMovement = false;
+		Movement->bUseControllerDesiredRotation = false;
+	}
+	else
+	{
+		Movement->bOrientRotationToMovement = bSavedOrientRotationToMovement;
+		Movement->bUseControllerDesiredRotation = bSavedUseControllerDesiredRotation;
 	}
 }
 

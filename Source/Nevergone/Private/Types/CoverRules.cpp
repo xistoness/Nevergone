@@ -1,0 +1,198 @@
+// Copyright Xyzto Works
+
+#include "Types/CoverRules.h"
+
+namespace
+{
+	// The horizontal part of V, with its length. Zero stays zero.
+	FVector2D Flat(const FVector& V, double& OutLength)
+	{
+		const FVector2D Flat2D(V.X, V.Y);
+
+		OutLength = Flat2D.Size();
+
+		return Flat2D;
+	}
+}
+
+float CoverRules::AccumulatePush(float Elapsed, bool bPushing, float DeltaTime)
+{
+	return bPushing ? Elapsed + FMath::Max(0.0f, DeltaTime) : 0.0f;
+}
+
+bool CoverRules::HasPushedLongEnough(float Elapsed, float RequiredSeconds)
+{
+	return Elapsed >= RequiredSeconds;
+}
+
+bool CoverRules::IsPushingIntoSurface(const FVector& Move, const FVector& Normal, float MinDot)
+{
+	double MoveLength = 0.0;
+	double NormalLength = 0.0;
+
+	const FVector2D MoveFlat = Flat(Move, MoveLength);
+	const FVector2D NormalFlat = Flat(Normal, NormalLength);
+
+	if (MoveLength < UE_KINDA_SMALL_NUMBER || NormalLength < UE_KINDA_SMALL_NUMBER)
+	{
+		return false;
+	}
+
+	const double Dot = FVector2D::DotProduct(MoveFlat, NormalFlat) / (MoveLength * NormalLength);
+
+	return -Dot >= MinDot;
+}
+
+bool CoverRules::ShouldExitByStick(const FVector& Move, const FVector& Normal, float Threshold)
+{
+	double MoveLength = 0.0;
+	double NormalLength = 0.0;
+
+	const FVector2D MoveFlat = Flat(Move, MoveLength);
+	const FVector2D NormalFlat = Flat(Normal, NormalLength);
+
+	if (MoveLength < UE_KINDA_SMALL_NUMBER || NormalLength < UE_KINDA_SMALL_NUMBER)
+	{
+		return false;
+	}
+
+	return FVector2D::DotProduct(MoveFlat, NormalFlat) / (MoveLength * NormalLength) >= Threshold;
+}
+
+FVector CoverRules::SlideTangent(const FVector& Normal)
+{
+	// Z cross Normal: a quarter turn to the left of the normal, seen from above.
+	const FVector Tangent(-Normal.Y, Normal.X, 0.0);
+
+	return Tangent.GetSafeNormal();
+}
+
+float CoverRules::SlideAxis(const FVector& Move, const FVector& Normal)
+{
+	const FVector Tangent = SlideTangent(Normal);
+
+	return static_cast<float>(FVector::DotProduct(FVector(Move.X, Move.Y, 0.0), Tangent));
+}
+
+ECoverHeight CoverRules::ClassifyHeight(bool bBlocksStanding, bool bBlocksCrouched)
+{
+	if (bBlocksStanding)
+	{
+		return ECoverHeight::High;
+	}
+
+	return bBlocksCrouched ? ECoverHeight::Low : ECoverHeight::None;
+}
+
+ECoverHeight CoverRules::ResolveHeight(ECoverHeight Detected, ECoverHeightOverride Override, bool bExcluded)
+{
+	if (bExcluded)
+	{
+		return ECoverHeight::None;
+	}
+
+	switch (Override)
+	{
+	case ECoverHeightOverride::Low:
+		return ECoverHeight::Low;
+
+	case ECoverHeightOverride::High:
+		return ECoverHeight::High;
+
+	default:
+		return Detected;
+	}
+}
+
+bool CoverRules::IsSurfaceUsable(const FVector& Normal, float MaxNormalZ)
+{
+	return FMath::Abs(Normal.GetSafeNormal().Z) <= MaxNormalZ;
+}
+
+bool CoverRules::CanEnter(ECoverHeight Height, bool bSurfaceUsable, bool bBigEnough, bool bInDoorway)
+{
+	return Height != ECoverHeight::None && bSurfaceUsable && bBigEnough && !bInDoorway;
+}
+
+int32 CoverRules::PickAdjacent(const FVector& Origin, const FVector& Direction, const TArray<FVector>& Points,
+	float MaxDistance, float MinDot)
+{
+	const FVector Wanted = FVector(Direction.X, Direction.Y, 0.0).GetSafeNormal();
+
+	if (Wanted.IsNearlyZero())
+	{
+		return INDEX_NONE;
+	}
+
+	int32 Best = INDEX_NONE;
+
+	double BestDistance = 0.0;
+
+	for (int32 Index = 0; Index < Points.Num(); ++Index)
+	{
+		const FVector Offset = FVector(Points[Index].X - Origin.X, Points[Index].Y - Origin.Y, 0.0);
+
+		const double Distance = Offset.Size();
+
+		if (Distance > MaxDistance || Distance < UE_KINDA_SMALL_NUMBER)
+		{
+			continue;
+		}
+
+		if (FVector::DotProduct(Offset / Distance, Wanted) < MinDot)
+		{
+			continue;
+		}
+
+		if (Best == INDEX_NONE || Distance < BestDistance)
+		{
+			Best = Index;
+
+			BestDistance = Distance;
+		}
+	}
+
+	return Best;
+}
+
+const TCHAR* CoverRules::HeightName(ECoverHeight Height)
+{
+	switch (Height)
+	{
+	case ECoverHeight::Low:
+		return TEXT("low");
+
+	case ECoverHeight::High:
+		return TEXT("high");
+
+	default:
+		return TEXT("none");
+	}
+}
+
+const TCHAR* CoverRules::ExitReasonName(ECoverExitReason Reason)
+{
+	switch (Reason)
+	{
+	case ECoverExitReason::Stick:
+		return TEXT("stick");
+
+	case ECoverExitReason::Sprint:
+		return TEXT("sprint");
+
+	case ECoverExitReason::Jump:
+		return TEXT("jump");
+
+	case ECoverExitReason::Aim:
+		return TEXT("aim");
+
+	case ECoverExitReason::ModeEnded:
+		return TEXT("mode ended");
+
+	case ECoverExitReason::InputSuspended:
+		return TEXT("input suspended");
+
+	default:
+		return TEXT("forced");
+	}
+}

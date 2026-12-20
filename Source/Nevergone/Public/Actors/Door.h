@@ -196,6 +196,11 @@ public:
     // the doorway carved out of the navmesh.
     bool IsInDoorway(const AActor* Pawn) const;
 
+    // True when Point lies in the doorway, by the rule IsInDoorway uses for
+    // pawns (the span of the nav link across the door, the box's width along
+    // it), with Margin added all around. Whatever the state of the door.
+    bool IsPointInDoorway(const FVector& Point, float Margin) const;
+
     // Where every door noise sounds: the centre of the box (the doorway).
     FVector GetNoiseLocation() const;
 

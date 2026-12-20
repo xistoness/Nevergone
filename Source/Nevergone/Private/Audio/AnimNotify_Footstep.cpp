@@ -4,6 +4,7 @@
 #include "Audio/AnimNotify_Footstep.h"
 
 #include "Nevergone.h"
+#include "ActorComponents/ExcursionCoverComponent.h"
 #include "Data/NoiseDefinition.h"
 #include "World/ExcursionNoiseSubsystem.h"
 
@@ -31,6 +32,13 @@ void UAnimNotify_Footstep::Notify(USkeletalMeshComponent* MeshComp, UAnimSequenc
 	}
 
 	AActor* Owner = MeshComp->GetOwner();
+
+	// In cover nobody hears a step, and the step sound goes with the noise.
+	if (const UExcursionCoverComponent* Cover = Owner ? Owner->FindComponentByClass<UExcursionCoverComponent>() : nullptr;
+		Cover && Cover->IsInCover())
+	{
+		return;
+	}
 
 	if (!Noise)
 	{

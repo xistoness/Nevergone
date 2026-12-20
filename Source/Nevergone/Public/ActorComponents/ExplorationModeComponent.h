@@ -13,6 +13,7 @@ class UInteractableComponent;
 class UNoiseDefinition;
 class UExcursionThrowComponent;
 class UExcursionCommandComponent;
+class UExcursionCoverComponent;
 
 // ---------------------------------------------------------------------------
 // UExplorationModeComponent
@@ -67,6 +68,14 @@ public:
 
 	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "Exploration|Movement")
 	bool IsSprinting() const { return bSprinting; }
+
+	// Ends a sprint in progress, as taking cover does. The button stays as
+	// it was: a sprint pressed again, or held through leaving cover, resumes.
+	void EndSprint();
+
+	// The survivor may start taking cover: no screen has its input, and no
+	// throw aim, tool ring or order aim is in progress.
+	bool AllowsCover() const;
 
 	// Suspends the survivor's own input while a screen is open (dialogue,
 	// inventory, container, pause menu). Driven by
@@ -191,6 +200,13 @@ private:
 
 	// Sibling on the same survivor. Command input is forwarded to it.
 	UExcursionCommandComponent* GetCommandComponent() const;
+
+	// Sibling on the same survivor. Move input goes through it, and it takes
+	// the survivor out of cover when something else asks for the body.
+	UExcursionCoverComponent* GetCoverComponent() const;
+
+	// True while the survivor is in cover.
+	bool IsInCover() const;
 
 	// Ends a held throw aim, tool ring or command aim with nothing done.
 	void CancelHeldAims();

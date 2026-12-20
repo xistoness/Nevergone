@@ -37,7 +37,7 @@ Se um ajuste ou uma tarefa expressa exigir decisão de design, pare: escreva a p
 3. Propor um plano curto (arquivos, mudanças, riscos) e esperar aprovação, a menos que o Briefing dispense.
 4. Criar a branch da tarefa (seção Branches) e implementar nela, sem sair do escopo do Briefing.
 5. Verificar (seção Verificação) até passar em tudo.
-6. Commit na branch (inglês, prefixado pelo sistema, ex.: `Excursion: ...`) e push da branch. Preencher Relatório (com a linha Branch) e, se houver, Para o chat. Status → Aguardando teste. Na conversa: resumo, o que configurar no editor e o roteiro de teste. Não peça permissão para esse commit nem para o push.
+6. Commit na branch (inglês, prefixado pelo sistema, ex.: `Excursion: ...`) e push da branch. Preencher Relatório (com a linha Branch) e, se houver, Para o chat. Status → Aguardando teste. Na conversa, cole por inteiro o resumo, o que configurar no editor e o roteiro de teste (passo a passo, com o resultado esperado de cada um), além de registrá-los no Relatório: o Cristopher não deve precisar abrir o Notion para saber o que testar. Vale também para a correção depois de teste reprovado. Não peça permissão para esse commit nem para o push.
 7. Teste reprovado: a correção vai na mesma branch (novo commit e push), e o Relatório é atualizado.
 8. Depois do OK do Cristopher: merge em `main` (seção Branches), push de `main`, branch local removida, hash final em `main` no Relatório, Status → Aguardando chat. Não peça permissão para o merge nem para o push.
 

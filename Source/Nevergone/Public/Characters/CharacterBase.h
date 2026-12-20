@@ -17,10 +17,20 @@ class UExplorationModeComponent;
 class UBattleModeComponent;
 class UExcursionThrowComponent;
 class UExcursionCommandComponent;
+class UExcursionCoverComponent;
 class UUnitStatsComponent;
 class UMyAbilitySystemComponent;
 class UFloatingCombatTextWidget;
 enum class EFloatingTextType : uint8;
+
+// Who is asking for the body's facing. Aiming turns the body with the camera,
+// cover turns its back to the surface, and aiming wins while both ask.
+enum class EFacingSource : uint8
+{
+	Cover,
+
+	Aim,
+};
 
 UCLASS()
 class NEVERGONE_API ACharacterBase : public ANevergoneCharacter, public ISaveParticipant
@@ -41,6 +51,17 @@ public:
 	
 	// Camera
 	void ResetCamera();
+
+	// The camera arm length an exploration save or a battle session keeps.
+	// Never the shortened one of the cover framing.
+	float GetExplorationArmLength() const;
+
+	// The one owner of how the body turns (bOrientRotationToMovement and
+	// bUseControllerDesiredRotation). Each source claims and releases its
+	// own way; the strongest claim in force sets the flags, and the flags
+	// the body had come back only when the last claim is released, whatever
+	// the order of the releases.
+	void SetFacingClaim(EFacingSource Source, bool bClaim);
 	FVector GetGroundAlignedLocation(const FVector& GroundLocation) const;
 
 	// Save system
@@ -118,6 +139,10 @@ protected:
 	// Ordering the follower during excursions. Driven by ExplorationMode.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Excursion")
 	TObjectPtr<UExcursionCommandComponent> CommandComponent;
+
+	// Taking cover during excursions. Driven by ExplorationMode.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Excursion")
+	TObjectPtr<UExcursionCoverComponent> CoverComponent;
 	
 	UPROPERTY()
 	UCharacterModeComponent* ActiveMode;
@@ -158,6 +183,16 @@ private:
 	 * Used to stagger each new widget upward so they do not overlap.
 	 */
 	int32 ActiveFloatingTextCount = 0;
+
+	// Applies the strongest facing claim, or the saved flags when none is left.
+	void ApplyFacing();
+
+	// One bit per EFacingSource.
+	uint8 FacingClaims = 0;
+
+	bool bSavedOrientRotationToMovement = true;
+
+	bool bSavedUseControllerDesiredRotation = false;
 
 	// Advances movement toward current point
 	void TickPathMove(float DeltaSeconds);

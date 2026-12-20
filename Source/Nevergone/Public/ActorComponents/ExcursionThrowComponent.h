@@ -115,7 +115,8 @@ public:
 
 	// While aiming the survivor faces the camera instead of its movement.
 	// Shared with the command aim (UExcursionCommandComponent), which is
-	// never open together with this one.
+	// never open together with this one. It is the aim's claim on the body's
+	// facing (ACharacterBase::SetFacingClaim), which cover shares.
 	void SetAimRotation(bool bAim);
 
 	UStaticMesh* GetLandingMarkerMesh() const { return LandingMarkerMesh; }
@@ -256,8 +257,4 @@ private:
 	bool bTrackingInventory = false;
 
 	FDelegateHandle InventoryChangedHandle;
-
-	bool bSavedOrientRotationToMovement = true;
-
-	bool bSavedUseControllerDesiredRotation = false;
 };
