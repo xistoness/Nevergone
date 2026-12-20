@@ -187,6 +187,52 @@ int32 CoverRules::PickAdjacent(const FVector& Origin, const FVector& Direction, 
 	return Best;
 }
 
+bool CoverRules::IsCoverCandidate(bool bBlocksPawn, bool bPhysicsBody, bool bSpotCountsAsCover)
+{
+	return bBlocksPawn && (!bPhysicsBody || bSpotCountsAsCover);
+}
+
+bool CoverRules::HasSurfaceMoved(const FTransform& Anchor, const FTransform& Current, float MaxDistance,
+	float MaxAngleDegrees)
+{
+	if (FVector::Dist(Anchor.GetLocation(), Current.GetLocation()) > MaxDistance)
+	{
+		return true;
+	}
+
+	const double AngleDegrees = FMath::RadiansToDegrees(Anchor.GetRotation().AngularDistance(Current.GetRotation()));
+
+	return AngleDegrees > MaxAngleDegrees;
+}
+
+bool CoverRules::ShouldRestoreByProfile(bool bPreviousNamed, bool bStillCustom, bool bCollisionEnabledUnchanged,
+	bool bObjectTypeUnchanged)
+{
+	return bPreviousNamed && bStillCustom && bCollisionEnabledUnchanged && bObjectTypeUnchanged;
+}
+
+float CoverRules::SlideAxisFromVelocity(const FVector& Velocity, const FVector& Normal, float MaxSpeed)
+{
+	if (MaxSpeed <= 0.0f)
+	{
+		return 0.0f;
+	}
+
+	return FMath::Clamp(SlideAxis(Velocity, Normal) / MaxSpeed, -1.0f, 1.0f);
+}
+
+float CoverRules::NextShoulderFraction(float Current, float Free, float DeltaTime, float Speed)
+{
+	const float Target = FMath::Clamp(Free, 0.0f, 1.0f);
+
+	if (Target <= Current)
+	{
+		return Target;
+	}
+
+	return FMath::Min(Target, Current + FMath::Max(0.0f, DeltaTime) * FMath::Max(0.0f, Speed));
+}
+
 const TCHAR* CoverRules::HeightName(ECoverHeight Height)
 {
 	switch (Height)
@@ -223,6 +269,9 @@ const TCHAR* CoverRules::ExitReasonName(ECoverExitReason Reason)
 
 	case ECoverExitReason::InputSuspended:
 		return TEXT("input suspended");
+
+	case ECoverExitReason::SurfaceMoved:
+		return TEXT("surface moved");
 
 	default:
 		return TEXT("forced");

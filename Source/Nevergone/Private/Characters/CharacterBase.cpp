@@ -394,9 +394,7 @@ float ACharacterBase::GetExplorationArmLength() const
 {
 	const USpringArmComponent* Arm = GetCameraBoom();
 
-	const float Current = Arm ? Arm->TargetArmLength : ArmLength;
-
-	return CoverComponent ? CoverComponent->GetArmLengthToSave(Current) : Current;
+	return Arm ? Arm->TargetArmLength : ArmLength;
 }
 
 void ACharacterBase::SetFacingClaim(EFacingSource Source, bool bClaim)

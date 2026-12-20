@@ -52,8 +52,12 @@ enum class ECoverExitReason : uint8
 	// A screen opened or the survivor was caught.
 	InputSuspended,
 
-	// The cover is gone (destroyed, moved) or the component ends.
+	// The cover is gone (destroyed) or the component ends.
 	Forced,
+
+	// The surface leant on moved away or turned (a knockable prop pushed), or
+	// stopped being solid.
+	SurfaceMoved,
 };
 
 // ---------------------------------------------------------------------------
@@ -123,6 +127,37 @@ namespace CoverRules
 	NEVERGONE_API int32 PickAdjacent(const FVector& Origin, const FVector& Direction, const TArray<FVector>& Points,
 		const TArray<FVector>& Normals, const FVector& CurrentNormal, float MaxDistance, float MinDot,
 		float MinSameFacingDot);
+
+	// Whether a component can be cover at all: it must block pawns (a trigger or
+	// a device box that only overlaps is not a surface to lean on, whatever
+	// marks it), and a physics body (a knockable prop) only counts when its
+	// UCoverSpotComponent says so.
+	NEVERGONE_API bool IsCoverCandidate(bool bBlocksPawn, bool bPhysicsBody, bool bSpotCountsAsCover);
+
+	// Whether the component the survivor leans on has moved since it was taken
+	// as cover: farther than MaxDistance (cm), or turned by more than
+	// MaxAngleDegrees. Scale is not looked at.
+	NEVERGONE_API bool HasSurfaceMoved(const FTransform& Anchor, const FTransform& Current, float MaxDistance,
+		float MaxAngleDegrees);
+
+	// Whether a cover's camera block goes back by profile name: the profile it
+	// had was a named one, it is still Custom (as the block left it), and its
+	// collision enabled and object type are the ones it had. Anything else
+	// means something else changed the component meanwhile, and only the
+	// camera response is put back.
+	NEVERGONE_API bool ShouldRestoreByProfile(bool bPreviousNamed, bool bStillCustom, bool bCollisionEnabledUnchanged,
+		bool bObjectTypeUnchanged);
+
+	// How fast the survivor slides along the cover, from -1 to 1: the part of
+	// the velocity along SlideTangent over MaxSpeed. Positive is the survivor's
+	// right (it faces out of the cover), zero is still. A MaxSpeed of zero or
+	// less gives zero.
+	NEVERGONE_API float SlideAxisFromVelocity(const FVector& Velocity, const FVector& Normal, float MaxSpeed);
+
+	// The share (0 to 1) of the shoulder offset the camera may use next frame.
+	// Less room than now takes effect at once, so the camera never sits inside
+	// a wall; more room is gained at Speed (per second).
+	NEVERGONE_API float NextShoulderFraction(float Current, float Free, float DeltaTime, float Speed);
 
 	NEVERGONE_API const TCHAR* HeightName(ECoverHeight Height);
 

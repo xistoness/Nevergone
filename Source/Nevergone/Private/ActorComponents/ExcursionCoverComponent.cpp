@@ -10,6 +10,7 @@
 #include "Characters/CharacterBase.h"
 
 #include "Components/CapsuleComponent.h"
+#include "Engine/CollisionProfile.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
@@ -47,6 +48,15 @@ UExcursionCoverComponent::UExcursionCoverComponent()
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 }
 
+void UExcursionCoverComponent::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// The first tick finds out whether the camera has a shoulder offset to keep
+	// out of the walls, and turns the tick off when there is nothing to do.
+	SetComponentTickEnabled(true);
+}
+
 void UExcursionCoverComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	ExitCover(ECoverExitReason::Forced);
@@ -63,9 +73,19 @@ ACharacter* UExcursionCoverComponent::GetCharacter() const
 	return Cast<ACharacter>(GetOwner());
 }
 
-float UExcursionCoverComponent::GetArmLengthToSave(float Current) const
+float UExcursionCoverComponent::GetSlideAxis() const
 {
-	return bCameraActive ? BaseArmLength : Current;
+	const ACharacter* Character = GetCharacter();
+
+	const UCharacterMovementComponent* Movement = Character ? Character->GetCharacterMovement() : nullptr;
+
+	// Walking to another cover is not a slide along this one.
+	if (!bInCover || bSwitching || !Movement)
+	{
+		return 0.0f;
+	}
+
+	return CoverRules::SlideAxisFromVelocity(Character->GetVelocity(), Contact.Normal, Movement->GetMaxSpeed());
 }
 
 // ---------------------------------------------------------------------------
@@ -298,6 +318,14 @@ void UExcursionCoverComponent::TickInCover(float DeltaTime, bool bHadInput)
 		return;
 	}
 
+	// The surface was pushed away, turned or went soft: nothing to lean on.
+	if (HasSurfaceChanged())
+	{
+		ExitCover(ECoverExitReason::SurfaceMoved);
+
+		return;
+	}
+
 	// The edge push counts only while the stick is held: let go and it starts over.
 	if (!bHadInput && !bSwitching)
 	{
@@ -371,6 +399,8 @@ void UExcursionCoverComponent::EnterCover(const FCoverContact& NewContact)
 
 	Contact = NewContact;
 
+	AnchorSurface();
+
 	ResetPush();
 
 	// Running into cover is allowed, but the run ends there.
@@ -385,8 +415,6 @@ void UExcursionCoverComponent::EnterCover(const FCoverContact& NewContact)
 	{
 		Base->SetFacingClaim(EFacingSource::Cover, true);
 	}
-
-	BeginCamera();
 
 	BlockCameraWith(Contact.Component.Get());
 
@@ -495,6 +523,53 @@ void UExcursionCoverComponent::ResetPush()
 	PushComponent.Reset();
 }
 
+void UExcursionCoverComponent::AnchorSurface()
+{
+	AnchorComponent = Contact.Component;
+
+	if (const UPrimitiveComponent* Surface = Contact.Component.Get())
+	{
+		AnchorTransform = Surface->GetComponentTransform();
+	}
+}
+
+bool UExcursionCoverComponent::HasSurfaceChanged() const
+{
+	const UPrimitiveComponent* Surface = Contact.Component.Get();
+
+	// Not anchored to what Contact leans on: nothing to compare with.
+	if (!Surface || AnchorComponent != Contact.Component)
+	{
+		return false;
+	}
+
+	const FTransform Current = Surface->GetComponentTransform();
+
+	// Solid for a pawn, as it had to be to count as cover in the first place.
+	if (!Surface->IsQueryCollisionEnabled() || Surface->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Block)
+	{
+		UE_LOG(LogNevergone, Verbose,
+			TEXT("[ExcursionCoverComponent] %s: %s on %s is no longer solid"),
+			*GetNameSafe(GetOwner()), *GetNameSafe(Surface), *GetNameSafe(Contact.Actor.Get()));
+
+		return true;
+	}
+
+	if (CoverRules::HasSurfaceMoved(AnchorTransform, Current, SurfaceMoveTolerance, SurfaceTurnTolerance))
+	{
+		UE_LOG(LogNevergone, Verbose,
+			TEXT("[ExcursionCoverComponent] %s: %s on %s moved %.1f cm and turned %.1f deg (tolerance %.1f cm, %.1f deg)"),
+			*GetNameSafe(GetOwner()), *GetNameSafe(Surface), *GetNameSafe(Contact.Actor.Get()),
+			FVector::Dist(AnchorTransform.GetLocation(), Current.GetLocation()),
+			FMath::RadiansToDegrees(AnchorTransform.GetRotation().AngularDistance(Current.GetRotation())),
+			SurfaceMoveTolerance, SurfaceTurnTolerance);
+
+		return true;
+	}
+
+	return false;
+}
+
 // ---------------------------------------------------------------------------
 // Slide and switch
 // ---------------------------------------------------------------------------
@@ -526,7 +601,9 @@ bool UExcursionCoverComponent::CanSlideToward(const FVector& Direction)
 
 	// Another piece of the same cover (a wall in several parts): the camera
 	// follows it, and the normal turns with a wall that curves.
-	if (Found.Component != Contact.Component)
+	const bool bOtherPiece = Found.Component != Contact.Component;
+
+	if (bOtherPiece)
 	{
 		ReleaseCameraBlocks();
 
@@ -534,6 +611,13 @@ bool UExcursionCoverComponent::CanSlideToward(const FVector& Direction)
 	}
 
 	Contact = Found;
+
+	// Sliding along the same piece keeps the anchor: that is how a prop pushed
+	// along is told from one that stays.
+	if (bOtherPiece)
+	{
+		AnchorSurface();
+	}
 
 	return true;
 }
@@ -703,6 +787,8 @@ void UExcursionCoverComponent::TickSwitch(float DeltaTime)
 
 	Contact = SwitchTarget;
 
+	AnchorSurface();
+
 	bSwitching = false;
 
 	ApplyPosture(Contact.Height);
@@ -751,7 +837,18 @@ UExcursionCoverComponent::EHitRole UExcursionCoverComponent::ClassifyHit(const F
 		return EHitRole::Blocked;
 	}
 
-	if (Component->GetCollisionObjectType() == ECC_PhysicsBody && !(Spot && Spot->CountsAsCover()))
+	// A component that does not block pawns (a trigger, an interaction box, a
+	// device) is not a surface at all: it neither is cover nor hides anything,
+	// even on an actor that carries a UCoverSpotComponent.
+	const bool bBlocksPawn = Component->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block;
+
+	if (!bBlocksPawn)
+	{
+		return EHitRole::Ignore;
+	}
+
+	if (!CoverRules::IsCoverCandidate(bBlocksPawn, Component->GetCollisionObjectType() == ECC_PhysicsBody,
+		Spot && Spot->CountsAsCover()))
 	{
 		return EHitRole::Ignore;
 	}
@@ -972,61 +1069,113 @@ bool UExcursionCoverComponent::IsPlayerCharacter() const
 	return Pawn && Pawn->IsPlayerControlled();
 }
 
-void UExcursionCoverComponent::BeginCamera()
+USpringArmComponent* UExcursionCoverComponent::GetBoom() const
 {
-	if (bCameraActive || !IsPlayerCharacter())
-	{
-		return;
-	}
-
 	const ANevergoneCharacter* Character = Cast<ANevergoneCharacter>(GetOwner());
 
-	const USpringArmComponent* Boom = Character ? Character->GetCameraBoom() : nullptr;
+	return Character ? Character->GetCameraBoom() : nullptr;
+}
 
-	if (!Boom)
-	{
-		return;
-	}
+void UExcursionCoverComponent::BeginCamera(const USpringArmComponent& Boom)
+{
+	// What the camera was before: what the blend-out goes back to.
+	BaseSocketOffset = Boom.SocketOffset;
 
-	// What the camera was before: what a save keeps and what it goes back to.
-	BaseArmLength = Boom->TargetArmLength;
+	ShoulderOffset = Boom.SocketOffset;
 
-	BaseSocketOffset = Boom->SocketOffset;
+	ShoulderFraction = 1.0f;
+
+	bShoulderClamped = false;
 
 	bCameraActive = true;
 }
 
 void UExcursionCoverComponent::UpdateCamera(float DeltaTime)
 {
-	if (!bCameraActive)
-	{
-		return;
-	}
-
-	const ANevergoneCharacter* Character = Cast<ANevergoneCharacter>(GetOwner());
-
-	USpringArmComponent* Boom = Character ? Character->GetCameraBoom() : nullptr;
+	USpringArmComponent* Boom = IsPlayerCharacter() ? GetBoom() : nullptr;
 
 	if (!Boom)
 	{
-		bCameraActive = false;
+		// Not the player's any more (or no boom): hand the offset back.
+		RestoreCameraNow();
 
 		return;
 	}
 
-	const float TargetArm = bInCover ? BaseArmLength * CoverArmLengthScale : BaseArmLength;
+	if (!bCameraActive)
+	{
+		// Out of cover the camera is ours only while the boom has a shoulder
+		// offset of its own to keep out of the walls.
+		if (!bInCover && Boom->SocketOffset.IsNearlyZero())
+		{
+			return;
+		}
 
+		BeginCamera(*Boom);
+	}
+
+	// The arm length stays what it is: only the shoulder moves.
 	const FVector TargetOffset = bInCover ? CoverSocketOffset : BaseSocketOffset;
 
-	Boom->TargetArmLength = FMath::FInterpTo(Boom->TargetArmLength, TargetArm, DeltaTime, CameraBlendSpeed);
+	ShoulderOffset = FMath::VInterpTo(ShoulderOffset, TargetOffset, DeltaTime, CameraBlendSpeed);
 
-	Boom->SocketOffset = FMath::VInterpTo(Boom->SocketOffset, TargetOffset, DeltaTime, CameraBlendSpeed);
+	// What the walls leave of the shoulder: less is taken at once, more slowly.
+	ShoulderFraction = CoverRules::NextShoulderFraction(ShoulderFraction, FindFreeShoulderFraction(*Boom), DeltaTime,
+		ShoulderRecoverSpeed);
 
-	if (!bInCover && FMath::IsNearlyEqual(Boom->TargetArmLength, TargetArm, CameraSnapTolerance)
-		&& Boom->SocketOffset.Equals(TargetOffset, CameraSnapTolerance))
+	Boom->SocketOffset = ShoulderOffset * ShoulderFraction;
+
+	const bool bClamped = ShoulderFraction < 1.0f - UE_KINDA_SMALL_NUMBER;
+
+	if (bClamped != bShoulderClamped)
+	{
+		bShoulderClamped = bClamped;
+
+		UE_LOG(LogNevergone, Verbose,
+			TEXT("[ExcursionCoverComponent] %s camera shoulder %s: %.0f%% of the offset"),
+			*GetNameSafe(GetOwner()), bClamped ? TEXT("cut short by a wall") : TEXT("free again"),
+			ShoulderFraction * 100.0f);
+	}
+
+	// Nothing of its own left to keep: the boom goes back as it was.
+	if (!bInCover && BaseSocketOffset.IsNearlyZero() && ShoulderOffset.Equals(BaseSocketOffset, CameraSnapTolerance)
+		&& !bClamped)
 	{
 		RestoreCameraNow();
 	}
+}
+
+float UExcursionCoverComponent::FindFreeShoulderFraction(const USpringArmComponent& Boom) const
+{
+	const UWorld* World = GetWorld();
+
+	if (!World)
+	{
+		return 1.0f;
+	}
+
+	// The same origin the spring arm sweeps from, and the shoulder the way the
+	// arm will apply it: in the space of the camera's rotation.
+	const FVector Origin = Boom.GetComponentLocation() + Boom.TargetOffset;
+
+	const FVector Shoulder = FRotationMatrix(Boom.GetTargetRotation()).TransformVector(ShoulderOffset);
+
+	if (Shoulder.IsNearlyZero())
+	{
+		return 1.0f;
+	}
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(CoverShoulderProbe), false, GetOwner());
+
+	FHitResult Hit;
+
+	if (!World->SweepSingleByChannel(Hit, Origin, Origin + Shoulder, FQuat::Identity, Boom.ProbeChannel,
+		FCollisionShape::MakeSphere(ShoulderClearanceRadius), Params))
+	{
+		return 1.0f;
+	}
+
+	return Hit.bStartPenetrating ? 0.0f : static_cast<float>(Hit.Time);
 }
 
 void UExcursionCoverComponent::RestoreCameraNow()
@@ -1038,12 +1187,8 @@ void UExcursionCoverComponent::RestoreCameraNow()
 
 	bCameraActive = false;
 
-	const ANevergoneCharacter* Character = Cast<ANevergoneCharacter>(GetOwner());
-
-	if (USpringArmComponent* Boom = Character ? Character->GetCameraBoom() : nullptr)
+	if (USpringArmComponent* Boom = GetBoom())
 	{
-		Boom->TargetArmLength = BaseArmLength;
-
 		Boom->SocketOffset = BaseSocketOffset;
 	}
 }
@@ -1069,6 +1214,15 @@ void UExcursionCoverComponent::BlockCameraWith(UPrimitiveComponent* Component)
 
 	Block.Previous = Previous;
 
+	// Changing one response turns the profile into Custom: keep its name, and
+	// what a profile also sets, to tell on release whether it is still safe to
+	// go back by name.
+	Block.PreviousProfile = Component->GetCollisionProfileName();
+
+	Block.PreviousCollisionEnabled = Component->GetCollisionEnabled();
+
+	Block.PreviousObjectType = Component->GetCollisionObjectType();
+
 	Component->SetCollisionResponseToChannel(ECC_Camera, ECR_Block);
 }
 
@@ -1078,7 +1232,25 @@ void UExcursionCoverComponent::ReleaseCameraBlocks()
 	{
 		if (UPrimitiveComponent* Component = Block.Component.Get())
 		{
-			Component->SetCollisionResponseToChannel(ECC_Camera, Block.Previous);
+			// A named profile had exactly its own responses (one changed by hand
+			// would have been Custom already), so going back by name restores them
+			// and the name. Custom has no name to go back to. Anything else that
+			// changed the component meanwhile (collision switched off, another
+			// profile) is not undone: only the camera response goes back.
+			const bool bPreviousNamed = Block.PreviousProfile != NAME_None
+				&& Block.PreviousProfile != UCollisionProfile::CustomCollisionProfileName;
+
+			if (CoverRules::ShouldRestoreByProfile(bPreviousNamed,
+				Component->GetCollisionProfileName() == UCollisionProfile::CustomCollisionProfileName,
+				Component->GetCollisionEnabled() == Block.PreviousCollisionEnabled,
+				Component->GetCollisionObjectType() == Block.PreviousObjectType))
+			{
+				Component->SetCollisionProfileName(Block.PreviousProfile);
+			}
+			else
+			{
+				Component->SetCollisionResponseToChannel(ECC_Camera, Block.Previous);
+			}
 		}
 	}
 

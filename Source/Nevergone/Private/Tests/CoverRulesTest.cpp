@@ -242,4 +242,114 @@ bool FNevergoneCoverSpeedTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCoverCandidateTest, "Nevergone.Excursion.Cover.Candidate",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneCoverCandidateTest::RunTest(const FString& Parameters)
+{
+	// A wall or a fixed piece of furniture that blocks pawns.
+	TestTrue(TEXT("Solid, not a physics body"), CoverRules::IsCoverCandidate(true, false, false));
+
+	// A trigger or a device box that only overlaps is never cover, marked or not.
+	TestFalse(TEXT("Overlap only"), CoverRules::IsCoverCandidate(false, false, false));
+	TestFalse(TEXT("Overlap only, marked as cover"), CoverRules::IsCoverCandidate(false, false, true));
+	TestFalse(TEXT("Overlap only physics body, marked"), CoverRules::IsCoverCandidate(false, true, true));
+
+	// A knockable prop needs the marker on top of blocking.
+	TestFalse(TEXT("Physics body without the marker"), CoverRules::IsCoverCandidate(true, true, false));
+	TestTrue(TEXT("Physics body with the marker"), CoverRules::IsCoverCandidate(true, true, true));
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCoverProfileTest, "Nevergone.Excursion.Cover.Profile",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneCoverProfileTest::RunTest(const FString& Parameters)
+{
+	TestTrue(TEXT("A named profile, untouched"), CoverRules::ShouldRestoreByProfile(true, true, true, true));
+
+	// Custom before: there is no name to go back to.
+	TestFalse(TEXT("Was Custom"), CoverRules::ShouldRestoreByProfile(false, true, true, true));
+
+	// Something else changed the component meanwhile: leave it be.
+	TestFalse(TEXT("Another profile was set"), CoverRules::ShouldRestoreByProfile(true, false, true, true));
+	TestFalse(TEXT("Collision was switched"), CoverRules::ShouldRestoreByProfile(true, true, false, true));
+	TestFalse(TEXT("Object type changed"), CoverRules::ShouldRestoreByProfile(true, true, true, false));
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCoverSurfaceMovedTest, "Nevergone.Excursion.Cover.SurfaceMoved",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneCoverSurfaceMovedTest::RunTest(const FString& Parameters)
+{
+	const FTransform Anchor(FRotator(0.0, 30.0, 0.0), FVector(100.0, 200.0, 50.0));
+
+	TestFalse(TEXT("Still"), CoverRules::HasSurfaceMoved(Anchor, Anchor, 15.0f, 10.0f));
+
+	// A nudge within the tolerance is still the same cover.
+	FTransform Nudged = Anchor;
+	Nudged.AddToTranslation(FVector(10.0, 0.0, 0.0));
+	TestFalse(TEXT("Nudged within tolerance"), CoverRules::HasSurfaceMoved(Anchor, Nudged, 15.0f, 10.0f));
+
+	// Pushed farther, in any direction, is gone.
+	FTransform Pushed = Anchor;
+	Pushed.AddToTranslation(FVector(0.0, 0.0, 40.0));
+	TestTrue(TEXT("Pushed away"), CoverRules::HasSurfaceMoved(Anchor, Pushed, 15.0f, 10.0f));
+
+	// Turned: a little is fine, a lot is not.
+	const FTransform TurnedLittle(FRotator(0.0, 35.0, 0.0), Anchor.GetLocation());
+	const FTransform TurnedMuch(FRotator(0.0, 90.0, 0.0), Anchor.GetLocation());
+	TestFalse(TEXT("Turned a little"), CoverRules::HasSurfaceMoved(Anchor, TurnedLittle, 15.0f, 10.0f));
+	TestTrue(TEXT("Turned a lot"), CoverRules::HasSurfaceMoved(Anchor, TurnedMuch, 15.0f, 10.0f));
+
+	// The scale is not a movement.
+	FTransform Scaled = Anchor;
+	Scaled.SetScale3D(FVector(2.0));
+	TestFalse(TEXT("Scaled"), CoverRules::HasSurfaceMoved(Anchor, Scaled, 15.0f, 10.0f));
+
+	TestEqual(TEXT("Exit reason name"), FString(CoverRules::ExitReasonName(ECoverExitReason::SurfaceMoved)),
+		FString(TEXT("surface moved")));
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCoverSlideAxisTest, "Nevergone.Excursion.Cover.SlideVelocity",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneCoverSlideAxisTest::RunTest(const FString& Parameters)
+{
+	// The survivor faces -X (the wall is to +X): its right is Y-, the tangent.
+	const FVector Normal(-1.0, 0.0, 0.0);
+
+	TestEqual(TEXT("Full speed to the right"), CoverRules::SlideAxisFromVelocity(FVector(0.0, -300.0, 0.0), Normal, 300.0f), 1.0f);
+	TestEqual(TEXT("Full speed to the left"), CoverRules::SlideAxisFromVelocity(FVector(0.0, 300.0, 0.0), Normal, 300.0f), -1.0f);
+	TestEqual(TEXT("Half speed"), CoverRules::SlideAxisFromVelocity(FVector(0.0, -150.0, 0.0), Normal, 300.0f), 0.5f);
+	TestEqual(TEXT("Still"), CoverRules::SlideAxisFromVelocity(FVector::ZeroVector, Normal, 300.0f), 0.0f);
+	TestEqual(TEXT("Into the wall is not a slide"), CoverRules::SlideAxisFromVelocity(FVector(300.0, 0.0, 0.0), Normal, 300.0f), 0.0f);
+	TestEqual(TEXT("Faster than the maximum is capped"), CoverRules::SlideAxisFromVelocity(FVector(0.0, -900.0, 0.0), Normal, 300.0f), 1.0f);
+	TestEqual(TEXT("No maximum speed"), CoverRules::SlideAxisFromVelocity(FVector(0.0, -300.0, 0.0), Normal, 0.0f), 0.0f);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCoverShoulderTest, "Nevergone.Excursion.Cover.Shoulder",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneCoverShoulderTest::RunTest(const FString& Parameters)
+{
+	// Less room is taken at once, more room is gained at the speed given.
+	TestEqual(TEXT("A wall closes in: at once"), CoverRules::NextShoulderFraction(1.0f, 0.2f, 0.016f, 4.0f), 0.2f);
+	TestEqual(TEXT("Room opens: gradually"), CoverRules::NextShoulderFraction(0.2f, 1.0f, 0.1f, 4.0f), 0.6f);
+	TestEqual(TEXT("Never past the free share"), CoverRules::NextShoulderFraction(0.9f, 1.0f, 1.0f, 4.0f), 1.0f);
+	TestEqual(TEXT("Never past a smaller free share"), CoverRules::NextShoulderFraction(0.2f, 0.3f, 1.0f, 4.0f), 0.3f);
+	TestEqual(TEXT("A negative step never moves it"), CoverRules::NextShoulderFraction(0.5f, 1.0f, -1.0f, 4.0f), 0.5f);
+	TestEqual(TEXT("Out of range is clamped"), CoverRules::NextShoulderFraction(0.5f, 3.0f, 10.0f, 4.0f), 1.0f);
+	TestEqual(TEXT("Negative free share is clamped"), CoverRules::NextShoulderFraction(0.5f, -1.0f, 0.1f, 4.0f), 0.0f);
+
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

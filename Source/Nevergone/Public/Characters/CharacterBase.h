@@ -52,9 +52,11 @@ public:
 	// Camera
 	void ResetCamera();
 
-	// The camera arm length an exploration save or a battle session keeps.
-	// Never the shortened one of the cover framing.
+	// The camera arm length an exploration save or a battle session keeps. The
+	// cover does not change it: it only moves the shoulder.
 	float GetExplorationArmLength() const;
+
+	UExcursionCoverComponent* GetCoverComponent() const { return CoverComponent; }
 
 	// The one owner of how the body turns (bOrientRotationToMovement and
 	// bUseControllerDesiredRotation). Each source claims and releases its

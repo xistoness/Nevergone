@@ -9,6 +9,7 @@
 
 class ACharacter;
 class UPrimitiveComponent;
+class USpringArmComponent;
 
 // ---------------------------------------------------------------------------
 // UExcursionCoverComponent
@@ -47,11 +48,17 @@ class UPrimitiveComponent;
 // IsInCover. The step sound goes with it, since both come out of the same
 // noise.
 //
-// The camera comes closer and over the shoulder, blending in and out, and
-// collides with the cover the player is in: what ignores the camera (furniture,
-// knockable props) blocks it only while the player (never the follower) is
-// there, and gets back exactly the response it had when he leaves. The length
-// the camera had before the cover is what a save keeps (GetArmLengthToSave).
+// The camera keeps its distance and goes over the shoulder, blending in and
+// out, and collides with the cover the player is in: what ignores the camera
+// (furniture, knockable props) blocks it only while the player (never the
+// follower) is there, and gets back exactly the response (and the named
+// collision profile) it had when he leaves. The shoulder offset is swept from
+// the pivot first and shortened to the room there is, in and out of cover, so
+// the spring arm always starts its own sweep in free space.
+//
+// The cover also ends when the surface leant on moves away (a knockable prop
+// pushed), turns or stops being solid. Only components that block pawns are
+// cover: a trigger that merely overlaps never is.
 //
 // The state is transient and never saved: an excursion is a single session.
 // Driven by UExplorationModeComponent, which hands it the move input and
@@ -92,14 +99,20 @@ public:
 
 	ECoverHeight GetHeight() const { return bInCover ? Contact.Height : ECoverHeight::None; }
 
-	// The camera arm length a save must keep: the one from before the cover
-	// framing while it lasts, Current otherwise.
-	float GetArmLengthToSave(float Current) const;
+	// True while the survivor walks to another cover.
+	bool IsSwitching() const { return bInCover && bSwitching; }
+
+	// How fast the survivor slides along the cover, -1 to 1, zero when still
+	// or out of cover. Positive is the survivor's right (it faces out of the
+	// cover). Read from the real velocity, so a body held by a wall is zero.
+	float GetSlideAxis() const;
 
 protected:
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType,
 		FActorComponentTickFunction* ThisTickFunction) override;
+
+	virtual void BeginPlay() override;
 
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
@@ -241,14 +254,21 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Switch", meta = (ClampMin = "0.1", Units = "s"))
 	float SwitchTimeoutSeconds = 4.0f;
 
+	// --- Surface that moves ---
+
+	// How far the surface leant on may move from where it was taken before the
+	// cover ends.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Surface", meta = (ClampMin = "0.0", Units = "cm"))
+	float SurfaceMoveTolerance = 15.0f;
+
+	// How far it may turn before the cover ends.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Surface", meta = (ClampMin = "0.0", Units = "deg"))
+	float SurfaceTurnTolerance = 10.0f;
+
 	// --- Camera ---
 
-	// The arm length in cover, as a fraction of the one before it.
-	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "0.1", ClampMax = "1.0"))
-	float CoverArmLengthScale = 0.6f;
-
 	// The camera's offset from the arm in cover, in the arm's space (Y is to
-	// the right): over the shoulder.
+	// the right): over the shoulder. The arm length does not change.
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera")
 	FVector CoverSocketOffset = FVector(0.0f, 50.0f, 30.0f);
 
@@ -256,10 +276,21 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "0.1"))
 	float CameraBlendSpeed = 6.0f;
 
-	// How close the arm length and the shoulder offset must be to the ones
-	// from before the cover for the blend-out to end.
+	// How close the shoulder offset must be to the one from before the cover
+	// for the blend-out to end.
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "0.0", Units = "cm"))
 	float CameraSnapTolerance = 0.5f;
+
+	// Radius of the sphere swept from the pivot to the shoulder, to keep the
+	// camera off the walls. Larger than the spring arm's own probe, so the
+	// camera stays clear of a wall seen at an angle.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "1.0", Units = "cm"))
+	float ShoulderClearanceRadius = 20.0f;
+
+	// How fast the shoulder goes back out when the room opens up again, as a
+	// share of the whole offset per second. Closing in is immediate.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "0.1"))
+	float ShoulderRecoverSpeed = 4.0f;
 
 private:
 
@@ -297,6 +328,16 @@ private:
 		TWeakObjectPtr<UPrimitiveComponent> Component;
 
 		ECollisionResponse Previous = ECR_Ignore;
+
+		// The profile the component had. A named one goes back by name, so the
+		// component does not stay as Custom; Custom goes back by the response.
+		FName PreviousProfile = NAME_None;
+
+		// What a profile also sets: if either changed while the cover lasted,
+		// something else owns the component and the profile is not put back.
+		ECollisionEnabled::Type PreviousCollisionEnabled = ECollisionEnabled::QueryAndPhysics;
+
+		ECollisionChannel PreviousObjectType = ECC_WorldStatic;
 	};
 
 	ACharacter* GetCharacter() const;
@@ -361,13 +402,27 @@ private:
 
 	void ResetPush();
 
+	// Remembers where the surface in Contact is, to tell when it moves away.
+	void AnchorSurface();
+
+	// Whether the surface leant on moved, turned or stopped being solid. Logs
+	// why.
+	bool HasSurfaceChanged() const;
+
 	// --- Camera ---
 
 	bool IsPlayerCharacter() const;
 
-	void BeginCamera();
+	USpringArmComponent* GetBoom() const;
+
+	// Takes the boom's shoulder offset as the one to keep clear of walls.
+	void BeginCamera(const USpringArmComponent& Boom);
 
 	void UpdateCamera(float DeltaTime);
+
+	// The share (0 to 1) of the shoulder offset the walls leave, by a sweep
+	// from the pivot to the shoulder.
+	float FindFreeShoulderFraction(const USpringArmComponent& Boom) const;
 
 	void RestoreCameraNow();
 
@@ -403,12 +458,28 @@ private:
 
 	float SwitchElapsed = 0.0f;
 
-	// Camera framing: active from the entry until it has blended back out.
+	// The component Contact leans on as it was when taken, to tell when it moves.
+	TWeakObjectPtr<UPrimitiveComponent> AnchorComponent;
+
+	FTransform AnchorTransform = FTransform::Identity;
+
+	// Shoulder framing, the player's only: active from the entry (or from the
+	// first frame the boom has an offset of its own) until it has blended back
+	// out and there is nothing left to keep clear.
 	bool bCameraActive = false;
 
-	float BaseArmLength = 0.0f;
-
+	// The boom's shoulder offset from before the cover: what the blend-out goes
+	// back to.
 	FVector BaseSocketOffset = FVector::ZeroVector;
+
+	// The shoulder offset wanted, before the walls take their share.
+	FVector ShoulderOffset = FVector::ZeroVector;
+
+	// The share of ShoulderOffset the walls leave (0 to 1).
+	float ShoulderFraction = 1.0f;
+
+	// For the log: the shoulder is being cut short.
+	bool bShoulderClamped = false;
 
 	TArray<FCameraBlock> CameraBlocks;
 };
