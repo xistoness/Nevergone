@@ -194,6 +194,16 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Switch", meta = (ClampMin = "0.0", Units = "cm"))
 	float SwitchRadius = 250.0f;
 
+	// The width a cover must have to switch to it: a body's, narrower than
+	// the one that enters, so a short piece of wall past a gap still counts.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Switch", meta = (ClampMin = "0.0", Units = "cm"))
+	float SwitchMinCoverWidth = 50.0f;
+
+	// The spacing of the probes along the way, looking back at the wall for
+	// the one that goes on past a gap or a door.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Switch", meta = (ClampMin = "5.0", Units = "cm"))
+	float SwitchForwardStep = 20.0f;
+
 	// How long the stick must be held on at the edge to switch.
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Switch", meta = (ClampMin = "0.0", Units = "s"))
 	float SwitchPushSeconds = 0.2f;
@@ -297,10 +307,16 @@ private:
 
 	// --- Detection ---
 
+	// What a probe asks of a surface besides being cover. Sliding asks nothing:
+	// the size and the doorway were settled on entering. Entering asks for the
+	// cover width and that neither the surface nor the survivor is in a
+	// doorway. Switching asks for the narrower width of a body, and leaves the
+	// doorway to the caller (the survivor already stands next to it).
+	enum class EProbeChecks : uint8 { None, Entry, Switch };
+
 	// Finds a cover surface from Origin along Direction within Reach. Doors
-	// never are. With bEntryChecks it must also be wide enough and out of any
-	// doorway, which is what entering and switching ask and sliding does not.
-	bool ProbeSurface(const FVector& Origin, const FVector& Direction, float Reach, bool bEntryChecks,
+	// never are.
+	bool ProbeSurface(const FVector& Origin, const FVector& Direction, float Reach, EProbeChecks Checks,
 		FCoverContact& OutContact) const;
 
 	EHitRole ClassifyHit(const FHitResult& Hit) const;
@@ -312,7 +328,7 @@ private:
 	// of Point, against the surface whose horizontal normal is Normal.
 	bool BlocksAtHeight(const FVector& Point, const FVector& Normal, float Height) const;
 
-	bool IsInAnyDoorway(const FVector& Location) const;
+	bool IsInAnyDoorway(const FVector& Location, float Margin) const;
 
 	float GetFloorZ() const;
 

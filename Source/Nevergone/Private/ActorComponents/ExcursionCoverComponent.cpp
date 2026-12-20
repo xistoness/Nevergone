@@ -241,7 +241,7 @@ void UExcursionCoverComponent::TickEntry(float DeltaTime, bool bHadInput)
 
 	FCoverContact Found;
 
-	if (!ProbeSurface(Character->GetActorLocation(), Move, Reach, /*bEntryChecks=*/true, Found)
+	if (!ProbeSurface(Character->GetActorLocation(), Move, Reach, EProbeChecks::Entry, Found)
 		|| !CoverRules::IsPushingIntoSurface(Move, Found.Normal, MinPushDot)
 		|| CoverRules::SpeedIntoSurface(Character->GetVelocity(), Found.Normal) > EntryMaxSpeed)
 	{
@@ -344,7 +344,7 @@ bool UExcursionCoverComponent::TryEnterCover(const FVector& TowardDirection, flo
 
 	FCoverContact Found;
 
-	if (!ProbeSurface(Character->GetActorLocation(), TowardDirection, Reach, /*bEntryChecks=*/true, Found))
+	if (!ProbeSurface(Character->GetActorLocation(), TowardDirection, Reach, EProbeChecks::Entry, Found))
 	{
 		return false;
 	}
@@ -517,7 +517,7 @@ bool UExcursionCoverComponent::CanSlideToward(const FVector& Direction)
 
 	FCoverContact Found;
 
-	if (!ProbeSurface(Ahead, -Contact.Normal, Reach, /*bEntryChecks=*/false, Found)
+	if (!ProbeSurface(Ahead, -Contact.Normal, Reach, EProbeChecks::None, Found)
 		|| Found.Height != Contact.Height
 		|| FVector::DotProduct(Found.Normal, Contact.Normal) < SameSurfaceDot)
 	{
@@ -555,32 +555,57 @@ void UExcursionCoverComponent::TrySwitch(const FVector& Direction)
 	TArray<FVector> Points;
 	TArray<FVector> Normals;
 
+	const auto Consider = [&](const FCoverContact& Candidate)
+	{
+		// The piece the survivor leans on does not count, unless it is a far
+		// part of the same mesh past a gap (a wall with a doorway cut in it).
+		if (Candidate.Component == Contact.Component
+			&& FVector::DotProduct(Flat(Candidate.Point - Location), Direction) < SwitchSameCoverMinDistance)
+		{
+			return;
+		}
+
+		// Where the survivor would stand against it: not in the opening itself.
+		const FVector Stand = Candidate.Point + Candidate.Normal * StandOff;
+
+		if (IsInAnyDoorway(Stand, 0.0f))
+		{
+			return;
+		}
+
+		Candidates.Add(Candidate);
+
+		Points.Add(Stand);
+
+		Normals.Add(Candidate.Normal);
+	};
+
+	// Around the survivor, for any cover that is near in that direction.
 	for (int32 Ray = 0; Ray < SwitchProbeRays; ++Ray)
 	{
 		const double Angle = 2.0 * PI * Ray / SwitchProbeRays;
 
 		FCoverContact Candidate;
 
-		if (!ProbeSurface(Location, FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.0), SwitchRadius,
-			/*bEntryChecks=*/true, Candidate))
+		if (ProbeSurface(Location, FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.0), SwitchRadius,
+			EProbeChecks::Switch, Candidate))
 		{
-			continue;
+			Consider(Candidate);
 		}
+	}
 
-		// The piece the survivor leans on does not count, unless it is a far
-		// part of the same mesh past a gap (a wall with a doorway cut in it).
-		if (Candidate.Component == Contact.Component
-			&& FVector::DotProduct(Flat(Candidate.Point - Location), Direction) < SwitchSameCoverMinDistance)
+	// Along the way, looking back at the wall: the one that goes on past a gap
+	// or an open door, however short a piece of it there is.
+	const float Reach = Character->GetCapsuleComponent()->GetScaledCapsuleRadius() + EntryReachMargin;
+
+	for (float Along = SwitchForwardStep; Along <= SwitchRadius; Along += SwitchForwardStep)
+	{
+		FCoverContact Candidate;
+
+		if (ProbeSurface(Location + Direction * Along, -Contact.Normal, Reach, EProbeChecks::Switch, Candidate))
 		{
-			continue;
+			Consider(Candidate);
 		}
-
-		Candidates.Add(Candidate);
-
-		// Where the survivor would stand against it.
-		Points.Add(Candidate.Point + Candidate.Normal * StandOff);
-
-		Normals.Add(Candidate.Normal);
 	}
 
 	const int32 Picked = CoverRules::PickAdjacent(Location, Direction, Points, Normals, Contact.Normal,
@@ -744,7 +769,7 @@ bool UExcursionCoverComponent::BlocksAtHeight(const FVector& Point, const FVecto
 	return LineHitsCover(Start, End);
 }
 
-bool UExcursionCoverComponent::IsInAnyDoorway(const FVector& Location) const
+bool UExcursionCoverComponent::IsInAnyDoorway(const FVector& Location, float Margin) const
 {
 	const UWorld* World = GetWorld();
 
@@ -755,7 +780,7 @@ bool UExcursionCoverComponent::IsInAnyDoorway(const FVector& Location) const
 
 	for (TActorIterator<ADoor> It(World); It; ++It)
 	{
-		if (It->IsPointInDoorway(Location, DoorwayMargin))
+		if (It->IsPointInDoorway(Location, Margin))
 		{
 			return true;
 		}
@@ -765,7 +790,7 @@ bool UExcursionCoverComponent::IsInAnyDoorway(const FVector& Location) const
 }
 
 bool UExcursionCoverComponent::ProbeSurface(const FVector& Origin, const FVector& Direction, float Reach,
-	bool bEntryChecks, FCoverContact& OutContact) const
+	EProbeChecks Checks, FCoverContact& OutContact) const
 {
 	const ACharacter* Character = GetCharacter();
 
@@ -849,13 +874,13 @@ bool UExcursionCoverComponent::ProbeSurface(const FVector& Origin, const FVector
 
 	bool bInDoorway = false;
 
-	if (bEntryChecks)
+	if (Checks != EProbeChecks::None)
 	{
 		// Wide enough to each side of the contact point, at the height every
 		// cover reaches.
 		const FVector Tangent = CoverRules::SlideTangent(Normal);
 
-		const FVector HalfWidth = Tangent * (MinCoverWidth * 0.5f);
+		const FVector HalfWidth = Tangent * ((Checks == EProbeChecks::Switch ? SwitchMinCoverWidth : MinCoverWidth) * 0.5f);
 
 		// Centred on the part of the surface next to the survivor, not on where
 		// the sweep happened to hit: an angled push lands off to one side.
@@ -864,8 +889,13 @@ bool UExcursionCoverComponent::ProbeSurface(const FVector& Origin, const FVector
 		bBigEnough = BlocksAtHeight(Center + HalfWidth, Normal, CrouchedHideHeight)
 			&& BlocksAtHeight(Center - HalfWidth, Normal, CrouchedHideHeight);
 
-		// Nobody stops in a doorway: neither the surface nor the survivor can be in one.
-		bInDoorway = IsInAnyDoorway(Point) || IsInAnyDoorway(Character->GetActorLocation());
+		// Nobody stops in a doorway: neither the surface nor the survivor can be
+		// in one. A switch leaves it to the caller: the survivor stands in cover
+		// next to the doorway, and the wall just past it is still wall.
+		if (Checks == EProbeChecks::Entry)
+		{
+			bInDoorway = IsInAnyDoorway(Point, DoorwayMargin) || IsInAnyDoorway(Character->GetActorLocation(), DoorwayMargin);
+		}
 	}
 
 	if (!CoverRules::CanEnter(Height, true, bBigEnough, bInDoorway))
