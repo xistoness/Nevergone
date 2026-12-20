@@ -314,10 +314,13 @@ private:
 	// doorway to the caller (the survivor already stands next to it).
 	enum class EProbeChecks : uint8 { None, Entry, Switch };
 
+	// Why a probe found no cover, for the log.
+	enum class EProbeFail : uint8 { None, NoSurface, Blocked, Steep, NoHeight, TooNarrow, Doorway };
+
 	// Finds a cover surface from Origin along Direction within Reach. Doors
-	// never are.
+	// never are. OutFail, when given, says why nothing was found.
 	bool ProbeSurface(const FVector& Origin, const FVector& Direction, float Reach, EProbeChecks Checks,
-		FCoverContact& OutContact) const;
+		FCoverContact& OutContact, EProbeFail* OutFail = nullptr) const;
 
 	EHitRole ClassifyHit(const FHitResult& Hit) const;
 

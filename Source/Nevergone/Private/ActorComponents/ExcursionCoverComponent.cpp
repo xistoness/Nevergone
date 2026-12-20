@@ -559,6 +559,9 @@ void UExcursionCoverComponent::TrySwitch(const FVector& Direction)
 	int32 TooNear = 0;
 	int32 InDoorway = 0;
 
+	// What the probes that found nothing ran into, by EProbeFail.
+	int32 Failed[7] = {};
+
 	const auto Consider = [&](const FCoverContact& Candidate)
 	{
 		++Found;
@@ -597,10 +600,16 @@ void UExcursionCoverComponent::TrySwitch(const FVector& Direction)
 
 		FCoverContact Candidate;
 
+		EProbeFail Why = EProbeFail::None;
+
 		if (ProbeSurface(Location, FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.0), SwitchRadius,
-			EProbeChecks::Switch, Candidate))
+			EProbeChecks::Switch, Candidate, &Why))
 		{
 			Consider(Candidate);
+		}
+		else
+		{
+			++Failed[static_cast<int32>(Why)];
 		}
 	}
 
@@ -615,9 +624,15 @@ void UExcursionCoverComponent::TrySwitch(const FVector& Direction)
 	{
 		FCoverContact Candidate;
 
-		if (ProbeSurface(Location + Direction * Along, -Contact.Normal, Reach, EProbeChecks::Switch, Candidate))
+		EProbeFail Why = EProbeFail::None;
+
+		if (ProbeSurface(Location + Direction * Along, -Contact.Normal, Reach, EProbeChecks::Switch, Candidate, &Why))
 		{
 			Consider(Candidate);
+		}
+		else
+		{
+			++Failed[static_cast<int32>(Why)];
 		}
 	}
 
@@ -627,8 +642,12 @@ void UExcursionCoverComponent::TrySwitch(const FVector& Direction)
 	if (Picked == INDEX_NONE)
 	{
 		UE_LOG(LogNevergone, Verbose,
-			TEXT("[ExcursionCoverComponent] %s found no cover to switch to from %s: %d probes hit, %d on the same piece too near, %d in a doorway, %d left"),
-			*GetNameSafe(GetOwner()), *GetNameSafe(Contact.Actor.Get()), Found, TooNear, InDoorway, Candidates.Num());
+			TEXT("[ExcursionCoverComponent] %s found no cover to switch to from %s: %d probes hit, %d on the same piece too near, %d in a doorway, %d left; refused: %d nothing, %d not cover, %d steep, %d no height, %d too narrow, %d doorway; at %s, normal %s, going %s"),
+			*GetNameSafe(GetOwner()), *GetNameSafe(Contact.Actor.Get()), Found, TooNear, InDoorway, Candidates.Num(),
+			Failed[static_cast<int32>(EProbeFail::NoSurface)], Failed[static_cast<int32>(EProbeFail::Blocked)],
+			Failed[static_cast<int32>(EProbeFail::Steep)], Failed[static_cast<int32>(EProbeFail::NoHeight)],
+			Failed[static_cast<int32>(EProbeFail::TooNarrow)], Failed[static_cast<int32>(EProbeFail::Doorway)],
+			*Location.ToCompactString(), *Contact.Normal.ToCompactString(), *Direction.ToCompactString());
 
 		return;
 	}
@@ -803,8 +822,18 @@ bool UExcursionCoverComponent::IsInAnyDoorway(const FVector& Location, float Mar
 }
 
 bool UExcursionCoverComponent::ProbeSurface(const FVector& Origin, const FVector& Direction, float Reach,
-	EProbeChecks Checks, FCoverContact& OutContact) const
+	EProbeChecks Checks, FCoverContact& OutContact, EProbeFail* OutFail) const
 {
+	const auto Fail = [OutFail](EProbeFail Why)
+	{
+		if (OutFail)
+		{
+			*OutFail = Why;
+		}
+
+		return false;
+	};
+
 	const ACharacter* Character = GetCharacter();
 
 	const UWorld* World = GetWorld();
@@ -831,6 +860,8 @@ bool UExcursionCoverComponent::ProbeSurface(const FVector& Origin, const FVector
 
 	const FHitResult* Surface = nullptr;
 
+	bool bBlocked = false;
+
 	for (const FHitResult& Hit : Hits)
 	{
 		if (Hit.bStartPenetrating)
@@ -850,25 +881,29 @@ bool UExcursionCoverComponent::ProbeSurface(const FVector& Origin, const FVector
 		{
 			Surface = &Hit;
 		}
+		else
+		{
+			bBlocked = true;
+		}
 
 		break;
 	}
 
 	if (!Surface)
 	{
-		return false;
+		return Fail(bBlocked ? EProbeFail::Blocked : EProbeFail::NoSurface);
 	}
 
 	if (!CoverRules::IsSurfaceUsable(Surface->ImpactNormal, MaxSurfaceNormalZ))
 	{
-		return false;
+		return Fail(EProbeFail::Steep);
 	}
 
 	const FVector Normal = Flat(Surface->ImpactNormal).GetSafeNormal();
 
 	if (Normal.IsNearlyZero())
 	{
-		return false;
+		return Fail(EProbeFail::Steep);
 	}
 
 	const FVector Point = Surface->ImpactPoint;
@@ -913,7 +948,8 @@ bool UExcursionCoverComponent::ProbeSurface(const FVector& Origin, const FVector
 
 	if (!CoverRules::CanEnter(Height, true, bBigEnough, bInDoorway))
 	{
-		return false;
+		return Fail(Height == ECoverHeight::None ? EProbeFail::NoHeight
+			: !bBigEnough ? EProbeFail::TooNarrow : EProbeFail::Doorway);
 	}
 
 	OutContact.Actor = Surface->GetActor();
