@@ -555,13 +555,21 @@ void UExcursionCoverComponent::TrySwitch(const FVector& Direction)
 	TArray<FVector> Points;
 	TArray<FVector> Normals;
 
+	int32 Found = 0;
+	int32 TooNear = 0;
+	int32 InDoorway = 0;
+
 	const auto Consider = [&](const FCoverContact& Candidate)
 	{
+		++Found;
+
 		// The piece the survivor leans on does not count, unless it is a far
 		// part of the same mesh past a gap (a wall with a doorway cut in it).
 		if (Candidate.Component == Contact.Component
 			&& FVector::DotProduct(Flat(Candidate.Point - Location), Direction) < SwitchSameCoverMinDistance)
 		{
+			++TooNear;
+
 			return;
 		}
 
@@ -570,6 +578,8 @@ void UExcursionCoverComponent::TrySwitch(const FVector& Direction)
 
 		if (IsInAnyDoorway(Stand, 0.0f))
 		{
+			++InDoorway;
+
 			return;
 		}
 
@@ -596,7 +606,10 @@ void UExcursionCoverComponent::TrySwitch(const FVector& Direction)
 
 	// Along the way, looking back at the wall: the one that goes on past a gap
 	// or an open door, however short a piece of it there is.
-	const float Reach = Character->GetCapsuleComponent()->GetScaledCapsuleRadius() + EntryReachMargin;
+	// A switch ends within SwitchArriveRadius of the stand point, so the wall
+	// may be that much farther than at the start of a slide.
+	const float Reach = Character->GetCapsuleComponent()->GetScaledCapsuleRadius() + EntryReachMargin
+		+ SwitchArriveRadius;
 
 	for (float Along = SwitchForwardStep; Along <= SwitchRadius; Along += SwitchForwardStep)
 	{
@@ -614,8 +627,8 @@ void UExcursionCoverComponent::TrySwitch(const FVector& Direction)
 	if (Picked == INDEX_NONE)
 	{
 		UE_LOG(LogNevergone, Verbose,
-			TEXT("[ExcursionCoverComponent] %s found no cover to switch to from %s"),
-			*GetNameSafe(GetOwner()), *GetNameSafe(Contact.Actor.Get()));
+			TEXT("[ExcursionCoverComponent] %s found no cover to switch to from %s: %d probes hit, %d on the same piece too near, %d in a doorway, %d left"),
+			*GetNameSafe(GetOwner()), *GetNameSafe(Contact.Actor.Get()), Found, TooNear, InDoorway, Candidates.Num());
 
 		return;
 	}
