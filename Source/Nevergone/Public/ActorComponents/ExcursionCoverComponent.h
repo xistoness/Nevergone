@@ -192,12 +192,12 @@ protected:
 
 	// How far from the survivor another cover can be to switch to it.
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Switch", meta = (ClampMin = "0.0", Units = "cm"))
-	float SwitchRadius = 250.0f;
+	float SwitchRadius = 450.0f;
 
 	// The width a cover must have to switch to it: a body's, narrower than
 	// the one that enters, so a short piece of wall past a gap still counts.
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Switch", meta = (ClampMin = "0.0", Units = "cm"))
-	float SwitchMinCoverWidth = 50.0f;
+	float SwitchMinCoverWidth = 30.0f;
 
 	// The spacing of the probes along the way, looking back at the wall for
 	// the one that goes on past a gap or a door.
@@ -239,7 +239,7 @@ protected:
 
 	// A switch that has not arrived by now is given up: back to the edge.
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Switch", meta = (ClampMin = "0.1", Units = "s"))
-	float SwitchTimeoutSeconds = 2.5f;
+	float SwitchTimeoutSeconds = 4.0f;
 
 	// --- Camera ---
 
