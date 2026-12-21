@@ -56,6 +56,9 @@ namespace
 	// How far inside the top of low cover its height is measured.
 	constexpr float TopProbeInset = 8.0f;
 
+	// The same, for a cover thinner than that: a board, a fence.
+	constexpr float ThinTopProbeInset = 2.0f;
+
 	// Half the distance between the shoulders enemies look for.
 	constexpr float SightHalfShoulders = 15.0f;
 
@@ -72,6 +75,19 @@ namespace
 	constexpr int32 ClearanceSteps = 4;
 
 	constexpr float ClearanceMargin = 2.0f;
+
+	// How much a held stick may turn and still be the same one, in degrees.
+	constexpr float SameStickAngle = 30.0f;
+
+	// The turn left, in degrees, below which the view is at the cover.
+	constexpr float LookReachedAngle = 1.0f;
+
+	// A turn of the view past this, in degrees, can make a stick held into the
+	// cover point away from it.
+	constexpr float ExitBlockTurn = 45.0f;
+
+	// How far to each side the top of low cover is measured too, for the camera.
+	constexpr float TopProbeSide = 50.0f;
 
 	// How far below the head the shoulder is in a peek past an edge.
 	constexpr float PeekShoulderDrop = 15.0f;
@@ -141,7 +157,7 @@ FVector UExcursionCoverComponent::ToWorldMove(float Right, float Forward) const
 	}
 
 	// The same calculation as ANevergoneCharacter::DoMove.
-	const FRotator YawRotation(0.0, Controller->GetControlRotation().Yaw, 0.0);
+	const FRotator YawRotation(0.0, bInCover && HeldStickYaw.IsSet() ? HeldStickYaw.GetValue() : Controller->GetControlRotation().Yaw, 0.0);
 
 	const FVector ForwardDirection = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X);
 
@@ -152,6 +168,13 @@ FVector UExcursionCoverComponent::ToWorldMove(float Right, float Forward) const
 
 bool UExcursionCoverComponent::HandleMoveInput(float Right, float Forward)
 {
+	LastStick = FVector2D(Right, Forward);
+
+	if (HeldStickYaw.IsSet() && !CoverRules::IsSameStick(HeldStick, LastStick, SameStickAngle))
+	{
+		HeldStickYaw.Reset();
+	}
+
 	const FVector Move = ToWorldMove(Right, Forward);
 
 	// The move input only arrives with the axis away from zero, so the tick
@@ -189,7 +212,16 @@ bool UExcursionCoverComponent::HandleCoverMove(const FVector& Move)
 		return true;
 	}
 
-	if (CoverRules::ShouldExitByStick(Move, Contact.Normal, ExitStickThreshold))
+	const bool bWantsOut = CoverRules::ShouldExitByStick(Move, Contact.Normal, ExitStickThreshold);
+
+	// Read by the view as it is now, and not away from the cover: from here on
+	// the player means what it does.
+	if (!bWantsOut && !HeldStickYaw.IsSet())
+	{
+		bStickExitBlocked = false;
+	}
+
+	if (bWantsOut && !bStickExitBlocked)
 	{
 		// The survivor walks away on this same frame: the input is not taken.
 		ExitCover(ECoverExitReason::Stick);
@@ -416,6 +448,8 @@ void UExcursionCoverComponent::TickInCover(float DeltaTime, bool bHadInput)
 	const double NewYaw = FMath::FixedTurn(Character->GetActorRotation().Yaw, TargetYaw, FacingTurnRate * DeltaTime);
 
 	Character->SetActorRotation(FRotator(0.0, NewYaw, 0.0));
+
+	UpdateLook(DeltaTime, bHadInput);
 }
 
 // ---------------------------------------------------------------------------
@@ -464,11 +498,15 @@ void UExcursionCoverComponent::EnterCover(const FCoverContact& NewContact)
 
 	bSwitching = false;
 
+	HeldStickYaw.Reset();
+
 	Contact = NewContact;
 
 	AnchorSurface();
 
 	CameraSide = 0.0f;
+
+	HiddenTopZ.Reset();
 
 	UpdateEdges();
 
@@ -510,6 +548,10 @@ void UExcursionCoverComponent::ExitCover(ECoverExitReason Reason)
 	bInCover = false;
 
 	bSwitching = false;
+
+	HeldStickYaw.Reset();
+
+	bStickExitBlocked = false;
 
 	ResetPush();
 
@@ -843,7 +885,8 @@ bool UExcursionCoverComponent::BeginPeek()
 
 	PeekPhase = ECoverPeekPhase::Pressed;
 
-	PeekTopZ = Spot.Type == ECoverPeekType::Over ? FindCoverTop() : 0.0f;
+	// Nothing to measure: low cover never reaches the standing height.
+	PeekTopZ = Spot.Type == ECoverPeekType::Over ? FindCoverTop().Get(GetFloorZ() + StandingHideHeight) : 0.0f;
 
 	ResetPush();
 
@@ -926,20 +969,26 @@ void UExcursionCoverComponent::TickPeek(float DeltaTime)
 	PeekPhase = Next;
 }
 
-float UExcursionCoverComponent::FindCoverTop() const
+TOptional<float> UExcursionCoverComponent::FindCoverTop(float Along) const
 {
-	const FVector Inside = GetSurfaceAtBody() - Contact.Normal * TopProbeInset;
+	// Standing a little past an edge, the cover is to the side.
+	const FVector Surface = GetSurfaceAtBody()
+		+ CoverRules::SlideTangent(Contact.Normal) * (Along + CoverRules::HiddenShift(RightEdge - Along, LeftEdge + Along, TopProbeInset));
 
-	FHitResult Top;
-
-	if (FindFirstOnLine(Inside + FVector(0.0, 0.0, StandingHideHeight), Inside + FVector(0.0, 0.0, CrouchedHideHeight), &Top)
-		!= EHitRole::Ignore)
+	for (const float Inset : { TopProbeInset, ThinTopProbeInset })
 	{
-		return static_cast<float>(Top.ImpactPoint.Z);
+		const FVector Inside = Surface - Contact.Normal * Inset;
+
+		FHitResult Top;
+
+		if (FindFirstOnLine(Inside + FVector(0.0, 0.0, StandingHideHeight), Inside + FVector(0.0, 0.0, CrouchedHideHeight), &Top)
+			!= EHitRole::Ignore)
+		{
+			return static_cast<float>(Top.ImpactPoint.Z);
+		}
 	}
 
-	// Nothing to measure: low cover never reaches the standing height.
-	return static_cast<float>(Inside.Z) + StandingHideHeight;
+	return TOptional<float>();
 }
 
 bool UExcursionCoverComponent::CanThrowFromPeek() const
@@ -1190,6 +1239,13 @@ bool UExcursionCoverComponent::CanSlideToward(const FVector& Direction)
 		BlockCameraWith(Found.Component.Get());
 	}
 
+	// Round a curve the view follows the cover: so does what a held stick means.
+	if (HeldStickYaw.IsSet())
+	{
+		HeldStickYaw = static_cast<float>(HeldStickYaw.GetValue()
+			+ FMath::FindDeltaAngleDegrees(Contact.Normal.Rotation().Yaw, Found.Normal.Rotation().Yaw));
+	}
+
 	Contact = Found;
 
 	// Sliding along the same piece keeps the anchor: that is how a prop pushed
@@ -1372,6 +1428,8 @@ void UExcursionCoverComponent::TickSwitch(float DeltaTime)
 	bSwitching = false;
 
 	CameraSide = 0.0f;
+
+	HiddenTopZ.Reset();
 
 	UpdateEdges();
 
@@ -1735,6 +1793,26 @@ void UExcursionCoverComponent::UpdateCamera(float DeltaTime)
 
 	if (bInCover)
 	{
+		if (!bSwitching && Contact.Height == ECoverHeight::Low)
+		{
+			// The lowest around: something standing on the furniture must not
+			// raise the camera over the rest of it.
+			TOptional<float> Lowest;
+
+			for (const float Along : { 0.0f, -TopProbeSide, TopProbeSide })
+			{
+				if (const TOptional<float> Top = FindCoverTop(Along); Top.IsSet())
+				{
+					Lowest = FMath::Min(Lowest.Get(Top.GetValue()), Top.GetValue());
+				}
+			}
+
+			if (Lowest.IsSet())
+			{
+				HiddenTopZ = Lowest;
+			}
+		}
+
 		const FVector Wanted = GetWantedCoverShift(*Boom);
 
 		CoverShift = CoverCameraWeight > 0.0f
@@ -1824,6 +1902,50 @@ void UExcursionCoverComponent::NotifyHalfHeightChanged(float ScaledChange)
 	Boom->TargetOffset.Z -= ScaledChange;
 }
 
+void UExcursionCoverComponent::UpdateLook(float DeltaTime, bool bHadInput)
+{
+	if (!bHadInput)
+	{
+		HeldStickYaw.Reset();
+
+		bStickExitBlocked = false;
+	}
+
+	const ACharacter* Character = GetCharacter();
+
+	AController* Controller = Character ? Character->GetController() : nullptr;
+
+	if (!Controller || !IsLookLocked())
+	{
+		return;
+	}
+
+	const FRotator View = Controller->GetControlRotation();
+
+	const FRotator AtCover(HiddenLookPitch, (-Contact.Normal).Rotation().Yaw, 0.0);
+
+	// The stick is read by the view: turning it under a held stick would send the
+	// survivor another way, even out of the cover it has just run into.
+	const double Turn = FMath::Abs(FMath::FindDeltaAngleDegrees(View.Yaw, AtCover.Yaw));
+
+	if (bHadInput && !HeldStickYaw.IsSet() && Turn > LookReachedAngle)
+	{
+		HeldStickYaw = static_cast<float>(View.Yaw);
+
+		HeldStick = LastStick;
+
+		// A small turn does not make away of into.
+		bStickExitBlocked = bStickExitBlocked || Turn > ExitBlockTurn;
+	}
+
+	const FRotator Step = CoverRules::LookStep(View, AtCover, DeltaTime, LookTurnSpeed, LookTurnMaxRate);
+
+	if (!Step.IsNearlyZero())
+	{
+		Controller->SetControlRotation(View + Step);
+	}
+}
+
 FVector UExcursionCoverComponent::GetWantedCoverShift(const USpringArmComponent& Boom) const
 {
 	// How far along the cover the camera goes, positive to the survivor's
@@ -1851,6 +1973,21 @@ FVector UExcursionCoverComponent::GetWantedCoverShift(const USpringArmComponent&
 	default:
 		Along = bSwitching ? 0.0f : CameraSide * CoverSocketOffset.Y;
 		break;
+	}
+
+	// Hiding behind low cover, the camera hides too: under the top, where the arm
+	// puts it with the view at the cover (or the player's own, through a slit). A
+	// top that was never measured is taken for the lowest there is.
+	if (Contact.Height == ECoverHeight::Low && GetPeekType() != ECoverPeekType::Over)
+	{
+		const float Pitch = IsLookLocked() ? HiddenLookPitch
+			: static_cast<float>(FRotator::NormalizeAxis(Boom.GetTargetRotation().Pitch));
+
+		const float CameraZ = static_cast<float>(Boom.GetComponentLocation().Z + BaseTargetOffset.Z)
+			- Boom.TargetArmLength * FMath::Sin(FMath::DegreesToRadians(Pitch));
+
+		Up = CoverRules::HiddenCameraUp(Up, CameraZ, HiddenTopZ.Get(GetFloorZ() + CrouchedHideHeight), LowCameraBelowTop,
+			GetFloorZ() + LowCameraMinHeight);
 	}
 
 	const FRotationMatrix View(Boom.GetTargetRotation());

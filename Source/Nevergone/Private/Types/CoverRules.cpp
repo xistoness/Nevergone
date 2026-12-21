@@ -240,6 +240,27 @@ FVector CoverRules::CameraShift(const FVector& Normal, const FVector& CameraRigh
 	return Tangent * (Along * FMath::Abs(FVector::DotProduct(Tangent, CameraRight))) + FVector(0.0, 0.0, Up);
 }
 
+FRotator CoverRules::LookStep(const FRotator& Current, const FRotator& Target, float DeltaTime, float Speed, float MaxRate)
+{
+	const FRotator Left = (Target - Current).GetNormalized();
+
+	const double Share = FMath::Clamp(DeltaTime * Speed, 0.0f, 1.0f);
+
+	const double Most = FMath::Max(0.0f, MaxRate * DeltaTime);
+
+	return FRotator(FMath::Clamp(Left.Pitch * Share, -Most, Most), FMath::Clamp(Left.Yaw * Share, -Most, Most), 0.0);
+}
+
+bool CoverRules::IsSameStick(const FVector2D& Held, const FVector2D& Now, float MaxAngle)
+{
+	return FVector2D::DotProduct(Held.GetSafeNormal(), Now.GetSafeNormal()) >= FMath::Cos(FMath::DegreesToRadians(MaxAngle));
+}
+
+float CoverRules::HiddenCameraUp(float Wanted, float CameraZ, float Top, float BelowTop, float Lowest)
+{
+	return FMath::Min(Wanted, FMath::Max(Top - BelowTop, Lowest) - CameraZ);
+}
+
 float CoverRules::FitClearance(float Radius, float Penetration, float MinStep, float Least)
 {
 	return FMath::Max(Least, Radius - FMath::Max(Penetration, MinStep));

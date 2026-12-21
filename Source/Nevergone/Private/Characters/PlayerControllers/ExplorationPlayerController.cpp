@@ -12,6 +12,7 @@
 #include "Widgets/ExcursionResultWidget.h"
 #include "World/ExcursionSubsystem.h"
 #include "ActorComponents/ExcursionCommandComponent.h"
+#include "ActorComponents/ExcursionCoverComponent.h"
 #include "ActorComponents/ExcursionThrowComponent.h"
 #include "ActorComponents/ExplorationModeComponent.h"
 #include "ActorComponents/PauseMenuComponent.h"
@@ -356,6 +357,14 @@ void AExplorationPlayerController::HandlePauseClosed()
 void AExplorationPlayerController::OnLook(const FInputActionValue& Value)
 {
     if (CurrentInputMode != EExplorationInputMode::Gameplay) { return; }
+
+    // Hiding in cover, the player sees what the cover lets him see.
+    if (const ACharacterBase* Survivor = Cast<ACharacterBase>(GetPawn()))
+    {
+        const UExcursionCoverComponent* Cover = Survivor->GetCoverComponent();
+
+        if (Cover && Cover->IsLookLocked()) { return; }
+    }
 
     const FVector2D LookAxis = Value.Get<FVector2D>();
 

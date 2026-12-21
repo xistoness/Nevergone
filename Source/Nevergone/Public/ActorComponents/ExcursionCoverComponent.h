@@ -72,6 +72,11 @@ class USpringArmComponent;
 // to the shoulder is swept and shortened to the room there is, in and out of
 // cover.
 //
+// While hiding the player does not turn the camera: it looks at the cover, and
+// behind low cover it stays under the top, so what is past it (all but the top
+// of who stands close) is only seen by peeking. A peek gives the look back until
+// it ends.
+//
 // The cover also ends when the surface leant on moves away (a knockable prop
 // pushed), turns or stops being solid. Only components that block pawns are
 // cover: a trigger that merely overlaps never is.
@@ -109,6 +114,10 @@ public:
 	// pressed or released while in cover changes what the player wants once
 	// out. Does nothing out of cover.
 	void SetStanceAfterCover(bool bCrouched);
+
+	// The look input does nothing: the player is hiding. False while peeking,
+	// where the look aims.
+	bool IsLookLocked() const { return bInCover && !IsPeeking() && IsPlayerCharacter(); }
 
 	// The capsule grew (positive) or shrank by this much as the survivor stood
 	// up or crouched. Only for a change that keeps the feet in place, which
@@ -422,6 +431,27 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "0.0", Units = "cm"))
 	float PeekOverCameraHeight = 90.0f;
 
+	// Behind low cover, how far under its top the camera stays while hiding.
+	// More hides more of who stands past it.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "0.0", Units = "cm"))
+	float LowCameraBelowTop = 30.0f;
+
+	// The lowest it goes for that, above the floor.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "0.0", Units = "cm"))
+	float LowCameraMinHeight = 35.0f;
+
+	// The camera's pitch while hiding. The yaw is straight at the cover.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "-60.0", ClampMax = "30.0", Units = "deg"))
+	float HiddenLookPitch = -10.0f;
+
+	// How fast the camera turns to the cover: the share of what is left per
+	// second, and the most degrees per second.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "0.1"))
+	float LookTurnSpeed = 6.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "1.0"))
+	float LookTurnMaxRate = 360.0f;
+
 	// How fast the camera blends in, out and between covers.
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "0.1"))
 	float CameraBlendSpeed = 6.0f;
@@ -494,7 +524,8 @@ private:
 	ACharacter* GetCharacter() const;
 
 	// The stick as a world direction (control yaw, like DoMove), as long as
-	// the stick.
+	// the stick. In cover, a stick held while the camera turns to the cover
+	// keeps meaning what it did when the turn began.
 	FVector ToWorldMove(float Right, float Forward) const;
 
 	// --- Detection ---
@@ -575,8 +606,10 @@ private:
 
 	void TickPeek(float DeltaTime);
 
-	// The height of the top of the cover at the survivor.
-	float FindCoverTop() const;
+	// The height of the top of the cover, Along it from the survivor (positive to
+	// its right) or at the nearest point inside the edges. Unset when there is
+	// none under StandingHideHeight.
+	TOptional<float> FindCoverTop(float Along = 0.0f) const;
 
 	void ApplyPosture(ECoverHeight Height);
 
@@ -599,6 +632,9 @@ private:
 	void BeginCamera(const USpringArmComponent& Boom);
 
 	void UpdateCamera(float DeltaTime);
+
+	// Turns the player's view to the cover while it is hiding.
+	void UpdateLook(float DeltaTime, bool bHadInput);
 
 	// Where the cover and the peek want the shoulder, from the body's axis, in
 	// the world.
@@ -655,6 +691,20 @@ private:
 
 	bool bMoveInputThisFrame = false;
 
+	// The last stick there was.
+	FVector2D LastStick = FVector2D::ZeroVector;
+
+	// The view a held stick is read by, and that stick: set while the camera
+	// turns to the cover on its own, until the stick is let go or changes.
+	TOptional<float> HeldStickYaw;
+
+	FVector2D HeldStick = FVector2D::ZeroVector;
+
+	// The view turned under a stick that has not been let go since: pointing away
+	// from the cover may be what is left of the push that entered, not a wish to
+	// leave.
+	bool bStickExitBlocked = false;
+
 	// The push that enters (out of cover) or switches (at the edge).
 	float PushElapsed = 0.0f;
 
@@ -682,6 +732,9 @@ private:
 	// The boom's shoulder offset from before the cover: what the blend-out goes
 	// back to.
 	FVector BaseSocketOffset = FVector::ZeroVector;
+
+	// Where the top of the low cover hidden behind is, last measured.
+	TOptional<float> HiddenTopZ;
 
 	// The boom's pivot offset from before the cover.
 	FVector BaseTargetOffset = FVector::ZeroVector;

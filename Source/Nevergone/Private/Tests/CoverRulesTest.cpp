@@ -387,6 +387,37 @@ bool FNevergoneCoverCameraShiftTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCoverLookTest, "Nevergone.Excursion.Cover.Look",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneCoverLookTest::RunTest(const FString& Parameters)
+{
+	// The view turns to the cover: a share of the way, capped, the short way.
+	TestEqual(TEXT("A share of what is left"),
+		CoverRules::LookStep(FRotator::ZeroRotator, FRotator(0.0, 20.0, 0.0), 0.1f, 5.0f, 360.0f).Yaw, 10.0, 0.01);
+	TestEqual(TEXT("Never faster than the maximum"),
+		CoverRules::LookStep(FRotator::ZeroRotator, FRotator(0.0, 170.0, 0.0), 0.1f, 5.0f, 360.0f).Yaw, 36.0, 0.01);
+	TestEqual(TEXT("The short way around"),
+		CoverRules::LookStep(FRotator(0.0, 170.0, 0.0), FRotator(0.0, -170.0, 0.0), 0.1f, 5.0f, 360.0f).Yaw, 10.0, 0.01);
+	TestEqual(TEXT("Never past it"),
+		CoverRules::LookStep(FRotator::ZeroRotator, FRotator(-10.0, 0.0, 0.0), 1.0f, 5.0f, 360.0f).Pitch, -10.0, 0.01);
+	TestTrue(TEXT("There already"),
+		CoverRules::LookStep(FRotator(-10.0, 90.0, 0.0), FRotator(-10.0, 90.0, 0.0), 0.1f, 5.0f, 360.0f).IsNearlyZero());
+
+	// A held stick is the same one until it points elsewhere.
+	TestTrue(TEXT("Weaker, same way"), CoverRules::IsSameStick(FVector2D(0.0, -1.0), FVector2D(0.0, -0.5), 30.0f));
+	TestTrue(TEXT("Wobbling"), CoverRules::IsSameStick(FVector2D(0.0, -1.0), FVector2D(0.3, -1.0), 30.0f));
+	TestFalse(TEXT("A second key"), CoverRules::IsSameStick(FVector2D(0.0, -1.0), FVector2D(1.0, -1.0), 30.0f));
+	TestFalse(TEXT("Let go"), CoverRules::IsSameStick(FVector2D(0.0, -1.0), FVector2D::ZeroVector, 30.0f));
+
+	// Low cover hides the camera with the survivor.
+	TestEqual(TEXT("Down to under the top"), CoverRules::HiddenCameraUp(30.0f, 100.0f, 110.0f, 30.0f, 35.0f), -20.0f);
+	TestEqual(TEXT("Never above what was wanted"), CoverRules::HiddenCameraUp(30.0f, 100.0f, 200.0f, 30.0f, 35.0f), 30.0f);
+	TestEqual(TEXT("Never into the floor"), CoverRules::HiddenCameraUp(30.0f, 100.0f, 55.0f, 30.0f, 35.0f), -65.0f);
+
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCoverPeekPlaceTest, "Nevergone.Excursion.Cover.PeekPlace",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 

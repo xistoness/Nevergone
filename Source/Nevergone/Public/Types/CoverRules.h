@@ -206,6 +206,21 @@ namespace CoverRules
 	// Looking along the cover there is no side to take: Along fades to nothing.
 	NEVERGONE_API FVector CameraShift(const FVector& Normal, const FVector& CameraRight, float Along, float Up);
 
+	// How much to turn the view this frame to bring it to Target: a share of what
+	// is left (Speed, per second), never faster than MaxRate degrees a second,
+	// the short way around. Zero once it is there.
+	NEVERGONE_API FRotator LookStep(const FRotator& Current, const FRotator& Target, float DeltaTime, float Speed,
+		float MaxRate);
+
+	// Whether the stick still points the way it did (within MaxAngle degrees),
+	// whatever its strength.
+	NEVERGONE_API bool IsSameStick(const FVector2D& Held, const FVector2D& Now, float MaxAngle);
+
+	// How high to put the camera (from the arm's own height) to hide what is past
+	// low cover: BelowTop under its Top, never lower than Lowest, and never above
+	// the height wanted. CameraZ is where it is with no offset. All in the world.
+	NEVERGONE_API float HiddenCameraUp(float Wanted, float CameraZ, float Top, float BelowTop, float Lowest);
+
 	// The clearance to try next where Radius did not fit, by how deep it went
 	// into something: never less than Least, and always at least MinStep down.
 	NEVERGONE_API float FitClearance(float Radius, float Penetration, float MinStep, float Least);

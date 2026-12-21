@@ -6,16 +6,20 @@
 #include "Tests/SmokeSaveSlot.h"
 
 #include "ActorComponents/ExcursionCoverComponent.h"
+#include "ActorComponents/ExplorationModeComponent.h"
 #include "Camera/CameraTypes.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Characters/CharacterBase.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/StaticMeshActor.h"
+#include "EnhancedInputSubsystems.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "InputAction.h"
 #include "Types/CoverRules.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -59,7 +63,8 @@ namespace NevergoneCoverCamera
 		// Where along the wall, to the survivor's right from its middle.
 		float Along = 0.0f;
 
-		// The camera's yaw and pitch, 0 looking straight at the wall.
+		// The camera's yaw and pitch, 0 looking straight at the wall: on the way
+		// in, or once peeking for a peek (hiding looks at the wall by itself).
 		float Yaw = 0.0f;
 
 		float Pitch = -10.0f;
@@ -73,16 +78,23 @@ namespace NevergoneCoverCamera
 
 		// Leave the cover at the end, still beside the wall, and look at that too.
 		bool bLeave = false;
+
+		// Keep pushing the look while hiding: it must do nothing.
+		bool bPushLook = false;
+
+		// Hold the stick into the wall from the entry on.
+		bool bHoldStick = false;
 	};
 
 	const TArray<FCase>& GetCases()
 	{
 		// The edges are at 400. By default the side is 50 and the peek goes 50
 		// past the edge.
-		// Looking aside the arm (100) swings the camera along the wall too.
+		// Looking aside in a peek the arm (100) swings the camera along the wall too.
 		static const TArray<FCase> Cases = {
 			{ TEXT("Middle of high cover"), false, 0.0f, 0.0f, -10.0f, false, -3.0f, 3.0f, true },
-			{ TEXT("Middle of high cover, looking aside"), false, 0.0f, 35.0f, -10.0f, false, 50.0f, 63.0f },
+			{ TEXT("Entered looking aside, pushing the look"), false, 0.0f, 35.0f, 20.0f, false, -3.0f, 3.0f, true, true },
+			{ TEXT("Ran into high cover towards the camera"), false, 0.0f, 180.0f, -10.0f, false, -3.0f, 3.0f, false, false, true },
 			{ TEXT("Near the right edge"), false, 340.0f, 0.0f, -10.0f, false, -55.0f, -45.0f },
 			{ TEXT("Near the left edge"), false, -340.0f, 0.0f, -10.0f, false, 45.0f, 55.0f },
 			{ TEXT("Peek at the right edge"), false, 390.0f, 0.0f, -10.0f, true, 45.0f, 75.0f },
@@ -169,6 +181,24 @@ namespace NevergoneCoverCamera
 
 			WatchForPops(*Test, *World, *Controller, Case);
 
+			if (Case.bPushLook && Step != EStep::Place && Step != EStep::Enter)
+			{
+				PushLook(*Test, *Controller);
+			}
+
+			// Running into the wall with the camera in front: the stick is down.
+			if (Case.bHoldStick && Step == EStep::Settle)
+			{
+				if (UExplorationModeComponent* Mode = Survivor->FindComponentByClass<UExplorationModeComponent>())
+				{
+					// Halfway a second key for a moment, as if to slide: read by the
+					// turned view, neither may leave the cover.
+					const bool bSecondKey = HasWaited(0.6) && !HasWaited(0.8);
+
+					Mode->Input_Move(bSecondKey ? 1.0f : 0.0f, -1.0f);
+				}
+			}
+
 			switch (Step)
 			{
 			case EStep::Place:
@@ -221,6 +251,8 @@ namespace NevergoneCoverCamera
 					return Advance(*Cover);
 				}
 
+				Controller->SetControlRotation(FRotator(Case.Pitch, Case.Yaw, 0.0));
+
 				Next(EStep::Peek);
 
 				return false;
@@ -244,6 +276,14 @@ namespace NevergoneCoverCamera
 				Test->TestTrue(FString::Printf(TEXT("%s: the pivot goes back after leaving"), Case.Name),
 					Survivor->GetCameraBoom()->TargetOffset.Equals(OwnTargetOffset, 0.5));
 
+				// Out of cover the same input turns the view: it was the cover
+				// holding it, not a push that never got there.
+				if (Case.bPushLook)
+				{
+					Test->TestTrue(FString::Printf(TEXT("%s: the look works again after leaving"), Case.Name),
+						FMath::Abs(FRotator::NormalizeAxis(Controller->GetControlRotation().Yaw)) > 5.0);
+				}
+
 				return Advance(*Cover);
 			}
 
@@ -256,6 +296,27 @@ namespace NevergoneCoverCamera
 		static FVector GetWallFront(bool bLow)
 		{
 			return Stage + FVector(bLow ? 2000.0 : 0.0, 0.0, 0.0);
+		}
+
+		// The player's own look input, as the mouse or the stick sends it.
+		static void PushLook(FAutomationTestBase& Test, const APlayerController& Controller)
+		{
+			const FObjectProperty* Property = FindFProperty<FObjectProperty>(Controller.GetClass(), TEXT("LookInput"));
+
+			const UInputAction* Look = Property
+				? Cast<UInputAction>(Property->GetObjectPropertyValue_InContainer(&Controller)) : nullptr;
+
+			UEnhancedInputLocalPlayerSubsystem* Input =
+				ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(Controller.GetLocalPlayer());
+
+			if (!Look || !Input)
+			{
+				Test.AddError(TEXT("No look input to push"));
+
+				return;
+			}
+
+			Input->InjectInputForAction(Look, FInputActionValue(FVector2D(0.2, 0.1)), {}, {});
 		}
 
 		static float GetEntryAlong(const FCase& Case)
@@ -304,7 +365,11 @@ namespace NevergoneCoverCamera
 			const double Seconds = FMath::Max(World.GetDeltaSeconds(), LastSeconds);
 
 			const bool bMovedByTest = Step == EStep::Place || Step == EStep::Enter
-				|| (Step == EStep::Settle && Case.Along != GetEntryAlong(Case));
+				|| (Step == EStep::Settle && Case.Along != GetEntryAlong(Case))
+				// The turn at the start of a peek, and the look pushed after leaving.
+				// Turning half around, the arm slides along the wall.
+				|| Case.bHoldStick
+				|| (Step == EStep::Peek && !HasWaited(0.05)) || (Step == EStep::Leave && Case.bPushLook);
 
 			const double Jump = FVector::Dist(Camera, LastCamera);
 
@@ -346,7 +411,7 @@ namespace NevergoneCoverCamera
 
 			Survivor.SetActorLocationAndRotation(Spot, (-Normal).Rotation(), false, nullptr, ETeleportType::ResetPhysics);
 
-			Controller.SetControlRotation(FRotator(Case.Pitch, Case.Yaw, 0.0));
+			Controller.SetControlRotation(Case.bPeek ? FRotator(-10.0, 0.0, 0.0) : FRotator(Case.Pitch, Case.Yaw, 0.0));
 		}
 
 		void Check(FAutomationTestBase& Test, const UWorld& World, const ACharacterBase& Survivor,
@@ -365,6 +430,32 @@ namespace NevergoneCoverCamera
 
 			Test.TestTrue(FString::Printf(TEXT("%s: camera at %.1f along the cover, expected %.0f to %.0f"),
 				Case.Name, Side, Case.MinSide, Case.MaxSide), Side >= Case.MinSide && Side <= Case.MaxSide);
+
+			if (Case.bHoldStick)
+			{
+				Test.TestTrue(FString::Printf(TEXT("%s: the second key slides"), Case.Name),
+					FMath::Abs(Survivor.GetActorLocation().Y - Stage.Y) > 15.0);
+			}
+
+			// Hiding, the view is at the wall whatever the player does, and low
+			// cover hides who stands a few steps past it.
+			if (!Case.bPeek)
+			{
+				const FRotator View = Controller.PlayerCameraManager->GetCameraRotation();
+
+				Test.TestTrue(FString::Printf(TEXT("%s: the view is at the wall (yaw %.1f, pitch %.1f)"), Case.Name,
+					View.Yaw, FRotator::NormalizeAxis(View.Pitch)),
+					FMath::Abs(FRotator::NormalizeAxis(View.Yaw)) < 2.0
+						&& FMath::Abs(FRotator::NormalizeAxis(View.Pitch) + 10.0) < 2.0);
+
+				const FVector Head = GetWallFront(Case.bLow) - Normal * 500.0
+					+ CoverRules::SlideTangent(Normal) * FVector::DotProduct(Camera - Stage, CoverRules::SlideTangent(Normal))
+					+ FVector(0.0, 0.0, 180.0);
+
+				Test.TestTrue(FString::Printf(TEXT("%s: who stands past the cover is hidden"), Case.Name),
+					World.LineTraceTestByChannel(Camera, Head, ECC_Visibility,
+						FCollisionQueryParams(SCENE_QUERY_STAT(CoverCameraTest), false, &Survivor)));
+			}
 
 			// What is in the middle of the screen is past the wall, not on it.
 			if (Case.bPeek)
