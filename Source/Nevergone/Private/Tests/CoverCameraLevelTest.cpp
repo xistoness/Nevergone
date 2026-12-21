@@ -41,8 +41,25 @@ namespace NevergoneCoverCamera
 	// Long enough for the camera to blend.
 	constexpr double SettleSeconds = 1.2;
 
+	// And for a crouched slide to get to the edge and stop there first.
+	constexpr double SlideSeconds = 1.0;
+
 	// How near an edge the survivor can enter: from there it goes on to the edge.
 	constexpr float EntryAlong = 340.0f;
+
+	// How far inside the edge the survivor stops, by default, and by how much it
+	// may miss.
+	constexpr float BodyInset = 35.0f;
+
+	constexpr float StopTolerance = 5.0f;
+
+	// Something sticking out of low cover, under the top and next to the body.
+	constexpr float LipAlong = -200.0f;
+
+	constexpr float LipDepth = 4.0f;
+
+	// How far under the top the camera hides, by default.
+	constexpr float CameraBelowTop = 10.0f;
 
 	// The front of both walls faces -X, so the survivor's right is -Y.
 	const FVector Normal(-1.0, 0.0, 0.0);
@@ -84,6 +101,9 @@ namespace NevergoneCoverCamera
 
 		// Hold the stick into the wall from the entry on.
 		bool bHoldStick = false;
+
+		// Slide on towards the nearest edge from the entry on.
+		bool bSlide = false;
 	};
 
 	const TArray<FCase>& GetCases()
@@ -97,13 +117,17 @@ namespace NevergoneCoverCamera
 			{ TEXT("Ran into high cover towards the camera"), false, 0.0f, 180.0f, -10.0f, false, -3.0f, 3.0f, false, false, true },
 			{ TEXT("Near the right edge"), false, 340.0f, 0.0f, -10.0f, false, -55.0f, -45.0f },
 			{ TEXT("Near the left edge"), false, -340.0f, 0.0f, -10.0f, false, 45.0f, 55.0f },
-			{ TEXT("Peek at the right edge"), false, 390.0f, 0.0f, -10.0f, true, 45.0f, 75.0f },
-			{ TEXT("Peek at the left edge"), false, -390.0f, 0.0f, -10.0f, true, -75.0f, -45.0f },
-			{ TEXT("Peek at the right edge, looking right"), false, 390.0f, -30.0f, -10.0f, true, -15.0f, 25.0f },
-			{ TEXT("Peek at the right edge, looking left"), false, 390.0f, 30.0f, -10.0f, true, 85.0f, 125.0f },
-			{ TEXT("Peek at the left edge, looking right"), false, -390.0f, -30.0f, -10.0f, true, -125.0f, -85.0f },
-			{ TEXT("Peek at the left edge, looking left"), false, -390.0f, 30.0f, -35.0f, true, -25.0f, 15.0f },
+			{ TEXT("Peek at the right edge"), false, 390.0f, 0.0f, -10.0f, true, 78.0f, 92.0f },
+			{ TEXT("Peek at the left edge"), false, -390.0f, 0.0f, -10.0f, true, -92.0f, -78.0f },
+			{ TEXT("Slid to the right edge"), false, 200.0f, 0.0f, -10.0f, true, 78.0f, 92.0f, false, false, false, true },
+			{ TEXT("Slid to the left edge"), false, -200.0f, 0.0f, -10.0f, true, -92.0f, -78.0f, false, false, false, true },
+			{ TEXT("Slid to the edge of low cover"), true, 200.0f, 0.0f, -10.0f, false, -55.0f, -45.0f, false, false, false, true },
+			{ TEXT("Peek at the right edge, looking right"), false, 390.0f, -30.0f, -10.0f, true, 12.0f, 38.0f },
+			{ TEXT("Peek at the right edge, looking left"), false, 390.0f, 30.0f, -10.0f, true, 110.0f, 136.0f },
+			{ TEXT("Peek at the left edge, looking right"), false, -390.0f, -30.0f, -10.0f, true, -136.0f, -110.0f },
+			{ TEXT("Peek at the left edge, looking left"), false, -390.0f, 30.0f, -35.0f, true, -47.0f, -21.0f },
 			{ TEXT("Middle of low cover"), true, 0.0f, 0.0f, -10.0f, false, -3.0f, 3.0f },
+			{ TEXT("Next to a lip in low cover"), true, LipAlong, 0.0f, -10.0f, false, -3.0f, 3.0f },
 			{ TEXT("Peek over low cover"), true, 0.0f, 0.0f, -10.0f, true, -3.0f, 3.0f, true },
 			{ TEXT("Peek over low cover, looking down"), true, 0.0f, 0.0f, -30.0f, true, -3.0f, 3.0f },
 		};
@@ -111,9 +135,10 @@ namespace NevergoneCoverCamera
 		return Cases;
 	}
 
-	void SpawnBox(UWorld& World, const FVector& Center, const FVector& Size)
+	void SpawnBox(UWorld& World, const FVector& Center, const FVector& Size,
+		const TCHAR* Shape = TEXT("/Engine/BasicShapes/Cube.Cube"))
 	{
-		UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+		UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, Shape);
 
 		AStaticMeshActor* Actor = World.SpawnActor<AStaticMeshActor>(Center, FRotator::ZeroRotator);
 
@@ -173,6 +198,9 @@ namespace NevergoneCoverCamera
 				SpawnBox(*World, GetWallFront(false) + FVector(10.0, 0.0, HighWall * 0.5), FVector(20.0, WallHalfLength * 2.0, HighWall));
 
 				SpawnBox(*World, GetWallFront(true) + FVector(10.0, 0.0, LowWall * 0.5), FVector(20.0, WallHalfLength * 2.0, LowWall));
+
+				SpawnBox(*World, GetWallFront(true) + CoverRules::SlideTangent(Normal) * LipAlong
+					+ Normal * (LipDepth * 0.5) + FVector(0.0, 0.0, 80.0), FVector(LipDepth, 100.0, 10.0));
 			}
 
 			const TArray<FCase>& Cases = GetCases();
@@ -196,6 +224,15 @@ namespace NevergoneCoverCamera
 					const bool bSecondKey = HasWaited(0.6) && !HasWaited(0.8);
 
 					Mode->Input_Move(bSecondKey ? 1.0f : 0.0f, -1.0f);
+				}
+			}
+
+			// The camera looks at the wall: its right is the survivor's left.
+			if (Case.bSlide && Step == EStep::Settle)
+			{
+				if (UExplorationModeComponent* Mode = Survivor->FindComponentByClass<UExplorationModeComponent>())
+				{
+					Mode->Input_Move(Case.Along > 0.0f ? -1.0f : 1.0f, 0.0f);
 				}
 			}
 
@@ -230,7 +267,7 @@ namespace NevergoneCoverCamera
 				return false;
 
 			case EStep::Settle:
-				if (!HasWaited(SettleSeconds))
+				if (!HasWaited(SettleSeconds + (Case.bSlide ? SlideSeconds : 0.0)))
 				{
 					return false;
 				}
@@ -405,7 +442,8 @@ namespace NevergoneCoverCamera
 
 			const UCapsuleComponent* Capsule = Survivor.GetCapsuleComponent();
 
-			const FVector Spot = GetWallFront(Case.bLow) + Normal * (Capsule->GetScaledCapsuleRadius() + Gap)
+			const FVector Spot = GetWallFront(Case.bLow) + Normal * (Capsule->GetScaledCapsuleRadius() + Gap
+					+ (Case.bLow && Case.Along == LipAlong ? LipDepth : 0.0f))
 				+ CoverRules::SlideTangent(Normal) * GetEntryAlong(Case)
 				+ FVector(0.0, 0.0, Capsule->GetScaledCapsuleHalfHeight() + 3.0);
 
@@ -431,6 +469,29 @@ namespace NevergoneCoverCamera
 			Test.TestTrue(FString::Printf(TEXT("%s: camera at %.1f along the cover, expected %.0f to %.0f"),
 				Case.Name, Side, Case.MinSide, Case.MaxSide), Side >= Case.MinSide && Side <= Case.MaxSide);
 
+			const double Along = FVector::DotProduct(Survivor.GetActorLocation() - Stage, CoverRules::SlideTangent(Normal));
+
+			// At an edge, all of the body stays in the cover.
+			if (Case.bSlide || FMath::Abs(Case.Along) > EntryAlong)
+			{
+				Test.TestTrue(FString::Printf(TEXT("%s: the body stops inside the edge (%.1f from it)"), Case.Name,
+					WallHalfLength - FMath::Abs(Along)),
+					FMath::Abs(WallHalfLength - FMath::Abs(Along) - BodyInset) <= StopTolerance);
+			}
+
+			// And the throw still leaves from past it.
+			if (Case.bPeek && !Case.bLow)
+			{
+				FVector Origin;
+
+				const bool bThrows = Cover.GetPeekThrowOrigin(Origin);
+
+				const double Past = FMath::Abs(FVector::DotProduct(Origin - Stage, CoverRules::SlideTangent(Normal))) - WallHalfLength;
+
+				Test.TestTrue(FString::Printf(TEXT("%s: the throw leaves %.1f past the edge"), Case.Name, Past),
+					bThrows && Past > 20.0);
+			}
+
 			if (Case.bHoldStick)
 			{
 				Test.TestTrue(FString::Printf(TEXT("%s: the second key slides"), Case.Name),
@@ -438,7 +499,7 @@ namespace NevergoneCoverCamera
 			}
 
 			// Hiding, the view is at the wall whatever the player does, and low
-			// cover hides who stands a few steps past it.
+			// cover hides the body of who stands a few steps past it, if not the head.
 			if (!Case.bPeek)
 			{
 				const FRotator View = Controller.PlayerCameraManager->GetCameraRotation();
@@ -448,13 +509,20 @@ namespace NevergoneCoverCamera
 					FMath::Abs(FRotator::NormalizeAxis(View.Yaw)) < 2.0
 						&& FMath::Abs(FRotator::NormalizeAxis(View.Pitch) + 10.0) < 2.0);
 
-				const FVector Head = GetWallFront(Case.bLow) - Normal * 500.0
+				const FVector Chest = GetWallFront(Case.bLow) - Normal * 320.0
 					+ CoverRules::SlideTangent(Normal) * FVector::DotProduct(Camera - Stage, CoverRules::SlideTangent(Normal))
-					+ FVector(0.0, 0.0, 180.0);
+					+ FVector(0.0, 0.0, 120.0);
 
 				Test.TestTrue(FString::Printf(TEXT("%s: who stands past the cover is hidden"), Case.Name),
-					World.LineTraceTestByChannel(Camera, Head, ECC_Visibility,
+					World.LineTraceTestByChannel(Camera, Chest, ECC_Visibility,
 						FCollisionQueryParams(SCENE_QUERY_STAT(CoverCameraTest), false, &Survivor)));
+			}
+
+			// The same height everywhere, whatever sticks out of the furniture.
+			if (Case.bLow && !Case.bPeek)
+			{
+				Test.TestTrue(FString::Printf(TEXT("%s: camera %.1f above the floor, just under the top"), Case.Name,
+					Camera.Z - Stage.Z), FMath::Abs(Camera.Z - Stage.Z - (LowWall - CameraBelowTop)) <= 3.0);
 			}
 
 			// What is in the middle of the screen is past the wall, not on it.
@@ -504,6 +572,187 @@ namespace NevergoneCoverCamera
 
 		double LastSeconds = 0.0;
 	};
+
+	// From where the slide stops, on to other covers past a gap: a piece as
+	// narrow as the body, then a column.
+	class FCheckSwitchCommand : public IAutomationLatentCommand
+	{
+	public:
+		virtual bool Update() override
+		{
+			FAutomationTestBase* Test = FAutomationTestFramework::Get().GetCurrentTest();
+
+			UWorld* World = AutomationCommon::GetAnyGameWorld();
+
+			APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
+
+			ACharacterBase* Survivor = Controller ? Cast<ACharacterBase>(Controller->GetPawn()) : nullptr;
+
+			UExcursionCoverComponent* Cover = Survivor
+				? Survivor->FindComponentByClass<UExcursionCoverComponent>() : nullptr;
+
+			UExplorationModeComponent* Mode = Survivor
+				? Survivor->FindComponentByClass<UExplorationModeComponent>() : nullptr;
+
+			// The first command already told what is missing.
+			if (!Test || !Cover || !Mode)
+			{
+				return true;
+			}
+
+			const FVector Right = CoverRules::SlideTangent(Normal);
+
+			const FVector Origin = Stage + FVector(0.0, 6000.0, 0.0);
+
+			const FVector Body = Survivor->GetActorLocation() - Origin;
+
+			const double Along = FVector::DotProduct(Body, Right);
+
+			const FVector FromColumn = (Body - Right * ColumnAlong - FVector(ColumnRadius, 0.0, 0.0)).GetSafeNormal2D();
+
+			const double Waited = FPlatformTime::Seconds() - StepStart;
+
+			// The clock runs from the first step on, not from when this was queued.
+			if (Step > 0 && Waited > 8.0)
+			{
+				Test->AddError(FString::Printf(TEXT("Switching: stuck at step %d, %.1f along, %s"), Step, Along,
+					Cover->IsInCover() ? TEXT("in cover") : TEXT("out of cover")));
+
+				Cover->ExitCover(ECoverExitReason::Forced);
+
+				return true;
+			}
+
+			switch (Step)
+			{
+			case 0:
+			{
+				SpawnBox(*World, Origin + FVector(0.0, 0.0, -50.0), FVector(2000.0, 2000.0, 100.0));
+
+				SpawnBox(*World, Origin - Right * 200.0 + FVector(10.0, 0.0, HighWall * 0.5), FVector(20.0, 400.0, HighWall));
+
+				SpawnBox(*World, Origin + Right * NarrowAlong + FVector(10.0, 0.0, HighWall * 0.5),
+					FVector(20.0, NarrowWidth, HighWall));
+
+				SpawnBox(*World, Origin + Right * ColumnAlong + FVector(ColumnRadius, 0.0, HighWall * 0.5),
+					FVector(ColumnRadius * 2.0, ColumnRadius * 2.0, HighWall), TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+
+				const UCapsuleComponent* Capsule = Survivor->GetCapsuleComponent();
+
+				Survivor->GetCharacterMovement()->StopMovementImmediately();
+
+				Survivor->SetActorLocationAndRotation(Origin - Right * 100.0 + Normal * (Capsule->GetScaledCapsuleRadius() + Gap)
+					+ FVector(0.0, 0.0, Capsule->GetScaledCapsuleHalfHeight() + 3.0), (-Normal).Rotation(), false, nullptr,
+					ETeleportType::ResetPhysics);
+
+				Controller->SetControlRotation(FRotator(-10.0, 0.0, 0.0));
+
+				return Next();
+			}
+
+			case 1:
+				return Waited > 0.3 && Cover->TryEnterCover(-Normal) ? Next() : false;
+
+			case 2:
+				// Along the wall, stopping, and over the gap.
+				Mode->Input_Move(-1.0f, 0.0f);
+
+				return !Cover->IsSwitching() && Along > NarrowAlong - NarrowWidth ? Next() : false;
+
+			case 3:
+				if (Waited < 0.8)
+				{
+					return false;
+				}
+
+				Test->TestTrue(FString::Printf(TEXT("Narrow piece: the body is in its middle (%.1f off)"), Along - NarrowAlong),
+					FMath::Abs(Along - NarrowAlong) <= StopTolerance);
+
+				CheckPeek(*Test, *Cover, TEXT("Narrow piece, sent right"), 1.0f);
+
+				return Next();
+
+			case 4:
+				// Not long enough to switch back.
+				if (Waited < 0.1)
+				{
+					Mode->Input_Move(1.0f, 0.0f);
+
+					return false;
+				}
+
+				CheckPeek(*Test, *Cover, TEXT("Narrow piece, sent left"), -1.0f);
+
+				return Next();
+
+			case 5:
+				Mode->Input_Move(-1.0f, 0.0f);
+
+				return !Cover->IsSwitching() && Along > (NarrowAlong + ColumnAlong) * 0.5 ? Next() : false;
+
+			case 6:
+				// The stick let go, for the view to turn to where it leans now.
+				if (Waited < 1.0)
+				{
+					return false;
+				}
+
+				ColumnStart = FromColumn;
+
+				return Next();
+
+			default:
+				// Goes on round the column. Gets nowhere, and the time above runs
+				// out, if what curves is taken for an edge.
+				Mode->Input_Move(-1.0f, 0.0f);
+
+				if (!Cover->IsInCover() || FVector::DotProduct(FromColumn, ColumnStart) < 0.5)
+				{
+					Test->TestTrue(TEXT("Column: still in cover going round it"), Cover->IsInCover());
+
+					Cover->ExitCover(ECoverExitReason::Forced);
+
+					return true;
+				}
+
+				return false;
+			}
+		}
+
+	private:
+		static constexpr float NarrowAlong = 130.0f;
+
+		static constexpr float NarrowWidth = 50.0f;
+
+		static constexpr float ColumnAlong = 280.0f;
+
+		static constexpr float ColumnRadius = 28.0f;
+
+		static void CheckPeek(FAutomationTestBase& Test, UExcursionCoverComponent& Cover, const TCHAR* What, float Side)
+		{
+			Test.TestTrue(FString::Printf(TEXT("%s: peeks"), What), Cover.BeginPeek());
+
+			Test.TestEqual(FString::Printf(TEXT("%s: to that side"), What), Cover.GetPeekSide(), Side);
+
+			Cover.EndPeek();
+		}
+
+		bool Next()
+		{
+			++Step;
+
+			StepStart = FPlatformTime::Seconds();
+
+			return false;
+		}
+
+		int32 Step = 0;
+
+		// Where the body was from the column's axis, before going round.
+		FVector ColumnStart = FVector::ZeroVector;
+
+		double StepStart = FPlatformTime::Seconds();
+	};
 }
 
 // The cover camera with the player's real Blueprint: its arm, its capsule and
@@ -533,6 +782,7 @@ bool FNevergoneCoverCameraLevelTest::RunTest(const FString& Parameters)
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FUseTestSlotCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(3.0f));
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneCoverCamera::FCheckCameraCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(NevergoneCoverCamera::FCheckSwitchCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FCleanTestSlotCommand());
 
 	return true;

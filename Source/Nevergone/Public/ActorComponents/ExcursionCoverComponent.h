@@ -40,7 +40,8 @@ class USpringArmComponent;
 //
 // The stick along the cover slides the survivor through the character
 // movement component, at crouch speed behind low cover and walking speed
-// behind high. It stops at the edge of the cover; pushing on there for the
+// behind high. It stops short of the edge of the cover, with the whole body
+// inside it (round a barrel or a column it goes on); pushing on there for the
 // same push time goes to another cover nearby in that direction, without
 // leaving the stance (which becomes the new cover's).
 //
@@ -73,9 +74,8 @@ class USpringArmComponent;
 // cover.
 //
 // While hiding the player does not turn the camera: it looks at the cover, and
-// behind low cover it stays under the top, so what is past it (all but the top
-// of who stands close) is only seen by peeking. A peek gives the look back until
-// it ends.
+// behind low cover it stays under the top, so little more than the heads past
+// it show without peeking. A peek gives the look back until it ends.
 //
 // The cover also ends when the surface leant on moves away (a knockable prop
 // pushed), turns or stops being solid. Only components that block pawns are
@@ -265,6 +265,15 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Move", meta = (ClampMin = "0.0", Units = "deg/s"))
 	float FacingTurnRate = 540.0f;
 
+	// How far inside an edge the survivor stops: half a body, so none of it
+	// sticks out. Must be less than PeekEdgeReach.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Move", meta = (ClampMin = "0.0", Units = "cm"))
+	float EdgeBodyInset = 35.0f;
+
+	// How far before that the slide starts to slow down.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Move", meta = (ClampMin = "0.0", Units = "cm"))
+	float EdgeSlowDistance = 40.0f;
+
 	// How far ahead of the survivor's centre the slide looks to see whether
 	// the cover goes on.
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Move", meta = (ClampMin = "0.0", Units = "cm"))
@@ -290,7 +299,7 @@ protected:
 
 	// How close to the edge of high cover the survivor must be to peek past it.
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Peek", meta = (ClampMin = "0.0", Units = "cm"))
-	float PeekEdgeReach = 35.0f;
+	float PeekEdgeReach = 45.0f;
 
 	// How much open space there must be past the edge for it to be one: a
 	// closed door in the wall, or a gap narrower than this, is not.
@@ -345,7 +354,7 @@ protected:
 
 	// How far from the survivor another cover can be to switch to it.
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Switch", meta = (ClampMin = "0.0", Units = "cm"))
-	float SwitchRadius = 450.0f;
+	float SwitchRadius = 485.0f;
 
 	// The width a cover must have to switch to it: a body's, narrower than
 	// the one that enters, so a short piece of wall past a gap still counts.
@@ -432,9 +441,9 @@ protected:
 	float PeekOverCameraHeight = 90.0f;
 
 	// Behind low cover, how far under its top the camera stays while hiding.
-	// More hides more of who stands past it.
+	// More hides more of who stands past it, and sees less.
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "0.0", Units = "cm"))
-	float LowCameraBelowTop = 30.0f;
+	float LowCameraBelowTop = 10.0f;
 
 	// The lowest it goes for that, above the floor.
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "0.0", Units = "cm"))
@@ -601,6 +610,17 @@ private:
 
 	void TickSwitch(float DeltaTime);
 
+	// How far the survivor can still slide to that side (1 right, -1 left) with
+	// its whole body in the cover. NoEdge when nothing ends there.
+	float GetRoomToward(float Side) const;
+
+	// What looks like an edge is the cover curving away (a barrel, a column).
+	bool CurvesAway(float Side, float Edge) const;
+
+	// Brings back in a body that sticks out past an edge: it arrived there from
+	// another cover, or the cover got shorter.
+	void SettleInsideEdges();
+
 	// Moves the survivor out of the leaf it leans on.
 	void SettleOffLeaf();
 
@@ -704,6 +724,10 @@ private:
 	// from the cover may be what is left of the push that entered, not a wish to
 	// leave.
 	bool bStickExitBlocked = false;
+
+	// The last way along the cover the survivor was sent: 1 right, -1 left, 0
+	// not yet. Picks the side of a peek in a narrow piece.
+	float PushedSide = 0.0f;
 
 	// The push that enters (out of cover) or switches (at the edge).
 	float PushElapsed = 0.0f;

@@ -233,6 +233,28 @@ float CoverRules::NextShoulderFraction(float Current, float Free, float DeltaTim
 	return FMath::Min(Target, Current + FMath::Max(0.0f, DeltaTime) * FMath::Max(0.0f, Speed));
 }
 
+float CoverRules::SlideShare(float Room, float SlowDistance, float Least)
+{
+	if (Room <= 0.0f)
+	{
+		return 0.0f;
+	}
+
+	return SlowDistance > 0.0f ? FMath::Clamp(Room / SlowDistance, FMath::Min(Least, 1.0f), 1.0f) : 1.0f;
+}
+
+TOptional<float> CoverRules::Median(TArray<float, TInlineAllocator<8>> Values)
+{
+	if (Values.IsEmpty())
+	{
+		return TOptional<float>();
+	}
+
+	Values.Sort();
+
+	return Values[(Values.Num() - 1) / 2];
+}
+
 FVector CoverRules::CameraShift(const FVector& Normal, const FVector& CameraRight, float Along, float Up)
 {
 	const FVector Tangent = SlideTangent(Normal);
@@ -310,7 +332,7 @@ int32 CoverRules::PickSlit(const FVector& Origin, const FVector& Tangent, const 
 }
 
 FCoverPeekSpot CoverRules::ResolvePeek(ECoverHeight Height, float RightEdge, float LeftEdge, float EdgeReach,
-	const TOptional<float>& SlitOffset)
+	const TOptional<float>& SlitOffset, float PushedSide)
 {
 	FCoverPeekSpot Spot;
 
@@ -331,7 +353,10 @@ FCoverPeekSpot CoverRules::ResolvePeek(ECoverHeight Height, float RightEdge, flo
 	else if (bAtEdge)
 	{
 		Spot.Type = ECoverPeekType::Edge;
-		Spot.Side = RightEdge <= LeftEdge ? 1.0f : -1.0f;
+
+		const bool bChooses = PushedSide != 0.0f && FMath::Max(RightEdge, LeftEdge) <= EdgeReach;
+
+		Spot.Side = (bChooses ? PushedSide > 0.0f : RightEdge <= LeftEdge) ? 1.0f : -1.0f;
 	}
 	else if (Height == ECoverHeight::Low)
 	{

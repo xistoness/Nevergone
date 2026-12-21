@@ -67,6 +67,22 @@ namespace
 
 	constexpr float HiddenShoulderDrop = 10.0f;
 
+	// The least a slide slows down to near an edge, 0 to 1.
+	constexpr float EdgeLeastSlide = 0.15f;
+
+	// How far out of place the body must be to walk back inside the edges, and
+	// how hard it does at most.
+	constexpr float EdgeSettleTolerance = 3.0f;
+
+	constexpr float EdgeSettleInput = 0.6f;
+
+	// Just inside its edge, a barrel or a column has fallen back from the face the
+	// survivor leans on by more than this; a flat piece, rounded corners and all,
+	// has not.
+	constexpr float CurveProbeInset = 3.0f;
+
+	constexpr float CurveMinDepth = 8.0f;
+
 	// How hard the survivor walks out of the leaf it leans on, 0 to 1.
 	constexpr float LeafSettleInput = 0.5f;
 
@@ -86,8 +102,11 @@ namespace
 	// cover point away from it.
 	constexpr float ExitBlockTurn = 45.0f;
 
-	// How far to each side the top of low cover is measured too, for the camera.
-	constexpr float TopProbeSide = 50.0f;
+	// Where along low cover its top is measured, for the camera.
+	constexpr float TopProbeSpots[] = { 0.0f, -40.0f, 40.0f, -60.0f, 60.0f };
+
+	// A change of the top smaller than this is not worth a log line.
+	constexpr float TopLogStep = 5.0f;
 
 	// How far below the head the shoulder is in a peek past an edge.
 	constexpr float PeekShoulderDrop = 15.0f;
@@ -251,10 +270,15 @@ bool UExcursionCoverComponent::HandleCoverMove(const FVector& Move)
 		return true;
 	}
 
-	const FVector Direction = CoverRules::SlideTangent(Contact.Normal) * (Axis > 0.0f ? 1.0 : -1.0);
+	PushedSide = Axis > 0.0f ? 1.0f : -1.0f;
+
+	const FVector Direction = CoverRules::SlideTangent(Contact.Normal) * PushedSide;
 
 	// A leaf in the way does not stop the body, so the slide stops itself.
-	const bool bCanSlide = !IsLeafAhead(Direction) && CanSlideToward(Direction);
+	// The body stops before an edge, while all of it is still in the cover.
+	const float Share = CoverRules::SlideShare(GetRoomToward(PushedSide), EdgeSlowDistance, EdgeLeastSlide);
+
+	const bool bCanSlide = Share > 0.0f && !IsLeafAhead(Direction) && CanSlideToward(Direction);
 
 	const float DeltaTime = GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.0f;
 
@@ -266,7 +290,7 @@ bool UExcursionCoverComponent::HandleCoverMove(const FVector& Move)
 		// Through the movement component, so the walls stop the body and the
 		// speed is the one of the stance: crouch speed behind low cover,
 		// walking speed behind high.
-		Character->AddMovementInput(Direction, FMath::Abs(Axis));
+		Character->AddMovementInput(Direction, FMath::Abs(Axis) * Share);
 	}
 	else if (CoverRules::HasPushedLongEnough(PushElapsed, SwitchPushSeconds))
 	{
@@ -439,6 +463,8 @@ void UExcursionCoverComponent::TickInCover(float DeltaTime, bool bHadInput)
 
 		UpdateEdges();
 
+		SettleInsideEdges();
+
 		TickPeek(DeltaTime);
 	}
 
@@ -497,6 +523,8 @@ void UExcursionCoverComponent::EnterCover(const FCoverContact& NewContact)
 	bInCover = true;
 
 	bSwitching = false;
+
+	PushedSide = 0.0f;
 
 	HeldStickYaw.Reset();
 
@@ -868,7 +896,8 @@ bool UExcursionCoverComponent::BeginPeek()
 
 	UpdateEdges();
 
-	const FCoverPeekSpot Spot = CoverRules::ResolvePeek(Contact.Height, RightEdge, LeftEdge, PeekEdgeReach, SlitOffset);
+	const FCoverPeekSpot Spot = CoverRules::ResolvePeek(Contact.Height, RightEdge, LeftEdge, PeekEdgeReach, SlitOffset,
+		PushedSide);
 
 	if (Spot.Type == ECoverPeekType::None)
 	{
@@ -1044,7 +1073,12 @@ bool UExcursionCoverComponent::GetPeekThrowOrigin(FVector& OutOrigin) const
 	const FVector Past = Surface + CoverRules::SlideTangent(Contact.Normal)
 		* (Peek.Side * ((Peek.Side > 0.0f ? RightEdge : LeftEdge) + PeekThrowOut));
 
-	OutOrigin = Reach(FVector(Body.X, Body.Y, Z), FVector(Past.X, Past.Y, Z));
+	// Aside first, then to the surface: straight there would cross the corner.
+	const FVector Aside = Past + Contact.Normal * FVector::DotProduct(Body - Surface, Contact.Normal);
+
+	const FVector Out = Reach(FVector(Body.X, Body.Y, Z), FVector(Aside.X, Aside.Y, Z));
+
+	OutOrigin = Reach(Out, Out + Flat(Past - Aside));
 
 	return true;
 }
@@ -1200,6 +1234,65 @@ void UExcursionCoverComponent::SettleOffLeaf()
 	if (Distance < Character->GetCapsuleComponent()->GetScaledCapsuleRadius())
 	{
 		Character->AddMovementInput(Contact.Normal, LeafSettleInput);
+	}
+}
+
+float UExcursionCoverComponent::GetRoomToward(float Side) const
+{
+	const float Edge = Side > 0.0f ? RightEdge : LeftEdge;
+
+	const float Room = Edge - EdgeBodyInset;
+
+	// Far from it there is nothing to tell yet.
+	if (Edge == CoverRules::NoEdge || Room > EdgeSlowDistance)
+	{
+		return Room;
+	}
+
+	return CurvesAway(Side, Edge) ? CoverRules::NoEdge : Room;
+}
+
+bool UExcursionCoverComponent::CurvesAway(float Side, float Edge) const
+{
+	if (Edge <= CurveProbeInset)
+	{
+		return false;
+	}
+
+	const FVector Beside = GetSurfaceAtBody()
+		+ CoverRules::SlideTangent(Contact.Normal) * (Side * (Edge - CurveProbeInset));
+
+	const FVector Start(Beside.X + Contact.Normal.X * ProbeStandoff, Beside.Y + Contact.Normal.Y * ProbeStandoff,
+		GetFloorZ() + CrouchedHideHeight);
+
+	FHitResult Hit;
+
+	return FindFirstOnLine(Start, Start - Contact.Normal * (ProbeStandoff + ProbeDepth), &Hit) != EHitRole::Ignore
+		&& Hit.GetComponent() == Contact.Component.Get()
+		&& Hit.Distance - ProbeStandoff > CurveMinDepth;
+}
+
+void UExcursionCoverComponent::SettleInsideEdges()
+{
+	ACharacter* Character = GetCharacter();
+
+	// The leaf of a door has its own place to stand.
+	if (!Character || IsPeeking() || IsLeaf(Contact))
+	{
+		return;
+	}
+
+	const float RoomRight = GetRoomToward(1.0f);
+
+	const float RoomLeft = GetRoomToward(-1.0f);
+
+	// In a piece narrower than the body, the middle of it.
+	const float Shift = CoverRules::HiddenShift(RoomRight, RoomLeft, 0.0f);
+
+	if (FMath::Abs(Shift) > EdgeSettleTolerance)
+	{
+		Character->AddMovementInput(CoverRules::SlideTangent(Contact.Normal) * FMath::Sign(Shift),
+			FMath::Min(CoverRules::SlideShare(FMath::Abs(Shift), EdgeSlowDistance, EdgeLeastSlide), EdgeSettleInput));
 	}
 }
 
@@ -1795,21 +1888,28 @@ void UExcursionCoverComponent::UpdateCamera(float DeltaTime)
 	{
 		if (!bSwitching && Contact.Height == ECoverHeight::Low)
 		{
-			// The lowest around: something standing on the furniture must not
-			// raise the camera over the rest of it.
-			TOptional<float> Lowest;
+			// The usual one around: something standing on the furniture must not
+			// raise the camera over the rest of it, nor a dent bring it down.
+			TArray<float, TInlineAllocator<8>> Tops;
 
-			for (const float Along : { 0.0f, -TopProbeSide, TopProbeSide })
+			for (const float Along : TopProbeSpots)
 			{
 				if (const TOptional<float> Top = FindCoverTop(Along); Top.IsSet())
 				{
-					Lowest = FMath::Min(Lowest.Get(Top.GetValue()), Top.GetValue());
+					Tops.Add(Top.GetValue());
 				}
 			}
 
-			if (Lowest.IsSet())
+			if (const TOptional<float> Top = CoverRules::Median(Tops); Top.IsSet())
 			{
-				HiddenTopZ = Lowest;
+				if (!HiddenTopZ.IsSet() || FMath::Abs(Top.GetValue() - HiddenTopZ.GetValue()) > TopLogStep)
+				{
+					UE_LOG(LogNevergone, Verbose,
+						TEXT("[ExcursionCoverComponent] %s hides the camera %.0f cm under a top %.0f cm above the floor"),
+						*GetNameSafe(GetOwner()), LowCameraBelowTop, Top.GetValue() - GetFloorZ());
+				}
+
+				HiddenTopZ = Top;
 			}
 		}
 
@@ -1844,6 +1944,18 @@ void UExcursionCoverComponent::UpdateCamera(float DeltaTime)
 
 	// The arm length stays what it is: only the shoulder moves.
 	FVector Shoulder = FMath::Lerp(BaseShoulder, CoverShift, CoverCameraWeight);
+
+	// Down is inside the body: the pivot goes there itself. Swept next to the
+	// furniture it would catch on whatever sticks out of it, at a different
+	// height at every spot.
+	if (CoverCameraWeight > 0.0f && Shoulder.Z < 0.0)
+	{
+		const double Room = FMath::Max(Boom->GetComponentLocation().Z + Boom->TargetOffset.Z - GetFloorZ() - Boom->ProbeSize, 0.0);
+
+		Boom->TargetOffset.Z += FMath::Max(Shoulder.Z, -Room);
+
+		Shoulder.Z = 0.0;
+	}
 
 	// While blending in, the shoulder from before may still point into the wall:
 	// it goes along it instead, or it would catch on the wall halfway.

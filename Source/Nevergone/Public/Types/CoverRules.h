@@ -200,6 +200,14 @@ namespace CoverRules
 	// a wall; more room is gained at Speed (per second).
 	NEVERGONE_API float NextShoulderFraction(float Current, float Free, float DeltaTime, float Speed);
 
+	// How hard to slide with Room left before the body would stick out of the
+	// cover: all of it from SlowDistance on, less and less closer than that but
+	// never under Least, and nothing with no room left.
+	NEVERGONE_API float SlideShare(float Room, float SlowDistance, float Least);
+
+	// The middle one of Values (the lower of two), unset with none.
+	NEVERGONE_API TOptional<float> Median(TArray<float, TInlineAllocator<8>> Values);
+
 	// How far the camera goes aside in cover, in the world: Along the cover
 	// (positive to the survivor's right) and Up. Always parallel to the surface,
 	// so it never runs into the wall leant on, whatever the camera looks at.
@@ -245,9 +253,10 @@ namespace CoverRules
 	// reach lies to the right (negative to the left), unset without one. A slit
 	// wins over the top of low cover, since it shows nothing, and over an edge of
 	// high cover only when it is nearer. In the middle of high cover there is
-	// nothing to peek from.
+	// nothing to peek from. With both edges in reach (a narrow piece), PushedSide
+	// decides: the last way the survivor was sent (1 right, -1 left, 0 none).
 	NEVERGONE_API FCoverPeekSpot ResolvePeek(ECoverHeight Height, float RightEdge, float LeftEdge, float EdgeReach,
-		const TOptional<float>& SlitOffset);
+		const TOptional<float>& SlitOffset, float PushedSide = 0.0f);
 
 	// The phase of a peek Elapsed seconds after its press. ReleasedAt is when
 	// the button (or whoever drives it) let go, unset while it is still held.

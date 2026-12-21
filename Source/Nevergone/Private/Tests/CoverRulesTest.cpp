@@ -410,6 +410,19 @@ bool FNevergoneCoverLookTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("A second key"), CoverRules::IsSameStick(FVector2D(0.0, -1.0), FVector2D(1.0, -1.0), 30.0f));
 	TestFalse(TEXT("Let go"), CoverRules::IsSameStick(FVector2D(0.0, -1.0), FVector2D::ZeroVector, 30.0f));
 
+	// The slide slows down near an edge and stops with the body inside.
+	TestEqual(TEXT("Far from the edge"), CoverRules::SlideShare(200.0f, 40.0f, 0.15f), 1.0f);
+	TestEqual(TEXT("No edge"), CoverRules::SlideShare(CoverRules::NoEdge, 40.0f, 0.15f), 1.0f);
+	TestEqual(TEXT("Close to it"), CoverRules::SlideShare(20.0f, 40.0f, 0.15f), 0.5f);
+	TestEqual(TEXT("Never crawling"), CoverRules::SlideShare(1.0f, 40.0f, 0.15f), 0.15f);
+	TestEqual(TEXT("No room left"), CoverRules::SlideShare(0.0f, 40.0f, 0.15f), 0.0f);
+
+	// The top of the furniture: neither a thing on it nor a dent in it.
+	TestEqual(TEXT("A thing on it"), CoverRules::Median({ 115.0f, 75.0f, 75.0f, 75.0f, 75.0f }).Get(0.0f), 75.0f);
+	TestEqual(TEXT("A dent"), CoverRules::Median({ 87.0f, 77.0f, 87.0f }).Get(0.0f), 87.0f);
+	TestEqual(TEXT("The lower of two"), CoverRules::Median({ 90.0f, 70.0f }).Get(0.0f), 70.0f);
+	TestFalse(TEXT("Nothing measured"), CoverRules::Median({}).IsSet());
+
 	// Low cover hides the camera with the survivor.
 	TestEqual(TEXT("Down to under the top"), CoverRules::HiddenCameraUp(30.0f, 100.0f, 110.0f, 30.0f, 35.0f), -20.0f);
 	TestEqual(TEXT("Never above what was wanted"), CoverRules::HiddenCameraUp(30.0f, 100.0f, 200.0f, 30.0f, 35.0f), 30.0f);
@@ -438,6 +451,11 @@ bool FNevergoneCoverPeekPlaceTest::RunTest(const FString& Parameters)
 	const FCoverPeekSpot Left = ResolvePeek(ECoverHeight::High, 30.0f, -5.0f, 35.0f, NoSlit);
 	TestTrue(TEXT("Past the left edge still peeks"), Left.Type == ECoverPeekType::Edge);
 	TestEqual(TEXT("The nearer edge wins"), Left.Side, -1.0f);
+
+	// A piece as narrow as the body: the way it was sent.
+	TestEqual(TEXT("Narrow, sent left"), ResolvePeek(ECoverHeight::High, 20.0f, 22.0f, 35.0f, NoSlit, -1.0f).Side, -1.0f);
+	TestEqual(TEXT("Narrow, sent right"), ResolvePeek(ECoverHeight::High, 22.0f, 20.0f, 35.0f, NoSlit, 1.0f).Side, 1.0f);
+	TestEqual(TEXT("One edge in reach: that one"), ResolvePeek(ECoverHeight::High, 20.0f, 50.0f, 35.0f, NoSlit, -1.0f).Side, 1.0f);
 
 	// Low cover: over the top, anywhere.
 	TestTrue(TEXT("Low, middle"), ResolvePeek(ECoverHeight::Low, NoEdge, NoEdge, 35.0f, NoSlit).Type == ECoverPeekType::Over);
