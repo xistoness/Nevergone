@@ -8,6 +8,7 @@
 
 class ACharacter;
 class UAnimMontage;
+class UExcursionCoverComponent;
 class UInstancedStaticMeshComponent;
 class UItemDefinition;
 class UStaticMesh;
@@ -29,6 +30,16 @@ DECLARE_MULTICAST_DELEGATE(FOnToolRingClosed);
 
 // Item is null and Quantity zero when nothing can be thrown.
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnThrowableSelectionChanged, UItemDefinition* /*Item*/, int32 /*Quantity*/);
+
+// Where the survivor aims from.
+enum class EThrowStance : uint8
+{
+	// In the open: the body turns with the camera and throws from the hand.
+	Free,
+
+	// Peeking out of cover.
+	CoverPeek,
+};
 
 // ---------------------------------------------------------------------------
 // UExcursionThrowComponent
@@ -57,6 +68,12 @@ DECLARE_MULTICAST_DELEGATE_TwoParams(FOnThrowableSelectionChanged, UItemDefiniti
 // IExplorationInputReceiver. While aiming the survivor turns with the camera
 // and can still move.
 //
+// From a peek out of cover (BeginAim with EThrowStance::CoverPeek) the body
+// keeps its back to the cover: the aim does not claim its facing, neither while
+// aiming nor on release, and the arc and the object leave from the peek
+// (UExcursionCoverComponent::GetPeekThrowOrigin) instead of the hand, which the
+// cover hides.
+//
 // The arc is predicted against the object types the thrown object collides
 // with, ignoring pawns, so where the landing marker sits is where it lands.
 // The marker components are created on the first aim, not on every
@@ -71,8 +88,9 @@ public:
 
 	UExcursionThrowComponent();
 
-	// Starts aiming. Tells the player when there is nothing to throw.
-	void BeginAim();
+	// Starts aiming. Tells the player when there is nothing to throw, except
+	// from a peek, which is worth doing on its own.
+	void BeginAim(EThrowStance NewStance = EThrowStance::Free);
 
 	// Throws along the arc being shown. Does nothing when not aiming.
 	void ReleaseAim();
@@ -83,6 +101,8 @@ public:
 
 	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "Excursion|Throw")
 	bool IsAiming() const { return bAiming; }
+
+	bool IsAimingFromPeek() const { return bAiming && Stance == EThrowStance::CoverPeek; }
 
 	// --- Tool ring ---
 
@@ -227,6 +247,8 @@ private:
 
 	ACharacter* GetCharacter() const;
 
+	UExcursionCoverComponent* GetCoverComponent() const;
+
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> ArcMarkers = nullptr;
 
@@ -234,6 +256,8 @@ private:
 	TObjectPtr<UStaticMeshComponent> LandingMarker = nullptr;
 
 	bool bAiming = false;
+
+	EThrowStance Stance = EThrowStance::Free;
 
 	// --- Ring state ---
 

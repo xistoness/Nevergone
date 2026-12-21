@@ -308,6 +308,13 @@ private:
 	// a window, switching to another survivor keeps it.
 	FExplorationSuspicion Suspicion;
 
+	// How exposed Target is to this enemy right now (1 in the open, less while
+	// it peeks out of cover): how fast the confirmation grows.
+	float ReadExposure(const AActor* Target);
+
+	// For the log: the confirmation is being slowed down.
+	bool bConfirmationSlowed = false;
+
 	// Survivor whose sight contact is being accumulated.
 	TWeakObjectPtr<AActor> ConfirmTarget;
 

@@ -208,6 +208,13 @@ private:
 	// True while the survivor is in cover.
 	bool IsInCover() const;
 
+	// Aims out of a peek once it is held, and drops the aim when the peek ends
+	// without a release (the cover left, the peek cut short).
+	void UpdatePeekThrow();
+
+	// The throw button started this peek and is still held.
+	bool bPeekThrowRequested = false;
+
 	// Ends a held throw aim, tool ring or command aim with nothing done.
 	void CancelHeldAims();
 };

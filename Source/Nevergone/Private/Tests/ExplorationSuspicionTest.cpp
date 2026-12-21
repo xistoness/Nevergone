@@ -53,6 +53,33 @@ bool FNevergoneExplorationSuspicionToleranceTest::RunTest(const FString& Paramet
 		TestEqual(TEXT("Expired without noise: last seen point"), Suspicion.ResolveStimulus(), SeenB);
 	}
 
+	// --- A peeking target confirms slower, and only that ---
+	{
+		FExplorationSuspicion Suspicion;
+
+		Suspicion.AddContact(0.2f, 0.5f);
+
+		TestEqual(TEXT("Half exposed: half the contact"), Suspicion.GetContactSeconds(), 0.1f, KINDA_SMALL_NUMBER);
+
+		Suspicion.Open(SeenA);
+		Suspicion.Advance(true, SeenA, 0.4f, Tolerance, 0.5f);
+
+		TestEqual(TEXT("Half exposed inside the window"), Suspicion.GetContactSeconds(), 0.3f, KINDA_SMALL_NUMBER);
+
+		Suspicion.Advance(true, SeenA, 0.4f, Tolerance);
+
+		TestEqual(TEXT("Out of cover: the whole contact"), Suspicion.GetContactSeconds(), 0.7f, KINDA_SMALL_NUMBER);
+
+		Suspicion.Advance(true, SeenA, 1.0f, Tolerance, 5.0f);
+
+		TestEqual(TEXT("Never faster than in the open"), Suspicion.GetContactSeconds(), 1.7f, KINDA_SMALL_NUMBER);
+
+		TestTrue(TEXT("The tolerance ignores the factor"),
+			Suspicion.Advance(false, FVector::ZeroVector, 0.4f, Tolerance, 0.5f) == EStep::LostSight);
+		TestTrue(TEXT("And ends on time"),
+			Suspicion.Advance(false, FVector::ZeroVector, 0.1f, Tolerance, 0.5f) == EStep::Expired);
+	}
+
 	// --- No tolerance behaves like the old rule: the first frame out ends it ---
 	{
 		FExplorationSuspicion Suspicion;

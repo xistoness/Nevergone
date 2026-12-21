@@ -397,6 +397,70 @@ float ACharacterBase::GetExplorationArmLength() const
 	return Arm ? Arm->TargetArmLength : ArmLength;
 }
 
+UAISense_Sight::EVisibilityResult ACharacterBase::CanBeSeenFrom(const FCanBeSeenFromContext& Context,
+	FVector& OutSeenLocation, int32& OutNumberOfLoSChecksPerformed, int32& OutNumberOfAsyncLosCheckRequested,
+	float& OutSightStrength, int32* UserData, const FOnPendingVisibilityQueryProcessedDelegate* Delegate)
+{
+	OutNumberOfLoSChecksPerformed = 0;
+	OutNumberOfAsyncLosCheckRequested = 0;
+	OutSightStrength = 0.0f;
+
+	const UWorld* World = GetWorld();
+
+	if (!World)
+	{
+		return UAISense_Sight::EVisibilityResult::NotVisible;
+	}
+
+	TArray<FVector, TInlineAllocator<4>> Points;
+
+	if (!CoverComponent || !CoverComponent->GetSightPoints(Points))
+	{
+		Points.Reset();
+
+		Points.Add(GetActorLocation());
+	}
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(SurvivorLineOfSight), true, Context.IgnoreActor);
+
+	Params.AddIgnoredActor(this);
+
+	int32 Seen = 0;
+
+	for (const FVector& Point : Points)
+	{
+		FHitResult Hit;
+
+		++OutNumberOfLoSChecksPerformed;
+
+		const bool bHit = World->LineTraceSingleByChannel(Hit, Context.ObserverLocation, Point, ECC_Visibility, Params);
+
+		// Something this body carries does not hide it.
+		if (!bHit || (Hit.GetActor() && Hit.GetActor()->IsOwnedBy(this)))
+		{
+			++Seen;
+		}
+	}
+
+	if (Seen == 0)
+	{
+		return UAISense_Sight::EVisibilityResult::NotVisible;
+	}
+
+	// Where the body is, not the point that was seen: this becomes the place the
+	// enemy walks to, and a head past an edge is not one.
+	OutSeenLocation = GetActorLocation();
+
+	OutSightStrength = static_cast<float>(Seen) / Points.Num();
+
+	return UAISense_Sight::EVisibilityResult::Visible;
+}
+
+float ACharacterBase::GetSightExposure(const FVector& Viewer) const
+{
+	return CoverComponent ? CoverComponent->GetSightExposure(Viewer) : 1.0f;
+}
+
 void ACharacterBase::SetFacingClaim(EFacingSource Source, bool bClaim)
 {
 	const uint8 Bit = static_cast<uint8>(1u << static_cast<uint8>(Source));

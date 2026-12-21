@@ -33,7 +33,7 @@ class USpringArmComponent;
 // Entering takes a push: the stick held against a valid surface, with the
 // survivor almost still, for EnterPushSeconds. Getting close is not enough.
 // Pointing the stick away leaves, and so does sprint (which then runs), a
-// jump, a throw or an order aim, and anything that takes the player's
+// jump, an order aim, and anything that takes the player's
 // control (the mode ending, a screen, a capture, death). The crouch button
 // does nothing in cover: the stance is the cover's height. Leaving low cover
 // brings back the stance from before it.
@@ -44,12 +44,26 @@ class USpringArmComponent;
 // same push time goes to another cover nearby in that direction, without
 // leaving the stance (which becomes the new cover's).
 //
+// The leaf of an open door is cover too (ADoor::IsLeafCover), on the face
+// away from the doorway. It lets the body through, so there the push counts by
+// distance, and the survivor is moved out of the leaf once in cover.
+//
+// Peeking (BeginPeek / ReleasePeek / EndPeek, no input here either): out of
+// the side of high cover at its edge, over the top of low cover anywhere, or
+// through a slit (UCoverSpotComponent, the hinge of an open door). Released
+// before PeekTapSeconds it is a quick peek that runs QuickPeekSeconds, else it
+// lasts while held. The survivor does not slide meanwhile. What enemies can see
+// of the body comes from this state, not from the mesh: GetSightPoints is the
+// head and a shoulder at the peek and the rest hidden, or all of it hidden. A
+// slit shows nothing. GetSightExposure slows their confirmation down.
+//
 // While in cover the survivor makes no step noise: UAnimNotify_Footstep asks
 // IsInCover. The step sound goes with it, since both come out of the same
 // noise.
 //
-// The camera keeps its distance and goes over the shoulder, blending in and
-// out, and collides with the cover the player is in: what ignores the camera
+// The camera keeps its distance: centred behind the survivor, over the
+// shoulder away from an edge nearby, out to the side of an edge or slit peek,
+// and higher for a peek over the top. It blends between them, and collides with the cover the player is in: what ignores the camera
 // (furniture, knockable props) blocks it only while the player (never the
 // follower) is there, and gets back exactly the response (and the named
 // collision profile) it had when he leaves. The shoulder offset is swept from
@@ -106,6 +120,52 @@ public:
 	// or out of cover. Positive is the survivor's right (it faces out of the
 	// cover). Read from the real velocity, so a body held by a wall is zero.
 	float GetSlideAxis() const;
+
+	// --- Peek ---
+
+	// Starts peeking from where the survivor is. False, with nothing done, when
+	// there is nothing to peek from: out of cover, while switching, or in the
+	// middle of high cover. Called again during a quick peek it starts over.
+	bool BeginPeek();
+
+	// Lets go: a tap goes on to the end of the quick peek, a held one ends.
+	void ReleasePeek();
+
+	// Ends the peek at once. The survivor stays in cover.
+	void EndPeek();
+
+	bool IsPeeking() const { return PeekPhase != ECoverPeekPhase::Done; }
+
+	// True once the peek has lasted longer than a tap, until it is let go.
+	bool IsPeekHeld() const { return PeekPhase == ECoverPeekPhase::Held; }
+
+	// None when not peeking.
+	ECoverPeekType GetPeekType() const { return IsPeeking() ? Peek.Type : ECoverPeekType::None; }
+
+	// 1 to the survivor's right, -1 to its left, 0 over the top or when not
+	// peeking.
+	float GetPeekSide() const { return IsPeeking() ? Peek.Side : 0.0f; }
+
+	// Something can be thrown from this peek: held, and not through a slit.
+	bool CanThrowFromPeek() const;
+
+	// Where a throw leaves from while peeking: past the edge or above the top,
+	// as far as a sweep from the body gets. False when CanThrowFromPeek is.
+	bool GetPeekThrowOrigin(FVector& OutOrigin) const;
+
+	// A throw left from Origin. For the log.
+	void NotifyPeekThrow(const FVector& Origin) const;
+
+	// --- Sight ---
+
+	// The points of the body enemies look for while in cover. False when the
+	// cover has no say in it: out of cover, or walking to another one.
+	bool GetSightPoints(TArray<FVector, TInlineAllocator<4>>& OutPoints) const;
+
+	// How exposed the survivor is to who sees it from Viewer, above 0 and up to
+	// 1: how fast its sight confirms. Below 1 only while peeking, and only from
+	// across the cover.
+	float GetSightExposure(const FVector& Viewer) const;
 
 protected:
 
@@ -201,6 +261,69 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Move", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float SameSurfaceDot = 0.9f;
 
+	// --- Peek. All the numbers here are provisional. ---
+
+	// Let go before this and it was a tap: a quick peek.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Peek", meta = (ClampMin = "0.0", Units = "s"))
+	float PeekTapSeconds = 0.2f;
+
+	// How long a quick peek lasts, from the press.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Peek", meta = (ClampMin = "0.0", Units = "s"))
+	float QuickPeekSeconds = 0.4f;
+
+	// How close to the edge of high cover the survivor must be to peek past it.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Peek", meta = (ClampMin = "0.0", Units = "cm"))
+	float PeekEdgeReach = 35.0f;
+
+	// How much open space there must be past the edge for it to be one: a
+	// closed door in the wall, or a gap narrower than this, is not.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Peek", meta = (ClampMin = "1.0", Units = "cm"))
+	float EdgeClearance = 25.0f;
+
+	// How far along the cover a slit can be from the survivor.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Peek", meta = (ClampMin = "0.0", Units = "cm"))
+	float SlitReach = 80.0f;
+
+	// How far across the cover a slit can be from the survivor: farther, it is
+	// on another face of the same actor.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Peek", meta = (ClampMin = "0.0", Units = "cm"))
+	float SlitDepth = 80.0f;
+
+	// How far past the edge, or above the top, the head goes.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Peek", meta = (ClampMin = "0.0", Units = "cm"))
+	float PeekHeadOut = 20.0f;
+
+	// The same for the shoulder.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Peek", meta = (ClampMin = "0.0", Units = "cm"))
+	float PeekShoulderOut = 8.0f;
+
+	// The same for the point a throw leaves from.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Peek", meta = (ClampMin = "0.0", Units = "cm"))
+	float PeekThrowOut = 30.0f;
+
+	// Height above the floor a throw past an edge leaves from.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Peek", meta = (ClampMin = "0.0", Units = "cm"))
+	float PeekThrowHeight = 140.0f;
+
+	// --- Sight ---
+
+	// How far inside the edges the points of a hidden body stay.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Sight", meta = (ClampMin = "0.0", Units = "cm"))
+	float HiddenInset = 35.0f;
+
+	// How far from the surface the points of the body are: the back is to it.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Sight", meta = (ClampMin = "0.0", Units = "cm"))
+	float SightDepth = 10.0f;
+
+	// The exposure of a quick peek, and of a held one as it starts: how fast an
+	// enemy confirms, as a share of its normal speed.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Sight", meta = (ClampMin = "0.05", ClampMax = "1.0"))
+	float MinPeekExposure = 0.5f;
+
+	// How long a held peek takes to be as exposed as no cover at all.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Sight", meta = (ClampMin = "0.0", Units = "s"))
+	float PeekExposureGrowSeconds = 3.0f;
+
 	// --- Switching ---
 
 	// How far from the survivor another cover can be to switch to it.
@@ -267,10 +390,28 @@ protected:
 
 	// --- Camera ---
 
-	// The camera's offset from the arm in cover, in the arm's space (Y is to
-	// the right): over the shoulder. The arm length does not change.
+	// The camera's offset from the arm in cover, in the arm's space. Y is how
+	// far it goes to the side when it takes one (the side is chosen by the
+	// cover, and the middle is none). The arm length does not change.
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera")
 	FVector CoverSocketOffset = FVector(0.0f, 50.0f, 30.0f);
+
+	// An edge nearer than this sends the camera to the opposite shoulder.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "0.0", Units = "cm"))
+	float CameraEdgeDistance = 150.0f;
+
+	// How much better the other side must be to change it.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "0.0", Units = "cm"))
+	float CameraEdgeHysteresis = 20.0f;
+
+	// How far past the edge the camera goes while peeking there.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "0.0", Units = "cm"))
+	float PeekCameraOut = 50.0f;
+
+	// How high the camera goes while peeking over the top (the Z of the
+	// offset), from a crouched survivor.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "0.0", Units = "cm"))
+	float PeekOverCameraHeight = 90.0f;
 
 	// How fast the camera blends in, out and between covers.
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "0.1"))
@@ -358,12 +499,15 @@ private:
 	// Why a probe found no cover, for the log.
 	enum class EProbeFail : uint8 { None, NoSurface, Blocked, Steep, NoHeight, TooNarrow, Doorway };
 
-	// Finds a cover surface from Origin along Direction within Reach. Doors
-	// never are. OutFail, when given, says why nothing was found.
+	// Finds a cover surface from Origin along Direction within Reach. OutFail, when given, says why nothing was found.
 	bool ProbeSurface(const FVector& Origin, const FVector& Direction, float Reach, EProbeChecks Checks,
 		FCoverContact& OutContact, EProbeFail* OutFail = nullptr) const;
 
 	EHitRole ClassifyHit(const FHitResult& Hit) const;
+
+	// The first thing on a line from Start to End that matters to cover, and
+	// how it reads. Ignore when there is none.
+	EHitRole FindFirstOnLine(const FVector& Start, const FVector& End, FHitResult* OutHit = nullptr) const;
 
 	// True when a line from Start to End meets cover.
 	bool LineHitsCover(const FVector& Start, const FVector& End) const;
@@ -375,6 +519,24 @@ private:
 	bool IsInAnyDoorway(const FVector& Location, float Margin) const;
 
 	float GetFloorZ() const;
+
+	// True when the surface in Of is the leaf of a door, which stops nobody.
+	static bool IsLeaf(const FCoverContact& Of);
+
+	// The leaf of a door right in the way of a slide to Direction.
+	bool IsLeafAhead(const FVector& Direction) const;
+
+	// --- Edges and slits ---
+
+	// The point of the surface behind the survivor's centre, on the floor.
+	FVector GetSurfaceAtBody() const;
+
+	// Looks for the edges and the slit again, from where the survivor is.
+	void UpdateEdges();
+
+	// How far the edge of the cover to Side (1 right, -1 left) is, NoEdge when
+	// it goes on past what the camera cares about or ends against a wall.
+	float FindEdge(float Side) const;
 
 	// --- State ---
 
@@ -398,6 +560,14 @@ private:
 
 	void TickSwitch(float DeltaTime);
 
+	// Moves the survivor out of the leaf it leans on.
+	void SettleOffLeaf();
+
+	void TickPeek(float DeltaTime);
+
+	// The height of the top of the cover at the survivor.
+	float FindCoverTop() const;
+
 	void ApplyPosture(ECoverHeight Height);
 
 	void ResetPush();
@@ -420,6 +590,9 @@ private:
 
 	void UpdateCamera(float DeltaTime);
 
+	// The shoulder offset the cover and the peek ask for, in the arm's space.
+	FVector GetWantedShoulderOffset(const USpringArmComponent& Boom) const;
+
 	// The share (0 to 1) of the shoulder offset the walls leave, by a sweep
 	// from the pivot to the shoulder.
 	float FindFreeShoulderFraction(const USpringArmComponent& Boom) const;
@@ -435,6 +608,31 @@ private:
 	bool bInCover = false;
 
 	FCoverContact Contact;
+
+	// How far the edges of the cover are, refreshed every frame in cover.
+	float RightEdge = CoverRules::NoEdge;
+
+	float LeftEdge = CoverRules::NoEdge;
+
+	// How far along the cover the slit in reach is, and half its width.
+	TOptional<float> SlitOffset;
+
+	float SlitHalfWidth = 0.0f;
+
+	// The peek, while PeekPhase is not Done.
+	ECoverPeekPhase PeekPhase = ECoverPeekPhase::Done;
+
+	FCoverPeekSpot Peek;
+
+	float PeekElapsed = 0.0f;
+
+	TOptional<float> PeekReleasedAt;
+
+	// Where the top of low cover was when the peek over it began.
+	float PeekTopZ = 0.0f;
+
+	// The shoulder the camera takes: 1 right, -1 left, 0 centred.
+	float CameraSide = 0.0f;
 
 	// The stance before the cover: what leaving low cover goes back to.
 	bool bWasCrouchedBeforeCover = false;

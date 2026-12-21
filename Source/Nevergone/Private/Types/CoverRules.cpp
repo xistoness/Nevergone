@@ -233,6 +233,164 @@ float CoverRules::NextShoulderFraction(float Current, float Free, float DeltaTim
 	return FMath::Min(Target, Current + FMath::Max(0.0f, DeltaTime) * FMath::Max(0.0f, Speed));
 }
 
+bool CoverRules::IsPressedAgainst(bool bSolid, float SpeedInto, float MaxSpeed, float Distance, float MaxDistance)
+{
+	return bSolid ? SpeedInto <= MaxSpeed : Distance <= MaxDistance;
+}
+
+int32 CoverRules::PickSlit(const FVector& Origin, const FVector& Tangent, const TArray<FVector>& Points,
+	const TArray<float>& HalfWidths, float Reach, float MaxDepth, float& OutOffset)
+{
+	OutOffset = 0.0f;
+
+	const FVector Along = FVector(Tangent.X, Tangent.Y, 0.0).GetSafeNormal();
+
+	if (Along.IsNearlyZero() || Points.Num() != HalfWidths.Num())
+	{
+		return INDEX_NONE;
+	}
+
+	int32 Best = INDEX_NONE;
+
+	for (int32 Index = 0; Index < Points.Num(); ++Index)
+	{
+		const FVector Offset(Points[Index].X - Origin.X, Points[Index].Y - Origin.Y, 0.0);
+
+		const double Side = FVector::DotProduct(Offset, Along);
+
+		const double Depth = (Offset - Along * Side).Size();
+
+		if (FMath::Abs(Side) - HalfWidths[Index] > Reach || Depth > MaxDepth)
+		{
+			continue;
+		}
+
+		if (Best == INDEX_NONE || FMath::Abs(Side) < FMath::Abs(OutOffset))
+		{
+			Best = Index;
+
+			OutOffset = static_cast<float>(Side);
+		}
+	}
+
+	return Best;
+}
+
+FCoverPeekSpot CoverRules::ResolvePeek(ECoverHeight Height, float RightEdge, float LeftEdge, float EdgeReach,
+	const TOptional<float>& SlitOffset)
+{
+	FCoverPeekSpot Spot;
+
+	if (Height == ECoverHeight::None)
+	{
+		return Spot;
+	}
+
+	const float NearestEdge = FMath::Min(RightEdge, LeftEdge);
+
+	const bool bAtEdge = Height == ECoverHeight::High && NearestEdge <= EdgeReach;
+
+	if (SlitOffset.IsSet() && (!bAtEdge || FMath::Abs(SlitOffset.GetValue()) < NearestEdge))
+	{
+		Spot.Type = ECoverPeekType::Slit;
+		Spot.Side = SlitOffset.GetValue() >= 0.0f ? 1.0f : -1.0f;
+	}
+	else if (bAtEdge)
+	{
+		Spot.Type = ECoverPeekType::Edge;
+		Spot.Side = RightEdge <= LeftEdge ? 1.0f : -1.0f;
+	}
+	else if (Height == ECoverHeight::Low)
+	{
+		Spot.Type = ECoverPeekType::Over;
+	}
+
+	return Spot;
+}
+
+ECoverPeekPhase CoverRules::PeekPhase(float Elapsed, const TOptional<float>& ReleasedAt, float TapSeconds,
+	float QuickSeconds)
+{
+	if (!ReleasedAt.IsSet())
+	{
+		return Elapsed < TapSeconds ? ECoverPeekPhase::Pressed : ECoverPeekPhase::Held;
+	}
+
+	if (ReleasedAt.GetValue() < TapSeconds && Elapsed < QuickSeconds)
+	{
+		return ECoverPeekPhase::Quick;
+	}
+
+	return ECoverPeekPhase::Done;
+}
+
+float CoverRules::CameraSide(float RightEdge, float LeftEdge, float Distance, float CurrentSide, float Hysteresis)
+{
+	// On the left shoulder it is the right edge that is near, and the other way
+	// around: the edge already avoided counts as nearer than it is.
+	const float Right = RightEdge - (CurrentSide < 0.0f ? Hysteresis : 0.0f);
+
+	const float Left = LeftEdge - (CurrentSide > 0.0f ? Hysteresis : 0.0f);
+
+	if (FMath::Min(Right, Left) > Distance)
+	{
+		return 0.0f;
+	}
+
+	return Right <= Left ? -1.0f : 1.0f;
+}
+
+float CoverRules::HiddenShift(float RightEdge, float LeftEdge, float Inset)
+{
+	const float Lowest = Inset - LeftEdge;
+
+	const float Highest = RightEdge - Inset;
+
+	return Lowest > Highest ? (RightEdge - LeftEdge) * 0.5f : FMath::Clamp(0.0f, Lowest, Highest);
+}
+
+bool CoverRules::IsAcrossCover(const FVector& Viewer, const FVector& SurfacePoint, const FVector& Normal)
+{
+	const FVector Offset(Viewer.X - SurfacePoint.X, Viewer.Y - SurfacePoint.Y, 0.0);
+
+	return FVector::DotProduct(Offset, FVector(Normal.X, Normal.Y, 0.0)) < 0.0;
+}
+
+float CoverRules::PeekExposure(ECoverPeekType Type, float HeldSeconds, float MinExposure, float GrowSeconds)
+{
+	if (Type != ECoverPeekType::Edge && Type != ECoverPeekType::Over)
+	{
+		return 1.0f;
+	}
+
+	const float Least = FMath::Clamp(MinExposure, 0.0f, 1.0f);
+
+	if (HeldSeconds <= 0.0f)
+	{
+		return Least;
+	}
+
+	return GrowSeconds > 0.0f ? FMath::Lerp(Least, 1.0f, FMath::Min(HeldSeconds / GrowSeconds, 1.0f)) : 1.0f;
+}
+
+const TCHAR* CoverRules::PeekTypeName(ECoverPeekType Type)
+{
+	switch (Type)
+	{
+	case ECoverPeekType::Edge:
+		return TEXT("edge");
+
+	case ECoverPeekType::Over:
+		return TEXT("over the top");
+
+	case ECoverPeekType::Slit:
+		return TEXT("slit");
+
+	default:
+		return TEXT("none");
+	}
+}
+
 const TCHAR* CoverRules::HeightName(ECoverHeight Height)
 {
 	switch (Height)

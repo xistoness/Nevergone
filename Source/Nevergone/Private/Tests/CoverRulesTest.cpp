@@ -352,4 +352,161 @@ bool FNevergoneCoverShoulderTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCoverPeekPlaceTest, "Nevergone.Excursion.Cover.PeekPlace",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneCoverPeekPlaceTest::RunTest(const FString& Parameters)
+{
+	using namespace CoverRules;
+
+	const TOptional<float> NoSlit;
+
+	// High cover: only at an edge, out of its side.
+	TestTrue(TEXT("Middle of a wall: nothing"), ResolvePeek(ECoverHeight::High, NoEdge, NoEdge, 35.0f, NoSlit).Type == ECoverPeekType::None);
+	TestTrue(TEXT("An edge too far: nothing"), ResolvePeek(ECoverHeight::High, 60.0f, NoEdge, 35.0f, NoSlit).Type == ECoverPeekType::None);
+
+	const FCoverPeekSpot Right = ResolvePeek(ECoverHeight::High, 10.0f, NoEdge, 35.0f, NoSlit);
+	TestTrue(TEXT("Right edge"), Right.Type == ECoverPeekType::Edge);
+	TestEqual(TEXT("Out to the right"), Right.Side, 1.0f);
+
+	const FCoverPeekSpot Left = ResolvePeek(ECoverHeight::High, 30.0f, -5.0f, 35.0f, NoSlit);
+	TestTrue(TEXT("Past the left edge still peeks"), Left.Type == ECoverPeekType::Edge);
+	TestEqual(TEXT("The nearer edge wins"), Left.Side, -1.0f);
+
+	// Low cover: over the top, anywhere.
+	TestTrue(TEXT("Low, middle"), ResolvePeek(ECoverHeight::Low, NoEdge, NoEdge, 35.0f, NoSlit).Type == ECoverPeekType::Over);
+	TestTrue(TEXT("Low, at an edge"), ResolvePeek(ECoverHeight::Low, 5.0f, NoEdge, 35.0f, NoSlit).Type == ECoverPeekType::Over);
+	TestEqual(TEXT("Over the top has no side"), ResolvePeek(ECoverHeight::Low, 5.0f, NoEdge, 35.0f, NoSlit).Side, 0.0f);
+
+	// A slit.
+	const FCoverPeekSpot Slit = ResolvePeek(ECoverHeight::High, NoEdge, NoEdge, 35.0f, TOptional<float>(-50.0f));
+	TestTrue(TEXT("Slit in a wall"), Slit.Type == ECoverPeekType::Slit);
+	TestEqual(TEXT("Towards the slit"), Slit.Side, -1.0f);
+	TestTrue(TEXT("Low cover prefers the slit"), ResolvePeek(ECoverHeight::Low, NoEdge, NoEdge, 35.0f, TOptional<float>(10.0f)).Type == ECoverPeekType::Slit);
+	TestTrue(TEXT("At the edge, a farther slit loses"), ResolvePeek(ECoverHeight::High, 10.0f, NoEdge, 35.0f, TOptional<float>(-70.0f)).Type == ECoverPeekType::Edge);
+	TestTrue(TEXT("At the edge, a nearer slit wins"), ResolvePeek(ECoverHeight::High, 30.0f, NoEdge, 35.0f, TOptional<float>(5.0f)).Type == ECoverPeekType::Slit);
+
+	TestTrue(TEXT("Out of cover: nothing"), ResolvePeek(ECoverHeight::None, 0.0f, 0.0f, 35.0f, TOptional<float>(0.0f)).Type == ECoverPeekType::None);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCoverPeekPhaseTest, "Nevergone.Excursion.Cover.PeekPhase",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneCoverPeekPhaseTest::RunTest(const FString& Parameters)
+{
+	using namespace CoverRules;
+
+	const TOptional<float> Held;
+
+	TestTrue(TEXT("Just pressed"), PeekPhase(0.1f, Held, 0.2f, 0.4f) == ECoverPeekPhase::Pressed);
+	TestTrue(TEXT("Kept past the tap"), PeekPhase(0.2f, Held, 0.2f, 0.4f) == ECoverPeekPhase::Held);
+	TestTrue(TEXT("Lasts while held"), PeekPhase(9.0f, Held, 0.2f, 0.4f) == ECoverPeekPhase::Held);
+
+	// A tap runs its whole duration.
+	TestTrue(TEXT("Tapped"), PeekPhase(0.1f, TOptional<float>(0.1f), 0.2f, 0.4f) == ECoverPeekPhase::Quick);
+	TestTrue(TEXT("Still quick after the tap time"), PeekPhase(0.3f, TOptional<float>(0.1f), 0.2f, 0.4f) == ECoverPeekPhase::Quick);
+	TestTrue(TEXT("The quick peek ends"), PeekPhase(0.4f, TOptional<float>(0.1f), 0.2f, 0.4f) == ECoverPeekPhase::Done);
+
+	// A held one ends with the release, even inside the quick duration.
+	TestTrue(TEXT("Held and released"), PeekPhase(0.25f, TOptional<float>(0.25f), 0.2f, 0.4f) == ECoverPeekPhase::Done);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCoverPeekExposureTest, "Nevergone.Excursion.Cover.PeekExposure",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneCoverPeekExposureTest::RunTest(const FString& Parameters)
+{
+	using namespace CoverRules;
+
+	TestEqual(TEXT("Quick: the least"), PeekExposure(ECoverPeekType::Edge, 0.0f, 0.5f, 3.0f), 0.5f);
+	TestEqual(TEXT("Held: halfway"), PeekExposure(ECoverPeekType::Over, 1.5f, 0.5f, 3.0f), 0.75f);
+	TestEqual(TEXT("Held long: whole"), PeekExposure(ECoverPeekType::Edge, 30.0f, 0.5f, 3.0f), 1.0f);
+	TestEqual(TEXT("No growth time: whole once held"), PeekExposure(ECoverPeekType::Edge, 0.1f, 0.5f, 0.0f), 1.0f);
+	TestEqual(TEXT("A slit slows nobody"), PeekExposure(ECoverPeekType::Slit, 0.0f, 0.5f, 3.0f), 1.0f);
+	TestEqual(TEXT("No peek slows nobody"), PeekExposure(ECoverPeekType::None, 0.0f, 0.5f, 3.0f), 1.0f);
+
+	// The wall is to +X, the survivor at -X of it.
+	const FVector Surface(100.0, 0.0, 0.0);
+	const FVector Normal(-1.0, 0.0, 0.0);
+
+	TestTrue(TEXT("Behind the wall: across"), IsAcrossCover(FVector(400.0, 300.0, 90.0), Surface, Normal));
+	TestFalse(TEXT("Same side: not across"), IsAcrossCover(FVector(-200.0, 300.0, 90.0), Surface, Normal));
+
+	// The point where a hidden body is seen stays inside the cover.
+	TestEqual(TEXT("Middle of the wall: no shift"), HiddenShift(NoEdge, NoEdge, 30.0f), 0.0f);
+	TestEqual(TEXT("At the right edge: to the left"), HiddenShift(0.0f, NoEdge, 30.0f), -30.0f);
+	TestEqual(TEXT("Past the left edge: to the right"), HiddenShift(NoEdge, -10.0f, 30.0f), 40.0f);
+	TestEqual(TEXT("Narrow piece: its middle"), HiddenShift(0.0f, 40.0f, 30.0f), -20.0f);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCoverCameraSideTest, "Nevergone.Excursion.Cover.CameraSide",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneCoverCameraSideTest::RunTest(const FString& Parameters)
+{
+	using namespace CoverRules;
+
+	TestEqual(TEXT("Long wall: centred"), CameraSide(NoEdge, NoEdge, 150.0f, 0.0f, 20.0f), 0.0f);
+	TestEqual(TEXT("Edges too far: centred"), CameraSide(160.0f, 200.0f, 150.0f, 0.0f, 20.0f), 0.0f);
+	TestEqual(TEXT("Right edge near: left shoulder"), CameraSide(100.0f, NoEdge, 150.0f, 0.0f, 20.0f), -1.0f);
+	TestEqual(TEXT("Left edge near: right shoulder"), CameraSide(NoEdge, 100.0f, 150.0f, 0.0f, 20.0f), 1.0f);
+	TestEqual(TEXT("The nearer edge decides"), CameraSide(60.0f, 90.0f, 150.0f, 0.0f, 20.0f), -1.0f);
+
+	// The side taken is kept through small changes.
+	TestEqual(TEXT("Just past the distance: kept"), CameraSide(160.0f, NoEdge, 150.0f, -1.0f, 20.0f), -1.0f);
+	TestEqual(TEXT("Well past the distance: centred"), CameraSide(171.0f, NoEdge, 150.0f, -1.0f, 20.0f), 0.0f);
+	TestEqual(TEXT("The other edge a little nearer: kept"), CameraSide(80.0f, 70.0f, 150.0f, -1.0f, 20.0f), -1.0f);
+	TestEqual(TEXT("The other edge much nearer: swaps"), CameraSide(100.0f, 50.0f, 150.0f, -1.0f, 20.0f), 1.0f);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCoverSlitTest, "Nevergone.Excursion.Cover.Slit",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneCoverSlitTest::RunTest(const FString& Parameters)
+{
+	using namespace CoverRules;
+
+	const FVector Tangent(0.0, 1.0, 0.0);
+
+	float Offset = 0.0f;
+
+	TestEqual(TEXT("None"), PickSlit(FVector::ZeroVector, Tangent, {}, {}, 80.0f, 120.0f, Offset), static_cast<int32>(INDEX_NONE));
+
+	// Along the cover, at 50 cm across: the nearest within reach.
+	const TArray<FVector> Points = { FVector(50.0, 70.0, 100.0), FVector(50.0, -40.0, 0.0), FVector(50.0, 300.0, 0.0) };
+	const TArray<float> HalfWidths = { 5.0f, 5.0f, 5.0f };
+
+	TestEqual(TEXT("The nearest"), PickSlit(FVector::ZeroVector, Tangent, Points, HalfWidths, 80.0f, 120.0f, Offset), 1);
+	TestEqual(TEXT("To the left"), Offset, -40.0f);
+	TestEqual(TEXT("Out of reach"), PickSlit(FVector(0.0, 180.0, 0.0), Tangent, Points, HalfWidths, 80.0f, 120.0f, Offset), static_cast<int32>(INDEX_NONE));
+	TestEqual(TEXT("The width counts"), PickSlit(FVector(0.0, 154.0, 0.0), Tangent, Points, HalfWidths, 80.0f, 120.0f, Offset), 0);
+	TestEqual(TEXT("On another face of the actor"), PickSlit(FVector(-200.0, 0.0, 0.0), Tangent, Points, HalfWidths, 80.0f, 120.0f, Offset), static_cast<int32>(INDEX_NONE));
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCoverPressedTest, "Nevergone.Excursion.Cover.Pressed",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneCoverPressedTest::RunTest(const FString& Parameters)
+{
+	// A wall stops the body: what counts is the speed left into it.
+	TestTrue(TEXT("Stopped by a wall"), CoverRules::IsPressedAgainst(true, 0.0f, 30.0f, 200.0f, 56.0f));
+	TestFalse(TEXT("Walking up to a wall"), CoverRules::IsPressedAgainst(true, 300.0f, 30.0f, 40.0f, 56.0f));
+
+	// A door's leaf does not: what counts is how close it is.
+	TestTrue(TEXT("Against a leaf, walking"), CoverRules::IsPressedAgainst(false, 300.0f, 30.0f, 50.0f, 56.0f));
+	TestFalse(TEXT("Far from a leaf, still"), CoverRules::IsPressedAgainst(false, 0.0f, 30.0f, 90.0f, 56.0f));
+
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

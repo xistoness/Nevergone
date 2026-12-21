@@ -17,9 +17,9 @@ void FExplorationSuspicion::Open(const FVector& TargetLocation)
 	bHasHeldNoise = false;
 }
 
-void FExplorationSuspicion::AddContact(float DeltaTime)
+void FExplorationSuspicion::AddContact(float DeltaTime, float ExposureFactor)
 {
-	ContactSeconds += DeltaTime;
+	ContactSeconds += DeltaTime * FMath::Clamp(ExposureFactor, 0.0f, 1.0f);
 }
 
 void FExplorationSuspicion::RestartContact()
@@ -42,7 +42,7 @@ void FExplorationSuspicion::SwitchTarget(const FVector& NewTargetLocation)
 }
 
 EExplorationSuspicionStep FExplorationSuspicion::Advance(bool bTargetInView, const FVector& TargetLocation,
-	float DeltaTime, float ToleranceSeconds)
+	float DeltaTime, float ToleranceSeconds, float ExposureFactor)
 {
 	if (bTargetInView)
 	{
@@ -53,7 +53,7 @@ EExplorationSuspicionStep FExplorationSuspicion::Advance(bool bTargetInView, con
 
 		LastSeenLocation = TargetLocation;
 
-		ContactSeconds += DeltaTime;
+		AddContact(DeltaTime, ExposureFactor);
 
 		if (bWasLost)
 		{

@@ -83,6 +83,18 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "Cover")
 	bool bIsSwitchingCover = false;
 
+	// True while the survivor peeks out of cover, quick or held.
+	UPROPERTY(BlueprintReadOnly, Category = "Cover")
+	bool bIsPeeking = false;
+
+	// Past an edge, over the top or through a slit. None when not peeking.
+	UPROPERTY(BlueprintReadOnly, Category = "Cover")
+	ECoverPeekType PeekType = ECoverPeekType::None;
+
+	// 1 to the survivor's right, -1 to its left, 0 over the top.
+	UPROPERTY(BlueprintReadOnly, Category = "Cover")
+	float PeekSide = 0.0f;
+
 private:
 
 	// Below this speed (cm/s) a body counts as stopped: above the residual drift

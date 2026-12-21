@@ -3,6 +3,7 @@
 #include "ActorComponents/ExcursionThrowComponent.h"
 
 #include "Nevergone.h"
+#include "ActorComponents/ExcursionCoverComponent.h"
 #include "Actors/ExcursionThrowable.h"
 #include "Characters/CharacterBase.h"
 #include "Characters/PlayerControllers/ExplorationPlayerController.h"
@@ -55,7 +56,7 @@ void UExcursionThrowComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 // Aim
 // ---------------------------------------------------------------------------
 
-void UExcursionThrowComponent::BeginAim()
+void UExcursionThrowComponent::BeginAim(EThrowStance NewStance)
 {
 	// Nothing is aimed with the ring open.
 	if (bAiming || bRingOpen)
@@ -67,6 +68,11 @@ void UExcursionThrowComponent::BeginAim()
 
 	if (!GetSelectedThrowable())
 	{
+		if (NewStance == EThrowStance::CoverPeek)
+		{
+			return;
+		}
+
 		UE_LOG(LogNevergone, Log,
 			TEXT("[ExcursionThrowComponent] %s has nothing to throw"),
 			*GetNameSafe(GetOwner()));
@@ -80,15 +86,20 @@ void UExcursionThrowComponent::BeginAim()
 
 	bAiming = true;
 
-	SetAimRotation(true);
+	Stance = NewStance;
+
+	if (Stance == EThrowStance::Free)
+	{
+		SetAimRotation(true);
+	}
 
 	SetComponentTickEnabled(true);
 
 	UpdateArc();
 
 	UE_LOG(LogNevergone, Verbose,
-		TEXT("[ExcursionThrowComponent] %s started aiming"),
-		*GetNameSafe(GetOwner()));
+		TEXT("[ExcursionThrowComponent] %s started aiming%s"),
+		*GetNameSafe(GetOwner()), Stance == EThrowStance::CoverPeek ? TEXT(" from a peek") : TEXT(""));
 }
 
 void UExcursionThrowComponent::CancelAim()
@@ -131,6 +142,8 @@ void UExcursionThrowComponent::ReleaseAim()
 
 	const bool bCanLaunch = ComputeLaunch(Start, Velocity);
 
+	const bool bFromPeek = IsAimingFromPeek();
+
 	StopAiming();
 
 	ACharacter* Character = GetCharacter();
@@ -152,7 +165,11 @@ void UExcursionThrowComponent::ReleaseAim()
 	}
 
 	// Face the throw: the arc may point away from where the body was facing.
-	Character->SetActorRotation(FRotator(0.0f, Velocity.Rotation().Yaw, 0.0f));
+	// From a peek the back stays to the cover.
+	if (!bFromPeek)
+	{
+		Character->SetActorRotation(FRotator(0.0f, Velocity.Rotation().Yaw, 0.0f));
+	}
 
 	if (ThrowMontage)
 	{
@@ -181,6 +198,11 @@ void UExcursionThrowComponent::ReleaseAim()
 
 	Thrown->Launch(Velocity, Item, Character);
 
+	if (const UExcursionCoverComponent* Cover = GetCoverComponent(); Cover && bFromPeek)
+	{
+		Cover->NotifyPeekThrow(Start);
+	}
+
 	UE_LOG(LogNevergone, Log,
 		TEXT("[ExcursionThrowComponent] %s threw %s at %.0f cm/s"),
 		*GetNameSafe(GetOwner()), *GetNameSafe(Item), Velocity.Size());
@@ -197,7 +219,10 @@ void UExcursionThrowComponent::StopAiming()
 
 	SetComponentTickEnabled(false);
 
-	SetAimRotation(false);
+	if (Stance == EThrowStance::Free)
+	{
+		SetAimRotation(false);
+	}
 
 	HideArc();
 }
@@ -232,6 +257,14 @@ bool UExcursionThrowComponent::ComputeLaunch(FVector& OutStart, FVector& OutVelo
 	Aim.Pitch = FRotator::NormalizeAxis(Aim.Pitch) + AimPitchBiasDegrees;
 
 	OutVelocity = Aim.Vector() * LaunchSpeed;
+
+	// The hand is behind the cover: a peek gives its own point.
+	if (IsAimingFromPeek())
+	{
+		const UExcursionCoverComponent* Cover = GetCoverComponent();
+
+		return Cover && Cover->GetPeekThrowOrigin(OutStart);
+	}
 
 	const USkeletalMeshComponent* Mesh = Character->GetMesh();
 
@@ -628,6 +661,13 @@ void UExcursionThrowComponent::ShowPrompt(const FText& Message) const
 ACharacter* UExcursionThrowComponent::GetCharacter() const
 {
 	return Cast<ACharacter>(GetOwner());
+}
+
+UExcursionCoverComponent* UExcursionThrowComponent::GetCoverComponent() const
+{
+	const ACharacterBase* Character = Cast<ACharacterBase>(GetOwner());
+
+	return Character ? Character->GetCoverComponent() : nullptr;
 }
 
 #undef LOCTEXT_NAMESPACE

@@ -344,7 +344,7 @@ void AExplorationEnemyController::Tick(float DeltaTime)
 	}
 	else if (Focus)
 	{
-		Suspicion.AddContact(DeltaTime);
+		Suspicion.AddContact(DeltaTime, ReadExposure(Focus));
 
 		if (Suspicion.GetContactSeconds() >= Definition->TimeToConfirmSeconds &&
 			StateBeforeSight != EExplorationEnemyState::Chase &&
@@ -715,6 +715,34 @@ bool AExplorationEnemyController::TurnTowardsYaw(float TargetYaw, float Toleranc
 // Suspicious
 // ---------------------------------------------------------------------------
 
+float AExplorationEnemyController::ReadExposure(const AActor* Target)
+{
+	const ACharacterBase* Survivor = Cast<ACharacterBase>(Target);
+
+	// Out of view nothing is confirmed, so there is nothing to tell either.
+	if (!Survivor)
+	{
+		return 1.0f;
+	}
+
+	const AExplorationEnemyCharacter* Enemy = ControlledEnemy.Get();
+
+	const float Exposure = Enemy ? Survivor->GetSightExposure(Enemy->GetActorLocation()) : 1.0f;
+
+	const bool bSlowed = Exposure < 1.0f;
+
+	if (bSlowed != bConfirmationSlowed)
+	{
+		bConfirmationSlowed = bSlowed;
+
+		UE_LOG(LogNevergone, Verbose,
+			TEXT("[ExplorationEnemyController] %s confirmation factor on %s is now %.2f (%.2fs confirmed)"),
+			*GetNameSafe(Enemy), *GetNameSafe(Target), Exposure, Suspicion.GetContactSeconds());
+	}
+
+	return Exposure;
+}
+
 void AExplorationEnemyController::TickSuspicious(float DeltaTime, AActor* Focus)
 {
 	AExplorationEnemyCharacter* Enemy = ControlledEnemy.Get();
@@ -729,7 +757,7 @@ void AExplorationEnemyController::TickSuspicious(float DeltaTime, AActor* Focus)
 	const bool bHadHeldNoise = Suspicion.HasHeldNoise();
 
 	const EExplorationSuspicionStep Step = Suspicion.Advance(Focus != nullptr, FocusLocation,
-		DeltaTime, Definition->SuspicionSightLossToleranceSeconds);
+		DeltaTime, Definition->SuspicionSightLossToleranceSeconds, ReadExposure(Focus));
 
 	switch (Step)
 	{

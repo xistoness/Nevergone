@@ -102,6 +102,8 @@ void UExplorationModeComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		UpdateInteractHold(DeltaTime);
 	}
 
+	UpdatePeekThrow();
+
 	UpdateStamina(DeltaTime);
 	UpdatePanting(DeltaTime);
 }
@@ -308,27 +310,81 @@ void UExplorationModeComponent::Input_ThrowPressed()
 		return;
 	}
 
-	if (UExcursionThrowComponent* Throw = GetThrowComponent())
+	UExcursionThrowComponent* Throw = GetThrowComponent();
+
+	// In cover the button peeks, wherever there is something to peek from, and
+	// does nothing elsewhere. The aim comes with the hold (UpdatePeekThrow).
+	if (UExcursionCoverComponent* Cover = GetCoverComponent(); Cover && Cover->IsInCover())
+	{
+		bPeekThrowRequested = !(Throw && Throw->IsRingOpen()) && Cover->BeginPeek();
+
+		return;
+	}
+
+	if (Throw)
 	{
 		Throw->BeginAim();
-
-		// Aiming leaves the cover: the body turns with the camera. Only when
-		// the aim began (with nothing to throw it does not).
-		if (Throw->IsAiming())
-		{
-			if (UExcursionCoverComponent* Cover = GetCoverComponent())
-			{
-				Cover->ExitCover(ECoverExitReason::Aim);
-			}
-		}
 	}
 }
 
 void UExplorationModeComponent::Input_ThrowReleased()
 {
+	bPeekThrowRequested = false;
+
+	UExcursionCoverComponent* Cover = GetCoverComponent();
+
 	if (UExcursionThrowComponent* Throw = GetThrowComponent())
 	{
-		Throw->ReleaseAim();
+		// The peek may have ended on this same frame, before the aim noticed:
+		// then there is no point to throw from.
+		if (Throw->IsAimingFromPeek() && !(Cover && Cover->CanThrowFromPeek()))
+		{
+			Throw->CancelAim();
+		}
+		else
+		{
+			Throw->ReleaseAim();
+		}
+	}
+
+	// After the throw, which leaves from the peek.
+	if (Cover)
+	{
+		Cover->ReleasePeek();
+	}
+}
+
+void UExplorationModeComponent::UpdatePeekThrow()
+{
+	UExcursionThrowComponent* Throw = GetThrowComponent();
+
+	const UExcursionCoverComponent* Cover = GetCoverComponent();
+
+	if (!Throw || !Cover)
+	{
+		return;
+	}
+
+	if (Throw->IsAimingFromPeek())
+	{
+		if (!Cover->CanThrowFromPeek())
+		{
+			Throw->CancelAim();
+		}
+
+		return;
+	}
+
+	if (!Cover->IsPeeking())
+	{
+		bPeekThrowRequested = false;
+	}
+	else if (bPeekThrowRequested && Cover->CanThrowFromPeek())
+	{
+		// Once per press: with nothing to throw it goes on as a peek.
+		bPeekThrowRequested = false;
+
+		Throw->BeginAim(EThrowStance::CoverPeek);
 	}
 }
 
@@ -368,6 +424,12 @@ void UExplorationModeComponent::Input_ToolRingPressed()
 	if (UExcursionCommandComponent* Command = GetCommandComponent())
 	{
 		Command->CancelAim();
+	}
+
+	// Which is how a held peek ends without throwing.
+	if (UExcursionCoverComponent* Cover = GetCoverComponent())
+	{
+		Cover->EndPeek();
 	}
 
 	if (UExcursionThrowComponent* Throw = GetThrowComponent())

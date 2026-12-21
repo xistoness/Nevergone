@@ -49,6 +49,9 @@ enum class EExplorationSuspicionStep : uint8
 //     another survivor inside the tolerance switches to the new one without
 //     resetting it; the enemy then chases whoever is in view when it
 //     completes.
+//   - Contact grows by the time in view times a factor, the target's exposure
+//     (0 to 1): one peeking out of cover takes longer to confirm. The factor
+//     never touches the tolerance.
 // ---------------------------------------------------------------------------
 struct FExplorationSuspicion
 {
@@ -60,7 +63,7 @@ struct FExplorationSuspicion
 	void Open(const FVector& TargetLocation);
 
 	// Adds contact time outside an open window.
-	void AddContact(float DeltaTime);
+	void AddContact(float DeltaTime, float ExposureFactor = 1.0f);
 
 	// Restarts the confirmation on a newly acquired target outside an open
 	// window. Inside a window the target changes through SwitchTarget.
@@ -75,7 +78,7 @@ struct FExplorationSuspicion
 	// One tick of an open window. TargetLocation is read only when the
 	// target is in view.
 	EExplorationSuspicionStep Advance(bool bTargetInView, const FVector& TargetLocation,
-		float DeltaTime, float ToleranceSeconds);
+		float DeltaTime, float ToleranceSeconds, float ExposureFactor = 1.0f);
 
 	// Holds a noise heard during the window, replacing an older one.
 	void HoldNoise(const FVector& NoiseLocation);

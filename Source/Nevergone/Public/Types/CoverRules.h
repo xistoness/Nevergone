@@ -43,7 +43,7 @@ enum class ECoverExitReason : uint8
 	// A jump.
 	Jump,
 
-	// A throw or an order is about to be aimed.
+	// An order is about to be aimed.
 	Aim,
 
 	// The exploration mode ended (battle, death).
@@ -56,8 +56,49 @@ enum class ECoverExitReason : uint8
 	Forced,
 
 	// The surface leant on moved away or turned (a knockable prop pushed), or
-	// stopped being solid.
+	// stopped being cover (no longer solid, or the open door shut).
 	SurfaceMoved,
+};
+
+// How the survivor peeks out of cover.
+UENUM(BlueprintType)
+enum class ECoverPeekType : uint8
+{
+	None,
+
+	// Out of the side of high cover.
+	Edge,
+
+	// Over the top of low cover.
+	Over,
+
+	// Through a slit, without showing anything.
+	Slit,
+};
+
+// Where a peek stands between its press and its end.
+enum class ECoverPeekPhase : uint8
+{
+	// Not released yet, and still short enough to be a tap.
+	Pressed,
+
+	// Released as a tap: runs its own duration to the end.
+	Quick,
+
+	// Kept past the tap: lasts until released.
+	Held,
+
+	Done,
+};
+
+// What there is to peek from where the survivor stands.
+struct FCoverPeekSpot
+{
+	ECoverPeekType Type = ECoverPeekType::None;
+
+	// 1 to the survivor's right, -1 to its left, 0 when there is no side (over
+	// the top).
+	float Side = 0.0f;
 };
 
 // ---------------------------------------------------------------------------
@@ -158,6 +199,61 @@ namespace CoverRules
 	// Less room than now takes effect at once, so the camera never sits inside
 	// a wall; more room is gained at Speed (per second).
 	NEVERGONE_API float NextShoulderFraction(float Current, float Free, float DeltaTime, float Speed);
+
+	// The distance to an edge that is not there.
+	inline constexpr float NoEdge = TNumericLimits<float>::Max();
+
+	// Whether the survivor is pressed against the surface, as a push that enters
+	// asks. A solid one stops the body, so it is told by the speed left into it.
+	// One that lets the body through (the leaf of an open door) never stops it:
+	// there it is told by the distance alone.
+	NEVERGONE_API bool IsPressedAgainst(bool bSolid, float SpeedInto, float MaxSpeed, float Distance, float MaxDistance);
+
+	// The slit to peek through: the nearest of Points (with a half width each)
+	// within Reach of Origin along Tangent, and within MaxDepth of it across.
+	// OutOffset is how far along Tangent it lies. INDEX_NONE when there is none.
+	NEVERGONE_API int32 PickSlit(const FVector& Origin, const FVector& Tangent, const TArray<FVector>& Points,
+		const TArray<float>& HalfWidths, float Reach, float MaxDepth, float& OutOffset);
+
+	// Where the survivor can peek. RightEdge and LeftEdge are how far the edges
+	// of the cover are (NoEdge without one), SlitOffset how far the slit in
+	// reach lies to the right (negative to the left), unset without one. A slit
+	// wins over the top of low cover, since it shows nothing, and over an edge of
+	// high cover only when it is nearer. In the middle of high cover there is
+	// nothing to peek from.
+	NEVERGONE_API FCoverPeekSpot ResolvePeek(ECoverHeight Height, float RightEdge, float LeftEdge, float EdgeReach,
+		const TOptional<float>& SlitOffset);
+
+	// The phase of a peek Elapsed seconds after its press. ReleasedAt is when
+	// the button (or whoever drives it) let go, unset while it is still held.
+	// Released before TapSeconds it is a quick peek, which lasts QuickSeconds
+	// from the press; past that it is held, and ends with the release.
+	NEVERGONE_API ECoverPeekPhase PeekPhase(float Elapsed, const TOptional<float>& ReleasedAt, float TapSeconds,
+		float QuickSeconds);
+
+	// The side the camera goes to while hiding: the shoulder away from the
+	// nearest edge (1 right, -1 left) when one is within Distance, 0 when none
+	// is. CurrentSide is kept until the other choice is better by Hysteresis, so
+	// the camera does not swing between two edges.
+	NEVERGONE_API float CameraSide(float RightEdge, float LeftEdge, float Distance, float CurrentSide, float Hysteresis);
+
+	// How far along the cover (positive to the right) to move the point where a
+	// hidden body is seen, to keep it Inset inside both edges: at an edge half
+	// the body sticks out, and hidden is hidden. In the middle of a piece too
+	// narrow for that.
+	NEVERGONE_API float HiddenShift(float RightEdge, float LeftEdge, float Inset);
+
+	// Whether Viewer is on the other side of the cover's surface.
+	NEVERGONE_API bool IsAcrossCover(const FVector& Viewer, const FVector& SurfacePoint, const FVector& Normal);
+
+	// How exposed a peek leaves the survivor to who sees it from across the
+	// cover, from MinExposure to 1: the least while it is quick, growing to 1
+	// over GrowSeconds of being held. Never zero: what cannot be seen is told by
+	// the sight points, not by this. A slit and no peek at all are 1, since
+	// nothing slows down whoever does see the body.
+	NEVERGONE_API float PeekExposure(ECoverPeekType Type, float HeldSeconds, float MinExposure, float GrowSeconds);
+
+	NEVERGONE_API const TCHAR* PeekTypeName(ECoverPeekType Type);
 
 	NEVERGONE_API const TCHAR* HeightName(ECoverHeight Height);
 

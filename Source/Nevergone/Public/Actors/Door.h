@@ -15,6 +15,7 @@ class USceneComponent;
 class UStaticMeshComponent;
 class USphereComponent;
 class UBoxComponent;
+class UCoverSpotComponent;
 class UInteractableComponent;
 class USaveableComponent;
 class UItemDefinition;
@@ -100,6 +101,10 @@ struct FDoorOnPath
 // top of the swing, JoltAngleDegrees out and back in JoltDurationSeconds,
 // with no collision of its own.
 //
+// Cover: the leaf of a door left open is cover on the face away from the
+// doorway (IsLeafCover), with a slit at the hinge to peek through. Swinging,
+// closed or broken it is not.
+//
 // Every door noise is emitted with the door as its source: the door never
 // counts as a wall for its own noise.
 //
@@ -118,7 +123,7 @@ struct FDoorOnPath
 // the wrong one) never lets a pawn through. While closed, the box also blocks
 // enemy sight and counts as a wall for hearing occlusion; while open it has
 // no collision at all; the swung-aside leaf blocks only sight and the
-// interact trace.
+// interact trace, and the camera while the player hides behind it.
 //
 // The SceneComponent root keeps the actor pivot independent from the mesh
 // pivot — the swing rotates DoorMesh around its hinge without dragging the
@@ -248,6 +253,18 @@ public:
     // The doorway blocker. The one non-mesh component allowed to muffle
     // noise: it stands for the closed leaf.
     const UBoxComponent* GetCollisionBox() const { return DoorCollisionBox; }
+
+    // The leaf, which lets pawns through: who hides behind it is not stopped
+    // by it.
+    bool IsLeaf(const UPrimitiveComponent* Component) const;
+
+    // True while a survivor can hide behind the leaf: the door is open and the
+    // leaf has finished swinging.
+    bool IsLeafCover() const;
+
+    // True when a face of the leaf at Point looking along Normal is the one
+    // towards the doorway, where nobody hides.
+    bool IsFacingDoorway(const FVector& Point, const FVector& Normal) const;
 
 protected:
 
@@ -406,6 +423,10 @@ protected:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
     TObjectPtr<USaveableComponent> SaveableComponent;
 
+    // Marks the leaf as cover and holds the slit at its hinge, placed by code.
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+    TObjectPtr<UCoverSpotComponent> CoverSpotComponent;
+
     // -----------------------------------------------------------------------
     // Blueprint hooks — implement in BP subclass to drive visuals
     // -----------------------------------------------------------------------
@@ -509,6 +530,9 @@ private:
     // editor is still loading the level leaves the link as it was saved and
     // places it again once the level is ready (ShouldDeferNavLinkPlacement).
     void PlaceNavLinkEnds();
+
+    // Puts the slit of the open leaf at its pivot, the hinge.
+    void PlaceHingeSlit();
 
     // True in the editor while traces cannot be trusted: the level is still
     // running its load-time construction (physics bodies are created after

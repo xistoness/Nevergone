@@ -3,6 +3,7 @@
 #include "Actors/Door.h"
 
 #include "ActorComponents/CombatPresenceComponent.h"
+#include "ActorComponents/CoverSpotComponent.h"
 #include "ActorComponents/InteractableComponent.h"
 #include "ActorComponents/SaveableComponent.h"
 #include "Characters/ExcursionSurvivorNPC.h"
@@ -63,6 +64,9 @@ namespace DoorConstants
     // Nav link ends closer than this to where they already are count as
     // unchanged.
     static constexpr float NavLinkEndTolerance = 0.1f;
+
+    // Width of the gap by the hinge of the open leaf.
+    static constexpr float HingeSlitWidth = 10.f;
 
     // A zero duration swings the leaf in one frame.
     static constexpr float MinSwingDurationSeconds = 0.01f;
@@ -133,6 +137,7 @@ ADoor::ADoor()
 
     InteractableComponent = CreateDefaultSubobject<UInteractableComponent>(TEXT("InteractableComponent"));
     SaveableComponent     = CreateDefaultSubobject<USaveableComponent>(TEXT("SaveableComponent"));
+    CoverSpotComponent    = CreateDefaultSubobject<UCoverSpotComponent>(TEXT("CoverSpotComponent"));
 
     // Level-placed actor: state is saved while alive (bIsUnlocked) but the
     // actor itself is loaded from the level package — the save system must NOT
@@ -156,6 +161,7 @@ void ADoor::OnConstruction(const FTransform& Transform)
 
     ApplyLeafCollision();
     CaptureClosedLeaf();
+    PlaceHingeSlit();
     PlaceNavLinkEnds();
 }
 
@@ -167,6 +173,38 @@ void ADoor::PostInitializeComponents()
     // game: repeat what the leaf needs here.
     ApplyLeafCollision();
     CaptureClosedLeaf();
+    PlaceHingeSlit();
+}
+
+void ADoor::PlaceHingeSlit()
+{
+    if (!CoverSpotComponent || !DoorMesh)
+    {
+        return;
+    }
+
+    FCoverSlit Hinge;
+    Hinge.LocalPosition = GetActorTransform().InverseTransformPosition(DoorMesh->GetComponentLocation());
+    Hinge.Width = DoorConstants::HingeSlitWidth;
+
+    CoverSpotComponent->SetSlits({ Hinge });
+}
+
+bool ADoor::IsLeaf(const UPrimitiveComponent* Component) const
+{
+    return Component && Component == DoorMesh;
+}
+
+bool ADoor::IsLeafCover() const
+{
+    return CurrentState == EDoorState::Open && FMath::IsNearlyEqual(SwingYaw, TargetSwingYaw);
+}
+
+bool ADoor::IsFacingDoorway(const FVector& Point, const FVector& Normal) const
+{
+    const FVector ToDoorway = GetNoiseLocation() - Point;
+
+    return FVector::DotProduct(FVector(ToDoorway.X, ToDoorway.Y, 0.0), FVector(Normal.X, Normal.Y, 0.0)) > 0.0;
 }
 
 void ADoor::Tick(float DeltaSeconds)

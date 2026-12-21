@@ -64,6 +64,12 @@ void USurvivorAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 
 	bIsSwitchingCover = Cover && Cover->IsSwitching();
 
+	bIsPeeking = Cover && Cover->IsPeeking();
+
+	PeekType = Cover ? Cover->GetPeekType() : ECoverPeekType::None;
+
+	PeekSide = Cover ? Cover->GetPeekSide() : 0.0f;
+
 	// The follower has no input of its own, but it has the same moveset
 	// component as the player, so sprint reads from the same place.
 	const UExplorationModeComponent* Mode = Survivor->FindComponentByClass<UExplorationModeComponent>();

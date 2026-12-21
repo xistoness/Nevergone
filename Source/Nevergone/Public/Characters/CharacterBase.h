@@ -6,6 +6,7 @@
 #include "NevergoneCharacter.h"
 #include "Interfaces/SaveParticipant.h"
 #include "Components/DecalComponent.h"
+#include "Perception/AISightTargetInterface.h"
 #include "CharacterBase.generated.h"
 
 class UInputMappingContext;
@@ -33,7 +34,7 @@ enum class EFacingSource : uint8
 };
 
 UCLASS()
-class NEVERGONE_API ACharacterBase : public ANevergoneCharacter, public ISaveParticipant
+class NEVERGONE_API ACharacterBase : public ANevergoneCharacter, public ISaveParticipant, public IAISightTargetInterface
 {
 	GENERATED_BODY()
 
@@ -64,6 +65,22 @@ public:
 	// the body had come back only when the last claim is released, whatever
 	// the order of the releases.
 	void SetFacingClaim(EFacingSource Source, bool bClaim);
+
+	// --- Sight ---
+
+	// Whether an enemy at the observer's location sees this body. Out of cover
+	// one trace to its centre, the engine's own rule. In cover the points its
+	// cover gives (UExcursionCoverComponent::GetSightPoints), seen when any of
+	// them is, with the share of them as the strength.
+	virtual UAISense_Sight::EVisibilityResult CanBeSeenFrom(const FCanBeSeenFromContext& Context,
+		FVector& OutSeenLocation, int32& OutNumberOfLoSChecksPerformed, int32& OutNumberOfAsyncLosCheckRequested,
+		float& OutSightStrength, int32* UserData = nullptr,
+		const FOnPendingVisibilityQueryProcessedDelegate* Delegate = nullptr) override;
+
+	// How exposed this body is to who sees it from Viewer, above 0 and up to 1:
+	// 1 in the open, less while it peeks out of cover.
+	float GetSightExposure(const FVector& Viewer) const;
+
 	FVector GetGroundAlignedLocation(const FVector& GroundLocation) const;
 
 	// Save system

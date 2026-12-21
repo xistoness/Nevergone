@@ -5,6 +5,7 @@
 #include "Nevergone.h"
 #include "NevergoneCharacter.h"
 #include "Actors/Door.h"
+#include "Actors/ExcursionThrowable.h"
 #include "ActorComponents/CoverSpotComponent.h"
 #include "ActorComponents/ExplorationModeComponent.h"
 #include "Characters/CharacterBase.h"
@@ -38,6 +39,36 @@ namespace
 	{
 		return FVector(V.X, V.Y, 0.0);
 	}
+
+	// The spacing of the lines that look for the edge of the cover. Each edge
+	// found is then narrowed down by halves.
+	constexpr float EdgeScanStep = 10.0f;
+
+	constexpr int32 EdgeRefineSteps = 3;
+
+	// How far the survivor's centre can be past the edge and still lean on the
+	// cover: it brakes there.
+	constexpr float EdgeMaxOvershoot = 30.0f;
+
+	// How far past the surface the space beyond an edge must be open.
+	constexpr float EdgeOpenDepth = 60.0f;
+
+	// How far inside the top of low cover its height is measured.
+	constexpr float TopProbeInset = 8.0f;
+
+	// Half the distance between the shoulders enemies look for.
+	constexpr float SightHalfShoulders = 15.0f;
+
+	// The points of a hidden body, below the height known to hide it.
+	constexpr float HiddenHeadDrop = 5.0f;
+
+	constexpr float HiddenShoulderDrop = 10.0f;
+
+	// How hard the survivor walks out of the leaf it leans on, 0 to 1.
+	constexpr float LeafSettleInput = 0.5f;
+
+	// How far below the head the shoulder is in a peek past an edge.
+	constexpr float PeekShoulderDrop = 15.0f;
 }
 
 UExcursionCoverComponent::UExcursionCoverComponent()
@@ -165,6 +196,14 @@ bool UExcursionCoverComponent::HandleCoverMove(const FVector& Move)
 		return true;
 	}
 
+	// Peeking holds the survivor in place.
+	if (IsPeeking())
+	{
+		ResetPush();
+
+		return true;
+	}
+
 	const float Axis = CoverRules::SlideAxis(Move, Contact.Normal);
 
 	if (FMath::Abs(Axis) < SlideDeadZone)
@@ -176,7 +215,8 @@ bool UExcursionCoverComponent::HandleCoverMove(const FVector& Move)
 
 	const FVector Direction = CoverRules::SlideTangent(Contact.Normal) * (Axis > 0.0f ? 1.0 : -1.0);
 
-	const bool bCanSlide = CanSlideToward(Direction);
+	// A leaf in the way does not stop the body, so the slide stops itself.
+	const bool bCanSlide = !IsLeafAhead(Direction) && CanSlideToward(Direction);
 
 	const float DeltaTime = GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.0f;
 
@@ -261,9 +301,21 @@ void UExcursionCoverComponent::TickEntry(float DeltaTime, bool bHadInput)
 
 	FCoverContact Found;
 
+	const auto IsPressed = [&]()
+	{
+		const float SpeedInto = CoverRules::SpeedIntoSurface(Character->GetVelocity(), Found.Normal);
+
+		// The leaf of a door does not stop the body, so the push there starts
+		// early by the way it covers meanwhile: whatever the speed, the cover
+		// comes as the body gets to the leaf and not past it.
+		return CoverRules::IsPressedAgainst(!IsLeaf(Found), SpeedInto, EntryMaxSpeed,
+			FVector::DotProduct(Flat(Character->GetActorLocation() - Found.Point), Found.Normal),
+			Capsule->GetScaledCapsuleRadius() + EntryReachMargin + FMath::Max(SpeedInto, 0.0f) * EnterPushSeconds);
+	};
+
 	if (!ProbeSurface(Character->GetActorLocation(), Move, Reach, EProbeChecks::Entry, Found)
 		|| !CoverRules::IsPushingIntoSurface(Move, Found.Normal, MinPushDot)
-		|| CoverRules::SpeedIntoSurface(Character->GetVelocity(), Found.Normal) > EntryMaxSpeed)
+		|| !IsPressed())
 	{
 		ResetPush();
 
@@ -343,6 +395,15 @@ void UExcursionCoverComponent::TickInCover(float DeltaTime, bool bHadInput)
 		}
 	}
 
+	if (!bSwitching)
+	{
+		SettleOffLeaf();
+
+		UpdateEdges();
+
+		TickPeek(DeltaTime);
+	}
+
 	// Back to the cover: it faces away from the surface.
 	const double TargetYaw = Contact.Normal.Rotation().Yaw;
 
@@ -401,6 +462,10 @@ void UExcursionCoverComponent::EnterCover(const FCoverContact& NewContact)
 
 	AnchorSurface();
 
+	CameraSide = 0.0f;
+
+	UpdateEdges();
+
 	ResetPush();
 
 	// Running into cover is allowed, but the run ends there.
@@ -431,6 +496,8 @@ void UExcursionCoverComponent::ExitCover(ECoverExitReason Reason)
 	{
 		return;
 	}
+
+	EndPeek();
 
 	const ECoverHeight Left = Contact.Height;
 
@@ -546,10 +613,17 @@ bool UExcursionCoverComponent::HasSurfaceChanged() const
 	const FTransform Current = Surface->GetComponentTransform();
 
 	// Solid for a pawn, as it had to be to count as cover in the first place.
-	if (!Surface->IsQueryCollisionEnabled() || Surface->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Block)
+	// The leaf of a door never is: it lasts while the door stays open.
+	const ADoor* Door = Cast<ADoor>(Contact.Actor.Get());
+
+	const bool bStillCover = Door
+		? Door->IsLeafCover()
+		: Surface->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block;
+
+	if (!Surface->IsQueryCollisionEnabled() || !bStillCover)
 	{
 		UE_LOG(LogNevergone, Verbose,
-			TEXT("[ExcursionCoverComponent] %s: %s on %s is no longer solid"),
+			TEXT("[ExcursionCoverComponent] %s: %s on %s is no longer cover"),
 			*GetNameSafe(GetOwner()), *GetNameSafe(Surface), *GetNameSafe(Contact.Actor.Get()));
 
 		return true;
@@ -571,8 +645,508 @@ bool UExcursionCoverComponent::HasSurfaceChanged() const
 }
 
 // ---------------------------------------------------------------------------
+// Edges and slits
+// ---------------------------------------------------------------------------
+
+FVector UExcursionCoverComponent::GetSurfaceAtBody() const
+{
+	const ACharacter* Character = GetCharacter();
+
+	if (!Character)
+	{
+		return Contact.Point;
+	}
+
+	const FVector Tangent = CoverRules::SlideTangent(Contact.Normal);
+
+	const FVector Surface = Contact.Point
+		+ Tangent * FVector::DotProduct(Flat(Character->GetActorLocation() - Contact.Point), Tangent);
+
+	return FVector(Surface.X, Surface.Y, GetFloorZ());
+}
+
+float UExcursionCoverComponent::FindEdge(float Side) const
+{
+	const ACharacter* Character = GetCharacter();
+
+	if (!Character)
+	{
+		return CoverRules::NoEdge;
+	}
+
+	const FVector Along = CoverRules::SlideTangent(Contact.Normal) * Side;
+
+	const FVector Surface = GetSurfaceAtBody();
+
+	// The height that makes this cover what it is. A forced height may not be
+	// there in the geometry: the crouched one always is.
+	const float Height = Contact.Height == ECoverHeight::High
+		&& BlocksAtHeight(Contact.Point, Contact.Normal, StandingHideHeight) ? StandingHideHeight : CrouchedHideHeight;
+
+	const auto IsCovered = [&](float Distance)
+	{
+		return BlocksAtHeight(Surface + Along * Distance, Contact.Normal, Height);
+	};
+
+	float Range = CameraEdgeDistance + CameraEdgeHysteresis;
+
+	// Against another wall the cover ends in a corner, which is no edge.
+	const FVector Body = Character->GetActorLocation();
+
+	const FVector Start(Body.X, Body.Y, GetFloorZ() + Height);
+
+	FHitResult Wall;
+
+	if (FindFirstOnLine(Start, Start + Along * (Range + EdgeClearance), &Wall) != EHitRole::Ignore)
+	{
+		Range = FMath::Min(Range, Wall.Distance - EdgeClearance);
+	}
+
+	// From the survivor on, or from the nearest covered point when it stopped a
+	// little past an edge.
+	float Distance = 0.0f;
+
+	if (!IsCovered(0.0f))
+	{
+		Distance = -EdgeMaxOvershoot;
+
+		while (Distance <= EdgeMaxOvershoot && !IsCovered(Distance))
+		{
+			Distance += EdgeScanStep;
+		}
+
+		if (Distance > EdgeMaxOvershoot)
+		{
+			return CoverRules::NoEdge;
+		}
+	}
+
+	// Where the cover stopped, while the scan is past it.
+	TOptional<float> Edge;
+
+	for (; Distance <= Range; Distance += EdgeScanStep)
+	{
+		if (IsCovered(Distance))
+		{
+			Edge.Reset();
+
+			continue;
+		}
+
+		float From = Distance;
+
+		if (!Edge.IsSet())
+		{
+			float Covered = Distance - EdgeScanStep;
+
+			for (int32 Refine = 0; Refine < EdgeRefineSteps; ++Refine)
+			{
+				const float Middle = (Covered + From) * 0.5f;
+
+				(IsCovered(Middle) ? Covered : From) = Middle;
+			}
+
+			Edge = From;
+		}
+
+		// Something solid past it (a closed door, the far side of a slit): the
+		// cover goes on for all that matters here, unless the space opens up
+		// before more of it comes (a thin post by the edge).
+		const FVector Beyond = Surface + Along * (From + EdgeClearance) + FVector(0.0, 0.0, Height);
+
+		if (FindFirstOnLine(Beyond + Contact.Normal * ProbeStandoff, Beyond - Contact.Normal * EdgeOpenDepth)
+			== EHitRole::Ignore)
+		{
+			return Edge.GetValue();
+		}
+	}
+
+	return CoverRules::NoEdge;
+}
+
+void UExcursionCoverComponent::UpdateEdges()
+{
+	RightEdge = FindEdge(1.0f);
+
+	LeftEdge = FindEdge(-1.0f);
+
+	CameraSide = CoverRules::CameraSide(RightEdge, LeftEdge, CameraEdgeDistance, CameraSide, CameraEdgeHysteresis);
+
+	SlitOffset.Reset();
+
+	const ACharacter* Character = GetCharacter();
+
+	const UCoverSpotComponent* Spot = UCoverSpotComponent::Find(Contact.Actor.Get());
+
+	if (!Character || !Spot || Spot->GetSlits().IsEmpty())
+	{
+		return;
+	}
+
+	TArray<FVector> Points;
+	TArray<float> HalfWidths;
+
+	for (const FCoverSlit& Slit : Spot->GetSlits())
+	{
+		Points.Add(Spot->GetSlitLocation(Slit));
+
+		HalfWidths.Add(Slit.Width * 0.5f);
+	}
+
+	float Offset = 0.0f;
+
+	const int32 Picked = CoverRules::PickSlit(Character->GetActorLocation(), CoverRules::SlideTangent(Contact.Normal),
+		Points, HalfWidths, SlitReach, SlitDepth, Offset);
+
+	if (Picked != INDEX_NONE)
+	{
+		SlitOffset = Offset;
+
+		SlitHalfWidth = HalfWidths[Picked];
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Peek
+// ---------------------------------------------------------------------------
+
+bool UExcursionCoverComponent::BeginPeek()
+{
+	// A tap can follow another before the first has run out.
+	if (!bInCover || bSwitching || (IsPeeking() && PeekPhase != ECoverPeekPhase::Quick))
+	{
+		return false;
+	}
+
+	UpdateEdges();
+
+	const FCoverPeekSpot Spot = CoverRules::ResolvePeek(Contact.Height, RightEdge, LeftEdge, PeekEdgeReach, SlitOffset);
+
+	if (Spot.Type == ECoverPeekType::None)
+	{
+		return false;
+	}
+
+	EndPeek();
+
+	Peek = Spot;
+
+	PeekElapsed = 0.0f;
+
+	PeekReleasedAt.Reset();
+
+	PeekPhase = ECoverPeekPhase::Pressed;
+
+	PeekTopZ = Spot.Type == ECoverPeekType::Over ? FindCoverTop() : 0.0f;
+
+	ResetPush();
+
+	UE_LOG(LogNevergone, Verbose,
+		TEXT("[ExcursionCoverComponent] %s starts to peek on %s: %s, side %+.0f"),
+		*GetNameSafe(GetOwner()), *GetNameSafe(Contact.Actor.Get()), CoverRules::PeekTypeName(Peek.Type), Peek.Side);
+
+	if (Peek.Type == ECoverPeekType::Slit)
+	{
+		UE_LOG(LogNevergone, Verbose,
+			TEXT("[ExcursionCoverComponent] %s uses the slit of %s, %.0f cm along the cover"),
+			*GetNameSafe(GetOwner()), *GetNameSafe(Contact.Actor.Get()), SlitOffset.Get(0.0f));
+	}
+
+	return true;
+}
+
+void UExcursionCoverComponent::ReleasePeek()
+{
+	if (!IsPeeking() || PeekReleasedAt.IsSet())
+	{
+		return;
+	}
+
+	PeekReleasedAt = PeekElapsed;
+
+	const ECoverPeekPhase Next = CoverRules::PeekPhase(PeekElapsed, PeekReleasedAt, PeekTapSeconds, QuickPeekSeconds);
+
+	if (Next == ECoverPeekPhase::Done)
+	{
+		EndPeek();
+	}
+	else
+	{
+		PeekPhase = Next;
+	}
+}
+
+void UExcursionCoverComponent::EndPeek()
+{
+	if (!IsPeeking())
+	{
+		return;
+	}
+
+	UE_LOG(LogNevergone, Verbose,
+		TEXT("[ExcursionCoverComponent] %s ends the peek: %s, side %+.0f, %s for %.2fs"),
+		*GetNameSafe(GetOwner()), CoverRules::PeekTypeName(Peek.Type), Peek.Side,
+		PeekPhase == ECoverPeekPhase::Held ? TEXT("held") : TEXT("tap"), PeekElapsed);
+
+	PeekPhase = ECoverPeekPhase::Done;
+
+	Peek = FCoverPeekSpot();
+
+	PeekReleasedAt.Reset();
+}
+
+void UExcursionCoverComponent::TickPeek(float DeltaTime)
+{
+	if (!IsPeeking())
+	{
+		return;
+	}
+
+	PeekElapsed += DeltaTime;
+
+	const ECoverPeekPhase Next = CoverRules::PeekPhase(PeekElapsed, PeekReleasedAt, PeekTapSeconds, QuickPeekSeconds);
+
+	// The opening may close meanwhile: a door shut past the edge.
+	const bool bEdgeGone = Peek.Type == ECoverPeekType::Edge
+		&& (Peek.Side > 0.0f ? RightEdge : LeftEdge) == CoverRules::NoEdge;
+
+	if (Next == ECoverPeekPhase::Done || bEdgeGone)
+	{
+		EndPeek();
+
+		return;
+	}
+
+	PeekPhase = Next;
+}
+
+float UExcursionCoverComponent::FindCoverTop() const
+{
+	const FVector Inside = GetSurfaceAtBody() - Contact.Normal * TopProbeInset;
+
+	FHitResult Top;
+
+	if (FindFirstOnLine(Inside + FVector(0.0, 0.0, StandingHideHeight), Inside + FVector(0.0, 0.0, CrouchedHideHeight), &Top)
+		!= EHitRole::Ignore)
+	{
+		return static_cast<float>(Top.ImpactPoint.Z);
+	}
+
+	// Nothing to measure: low cover never reaches the standing height.
+	return static_cast<float>(Inside.Z) + StandingHideHeight;
+}
+
+bool UExcursionCoverComponent::CanThrowFromPeek() const
+{
+	return IsPeekHeld() && Peek.Type != ECoverPeekType::Slit;
+}
+
+bool UExcursionCoverComponent::GetPeekThrowOrigin(FVector& OutOrigin) const
+{
+	const ACharacter* Character = GetCharacter();
+
+	const UWorld* World = GetWorld();
+
+	if (!Character || !World || !CanThrowFromPeek())
+	{
+		return false;
+	}
+
+	// What the thrown object itself would hit on the way: its channel, its size
+	// and no pawns.
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(CoverPeekThrow), false, Character);
+
+	FCollisionResponseParams Responses;
+	Responses.CollisionResponse.SetResponse(ECC_Pawn, ECR_Ignore);
+
+	const auto Reach = [&](const FVector& From, const FVector& To)
+	{
+		FHitResult Hit;
+
+		return World->SweepSingleByChannel(Hit, From, To, FQuat::Identity, ECC_WorldDynamic,
+			FCollisionShape::MakeSphere(AExcursionThrowable::FlightRadius), Params, Responses) ? Hit.Location : To;
+	};
+
+	const FVector Body = Character->GetActorLocation();
+
+	const FVector Surface = GetSurfaceAtBody();
+
+	if (Peek.Type == ECoverPeekType::Over)
+	{
+		// Up first, then to the surface: straight there would cross the edge of
+		// the top.
+		const FVector Above(Body.X, Body.Y, PeekTopZ + PeekThrowOut);
+
+		const FVector Risen = Reach(Body, Above);
+
+		OutOrigin = Reach(Risen, FVector(Surface.X, Surface.Y, Risen.Z));
+
+		return true;
+	}
+
+	const double Z = GetFloorZ() + PeekThrowHeight;
+
+	const FVector Past = Surface + CoverRules::SlideTangent(Contact.Normal)
+		* (Peek.Side * ((Peek.Side > 0.0f ? RightEdge : LeftEdge) + PeekThrowOut));
+
+	OutOrigin = Reach(FVector(Body.X, Body.Y, Z), FVector(Past.X, Past.Y, Z));
+
+	return true;
+}
+
+void UExcursionCoverComponent::NotifyPeekThrow(const FVector& Origin) const
+{
+	UE_LOG(LogNevergone, Verbose,
+		TEXT("[ExcursionCoverComponent] %s throws from the peek (%s, side %+.0f) at %s"),
+		*GetNameSafe(GetOwner()), CoverRules::PeekTypeName(Peek.Type), Peek.Side, *Origin.ToCompactString());
+}
+
+// ---------------------------------------------------------------------------
+// Sight
+// ---------------------------------------------------------------------------
+
+bool UExcursionCoverComponent::GetSightPoints(TArray<FVector, TInlineAllocator<4>>& OutPoints) const
+{
+	OutPoints.Reset();
+
+	// Walking to another cover the body is in the open.
+	if (!bInCover || bSwitching)
+	{
+		return false;
+	}
+
+	const FVector Right = CoverRules::SlideTangent(Contact.Normal);
+
+	const FVector Body = GetSurfaceAtBody() + Contact.Normal * SightDepth;
+
+	const auto At = [](const FVector& Base, double Height) { return Base + FVector(0.0, 0.0, Height); };
+
+	// Hidden, the body stays inside the edges, and off the slit too: it hides
+	// what it is next to.
+	float HiddenRight = RightEdge;
+
+	float HiddenLeft = LeftEdge;
+
+	if (SlitOffset.IsSet())
+	{
+		if (SlitOffset.GetValue() >= 0.0f)
+		{
+			HiddenRight = FMath::Min(HiddenRight, SlitOffset.GetValue() - SlitHalfWidth);
+		}
+		else
+		{
+			HiddenLeft = FMath::Min(HiddenLeft, -SlitOffset.GetValue() - SlitHalfWidth);
+		}
+	}
+
+	const FVector Hidden = Body + Right * CoverRules::HiddenShift(HiddenRight, HiddenLeft, HiddenInset);
+
+	const float HideHeight = Contact.Height == ECoverHeight::High ? StandingHideHeight : CrouchedHideHeight;
+
+	OutPoints.Add(At(Hidden, HideHeight - HiddenHeadDrop));
+
+	switch (GetPeekType())
+	{
+	case ECoverPeekType::Edge:
+	{
+		const FVector Out = Right * Peek.Side;
+
+		const float Edge = Peek.Side > 0.0f ? RightEdge : LeftEdge;
+
+		// The other shoulder stays behind.
+		OutPoints.Add(At(Hidden - Out * SightHalfShoulders, HideHeight - HiddenShoulderDrop));
+
+		OutPoints.Add(At(Body + Out * (Edge + PeekHeadOut), StandingHideHeight));
+
+		OutPoints.Add(At(Body + Out * (Edge + PeekShoulderOut), StandingHideHeight - PeekShoulderDrop));
+
+		break;
+	}
+
+	case ECoverPeekType::Over:
+		OutPoints.Add(At(Hidden, HideHeight - HiddenShoulderDrop));
+
+		OutPoints.Add(FVector(Body.X, Body.Y, PeekTopZ + PeekHeadOut));
+
+		OutPoints.Add(FVector(Body.X, Body.Y, PeekTopZ + PeekShoulderOut) + Right * SightHalfShoulders);
+
+		break;
+
+	default:
+		OutPoints.Add(At(Hidden + Right * SightHalfShoulders, HideHeight - HiddenShoulderDrop));
+
+		OutPoints.Add(At(Hidden - Right * SightHalfShoulders, HideHeight - HiddenShoulderDrop));
+
+		break;
+	}
+
+	return true;
+}
+
+float UExcursionCoverComponent::GetSightExposure(const FVector& Viewer) const
+{
+	if (!bInCover || !IsPeeking() || !CoverRules::IsAcrossCover(Viewer, Contact.Point, Contact.Normal))
+	{
+		return 1.0f;
+	}
+
+	return CoverRules::PeekExposure(Peek.Type, IsPeekHeld() ? PeekElapsed - PeekTapSeconds : 0.0f, MinPeekExposure,
+		PeekExposureGrowSeconds);
+}
+
+// ---------------------------------------------------------------------------
 // Slide and switch
 // ---------------------------------------------------------------------------
+
+bool UExcursionCoverComponent::IsLeaf(const FCoverContact& Of)
+{
+	const ADoor* Door = Cast<ADoor>(Of.Actor.Get());
+
+	return Door && Door->IsLeaf(Of.Component.Get());
+}
+
+bool UExcursionCoverComponent::IsLeafAhead(const FVector& Direction) const
+{
+	const ACharacter* Character = GetCharacter();
+
+	if (!Character)
+	{
+		return false;
+	}
+
+	const FVector Body = Character->GetActorLocation();
+
+	const FVector Start(Body.X, Body.Y, GetFloorZ() + CrouchedHideHeight);
+
+	FHitResult Hit;
+
+	if (FindFirstOnLine(Start, Start + Direction * Character->GetCapsuleComponent()->GetScaledCapsuleRadius(), &Hit)
+		== EHitRole::Ignore)
+	{
+		return false;
+	}
+
+	const ADoor* Door = Cast<ADoor>(Hit.GetActor());
+
+	return Door && Door->IsLeaf(Hit.GetComponent()) && Hit.GetComponent() != Contact.Component.Get();
+}
+
+void UExcursionCoverComponent::SettleOffLeaf()
+{
+	ACharacter* Character = GetCharacter();
+
+	if (!Character || !IsLeaf(Contact))
+	{
+		return;
+	}
+
+	const double Distance = FVector::DotProduct(Flat(Character->GetActorLocation() - Contact.Point), Contact.Normal);
+
+	if (Distance < Character->GetCapsuleComponent()->GetScaledCapsuleRadius())
+	{
+		Character->AddMovementInput(Contact.Normal, LeafSettleInput);
+	}
+}
 
 bool UExcursionCoverComponent::CanSlideToward(const FVector& Direction)
 {
@@ -791,6 +1365,10 @@ void UExcursionCoverComponent::TickSwitch(float DeltaTime)
 
 	bSwitching = false;
 
+	CameraSide = 0.0f;
+
+	UpdateEdges();
+
 	ApplyPosture(Contact.Height);
 
 	BlockCameraWith(Contact.Component.Get());
@@ -824,13 +1402,23 @@ UExcursionCoverComponent::EHitRole UExcursionCoverComponent::ClassifyHit(const F
 		return EHitRole::Ignore;
 	}
 
-	// A door is cover for slice 2. Until then it is a surface that is not.
-	if (Actor->IsA<ADoor>())
-	{
-		return EHitRole::Blocked;
-	}
-
 	const UCoverSpotComponent* Spot = UCoverSpotComponent::Find(Actor);
+
+	// Of a door, only the leaf left open is cover, from behind. Any other leaf,
+	// and what seals the doorway, is a surface that is not. The interaction
+	// volume around it is nothing at all.
+	if (const ADoor* Door = Cast<ADoor>(Actor))
+	{
+		if (Door->IsLeaf(Component))
+		{
+			const bool bCover = Door->IsLeafCover() && !(Spot && Spot->IsExcluded())
+				&& !Door->IsFacingDoorway(Hit.ImpactPoint, Hit.ImpactNormal);
+
+			return bCover ? EHitRole::Cover : EHitRole::Blocked;
+		}
+
+		return Component->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block ? EHitRole::Blocked : EHitRole::Ignore;
+	}
 
 	if (Spot && Spot->IsExcluded())
 	{
@@ -856,13 +1444,14 @@ UExcursionCoverComponent::EHitRole UExcursionCoverComponent::ClassifyHit(const F
 	return EHitRole::Cover;
 }
 
-bool UExcursionCoverComponent::LineHitsCover(const FVector& Start, const FVector& End) const
+UExcursionCoverComponent::EHitRole UExcursionCoverComponent::FindFirstOnLine(const FVector& Start,
+	const FVector& End, FHitResult* OutHit) const
 {
 	const UWorld* World = GetWorld();
 
 	if (!World)
 	{
-		return false;
+		return EHitRole::Ignore;
 	}
 
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(CoverHeightProbe), false, GetOwner());
@@ -880,11 +1469,21 @@ bool UExcursionCoverComponent::LineHitsCover(const FVector& Start, const FVector
 
 		if (Role != EHitRole::Ignore)
 		{
-			return Role == EHitRole::Cover;
+			if (OutHit)
+			{
+				*OutHit = Hit;
+			}
+
+			return Role;
 		}
 	}
 
-	return false;
+	return EHitRole::Ignore;
+}
+
+bool UExcursionCoverComponent::LineHitsCover(const FVector& Start, const FVector& End) const
+{
+	return FindFirstOnLine(Start, End) == EHitRole::Cover;
 }
 
 bool UExcursionCoverComponent::BlocksAtHeight(const FVector& Point, const FVector& Normal, float Height) const
@@ -1025,7 +1624,13 @@ bool UExcursionCoverComponent::ProbeSurface(const FVector& Origin, const FVector
 		// cover reaches.
 		const FVector Tangent = CoverRules::SlideTangent(Normal);
 
-		const FVector HalfWidth = Tangent * ((Checks == EProbeChecks::Switch ? SwitchMinCoverWidth : MinCoverWidth) * 0.5f);
+		// The leaf of a door is narrow, and half of it is by the wall: a body's
+		// width is enough there.
+		const ADoor* Door = Cast<ADoor>(Surface->GetActor());
+
+		const float Width = Checks == EProbeChecks::Switch || Door ? SwitchMinCoverWidth : MinCoverWidth;
+
+		const FVector HalfWidth = Tangent * (Width * 0.5f);
 
 		// Centred on the part of the surface next to the survivor, not on where
 		// the sweep happened to hit: an angled push lands off to one side.
@@ -1036,10 +1641,14 @@ bool UExcursionCoverComponent::ProbeSurface(const FVector& Origin, const FVector
 
 		// Nobody stops in a doorway: neither the surface nor the survivor can be
 		// in one. A switch leaves it to the caller: the survivor stands in cover
-		// next to the doorway, and the wall just past it is still wall.
+		// next to the doorway, and the wall just past it is still wall. An open
+		// leaf always hangs at the side of its doorway: there it is where the
+		// survivor will stand, once out of the leaf, that must not be in it.
 		if (Checks == EProbeChecks::Entry)
 		{
-			bInDoorway = IsInAnyDoorway(Point, DoorwayMargin) || IsInAnyDoorway(Character->GetActorLocation(), DoorwayMargin);
+			bInDoorway = Door
+				? IsInAnyDoorway(Point + Normal * Character->GetCapsuleComponent()->GetScaledCapsuleRadius(), 0.0f)
+				: IsInAnyDoorway(Point, DoorwayMargin) || IsInAnyDoorway(Character->GetActorLocation(), DoorwayMargin);
 		}
 	}
 
@@ -1115,7 +1724,7 @@ void UExcursionCoverComponent::UpdateCamera(float DeltaTime)
 	}
 
 	// The arm length stays what it is: only the shoulder moves.
-	const FVector TargetOffset = bInCover ? CoverSocketOffset : BaseSocketOffset;
+	const FVector TargetOffset = bInCover ? GetWantedShoulderOffset(*Boom) : BaseSocketOffset;
 
 	ShoulderOffset = FMath::VInterpTo(ShoulderOffset, TargetOffset, DeltaTime, CameraBlendSpeed);
 
@@ -1143,6 +1752,44 @@ void UExcursionCoverComponent::UpdateCamera(float DeltaTime)
 	{
 		RestoreCameraNow();
 	}
+}
+
+FVector UExcursionCoverComponent::GetWantedShoulderOffset(const USpringArmComponent& Boom) const
+{
+	// How far along the cover the camera goes, positive to the survivor's
+	// right, and how high.
+	float Along = 0.0f;
+
+	float Up = CoverSocketOffset.Z;
+
+	switch (GetPeekType())
+	{
+	case ECoverPeekType::Edge:
+		// From wherever the survivor stopped, to where it sees past the edge.
+		Along = Peek.Side * (FMath::Max(Peek.Side > 0.0f ? RightEdge : LeftEdge, 0.0f) + PeekCameraOut);
+		break;
+
+	case ECoverPeekType::Slit:
+		// Behind the slit.
+		Along = SlitOffset.Get(0.0f);
+		break;
+
+	case ECoverPeekType::Over:
+		Up = PeekOverCameraHeight;
+		break;
+
+	default:
+		Along = bSwitching ? 0.0f : CameraSide * CoverSocketOffset.Y;
+		break;
+	}
+
+	// The sides are the cover's, the offset is the camera's: looking along the
+	// cover there is no side to take, and looking away from it they swap.
+	const FVector CameraRight = FRotationMatrix(Boom.GetTargetRotation()).GetUnitAxis(EAxis::Y);
+
+	const double Facing = FVector::DotProduct(CoverRules::SlideTangent(Contact.Normal), CameraRight);
+
+	return FVector(CoverSocketOffset.X, Along * Facing, Up);
 }
 
 float UExcursionCoverComponent::FindFreeShoulderFraction(const USpringArmComponent& Boom) const
