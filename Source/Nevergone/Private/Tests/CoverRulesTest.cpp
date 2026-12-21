@@ -352,6 +352,41 @@ bool FNevergoneCoverShoulderTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCoverCameraShiftTest, "Nevergone.Excursion.Cover.CameraShift",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneCoverCameraShiftTest::RunTest(const FString& Parameters)
+{
+	// The wall is to the north (X+): the survivor's right is -Y, and the camera
+	// looking at the wall has +Y to its right.
+	const FVector Normal(-1.0, 0.0, 0.0);
+
+	const auto RightAt = [](double Yaw) { return FRotationMatrix(FRotator(0.0, Yaw, 0.0)).GetUnitAxis(EAxis::Y); };
+
+	TestTrue(TEXT("Looking at the wall: all of it"),
+		CoverRules::CameraShift(Normal, RightAt(0.0), 50.0f, 30.0f).Equals(FVector(0.0, -50.0, 30.0), 0.01));
+	TestTrue(TEXT("The other side"),
+		CoverRules::CameraShift(Normal, RightAt(0.0), -50.0f, 30.0f).Equals(FVector(0.0, 50.0, 30.0), 0.01));
+	TestTrue(TEXT("Looking away from the wall: the same side of the cover"),
+		CoverRules::CameraShift(Normal, RightAt(180.0), 50.0f, 30.0f).Equals(FVector(0.0, -50.0, 30.0), 0.01));
+	TestTrue(TEXT("Looking along the wall: only up"),
+		CoverRules::CameraShift(Normal, RightAt(90.0), 50.0f, 30.0f).Equals(FVector(0.0, 0.0, 30.0), 0.01));
+
+	// Never into the wall nor off it, whatever the camera looks at.
+	for (double Yaw = 0.0; Yaw < 360.0; Yaw += 15.0)
+	{
+		TestEqual(FString::Printf(TEXT("Parallel to the wall at yaw %.0f"), Yaw),
+			FVector::DotProduct(CoverRules::CameraShift(Normal, RightAt(Yaw), 50.0f, 30.0f), Normal), 0.0, 0.01);
+	}
+
+	// The clearance shrinks to what fits.
+	TestEqual(TEXT("By how deep it went"), CoverRules::FitClearance(40.0f, 16.0f, 7.0f, 12.0f), 24.0f);
+	TestEqual(TEXT("No depth to go by: a step"), CoverRules::FitClearance(40.0f, 0.0f, 7.0f, 12.0f), 33.0f);
+	TestEqual(TEXT("Never below the least"), CoverRules::FitClearance(40.0f, 60.0f, 7.0f, 12.0f), 12.0f);
+
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCoverPeekPlaceTest, "Nevergone.Excursion.Cover.PeekPlace",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 

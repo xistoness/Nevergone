@@ -66,9 +66,11 @@ class USpringArmComponent;
 // and higher for a peek over the top. It blends between them, and collides with the cover the player is in: what ignores the camera
 // (furniture, knockable props) blocks it only while the player (never the
 // follower) is there, and gets back exactly the response (and the named
-// collision profile) it had when he leaves. The shoulder offset is swept from
-// the pivot first and shortened to the room there is, in and out of cover, so
-// the spring arm always starts its own sweep in free space.
+// collision profile) it had when he leaves. In cover the pivot is the body's own
+// axis (the Blueprint may put the arm to one side), which is always in free
+// space, and the shoulder goes along the wall and up, never into it. The way
+// to the shoulder is swept and shortened to the room there is, in and out of
+// cover.
 //
 // The cover also ends when the surface leant on moves away (a knockable prop
 // pushed), turns or stops being solid. Only components that block pawns are
@@ -107,6 +109,12 @@ public:
 	// pressed or released while in cover changes what the player wants once
 	// out. Does nothing out of cover.
 	void SetStanceAfterCover(bool bCrouched);
+
+	// The capsule grew (positive) or shrank by this much as the survivor stood
+	// up or crouched. Only for a change that keeps the feet in place, which
+	// moves the body's centre. The cover does that on its own, so its camera
+	// follows gradually, in cover and while it blends out. Does nothing after.
+	void NotifyHalfHeightChanged(float ScaledChange);
 
 	// True from the moment the survivor is in cover, switching included.
 	bool IsInCover() const { return bInCover; }
@@ -390,9 +398,10 @@ protected:
 
 	// --- Camera ---
 
-	// The camera's offset from the arm in cover, in the arm's space. Y is how
-	// far it goes to the side when it takes one (the side is chosen by the
-	// cover, and the middle is none). The arm length does not change.
+	// The camera's offset from the survivor in cover. X is forward, the way the
+	// camera looks. Y is how far it goes along the cover when it takes a side
+	// (chosen by the cover, and the middle is none). Z is up. The arm length
+	// does not change.
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera")
 	FVector CoverSocketOffset = FVector(0.0f, 50.0f, 30.0f);
 
@@ -417,14 +426,15 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "0.1"))
 	float CameraBlendSpeed = 6.0f;
 
-	// How close the shoulder offset must be to the one from before the cover
+	// How close the camera must be to where it would be without the cover
 	// for the blend-out to end.
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "0.0", Units = "cm"))
 	float CameraSnapTolerance = 0.5f;
 
 	// Radius of the sphere swept from the pivot to the shoulder, to keep the
 	// camera off the walls. Larger than the spring arm's own probe, so the
-	// camera stays clear of a wall seen at an angle.
+	// camera stays clear of a wall seen at an angle. In cover it shrinks to the
+	// room the body has next to the wall it leans on.
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "1.0", Units = "cm"))
 	float ShoulderClearanceRadius = 20.0f;
 
@@ -590,12 +600,15 @@ private:
 
 	void UpdateCamera(float DeltaTime);
 
-	// The shoulder offset the cover and the peek ask for, in the arm's space.
-	FVector GetWantedShoulderOffset(const USpringArmComponent& Boom) const;
+	// Where the cover and the peek want the shoulder, from the body's axis, in
+	// the world.
+	FVector GetWantedCoverShift(const USpringArmComponent& Boom) const;
 
-	// The share (0 to 1) of the shoulder offset the walls leave, by a sweep
-	// from the pivot to the shoulder.
-	float FindFreeShoulderFraction(const USpringArmComponent& Boom) const;
+	// The share (0 to 1) of Shoulder (from the pivot, in the world) the walls
+	// leave, by a sweep. With bFitRoom the clearance shrinks to what fits at the
+	// pivot, down to the arm's own probe: pressed against a wall there is no
+	// more than the body's radius.
+	float FindFreeShoulderFraction(const USpringArmComponent& Boom, const FVector& Shoulder, bool bFitRoom) const;
 
 	void RestoreCameraNow();
 
@@ -670,10 +683,20 @@ private:
 	// back to.
 	FVector BaseSocketOffset = FVector::ZeroVector;
 
-	// The shoulder offset wanted, before the walls take their share.
-	FVector ShoulderOffset = FVector::ZeroVector;
+	// The boom's pivot offset from before the cover.
+	FVector BaseTargetOffset = FVector::ZeroVector;
 
-	// The share of ShoulderOffset the walls leave (0 to 1).
+	// How much of the camera is the cover's: 0 out of it, 1 in it, blended.
+	float CoverCameraWeight = 0.0f;
+
+	// Where the cover wants the shoulder, from the body's axis, in the world. Kept
+	// after leaving, for the blend-out.
+	FVector CoverShift = FVector::ZeroVector;
+
+	// What is left of the last change of stance to follow, up or down.
+	float StanceLift = 0.0f;
+
+	// The share of the shoulder offset the walls leave (0 to 1).
 	float ShoulderFraction = 1.0f;
 
 	// For the log: the shoulder is being cut short.

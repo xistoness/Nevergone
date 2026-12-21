@@ -200,6 +200,16 @@ namespace CoverRules
 	// a wall; more room is gained at Speed (per second).
 	NEVERGONE_API float NextShoulderFraction(float Current, float Free, float DeltaTime, float Speed);
 
+	// How far the camera goes aside in cover, in the world: Along the cover
+	// (positive to the survivor's right) and Up. Always parallel to the surface,
+	// so it never runs into the wall leant on, whatever the camera looks at.
+	// Looking along the cover there is no side to take: Along fades to nothing.
+	NEVERGONE_API FVector CameraShift(const FVector& Normal, const FVector& CameraRight, float Along, float Up);
+
+	// The clearance to try next where Radius did not fit, by how deep it went
+	// into something: never less than Least, and always at least MinStep down.
+	NEVERGONE_API float FitClearance(float Radius, float Penetration, float MinStep, float Least);
+
 	// The distance to an edge that is not there.
 	inline constexpr float NoEdge = TNumericLimits<float>::Max();
 

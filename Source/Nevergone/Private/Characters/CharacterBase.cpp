@@ -377,6 +377,27 @@ bool ACharacterBase::IsInBattleMode()
 	return false;
 }
 
+void ACharacterBase::OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
+{
+	Super::OnStartCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
+
+	// In the air the capsule resizes around its centre, which stays put.
+	if (CoverComponent && GetCharacterMovement()->bCrouchMaintainsBaseLocation)
+	{
+		CoverComponent->NotifyHalfHeightChanged(-ScaledHalfHeightAdjust);
+	}
+}
+
+void ACharacterBase::OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
+{
+	Super::OnEndCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
+
+	if (CoverComponent && GetCharacterMovement()->bCrouchMaintainsBaseLocation)
+	{
+		CoverComponent->NotifyHalfHeightChanged(ScaledHalfHeightAdjust);
+	}
+}
+
 void ACharacterBase::ResetCamera()
 {
 	if (USpringArmComponent* Arm = GetCameraBoom())

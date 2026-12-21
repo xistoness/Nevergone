@@ -67,6 +67,12 @@ namespace
 	// How hard the survivor walks out of the leaf it leans on, 0 to 1.
 	constexpr float LeafSettleInput = 0.5f;
 
+	// The clearance of the camera, fitted next to a wall: how many sizes are
+	// tried, and how far off the wall the one that fits stays.
+	constexpr int32 ClearanceSteps = 4;
+
+	constexpr float ClearanceMargin = 2.0f;
+
 	// How far below the head the shoulder is in a peek past an edge.
 	constexpr float PeekShoulderDrop = 15.0f;
 }
@@ -1690,7 +1696,11 @@ void UExcursionCoverComponent::BeginCamera(const USpringArmComponent& Boom)
 	// What the camera was before: what the blend-out goes back to.
 	BaseSocketOffset = Boom.SocketOffset;
 
-	ShoulderOffset = Boom.SocketOffset;
+	BaseTargetOffset = Boom.TargetOffset;
+
+	CoverCameraWeight = 0.0f;
+
+	StanceLift = 0.0f;
 
 	ShoulderFraction = 1.0f;
 
@@ -1723,16 +1733,60 @@ void UExcursionCoverComponent::UpdateCamera(float DeltaTime)
 		BeginCamera(*Boom);
 	}
 
-	// The arm length stays what it is: only the shoulder moves.
-	const FVector TargetOffset = bInCover ? GetWantedShoulderOffset(*Boom) : BaseSocketOffset;
+	if (bInCover)
+	{
+		const FVector Wanted = GetWantedCoverShift(*Boom);
 
-	ShoulderOffset = FMath::VInterpTo(ShoulderOffset, TargetOffset, DeltaTime, CameraBlendSpeed);
+		CoverShift = CoverCameraWeight > 0.0f
+			? FMath::VInterpTo(CoverShift, Wanted, DeltaTime, CameraBlendSpeed) : Wanted;
+	}
+
+	CoverCameraWeight = FMath::FInterpTo(CoverCameraWeight, bInCover ? 1.0f : 0.0f, DeltaTime, CameraBlendSpeed);
+
+	// The arm hangs from a point that may be to one side of the body and turns
+	// with it. In cover the camera is centred on the body itself, whose axis is
+	// also the one place sure to be out of the walls.
+	FVector ToBodyAxis = GetOwner()->GetActorLocation() - Boom->GetComponentLocation();
+
+	ToBodyAxis.Z = 0.0;
+
+	const FRotator View = Boom->GetTargetRotation();
+
+	const FVector BaseShoulder = View.RotateVector(BaseSocketOffset);
+
+	if (!bInCover
+		&& CoverCameraWeight * (ToBodyAxis.Size() + FVector::Dist(CoverShift, BaseShoulder)) <= CameraSnapTolerance)
+	{
+		CoverCameraWeight = 0.0f;
+	}
+
+	StanceLift = FMath::FInterpTo(StanceLift, 0.0f, DeltaTime, CameraBlendSpeed);
+
+	Boom->TargetOffset = BaseTargetOffset + ToBodyAxis * CoverCameraWeight + FVector(0.0, 0.0, StanceLift);
+
+	// The arm length stays what it is: only the shoulder moves.
+	FVector Shoulder = FMath::Lerp(BaseShoulder, CoverShift, CoverCameraWeight);
+
+	// While blending in, the shoulder from before may still point into the wall:
+	// it goes along it instead, or it would catch on the wall halfway.
+	if (bInCover)
+	{
+		Shoulder -= Contact.Normal * FMath::Min(FVector::DotProduct(Shoulder, Contact.Normal), 0.0);
+	}
+
+	// The cover's clearance fits the room next to the wall. It blends with the
+	// rest: leaving the cover beside the wall must not take the shoulder at once.
+	float Free = FindFreeShoulderFraction(*Boom, Shoulder, false);
+
+	if (Free < 1.0f && CoverCameraWeight > 0.0f)
+	{
+		Free = FMath::Lerp(Free, FindFreeShoulderFraction(*Boom, Shoulder, true), CoverCameraWeight);
+	}
 
 	// What the walls leave of the shoulder: less is taken at once, more slowly.
-	ShoulderFraction = CoverRules::NextShoulderFraction(ShoulderFraction, FindFreeShoulderFraction(*Boom), DeltaTime,
-		ShoulderRecoverSpeed);
+	ShoulderFraction = CoverRules::NextShoulderFraction(ShoulderFraction, Free, DeltaTime, ShoulderRecoverSpeed);
 
-	Boom->SocketOffset = ShoulderOffset * ShoulderFraction;
+	Boom->SocketOffset = View.UnrotateVector(Shoulder * ShoulderFraction);
 
 	const bool bClamped = ShoulderFraction < 1.0f - UE_KINDA_SMALL_NUMBER;
 
@@ -1747,14 +1801,30 @@ void UExcursionCoverComponent::UpdateCamera(float DeltaTime)
 	}
 
 	// Nothing of its own left to keep: the boom goes back as it was.
-	if (!bInCover && BaseSocketOffset.IsNearlyZero() && ShoulderOffset.Equals(BaseSocketOffset, CameraSnapTolerance)
+	if (!bInCover && BaseSocketOffset.IsNearlyZero() && CoverCameraWeight <= 0.0f && StanceLift == 0.0f
 		&& !bClamped)
 	{
 		RestoreCameraNow();
 	}
 }
 
-FVector UExcursionCoverComponent::GetWantedShoulderOffset(const USpringArmComponent& Boom) const
+void UExcursionCoverComponent::NotifyHalfHeightChanged(float ScaledChange)
+{
+	USpringArmComponent* Boom = GetBoom();
+
+	if (!Boom || !bCameraActive || (!bInCover && CoverCameraWeight <= 0.0f))
+	{
+		return;
+	}
+
+	// The body's centre has just moved by this much: the camera stays where it
+	// was, this very frame, and gets there on the next ones.
+	StanceLift -= ScaledChange;
+
+	Boom->TargetOffset.Z -= ScaledChange;
+}
+
+FVector UExcursionCoverComponent::GetWantedCoverShift(const USpringArmComponent& Boom) const
 {
 	// How far along the cover the camera goes, positive to the survivor's
 	// right, and how high.
@@ -1783,46 +1853,57 @@ FVector UExcursionCoverComponent::GetWantedShoulderOffset(const USpringArmCompon
 		break;
 	}
 
-	// The sides are the cover's, the offset is the camera's: looking along the
-	// cover there is no side to take, and looking away from it they swap.
-	const FVector CameraRight = FRotationMatrix(Boom.GetTargetRotation()).GetUnitAxis(EAxis::Y);
+	const FRotationMatrix View(Boom.GetTargetRotation());
 
-	const double Facing = FVector::DotProduct(CoverRules::SlideTangent(Contact.Normal), CameraRight);
-
-	return FVector(CoverSocketOffset.X, Along * Facing, Up);
+	return CoverRules::CameraShift(Contact.Normal, View.GetUnitAxis(EAxis::Y), Along, Up)
+		+ View.GetUnitAxis(EAxis::X) * CoverSocketOffset.X;
 }
 
-float UExcursionCoverComponent::FindFreeShoulderFraction(const USpringArmComponent& Boom) const
+float UExcursionCoverComponent::FindFreeShoulderFraction(const USpringArmComponent& Boom, const FVector& Shoulder,
+	bool bFitRoom) const
 {
 	const UWorld* World = GetWorld();
 
-	if (!World)
+	if (!World || Shoulder.IsNearlyZero())
 	{
 		return 1.0f;
 	}
 
-	// The same origin the spring arm sweeps from, and the shoulder the way the
-	// arm will apply it: in the space of the camera's rotation.
+	// The same origin the spring arm sweeps from.
 	const FVector Origin = Boom.GetComponentLocation() + Boom.TargetOffset;
-
-	const FVector Shoulder = FRotationMatrix(Boom.GetTargetRotation()).TransformVector(ShoulderOffset);
-
-	if (Shoulder.IsNearlyZero())
-	{
-		return 1.0f;
-	}
 
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(CoverShoulderProbe), false, GetOwner());
 
-	FHitResult Hit;
+	const float Least = FMath::Min(Boom.ProbeSize, ShoulderClearanceRadius);
 
-	if (!World->SweepSingleByChannel(Hit, Origin, Origin + Shoulder, FQuat::Identity, Boom.ProbeChannel,
-		FCollisionShape::MakeSphere(ShoulderClearanceRadius), Params))
+	const float MinStep = (ShoulderClearanceRadius - Least) / ClearanceSteps;
+
+	float Radius = ShoulderClearanceRadius;
+
+	for (int32 Step = 0; Step <= ClearanceSteps; ++Step)
 	{
-		return 1.0f;
+		FHitResult Hit;
+
+		if (!World->SweepSingleByChannel(Hit, Origin, Origin + Shoulder, FQuat::Identity, Boom.ProbeChannel,
+			FCollisionShape::MakeSphere(Radius), Params))
+		{
+			return 1.0f;
+		}
+
+		if (!Hit.bStartPenetrating)
+		{
+			return static_cast<float>(Hit.Time);
+		}
+
+		if (!bFitRoom || Radius <= Least)
+		{
+			break;
+		}
+
+		Radius = CoverRules::FitClearance(Radius, Hit.PenetrationDepth + ClearanceMargin, MinStep, Least);
 	}
 
-	return Hit.bStartPenetrating ? 0.0f : static_cast<float>(Hit.Time);
+	return 0.0f;
 }
 
 void UExcursionCoverComponent::RestoreCameraNow()
@@ -1837,6 +1918,8 @@ void UExcursionCoverComponent::RestoreCameraNow()
 	if (USpringArmComponent* Boom = GetBoom())
 	{
 		Boom->SocketOffset = BaseSocketOffset;
+
+		Boom->TargetOffset = BaseTargetOffset;
 	}
 }
 

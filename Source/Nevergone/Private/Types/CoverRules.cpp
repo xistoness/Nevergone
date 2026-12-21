@@ -233,6 +233,18 @@ float CoverRules::NextShoulderFraction(float Current, float Free, float DeltaTim
 	return FMath::Min(Target, Current + FMath::Max(0.0f, DeltaTime) * FMath::Max(0.0f, Speed));
 }
 
+FVector CoverRules::CameraShift(const FVector& Normal, const FVector& CameraRight, float Along, float Up)
+{
+	const FVector Tangent = SlideTangent(Normal);
+
+	return Tangent * (Along * FMath::Abs(FVector::DotProduct(Tangent, CameraRight))) + FVector(0.0, 0.0, Up);
+}
+
+float CoverRules::FitClearance(float Radius, float Penetration, float MinStep, float Least)
+{
+	return FMath::Max(Least, Radius - FMath::Max(Penetration, MinStep));
+}
+
 bool CoverRules::IsPressedAgainst(bool bSolid, float SpeedInto, float MaxSpeed, float Distance, float MaxDistance)
 {
 	return bSolid ? SpeedInto <= MaxSpeed : Distance <= MaxDistance;

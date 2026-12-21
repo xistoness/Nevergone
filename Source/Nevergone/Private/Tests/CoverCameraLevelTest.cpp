@@ -1,0 +1,450 @@
+// Copyright Xyzto Works
+
+#include "Misc/AutomationTest.h"
+#include "Tests/AutomationCommon.h"
+
+#include "Tests/SmokeSaveSlot.h"
+
+#include "ActorComponents/ExcursionCoverComponent.h"
+#include "Camera/CameraTypes.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Characters/CharacterBase.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "Types/CoverRules.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+namespace NevergoneCoverCamera
+{
+	// A stage of its own, high above the level so nothing there is in the way.
+	const FVector Stage(0.0, 0.0, 20000.0);
+
+	constexpr float WallHalfLength = 400.0f;
+
+	constexpr float HighWall = 300.0f;
+
+	constexpr float LowWall = 110.0f;
+
+	// The gap left between the wall and the capsule: pressed against it.
+	constexpr float Gap = 1.0f;
+
+	// Long enough for the camera to blend.
+	constexpr double SettleSeconds = 1.2;
+
+	// How near an edge the survivor can enter: from there it goes on to the edge.
+	constexpr float EntryAlong = 340.0f;
+
+	// The front of both walls faces -X, so the survivor's right is -Y.
+	const FVector Normal(-1.0, 0.0, 0.0);
+
+	// The camera never moves faster than this, nor may a frame be judged by less
+	// than MinJump: anything beyond is a pop. The blends start at ~500 cm/s.
+	constexpr double MaxCameraSpeed = 900.0;
+
+	constexpr double MinJump = 8.0;
+
+	// One spot against a wall and what the camera must do there.
+	struct FCase
+	{
+		const TCHAR* Name;
+
+		bool bLow = false;
+
+		// Where along the wall, to the survivor's right from its middle.
+		float Along = 0.0f;
+
+		// The camera's yaw and pitch, 0 looking straight at the wall.
+		float Yaw = 0.0f;
+
+		float Pitch = -10.0f;
+
+		bool bPeek = false;
+
+		// How far along the wall the camera must be from the survivor.
+		float MinSide = 0.0f;
+
+		float MaxSide = 0.0f;
+
+		// Leave the cover at the end, still beside the wall, and look at that too.
+		bool bLeave = false;
+	};
+
+	const TArray<FCase>& GetCases()
+	{
+		// The edges are at 400. By default the side is 50 and the peek goes 50
+		// past the edge.
+		// Looking aside the arm (100) swings the camera along the wall too.
+		static const TArray<FCase> Cases = {
+			{ TEXT("Middle of high cover"), false, 0.0f, 0.0f, -10.0f, false, -3.0f, 3.0f, true },
+			{ TEXT("Middle of high cover, looking aside"), false, 0.0f, 35.0f, -10.0f, false, 50.0f, 63.0f },
+			{ TEXT("Near the right edge"), false, 340.0f, 0.0f, -10.0f, false, -55.0f, -45.0f },
+			{ TEXT("Near the left edge"), false, -340.0f, 0.0f, -10.0f, false, 45.0f, 55.0f },
+			{ TEXT("Peek at the right edge"), false, 390.0f, 0.0f, -10.0f, true, 45.0f, 75.0f },
+			{ TEXT("Peek at the left edge"), false, -390.0f, 0.0f, -10.0f, true, -75.0f, -45.0f },
+			{ TEXT("Peek at the right edge, looking right"), false, 390.0f, -30.0f, -10.0f, true, -15.0f, 25.0f },
+			{ TEXT("Peek at the right edge, looking left"), false, 390.0f, 30.0f, -10.0f, true, 85.0f, 125.0f },
+			{ TEXT("Peek at the left edge, looking right"), false, -390.0f, -30.0f, -10.0f, true, -125.0f, -85.0f },
+			{ TEXT("Peek at the left edge, looking left"), false, -390.0f, 30.0f, -35.0f, true, -25.0f, 15.0f },
+			{ TEXT("Middle of low cover"), true, 0.0f, 0.0f, -10.0f, false, -3.0f, 3.0f },
+			{ TEXT("Peek over low cover"), true, 0.0f, 0.0f, -10.0f, true, -3.0f, 3.0f, true },
+			{ TEXT("Peek over low cover, looking down"), true, 0.0f, 0.0f, -30.0f, true, -3.0f, 3.0f },
+		};
+
+		return Cases;
+	}
+
+	void SpawnBox(UWorld& World, const FVector& Center, const FVector& Size)
+	{
+		UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+
+		AStaticMeshActor* Actor = World.SpawnActor<AStaticMeshActor>(Center, FRotator::ZeroRotator);
+
+		if (!Cube || !Actor)
+		{
+			return;
+		}
+
+		UStaticMeshComponent* Mesh = Actor->GetStaticMeshComponent();
+
+		Mesh->SetMobility(EComponentMobility::Movable);
+
+		Mesh->SetStaticMesh(Cube);
+
+		Actor->SetActorScale3D(Size / 100.0);
+
+		Mesh->SetCollisionProfileName(TEXT("BlockAll"));
+	}
+
+	// Puts the player's own survivor (the Blueprint, with its values) against
+	// a wall, case by case, and reads where the camera ends up.
+	class FCheckCameraCommand : public IAutomationLatentCommand
+	{
+	public:
+		virtual bool Update() override
+		{
+			FAutomationTestBase* Test = FAutomationTestFramework::Get().GetCurrentTest();
+
+			UWorld* World = AutomationCommon::GetAnyGameWorld();
+
+			APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
+
+			ACharacterBase* Survivor = Controller ? Cast<ACharacterBase>(Controller->GetPawn()) : nullptr;
+
+			UExcursionCoverComponent* Cover = Survivor
+				? Survivor->FindComponentByClass<UExcursionCoverComponent>() : nullptr;
+
+			if (!Test || !Cover || !Controller->PlayerCameraManager)
+			{
+				if (Test)
+				{
+					Test->AddError(TEXT("No player survivor with a cover component in the level"));
+				}
+
+				return true;
+			}
+
+			if (!bStageBuilt)
+			{
+				bStageBuilt = true;
+
+				OwnTargetOffset = Survivor->GetCameraBoom()->TargetOffset;
+
+				// Two walls back to back on one floor, 2000 apart.
+				SpawnBox(*World, Stage + FVector(1000.0, 0.0, -50.0), FVector(4000.0, 2000.0, 100.0));
+
+				SpawnBox(*World, GetWallFront(false) + FVector(10.0, 0.0, HighWall * 0.5), FVector(20.0, WallHalfLength * 2.0, HighWall));
+
+				SpawnBox(*World, GetWallFront(true) + FVector(10.0, 0.0, LowWall * 0.5), FVector(20.0, WallHalfLength * 2.0, LowWall));
+			}
+
+			const TArray<FCase>& Cases = GetCases();
+
+			const FCase& Case = Cases[Index];
+
+			WatchForPops(*Test, *World, *Controller, Case);
+
+			switch (Step)
+			{
+			case EStep::Place:
+				Place(*Survivor, *Controller, *Cover, Case);
+
+				Next(EStep::Enter);
+
+				return false;
+
+			case EStep::Enter:
+				// A moment to land on the floor.
+				if (!HasWaited(0.3))
+				{
+					return false;
+				}
+
+				if (!Cover->TryEnterCover(-Normal))
+				{
+					Test->AddError(FString::Printf(TEXT("%s: no cover to enter"), Case.Name));
+
+					return Advance(*Cover);
+				}
+
+				Survivor->SetActorLocation(Survivor->GetActorLocation()
+					+ CoverRules::SlideTangent(Normal) * (Case.Along - GetEntryAlong(Case)));
+
+				Next(EStep::Settle);
+
+				return false;
+
+			case EStep::Settle:
+				if (!HasWaited(SettleSeconds))
+				{
+					return false;
+				}
+
+				HiddenHeight = GetCamera(*Controller).Z;
+
+				if (!Case.bPeek)
+				{
+					Check(*Test, *World, *Survivor, *Controller, *Cover, Case);
+
+					return Finish(*Cover, Case);
+				}
+
+				if (!Cover->BeginPeek())
+				{
+					Test->AddError(FString::Printf(TEXT("%s: the peek did not start"), Case.Name));
+
+					return Advance(*Cover);
+				}
+
+				Next(EStep::Peek);
+
+				return false;
+
+			case EStep::Peek:
+				if (!HasWaited(SettleSeconds))
+				{
+					return false;
+				}
+
+				Check(*Test, *World, *Survivor, *Controller, *Cover, Case);
+
+				return Finish(*Cover, Case);
+
+			case EStep::Leave:
+				if (!HasWaited(SettleSeconds))
+				{
+					return false;
+				}
+
+				Test->TestTrue(FString::Printf(TEXT("%s: the pivot goes back after leaving"), Case.Name),
+					Survivor->GetCameraBoom()->TargetOffset.Equals(OwnTargetOffset, 0.5));
+
+				return Advance(*Cover);
+			}
+
+			return true;
+		}
+
+	private:
+		enum class EStep : uint8 { Place, Enter, Settle, Peek, Leave };
+
+		static FVector GetWallFront(bool bLow)
+		{
+			return Stage + FVector(bLow ? 2000.0 : 0.0, 0.0, 0.0);
+		}
+
+		static float GetEntryAlong(const FCase& Case)
+		{
+			return FMath::Clamp(Case.Along, -EntryAlong, EntryAlong);
+		}
+
+		static FVector GetCamera(const APlayerController& Controller)
+		{
+			return Controller.PlayerCameraManager->GetCameraLocation();
+		}
+
+		bool HasWaited(double Seconds) const
+		{
+			return FPlatformTime::Seconds() - StepStart >= Seconds;
+		}
+
+		void Next(EStep NewStep)
+		{
+			Step = NewStep;
+
+			StepStart = FPlatformTime::Seconds();
+		}
+
+		// The end of a case, or the way out of the cover first.
+		bool Finish(UExcursionCoverComponent& Cover, const FCase& Case)
+		{
+			if (!Case.bLeave)
+			{
+				return Advance(Cover);
+			}
+
+			Cover.ExitCover(ECoverExitReason::Forced);
+
+			Next(EStep::Leave);
+
+			return false;
+		}
+
+		// Every frame from the entry on, the camera must not jump. The test itself
+		// moves the survivor to the edge, and there the entry does not count.
+		void WatchForPops(FAutomationTestBase& Test, const UWorld& World, const APlayerController& Controller, const FCase& Case)
+		{
+			const FVector Camera = GetCamera(Controller);
+
+			const double Seconds = FMath::Max(World.GetDeltaSeconds(), LastSeconds);
+
+			const bool bMovedByTest = Step == EStep::Place || Step == EStep::Enter
+				|| (Step == EStep::Settle && Case.Along != GetEntryAlong(Case));
+
+			const double Jump = FVector::Dist(Camera, LastCamera);
+
+			if (!bMovedByTest && Jump > FMath::Max(MinJump, MaxCameraSpeed * Seconds))
+			{
+				Test.AddError(FString::Printf(TEXT("%s: the camera jumped %.1f cm in a frame of %.3f s (step %d, %.2f s in)"),
+					Case.Name, Jump, Seconds, static_cast<int32>(Step), FPlatformTime::Seconds() - StepStart));
+			}
+
+			LastCamera = Camera;
+
+			LastSeconds = World.GetDeltaSeconds();
+		}
+
+		// On to the next case. True when there is none left.
+		bool Advance(UExcursionCoverComponent& Cover)
+		{
+			Cover.ExitCover(ECoverExitReason::Forced);
+
+			++Index;
+
+			Next(EStep::Place);
+
+			return Index >= GetCases().Num();
+		}
+
+		static void Place(ACharacterBase& Survivor, APlayerController& Controller, UExcursionCoverComponent& Cover,
+			const FCase& Case)
+		{
+			Cover.ExitCover(ECoverExitReason::Forced);
+
+			Survivor.GetCharacterMovement()->StopMovementImmediately();
+
+			const UCapsuleComponent* Capsule = Survivor.GetCapsuleComponent();
+
+			const FVector Spot = GetWallFront(Case.bLow) + Normal * (Capsule->GetScaledCapsuleRadius() + Gap)
+				+ CoverRules::SlideTangent(Normal) * GetEntryAlong(Case)
+				+ FVector(0.0, 0.0, Capsule->GetScaledCapsuleHalfHeight() + 3.0);
+
+			Survivor.SetActorLocationAndRotation(Spot, (-Normal).Rotation(), false, nullptr, ETeleportType::ResetPhysics);
+
+			Controller.SetControlRotation(FRotator(Case.Pitch, Case.Yaw, 0.0));
+		}
+
+		void Check(FAutomationTestBase& Test, const UWorld& World, const ACharacterBase& Survivor,
+			const APlayerController& Controller, const UExcursionCoverComponent& Cover, const FCase& Case) const
+		{
+			const FVector Camera = GetCamera(Controller);
+
+			const double Side = FVector::DotProduct(Camera - Survivor.GetActorLocation(), CoverRules::SlideTangent(Normal));
+
+			Test.AddInfo(FString::Printf(TEXT("%s: camera %.1f cm along the cover, %.1f cm above the floor (%.1f before the peek)"),
+				Case.Name, Side, Camera.Z - Stage.Z, HiddenHeight - Stage.Z));
+
+			Test.TestTrue(FString::Printf(TEXT("%s: still in cover"), Case.Name), Cover.IsInCover());
+
+			Test.TestEqual(FString::Printf(TEXT("%s: peeking"), Case.Name), Cover.IsPeeking(), Case.bPeek);
+
+			Test.TestTrue(FString::Printf(TEXT("%s: camera at %.1f along the cover, expected %.0f to %.0f"),
+				Case.Name, Side, Case.MinSide, Case.MaxSide), Side >= Case.MinSide && Side <= Case.MaxSide);
+
+			// What is in the middle of the screen is past the wall, not on it.
+			if (Case.bPeek)
+			{
+				const FVector View = Controller.PlayerCameraManager->GetCameraRotation().Vector();
+
+				const double ToWall = FVector::DotProduct(GetWallFront(Case.bLow) - Camera, -Normal);
+
+				const FVector Past = Camera + View * ((ToWall + 30.0) / FVector::DotProduct(View, -Normal));
+
+				Test.TestFalse(FString::Printf(TEXT("%s: the wall is in the way of the camera"), Case.Name),
+					World.LineTraceTestByChannel(Camera, Past, ECC_Visibility,
+						FCollisionQueryParams(SCENE_QUERY_STAT(CoverCameraTest), false, &Survivor)));
+			}
+
+			// Peeking over the top is for seeing over it.
+			if (Case.bPeek && Case.bLow)
+			{
+				Test.TestTrue(FString::Printf(TEXT("%s: camera rises"), Case.Name), Camera.Z > HiddenHeight + 30.0);
+
+				Test.TestTrue(FString::Printf(TEXT("%s: camera above the cover"), Case.Name), Camera.Z > Stage.Z + LowWall + 10.0);
+			}
+
+			Test.TestTrue(FString::Printf(TEXT("%s: camera in front of the wall"), Case.Name),
+				FVector::DotProduct(Camera - GetWallFront(Case.bLow), Normal) > 5.0);
+
+			Test.TestFalse(FString::Printf(TEXT("%s: camera inside something"), Case.Name),
+				World.OverlapBlockingTestByChannel(Camera, FQuat::Identity, ECC_Camera, FCollisionShape::MakeSphere(5.0f),
+					FCollisionQueryParams(SCENE_QUERY_STAT(CoverCameraTest), false, &Survivor)));
+		}
+
+		bool bStageBuilt = false;
+
+		int32 Index = 0;
+
+		EStep Step = EStep::Place;
+
+		double StepStart = FPlatformTime::Seconds();
+
+		double HiddenHeight = 0.0;
+
+		// The boom's pivot offset before any cover.
+		FVector OwnTargetOffset = FVector::ZeroVector;
+
+		FVector LastCamera = FVector::ZeroVector;
+
+		double LastSeconds = 0.0;
+	};
+}
+
+// The cover camera with the player's real Blueprint: its arm, its capsule and
+// its camera values, against walls built for the test. The rules alone cannot
+// tell that the walls leave the camera no room.
+// Tests run in alphabetical order, and the name keeps this one after the smoke
+// tests: they leave this level open, and leaving a level logs Errors (the
+// characters trace their own end that way) that would fail them.
+// Meant to run with -game: in the editor the map would load without playing.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCoverCameraLevelTest, "Nevergone.World.CoverCamera",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneCoverCameraLevelTest::RunTest(const FString& Parameters)
+{
+	static const TCHAR* MapName = TEXT("/Game/Blueprints/Level/LevelPrototype/Level_01/Level_01");
+
+	if (!AutomationOpenMap(MapName))
+	{
+		AddError(FString::Printf(TEXT("Could not open %s"), MapName));
+		return false;
+	}
+
+	// The engine's periodic garbage collection may land here, and the characters
+	// trace it as an Error. Nothing to do with the camera.
+	AddExpectedErrorPlain(TEXT("[BaseCharacter]: BeginDestroy"), EAutomationExpectedErrorFlags::Contains, -1);
+
+	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FUseTestSlotCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(3.0f));
+	ADD_LATENT_AUTOMATION_COMMAND(NevergoneCoverCamera::FCheckCameraCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FCleanTestSlotCommand());
+
+	return true;
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS
