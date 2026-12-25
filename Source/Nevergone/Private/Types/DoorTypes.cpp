@@ -220,6 +220,13 @@ bool DoorRules::CanFollowerOperate(EDoorState State)
 		State == EDoorState::Held;
 }
 
+bool DoorRules::IsLeafSolid(EDoorState State, bool bAtRestOpen, bool bWasSolid, bool bOccupied)
+{
+	const bool bOpen = State == EDoorState::Open || State == EDoorState::Broken;
+
+	return bOpen && bAtRestOpen && (bWasSolid || !bOccupied);
+}
+
 bool DoorRules::CanBeBroken(EDoorState State)
 {
 	return State == EDoorState::Latched || State == EDoorState::Held;

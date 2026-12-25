@@ -288,9 +288,9 @@ float CoverRules::FitClearance(float Radius, float Penetration, float MinStep, f
 	return FMath::Max(Least, Radius - FMath::Max(Penetration, MinStep));
 }
 
-bool CoverRules::IsPressedAgainst(bool bSolid, float SpeedInto, float MaxSpeed, float Distance, float MaxDistance)
+bool CoverRules::IsPressedAgainst(float SpeedInto, float MaxSpeed)
 {
-	return bSolid ? SpeedInto <= MaxSpeed : Distance <= MaxDistance;
+	return SpeedInto <= MaxSpeed;
 }
 
 int32 CoverRules::PickSlit(const FVector& Origin, const FVector& Tangent, const TArray<FVector>& Points,

@@ -16,7 +16,15 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/ProjectileMovementComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Kismet/GameplayStaticsTypes.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
+
+namespace
+{
+	// Points of the predicted arc per second.
+	constexpr float PredictionFrequency = 15.0f;
+}
 
 AExcursionThrowable::AExcursionThrowable()
 {
@@ -66,6 +74,52 @@ void AExcursionThrowable::Launch(const FVector& Velocity, UItemDefinition* InIte
 
 	Movement->Velocity = Velocity;
 	Movement->Activate();
+}
+
+bool AExcursionThrowable::PredictFlight(const AActor* InThrower, const FVector& Start, const FVector& Velocity,
+	float MaxSeconds, TArray<FVector>& OutPoints, FHitResult& OutHit)
+{
+	OutPoints.Reset();
+
+	OutHit = FHitResult();
+
+	const UWorld* World = InThrower ? InThrower->GetWorld() : nullptr;
+
+	const USphereComponent* Body = GetDefault<AExcursionThrowable>()->Collision;
+
+	if (!World || !Body)
+	{
+		return false;
+	}
+
+	// The engine's prediction gives the points only: it traces with the default
+	// answers of a channel or by object type, and neither is the flight body's.
+	FPredictProjectilePathParams Params(FlightRadius, Start, Velocity, MaxSeconds);
+	Params.bTraceWithCollision = false;
+	Params.SimFrequency = PredictionFrequency;
+
+	FPredictProjectilePathResult Result;
+
+	UGameplayStatics::PredictProjectilePath(InThrower, Params, Result);
+
+	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(ExcursionThrowablePrediction), false, InThrower);
+
+	const FCollisionResponseParams Responses(Body->GetCollisionResponseToChannels());
+
+	for (const FPredictProjectilePathPointData& Point : Result.PathData)
+	{
+		if (OutPoints.Num() > 0 && World->SweepSingleByChannel(OutHit, OutPoints.Last(), Point.Location, FQuat::Identity,
+			Body->GetCollisionObjectType(), FCollisionShape::MakeSphere(FlightRadius), QueryParams, Responses))
+		{
+			OutPoints.Add(OutHit.Location);
+
+			return true;
+		}
+
+		OutPoints.Add(Point.Location);
+	}
+
+	return false;
 }
 
 bool AExcursionThrowable::CopyPickupLooks(const UItemDefinition* InItem, UStaticMeshComponent* Target, const AActor* LogContext)

@@ -370,7 +370,7 @@ bool FNevergoneDoorCaptureBlockTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Latched door blocks the capture"), DoorRules::DoesDoorBlockCapture(EDoorState::Latched));
 	TestTrue(TEXT("Held door blocks the capture"), DoorRules::DoesDoorBlockCapture(EDoorState::Held));
 	TestTrue(TEXT("Locked door blocks the capture"), DoorRules::DoesDoorBlockCapture(EDoorState::Locked));
-	TestFalse(TEXT("Open door: the leaf hides, but does not block"), DoorRules::DoesDoorBlockCapture(EDoorState::Open));
+	TestFalse(TEXT("Open door: the doorway is free"), DoorRules::DoesDoorBlockCapture(EDoorState::Open));
 	TestFalse(TEXT("Broken door does not block"), DoorRules::DoesDoorBlockCapture(EDoorState::Broken));
 
 	// The default box: 10 thick, 120 wide, 200 tall, in its own frame.
@@ -393,6 +393,30 @@ bool FNevergoneDoorCaptureBlockTest::RunTest(const FString& Parameters)
 
 	TestFalse(TEXT("A point on the plane is on neither side"),
 		DoorRules::DoesSegmentCrossDoorway(FVector(0.0, 0.0, 0.0), FVector(60.0, 0.0, 0.0), Extent));
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneDoorLeafSolidTest, "Nevergone.Excursion.DoorLeafSolid",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneDoorLeafSolidTest::RunTest(const FString& Parameters)
+{
+	using DoorRules::IsLeafSolid;
+
+	TestTrue(TEXT("Open, at rest, nobody inside"), IsLeafSolid(EDoorState::Open, true, false, false));
+	TestTrue(TEXT("Broken, at rest, nobody inside"), IsLeafSolid(EDoorState::Broken, true, false, false));
+
+	TestFalse(TEXT("Still moving"), IsLeafSolid(EDoorState::Open, false, false, false));
+	TestFalse(TEXT("Starts to move again"), IsLeafSolid(EDoorState::Open, false, true, false));
+
+	TestFalse(TEXT("Waits for who is inside"), IsLeafSolid(EDoorState::Open, true, false, true));
+	TestTrue(TEXT("Stays solid once it is"), IsLeafSolid(EDoorState::Open, true, true, true));
+
+	for (const EDoorState Shut : { EDoorState::Locked, EDoorState::Closed, EDoorState::Latched, EDoorState::Held })
+	{
+		TestFalse(TEXT("Shut: the box is what blocks"), IsLeafSolid(Shut, true, true, false));
+	}
 
 	return true;
 }

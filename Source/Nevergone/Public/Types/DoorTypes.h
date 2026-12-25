@@ -190,6 +190,12 @@ namespace DoorRules
 	// +1 when the opener stands in the doorway plane.
 	NEVERGONE_API float ChooseSwingSign(float OpenerSide, const FVector& LeafCentre, float OpenAngleDegrees, const FVector& Axis);
 
+	// Whether the leaf is solid now: for the body, the thrown object, the
+	// capture, the paths and the cover alike. Only open or broken, at rest away
+	// from the doorway, and it does not become solid while somebody alive is
+	// inside it. Once solid it stays so: bOccupied is not asked again.
+	NEVERGONE_API bool IsLeafSolid(EDoorState State, bool bAtRestOpen, bool bWasSolid, bool bOccupied);
+
 	// True when an enemy knocking at the door can break it down: latched, or
 	// held shut by the follower.
 	NEVERGONE_API bool CanBeBroken(EDoorState State);
@@ -199,8 +205,9 @@ namespace DoorRules
 	NEVERGONE_API bool ShouldReleaseHold(float DistanceCm, float RadiusCm);
 
 	// True when the door stands between an enemy and its victim as a wall
-	// for the capture: closed, latched, held or locked. An open or broken
-	// door never blocks it, whatever the leaf hides.
+	// for the capture: closed, latched, held or locked. The doorway of an
+	// open or broken door is free; its solid leaf blocks on its own, as
+	// scenery (CaptureRules).
 	NEVERGONE_API bool DoesDoorBlockCapture(EDoorState State);
 
 	// True when the segment from LocalFrom to LocalTo goes through the

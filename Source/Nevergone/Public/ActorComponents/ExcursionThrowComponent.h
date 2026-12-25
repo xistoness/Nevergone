@@ -74,8 +74,9 @@ enum class EThrowStance : uint8
 // (UExcursionCoverComponent::GetPeekThrowOrigin) instead of the hand, which the
 // cover hides.
 //
-// The arc is predicted against the object types the thrown object collides
-// with, ignoring pawns, so where the landing marker sits is where it lands.
+// The arc is predicted with the body of the thrown object
+// (AExcursionThrowable::PredictFlight), so the landing marker sits where the
+// object first hits.
 // The marker components are created on the first aim, not on every
 // ACharacterBase that carries this component.
 // ---------------------------------------------------------------------------

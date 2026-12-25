@@ -93,10 +93,11 @@ enum class EExplorationSenseChannel : uint8;
 //
 // No capture without a free line (FindCaptureLineBlock): within
 // CatchDistance, a closed, latched or locked door between the enemy and its
-// target (ADoor::FindClosedDoorBetween), or fixed scenery across the line
-// between them (a wall, a door frame), holds the catch. The chase then heads
+// target (ADoor::FindClosedDoorBetween), the solid leaf of an open one
+// (ADoor::FindSolidLeafBetween), or fixed scenery across the line between them
+// (a wall, a door frame), holds the catch. The chase then heads
 // for the target's own spot so its path runs through the door (the enemy
-// opens it, or knocks until it breaks) or around the wall.
+// opens it, or knocks until it breaks) or around the wall or the leaf.
 //
 // Escalation differs per sense: hearing only ever causes Investigate, sight
 // needs TimeToConfirmSeconds of contact (spent in Suspicious, short losses
@@ -251,8 +252,8 @@ private:
 	bool IsKnocking() const;
 
 	// The one place the line between the enemy and Target is judged for a
-	// capture: the closed door rule first, then a trace for fixed scenery
-	// between the two capsule centres (CaptureRules). OutBlocker is the door
+	// capture: the closed door rule first, then the solid leaves, then a trace
+	// for fixed scenery between the two capsule centres (CaptureRules). OutBlocker is the door
 	// or the scenery actor hit, null for a free line (or BSP).
 	ECaptureLineBlock FindCaptureLineBlock(const AActor* Target, const AActor*& OutBlocker) const;
 

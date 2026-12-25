@@ -1481,10 +1481,19 @@ ECaptureLineBlock AExplorationEnemyController::FindCaptureLineBlock(const AActor
 	{
 		OutBlocker = Door;
 
-		return CaptureRules::ResolveLineBlock(/*bClosedDoorBetween=*/true, /*bSceneryBetween=*/false);
+		return CaptureRules::ResolveLineBlock(/*bClosedDoorBetween=*/true, /*bSolidLeafBetween=*/false, /*bSceneryBetween=*/false);
 	}
 
-	// Never the visibility channel: the open leaf blocks it. Noise occlusion
+	// The leaf of an open door blocks no channel the trace below could use, so
+	// it is asked by itself.
+	if (const ADoor* Door = ADoor::FindSolidLeafBetween(World, From, To))
+	{
+		OutBlocker = Door;
+
+		return CaptureRules::ResolveLineBlock(/*bClosedDoorBetween=*/false, /*bSolidLeafBetween=*/true, /*bSceneryBetween=*/false);
+	}
+
+	// Never the visibility channel: a swinging leaf blocks it. Noise occlusion
 	// is blocked by walls and ignored by the leaf, knockable props,
 	// characters and ragdolls. Whatever else still stops the trace without
 	// being scenery (a closed door's box, a body with custom collision) is
@@ -1525,7 +1534,7 @@ ECaptureLineBlock AExplorationEnemyController::FindCaptureLineBlock(const AActor
 		Params.AddIgnoredComponent(HitComponent);
 	}
 
-	return CaptureRules::ResolveLineBlock(/*bClosedDoorBetween=*/false, bSceneryBetween);
+	return CaptureRules::ResolveLineBlock(/*bClosedDoorBetween=*/false, /*bSolidLeafBetween=*/false, bSceneryBetween);
 }
 
 void AExplorationEnemyController::ForgetDoorKnock()

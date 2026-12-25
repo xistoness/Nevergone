@@ -45,9 +45,8 @@ class USpringArmComponent;
 // same push time goes to another cover nearby in that direction, without
 // leaving the stance (which becomes the new cover's).
 //
-// The leaf of an open door is cover too (ADoor::IsLeafCover), on the face
-// away from the doorway. It lets the body through, so there the push counts by
-// distance, and the survivor is moved out of the leaf once in cover.
+// The solid leaf of an open door is cover too (ADoor::IsLeafCover), on the face
+// away from the doorway, entered and left like any other.
 //
 // Peeking (BeginPeek / ReleasePeek / EndPeek, no input here either): out of
 // the side of high cover at its edge, over the top of low cover anywhere, or
@@ -570,12 +569,6 @@ private:
 
 	float GetFloorZ() const;
 
-	// True when the surface in Of is the leaf of a door, which stops nobody.
-	static bool IsLeaf(const FCoverContact& Of);
-
-	// The leaf of a door right in the way of a slide to Direction.
-	bool IsLeafAhead(const FVector& Direction) const;
-
 	// --- Edges and slits ---
 
 	// The point of the surface behind the survivor's centre, on the floor.
@@ -620,9 +613,6 @@ private:
 	// Brings back in a body that sticks out past an edge: it arrived there from
 	// another cover, or the cover got shorter.
 	void SettleInsideEdges();
-
-	// Moves the survivor out of the leaf it leans on.
-	void SettleOffLeaf();
 
 	void TickPeek(float DeltaTime);
 

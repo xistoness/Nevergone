@@ -43,13 +43,20 @@ class NEVERGONE_API AExcursionThrowable : public AActor
 
 public:
 
-	// Radius of the flight body. UExcursionThrowComponent predicts the arc
-	// with the same value, so the landing marker matches the landing.
+	// Radius of the flight body.
 	static constexpr float FlightRadius = 5.0f;
 
 	AExcursionThrowable();
 
 	void Launch(const FVector& Velocity, UItemDefinition* InItem, AActor* InThrower);
+
+	// The way an object thrown from Start with Velocity goes until it first
+	// hits something: swept with the flight body itself, its size and its
+	// answers to every channel, so what does not stop the object does not stop
+	// the prediction either. OutPoints ends at the hit, or after MaxSeconds
+	// when there is none (false).
+	static bool PredictFlight(const AActor* InThrower, const FVector& Start, const FVector& Velocity, float MaxSeconds,
+		TArray<FVector>& OutPoints, FHitResult& OutHit);
 
 	// Gives Target the mesh, placement and materials of the item's pickup
 	// (its WorldActorClass), copied from the class default object. False

@@ -237,10 +237,8 @@ namespace CoverRules
 	inline constexpr float NoEdge = TNumericLimits<float>::Max();
 
 	// Whether the survivor is pressed against the surface, as a push that enters
-	// asks. A solid one stops the body, so it is told by the speed left into it.
-	// One that lets the body through (the leaf of an open door) never stops it:
-	// there it is told by the distance alone.
-	NEVERGONE_API bool IsPressedAgainst(bool bSolid, float SpeedInto, float MaxSpeed, float Distance, float MaxDistance);
+	// asks: the surface stops the body, so it is told by the speed left into it.
+	NEVERGONE_API bool IsPressedAgainst(float SpeedInto, float MaxSpeed);
 
 	// The slit to peek through: the nearest of Points (with a half width each)
 	// within Reach of Origin along Tangent, and within MaxDepth of it across.

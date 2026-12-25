@@ -3,6 +3,8 @@
 
 #include "Characters/CharacterBase.h"
 
+#include "Nevergone.h"
+
 #include "ActorComponents/UnitStatsComponent.h"
 #include "ActorComponents/CharacterModeComponent.h"
 #include "ActorComponents/SaveableComponent.h"
@@ -116,7 +118,7 @@ void ACharacterBase::SetMode(UCharacterModeComponent* NewMode)
 
 void ACharacterBase::PlayDeathVisual_Implementation()
 {
-	UE_LOG(LogTemp, Error, TEXT("[PlayDeathVisual] Called for %s | bIsMoving=%s"),
+	UE_LOG(LogNevergone, Verbose, TEXT("[CharacterBase] PlayDeathVisual: %s | bIsMoving=%s"),
 	*GetNameSafe(this), bIsMovingAlongPath ? TEXT("YES") : TEXT("NO"));
 	
 	// Stop any in-progress grid movement so the corpse does not slide to a waypoint.
@@ -163,19 +165,19 @@ void ACharacterBase::Tick(float DeltaTime)
 
 void ACharacterBase::BeginDestroy()
 {
-	UE_LOG(LogTemp, Error, TEXT("[BaseCharacter]: BeginDestroy -> %s"), *GetNameSafe(this));
+	UE_LOG(LogNevergone, Verbose, TEXT("[CharacterBase] BeginDestroy: %s"), *GetNameSafe(this));
 	Super::BeginDestroy();
 }
 
 void ACharacterBase::Destroyed()
 {
-	UE_LOG(LogTemp, Error, TEXT("[BaseCharacter]: Destroyed -> %s"), *GetNameSafe(this));
+	UE_LOG(LogNevergone, Verbose, TEXT("[CharacterBase] Destroyed: %s"), *GetNameSafe(this));
 	Super::Destroyed();
 }
 
 void ACharacterBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	UE_LOG(LogTemp, Error, TEXT("[BaseCharacter]: EndPlay -> %s | Reason=%d"), *GetNameSafe(this), (int32)EndPlayReason);
+	UE_LOG(LogNevergone, Verbose, TEXT("[CharacterBase] EndPlay: %s | Reason=%d"), *GetNameSafe(this), (int32)EndPlayReason);
 	Super::EndPlay(EndPlayReason);
 }
 

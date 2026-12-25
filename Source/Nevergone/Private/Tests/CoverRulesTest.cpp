@@ -583,12 +583,11 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCoverPressedTest, "Nevergone.Excursio
 bool FNevergoneCoverPressedTest::RunTest(const FString& Parameters)
 {
 	// A wall stops the body: what counts is the speed left into it.
-	TestTrue(TEXT("Stopped by a wall"), CoverRules::IsPressedAgainst(true, 0.0f, 30.0f, 200.0f, 56.0f));
-	TestFalse(TEXT("Walking up to a wall"), CoverRules::IsPressedAgainst(true, 300.0f, 30.0f, 40.0f, 56.0f));
+	TestTrue(TEXT("Stopped by a wall"), CoverRules::IsPressedAgainst(0.0f, 30.0f));
+	TestFalse(TEXT("Walking up to a wall"), CoverRules::IsPressedAgainst(300.0f, 30.0f));
 
-	// A door's leaf does not: what counts is how close it is.
-	TestTrue(TEXT("Against a leaf, walking"), CoverRules::IsPressedAgainst(false, 300.0f, 30.0f, 50.0f, 56.0f));
-	TestFalse(TEXT("Far from a leaf, still"), CoverRules::IsPressedAgainst(false, 0.0f, 30.0f, 90.0f, 56.0f));
+	TestTrue(TEXT("At the limit"), CoverRules::IsPressedAgainst(30.0f, 30.0f));
+	TestTrue(TEXT("Backing off it"), CoverRules::IsPressedAgainst(-50.0f, 30.0f));
 
 	return true;
 }

@@ -758,9 +758,6 @@ namespace NevergoneCoverCamera
 // The cover camera with the player's real Blueprint: its arm, its capsule and
 // its camera values, against walls built for the test. The rules alone cannot
 // tell that the walls leave the camera no room.
-// Tests run in alphabetical order, and the name keeps this one after the smoke
-// tests: they leave this level open, and leaving a level logs Errors (the
-// characters trace their own end that way) that would fail them.
 // Meant to run with -game: in the editor the map would load without playing.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCoverCameraLevelTest, "Nevergone.World.CoverCamera",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
@@ -774,10 +771,6 @@ bool FNevergoneCoverCameraLevelTest::RunTest(const FString& Parameters)
 		AddError(FString::Printf(TEXT("Could not open %s"), MapName));
 		return false;
 	}
-
-	// The engine's periodic garbage collection may land here, and the characters
-	// trace it as an Error. Nothing to do with the camera.
-	AddExpectedErrorPlain(TEXT("[BaseCharacter]: BeginDestroy"), EAutomationExpectedErrorFlags::Contains, -1);
 
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FUseTestSlotCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(3.0f));

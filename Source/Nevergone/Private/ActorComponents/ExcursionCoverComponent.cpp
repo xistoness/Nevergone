@@ -83,9 +83,6 @@ namespace
 
 	constexpr float CurveMinDepth = 8.0f;
 
-	// How hard the survivor walks out of the leaf it leans on, 0 to 1.
-	constexpr float LeafSettleInput = 0.5f;
-
 	// The clearance of the camera, fitted next to a wall: how many sizes are
 	// tried, and how far off the wall the one that fits stays.
 	constexpr int32 ClearanceSteps = 4;
@@ -274,11 +271,10 @@ bool UExcursionCoverComponent::HandleCoverMove(const FVector& Move)
 
 	const FVector Direction = CoverRules::SlideTangent(Contact.Normal) * PushedSide;
 
-	// A leaf in the way does not stop the body, so the slide stops itself.
 	// The body stops before an edge, while all of it is still in the cover.
 	const float Share = CoverRules::SlideShare(GetRoomToward(PushedSide), EdgeSlowDistance, EdgeLeastSlide);
 
-	const bool bCanSlide = Share > 0.0f && !IsLeafAhead(Direction) && CanSlideToward(Direction);
+	const bool bCanSlide = Share > 0.0f && CanSlideToward(Direction);
 
 	const float DeltaTime = GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.0f;
 
@@ -363,21 +359,9 @@ void UExcursionCoverComponent::TickEntry(float DeltaTime, bool bHadInput)
 
 	FCoverContact Found;
 
-	const auto IsPressed = [&]()
-	{
-		const float SpeedInto = CoverRules::SpeedIntoSurface(Character->GetVelocity(), Found.Normal);
-
-		// The leaf of a door does not stop the body, so the push there starts
-		// early by the way it covers meanwhile: whatever the speed, the cover
-		// comes as the body gets to the leaf and not past it.
-		return CoverRules::IsPressedAgainst(!IsLeaf(Found), SpeedInto, EntryMaxSpeed,
-			FVector::DotProduct(Flat(Character->GetActorLocation() - Found.Point), Found.Normal),
-			Capsule->GetScaledCapsuleRadius() + EntryReachMargin + FMath::Max(SpeedInto, 0.0f) * EnterPushSeconds);
-	};
-
 	if (!ProbeSurface(Character->GetActorLocation(), Move, Reach, EProbeChecks::Entry, Found)
 		|| !CoverRules::IsPushingIntoSurface(Move, Found.Normal, MinPushDot)
-		|| !IsPressed())
+		|| !CoverRules::IsPressedAgainst(CoverRules::SpeedIntoSurface(Character->GetVelocity(), Found.Normal), EntryMaxSpeed))
 	{
 		ResetPush();
 
@@ -459,8 +443,6 @@ void UExcursionCoverComponent::TickInCover(float DeltaTime, bool bHadInput)
 
 	if (!bSwitching)
 	{
-		SettleOffLeaf();
-
 		UpdateEdges();
 
 		SettleInsideEdges();
@@ -689,7 +671,7 @@ bool UExcursionCoverComponent::HasSurfaceChanged() const
 	const FTransform Current = Surface->GetComponentTransform();
 
 	// Solid for a pawn, as it had to be to count as cover in the first place.
-	// The leaf of a door never is: it lasts while the door stays open.
+	// The leaf of a door says it itself: a broken one is solid and no cover.
 	const ADoor* Door = Cast<ADoor>(Contact.Actor.Get());
 
 	const bool bStillCover = Door
@@ -1187,56 +1169,6 @@ float UExcursionCoverComponent::GetSightExposure(const FVector& Viewer) const
 // Slide and switch
 // ---------------------------------------------------------------------------
 
-bool UExcursionCoverComponent::IsLeaf(const FCoverContact& Of)
-{
-	const ADoor* Door = Cast<ADoor>(Of.Actor.Get());
-
-	return Door && Door->IsLeaf(Of.Component.Get());
-}
-
-bool UExcursionCoverComponent::IsLeafAhead(const FVector& Direction) const
-{
-	const ACharacter* Character = GetCharacter();
-
-	if (!Character)
-	{
-		return false;
-	}
-
-	const FVector Body = Character->GetActorLocation();
-
-	const FVector Start(Body.X, Body.Y, GetFloorZ() + CrouchedHideHeight);
-
-	FHitResult Hit;
-
-	if (FindFirstOnLine(Start, Start + Direction * Character->GetCapsuleComponent()->GetScaledCapsuleRadius(), &Hit)
-		== EHitRole::Ignore)
-	{
-		return false;
-	}
-
-	const ADoor* Door = Cast<ADoor>(Hit.GetActor());
-
-	return Door && Door->IsLeaf(Hit.GetComponent()) && Hit.GetComponent() != Contact.Component.Get();
-}
-
-void UExcursionCoverComponent::SettleOffLeaf()
-{
-	ACharacter* Character = GetCharacter();
-
-	if (!Character || !IsLeaf(Contact))
-	{
-		return;
-	}
-
-	const double Distance = FVector::DotProduct(Flat(Character->GetActorLocation() - Contact.Point), Contact.Normal);
-
-	if (Distance < Character->GetCapsuleComponent()->GetScaledCapsuleRadius())
-	{
-		Character->AddMovementInput(Contact.Normal, LeafSettleInput);
-	}
-}
-
 float UExcursionCoverComponent::GetRoomToward(float Side) const
 {
 	const float Edge = Side > 0.0f ? RightEdge : LeftEdge;
@@ -1276,8 +1208,7 @@ void UExcursionCoverComponent::SettleInsideEdges()
 {
 	ACharacter* Character = GetCharacter();
 
-	// The leaf of a door has its own place to stand.
-	if (!Character || IsPeeking() || IsLeaf(Contact))
+	if (!Character || IsPeeking())
 	{
 		return;
 	}
@@ -1561,7 +1492,7 @@ UExcursionCoverComponent::EHitRole UExcursionCoverComponent::ClassifyHit(const F
 
 	const UCoverSpotComponent* Spot = UCoverSpotComponent::Find(Actor);
 
-	// Of a door, only the leaf left open is cover, from behind. Any other leaf,
+	// Of a door, only the solid leaf of an open one is cover, from behind. Any other leaf,
 	// and what seals the doorway, is a surface that is not. The interaction
 	// volume around it is nothing at all.
 	if (const ADoor* Door = Cast<ADoor>(Actor))
@@ -1800,7 +1731,7 @@ bool UExcursionCoverComponent::ProbeSurface(const FVector& Origin, const FVector
 		// in one. A switch leaves it to the caller: the survivor stands in cover
 		// next to the doorway, and the wall just past it is still wall. An open
 		// leaf always hangs at the side of its doorway: there it is where the
-		// survivor will stand, once out of the leaf, that must not be in it.
+		// survivor stands, against it, that must not be in it.
 		if (Checks == EProbeChecks::Entry)
 		{
 			bInDoorway = Door

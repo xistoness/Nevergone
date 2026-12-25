@@ -19,8 +19,6 @@
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
-#include "Kismet/GameplayStatics.h"
-#include "Kismet/GameplayStaticsTypes.h"
 
 #define LOCTEXT_NAMESPACE "ExcursionThrow"
 
@@ -287,26 +285,20 @@ void UExcursionThrowComponent::UpdateArc()
 		return;
 	}
 
-	FPredictProjectilePathParams Params(AExcursionThrowable::FlightRadius, Start, Velocity, MaxPredictionSeconds);
-	Params.bTraceWithCollision = true;
-	Params.bTraceWithChannel = false;
-	Params.ObjectTypes.Add(UEngineTypes::ConvertToObjectType(ECC_WorldStatic));
-	Params.ObjectTypes.Add(UEngineTypes::ConvertToObjectType(ECC_WorldDynamic));
-	Params.ActorsToIgnore.Add(GetOwner());
-	Params.SimFrequency = 15.0f;
+	TArray<FVector> Points;
 
-	FPredictProjectilePathResult Result;
+	FHitResult Hit;
 
-	UGameplayStatics::PredictProjectilePath(this, Params, Result);
+	const bool bHits = AExcursionThrowable::PredictFlight(GetOwner(), Start, Velocity, MaxPredictionSeconds, Points, Hit);
 
 	if (ArcMarkers)
 	{
 		TArray<FTransform> Transforms;
-		Transforms.Reserve(Result.PathData.Num());
+		Transforms.Reserve(Points.Num());
 
-		for (const FPredictProjectilePathPointData& Point : Result.PathData)
+		for (const FVector& Point : Points)
 		{
-			Transforms.Add(FTransform(FRotator::ZeroRotator, Point.Location, ArcMarkerScale));
+			Transforms.Add(FTransform(FRotator::ZeroRotator, Point, ArcMarkerScale));
 		}
 
 		ArcMarkers->ClearInstances();
@@ -316,9 +308,7 @@ void UExcursionThrowComponent::UpdateArc()
 
 	if (LandingMarker)
 	{
-		const FHitResult& Hit = Result.HitResult;
-
-		if (Hit.bBlockingHit)
+		if (bHits)
 		{
 			LandingMarker->SetWorldLocationAndRotation(Hit.ImpactPoint,
 				FRotationMatrix::MakeFromZ(Hit.ImpactNormal).Rotator());

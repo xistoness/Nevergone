@@ -2,14 +2,14 @@
 
 #include "Types/CaptureTypes.h"
 
-ECaptureLineBlock CaptureRules::ResolveLineBlock(bool bClosedDoorBetween, bool bSceneryBetween)
+ECaptureLineBlock CaptureRules::ResolveLineBlock(bool bClosedDoorBetween, bool bSolidLeafBetween, bool bSceneryBetween)
 {
 	if (bClosedDoorBetween)
 	{
 		return ECaptureLineBlock::ClosedDoor;
 	}
 
-	return bSceneryBetween ? ECaptureLineBlock::Scenery : ECaptureLineBlock::None;
+	return bSolidLeafBetween || bSceneryBetween ? ECaptureLineBlock::Scenery : ECaptureLineBlock::None;
 }
 
 bool CaptureRules::CanCatch(bool bWithinCatchDistance, ECaptureLineBlock Block)

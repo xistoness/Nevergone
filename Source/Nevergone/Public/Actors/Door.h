@@ -16,6 +16,7 @@ class UStaticMeshComponent;
 class USphereComponent;
 class UBoxComponent;
 class UCoverSpotComponent;
+class UDoorLeafNavComponent;
 class UInteractableComponent;
 class USaveableComponent;
 class UItemDefinition;
@@ -94,36 +95,46 @@ struct FDoorOnPath
 //
 // The leaf swing is C++: DoorMesh yaws OpenAngleDegrees around its pivot
 // (the hinge) over SwingDurationSeconds, always away from whoever opened
-// it. The leaf only answers queries (interact trace, sight): the open leaf
-// is what the player interacts with to close it. BP_OnDoorOpening
+// it. The leaf only answers queries (interact trace, sight, sweeps): the open
+// leaf is what the player interacts with to close it. BP_OnDoorOpening
 // / BP_OnDoorClosing stay as hooks for extra effects, not for the swing.
 // A jolt (closing on somebody, pushing a latched door) is a short offset on
 // top of the swing, JoltAngleDegrees out and back in JoltDurationSeconds,
 // with no collision of its own.
 //
-// Cover: the leaf of a door left open is cover on the face away from the
-// doorway (IsLeafCover), with a slit at the hinge to peek through. Swinging,
-// closed or broken it is not.
+// Solid leaf (IsLeafSolid): at rest open or broken, the leaf blocks bodies and
+// thrown objects, holds a capture and takes its floor away from the paths
+// (UDoorLeafNavComponent). One state feeds all of them, and the cover too.
+// While it swings or jolts it goes through whoever is there and pushes nobody,
+// and it does not become solid until nobody alive is inside it. It never
+// counts for hearing occlusion.
+//
+// Cover: the solid leaf of an open door is cover on the face away from the
+// doorway (IsLeafCover), with a slit at the hinge to peek through. Broken it
+// is not.
 //
 // Every door noise is emitted with the door as its source: the door never
 // counts as a wall for its own noise.
 //
 // Capture: a closed, latched or locked door between an enemy and its victim
-// stops the capture (FindClosedDoorBetween), whatever the leaf hides. The
-// enemy goes through the door first, the way it always does.
+// stops the capture (FindClosedDoorBetween), and the enemy goes through the
+// door first, the way it always does. So does the solid leaf of an open or
+// broken one (FindSolidLeafBetween), which it goes around like a wall.
 //
 // Component layout:
 //   Root (USceneComponent)
 //   ├── DoorMesh          (UStaticMeshComponent — the swinging leaf, QueryOnly)
 //   ├── DoorCollisionBox  (UBoxComponent        — solid blocker, covers the whole doorway)
 //   ├── InteractionSphere (USphereComponent     — QueryOnly trace volume)
-//   └── DoorNavLink       (UNavLinkCustomComponent — not a scene component)
+//   ├── DoorNavLink       (UNavLinkCustomComponent — not a scene component)
+//   └── LeafNavComponent  (UDoorLeafNavComponent   — not a scene component)
 //
 // The box is what seals the doorway: a leaf mesh without collision (or with
 // the wrong one) never lets a pawn through. While closed, the box also blocks
 // enemy sight and counts as a wall for hearing occlusion; while open it has
-// no collision at all; the swung-aside leaf blocks only sight and the
-// interact trace, and the camera while the player hides behind it.
+// no collision at all; the swung-aside leaf blocks sight and the interact
+// trace, bodies and thrown objects once solid, and the camera while the player
+// hides behind it.
 //
 // The SceneComponent root keeps the actor pivot independent from the mesh
 // pivot — the swing rotates DoorMesh around its hinge without dragging the
@@ -211,8 +222,8 @@ public:
 
     // True when this door is closed, latched or locked and the straight line
     // from From to To goes through its doorway. Decided by the door's state
-    // and its box, never by a collision channel: the open leaf blocks sight,
-    // not a capture.
+    // and its box, never by a collision channel. The open leaf is asked apart
+    // (FindSolidLeafBetween).
     bool BlocksCaptureBetween(const FVector& From, const FVector& To) const;
 
     // Every shut door Walker's path to Goal goes through; none when there is
@@ -224,6 +235,10 @@ public:
 
     // The first door in World that BlocksCaptureBetween From and To, or null.
     static ADoor* FindClosedDoorBetween(const UWorld* World, const FVector& From, const FVector& To);
+
+    // The first door in World whose solid leaf the line from From to To goes
+    // through, or null.
+    static ADoor* FindSolidLeafBetween(const UWorld* World, const FVector& From, const FVector& To);
 
     // How long an enemy knocks at the latched door before it breaks.
     float GetBreakSeconds() const { return BreakSeconds; }
@@ -254,12 +269,13 @@ public:
     // noise: it stands for the closed leaf.
     const UBoxComponent* GetCollisionBox() const { return DoorCollisionBox; }
 
-    // The leaf, which lets pawns through: who hides behind it is not stopped
-    // by it.
     bool IsLeaf(const UPrimitiveComponent* Component) const;
 
-    // True while a survivor can hide behind the leaf: the door is open and the
-    // leaf has finished swinging.
+    // True while the leaf stops bodies, thrown objects, captures and paths
+    // (DoorRules::IsLeafSolid).
+    bool IsLeafSolid() const { return bLeafSolid; }
+
+    // True while a survivor can hide behind the leaf: solid, and not broken.
     bool IsLeafCover() const;
 
     // True when a face of the leaf at Point looking along Normal is the one
@@ -393,7 +409,8 @@ protected:
     TObjectPtr<USceneComponent> Root;
 
     // Door leaf, swung by C++. QueryOnly: blocks Visibility and Interactable,
-    // ignores pawns, camera and hearing occlusion; never shapes the navmesh.
+    // pawns and thrown objects only while solid, never the camera nor hearing
+    // occlusion. LeafNavComponent speaks to the navmesh for it.
     // BP subclass assigns the StaticMesh asset (with simple collision), with
     // its pivot on the hinge.
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
@@ -416,6 +433,11 @@ protected:
     // OnConstruction from the box and NavLinkHalfLength.
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
     TObjectPtr<UNavLinkCustomComponent> DoorNavLink;
+
+    // Marks where the leaf opens to on the navmesh, for paths to go around it
+    // while solid. Placed by code. Needs Build Paths like the nav link.
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+    TObjectPtr<UDoorLeafNavComponent> LeafNavComponent;
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
     TObjectPtr<UInteractableComponent> InteractableComponent;
@@ -510,7 +532,8 @@ private:
     //   the interact trace: nothing is left to interact with.
     // - Nav link on unless DoorRules says the door is a wall for AI.
     //
-    // DoorMesh collision is otherwise never touched here: the leaf keeps its own.
+    // DoorMesh collision is otherwise never touched here: the leaf keeps its
+    // own, and UpdateLeafSolid decides when it is solid.
     void ApplyState();
 
     // The box's thickness axis in actor space, flat: what the nav link
@@ -533,6 +556,10 @@ private:
 
     // Puts the slit of the open leaf at its pivot, the hinge.
     void PlaceHingeSlit();
+
+    // Tells the navmesh the two places the leaf can open to: one per swing
+    // direction, +1 first.
+    void PlaceLeafFootprints();
 
     // True in the editor while traces cannot be trusted: the level is still
     // running its load-time construction (physics bodies are created after
@@ -566,6 +593,30 @@ private:
     void StartJolt(float Sign, AActor* JoltInstigator);
 
     void ApplyLeafRotation();
+
+    // Ticking while the leaf moves, waits to become solid, or is held.
+    void UpdateTickEnabled();
+
+    bool IsLeafSwinging() const;
+
+    // At rest away from the closed pose.
+    bool IsLeafAtRestOpen() const;
+
+    // A living pawn's capsule is inside the leaf, where it is now.
+    bool IsLeafOccupied() const;
+
+    // Decides whether the leaf is solid and tells everything that depends on
+    // it. The only place that writes bLeafSolid.
+    void UpdateLeafSolid();
+
+    // Whether the leaf blocks bodies and thrown objects, from bLeafSolid.
+    void ApplyLeafSolidCollision();
+
+    bool bLeafSolid = false;
+
+    // For the log: the leaf is at rest and somebody inside keeps it from
+    // becoming solid.
+    bool bLeafWaiting = false;
 
     // Closed leaf pose, relative to the root.
     FQuat ClosedLeafRotation = FQuat::Identity;

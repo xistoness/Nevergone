@@ -20,6 +20,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineTools/CollisionChannels.h"
+#include "EngineTools/DoorLeafNav.h"
 #include "EngineTools/NavReach.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
@@ -72,13 +73,29 @@ namespace DoorConstants
     static constexpr float MinSwingDurationSeconds = 0.01f;
 }
 
+namespace
+{
+    // Only the capsule counts: character meshes are Pawn objects too and reach
+    // further, so the player closing the door would block himself. The capsule
+    // of the dead has no collision, so a corpse is never here.
+    bool HasPawnCapsule(const TArray<FOverlapResult>& Overlaps)
+    {
+        return Overlaps.ContainsByPredicate([](const FOverlapResult& Overlap)
+        {
+            const APawn* Pawn = Cast<APawn>(Overlap.GetActor());
+
+            return Pawn && Overlap.GetComponent() == Pawn->GetRootComponent();
+        });
+    }
+}
+
 // ===========================================================================
 // Construction
 // ===========================================================================
 
 ADoor::ADoor()
 {
-    // Ticks only while the leaf swings.
+    // Ticks only while the leaf has something to do (UpdateTickEnabled).
     PrimaryActorTick.bCanEverTick = true;
     PrimaryActorTick.bStartWithTickEnabled = false;
 
@@ -90,9 +107,9 @@ ADoor::ADoor()
 
     // The leaf, swung by C++ around its pivot (the hinge). Queries only:
     // it takes the interact trace (the player closes an open door through
-    // the leaf) and blocks sight. It never blocks pawns, the camera or
-    // hearing: a swinging leaf with physics shoves whoever is in its arc,
-    // and the static navmesh cannot route agents around an open one. Closed,
+    // the leaf) and blocks sight, and stops bodies and thrown objects only
+    // at rest open (UpdateLeafSolid): a swinging leaf that blocked would trap
+    // or shove whoever is in its arc. Never the camera nor hearing. Closed,
     // the box does all the blocking for the doorway. Re-applied after the
     // Blueprint and the level apply their saved values (ApplyLeafCollision).
     DoorMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("DoorMesh"));
@@ -135,6 +152,8 @@ ADoor::ADoor()
     // way a path crosses. Ends are placed in OnConstruction.
     DoorNavLink = CreateDefaultSubobject<UNavLinkCustomComponent>(TEXT("DoorNavLink"));
 
+    LeafNavComponent = CreateDefaultSubobject<UDoorLeafNavComponent>(TEXT("LeafNavComponent"));
+
     InteractableComponent = CreateDefaultSubobject<UInteractableComponent>(TEXT("InteractableComponent"));
     SaveableComponent     = CreateDefaultSubobject<USaveableComponent>(TEXT("SaveableComponent"));
     CoverSpotComponent    = CreateDefaultSubobject<UCoverSpotComponent>(TEXT("CoverSpotComponent"));
@@ -162,6 +181,7 @@ void ADoor::OnConstruction(const FTransform& Transform)
     ApplyLeafCollision();
     CaptureClosedLeaf();
     PlaceHingeSlit();
+    PlaceLeafFootprints();
     PlaceNavLinkEnds();
 }
 
@@ -174,6 +194,7 @@ void ADoor::PostInitializeComponents()
     ApplyLeafCollision();
     CaptureClosedLeaf();
     PlaceHingeSlit();
+    PlaceLeafFootprints();
 }
 
 void ADoor::PlaceHingeSlit()
@@ -190,6 +211,35 @@ void ADoor::PlaceHingeSlit()
     CoverSpotComponent->SetSlits({ Hinge });
 }
 
+void ADoor::PlaceLeafFootprints()
+{
+    const UStaticMesh* Mesh = DoorMesh ? DoorMesh->GetStaticMesh() : nullptr;
+
+    if (!LeafNavComponent || !Mesh)
+    {
+        return;
+    }
+
+    const FBoxSphereBounds MeshBounds = Mesh->GetBounds();
+
+    const FVector Scale = DoorMesh->GetRelativeScale3D();
+
+    TArray<FDoorLeafFootprint> Footprints;
+
+    for (const float Sign : { 1.f, -1.f })
+    {
+        const FQuat OpenRotation =
+            FQuat(FVector::UpVector, FMath::DegreesToRadians(Sign * OpenAngleDegrees)) * ClosedLeafRotation;
+
+        FDoorLeafFootprint& Footprint = Footprints.AddDefaulted_GetRef();
+        Footprint.Center = DoorMesh->GetRelativeLocation() + OpenRotation.RotateVector(MeshBounds.Origin * Scale);
+        Footprint.Rotation = OpenRotation;
+        Footprint.Extent = MeshBounds.BoxExtent * Scale.GetAbs() * GetActorScale3D().GetAbs();
+    }
+
+    LeafNavComponent->SetFootprints(Footprints);
+}
+
 bool ADoor::IsLeaf(const UPrimitiveComponent* Component) const
 {
     return Component && Component == DoorMesh;
@@ -197,7 +247,7 @@ bool ADoor::IsLeaf(const UPrimitiveComponent* Component) const
 
 bool ADoor::IsLeafCover() const
 {
-    return CurrentState == EDoorState::Open && FMath::IsNearlyEqual(SwingYaw, TargetSwingYaw);
+    return CurrentState == EDoorState::Open && bLeafSolid;
 }
 
 bool ADoor::IsFacingDoorway(const FVector& Point, const FVector& Normal) const
@@ -229,11 +279,21 @@ void ADoor::Tick(float DeltaSeconds)
 
     ApplyLeafRotation();
 
-    // A held door keeps ticking: the holder may stray.
-    if (!bJolting && FMath::IsNearlyEqual(SwingYaw, TargetSwingYaw) && CurrentState != EDoorState::Held)
-    {
-        SetActorTickEnabled(false);
-    }
+    UpdateLeafSolid();
+
+    UpdateTickEnabled();
+}
+
+bool ADoor::IsLeafSwinging() const
+{
+    return !FMath::IsNearlyEqual(SwingYaw, TargetSwingYaw);
+}
+
+void ADoor::UpdateTickEnabled()
+{
+    // A held door keeps ticking: the holder may stray. So does one whose leaf
+    // waits for somebody to leave.
+    SetActorTickEnabled(bJolting || IsLeafSwinging() || bLeafWaiting || CurrentState == EDoorState::Held);
 }
 
 FVector ADoor::GetDoorwayAxis() const
@@ -432,6 +492,102 @@ void ADoor::ApplyLeafCollision()
     DoorMesh->SetCollisionResponseToAllChannels(ECR_Ignore);
     DoorMesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
     DoorMesh->SetCollisionResponseToChannel(NevergoneCollision::Interactable, ECR_Block);
+
+    ApplyLeafSolidCollision();
+}
+
+void ADoor::ApplyLeafSolidCollision()
+{
+    if (!DoorMesh)
+    {
+        return;
+    }
+
+    const ECollisionResponse Response = bLeafSolid ? ECR_Block : ECR_Ignore;
+
+    // Thrown objects are WorldDynamic (AExcursionThrowable).
+    DoorMesh->SetCollisionResponseToChannel(ECC_Pawn, Response);
+    DoorMesh->SetCollisionResponseToChannel(ECC_WorldDynamic, Response);
+}
+
+bool ADoor::IsLeafAtRestOpen() const
+{
+    return !bJolting && !IsLeafSwinging() && !FMath::IsNearlyZero(SwingYaw);
+}
+
+bool ADoor::IsLeafOccupied() const
+{
+    const UWorld* World = GetWorld();
+
+    const UStaticMesh* Mesh = DoorMesh ? DoorMesh->GetStaticMesh() : nullptr;
+
+    if (!World || !Mesh)
+    {
+        return false;
+    }
+
+    const FBoxSphereBounds MeshBounds = Mesh->GetBounds();
+
+    const FTransform& Leaf = DoorMesh->GetComponentTransform();
+
+    TArray<FOverlapResult> Overlaps;
+
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(DoorLeafOccupancy), false, this);
+
+    World->OverlapMultiByObjectType(
+        Overlaps,
+        Leaf.TransformPosition(MeshBounds.Origin),
+        Leaf.GetRotation(),
+        FCollisionObjectQueryParams(ECC_Pawn),
+        FCollisionShape::MakeBox(MeshBounds.BoxExtent * Leaf.GetScale3D().GetAbs()),
+        Params);
+
+    return HasPawnCapsule(Overlaps);
+}
+
+void ADoor::UpdateLeafSolid()
+{
+    const bool bAtRestOpen = IsLeafAtRestOpen();
+
+    // Asked only when the answer matters: at rest and not solid yet.
+    const bool bOccupied = bAtRestOpen && !bLeafSolid && IsLeafOccupied();
+
+    const bool bSolid = DoorRules::IsLeafSolid(CurrentState, bAtRestOpen, bLeafSolid, bOccupied);
+
+    // Everything but the occupant is there for it.
+    const bool bWaiting = !bSolid && DoorRules::IsLeafSolid(CurrentState, bAtRestOpen, bLeafSolid, /*bOccupied=*/false);
+
+    if (bWaiting && !bLeafWaiting)
+    {
+        UE_LOG(LogTemp, Verbose, TEXT("[Door] '%s' leaf waits for somebody to leave it before becoming solid."),
+            *GetNameSafe(this));
+    }
+
+    bLeafWaiting = bWaiting;
+
+    if (bSolid == bLeafSolid)
+    {
+        return;
+    }
+
+    bLeafSolid = bSolid;
+
+    UE_LOG(LogTemp, Verbose, TEXT("[Door] '%s' leaf %s solid (%s)."),
+        *GetNameSafe(this), bLeafSolid ? TEXT("is now") : TEXT("is no longer"), *UEnum::GetValueAsString(CurrentState));
+
+    ApplyLeafSolidCollision();
+
+    if (LeafNavComponent)
+    {
+        if (bLeafSolid)
+        {
+            LeafNavComponent->BlockFootprint(SwingYaw > 0.f ? 0 : 1);
+        }
+        else
+        {
+            LeafNavComponent->Unblock();
+        }
+    }
 }
 
 void ADoor::CaptureClosedLeaf()
@@ -471,7 +627,9 @@ void ADoor::StartSwing(float NewTargetYaw)
 {
     TargetSwingYaw = NewTargetYaw;
 
-    SetActorTickEnabled(bJolting || !FMath::IsNearlyEqual(SwingYaw, TargetSwingYaw) || CurrentState == EDoorState::Held);
+    UpdateLeafSolid();
+
+    UpdateTickEnabled();
 }
 
 void ADoor::StartJolt(float Sign, AActor* JoltInstigator)
@@ -480,15 +638,14 @@ void ADoor::StartJolt(float Sign, AActor* JoltInstigator)
         *GetName(), *UEnum::GetValueAsString(CurrentState), *GetNameSafe(JoltInstigator),
         JoltAngleDegrees, JoltDurationSeconds);
 
-    // Movement only: the leaf has no collision to push anybody with.
+    // Movement only: the leaf is not solid while it moves.
     JoltSign = Sign >= 0.f ? 1.f : -1.f;
     JoltElapsed = 0.f;
     bJolting = JoltDurationSeconds > 0.f && JoltAngleDegrees > 0.f;
 
-    if (bJolting)
-    {
-        SetActorTickEnabled(true);
-    }
+    UpdateLeafSolid();
+
+    UpdateTickEnabled();
 
     EmitDoorNoise(JoltNoise, TEXT("Jolt"), JoltInstigator);
 }
@@ -556,6 +713,12 @@ void ADoor::EndPlay(const EEndPlayReason::Type EndPlayReason)
     if (CurrentState == EDoorState::Held)
     {
         EndHold(TEXT("the door is gone"));
+    }
+
+    // Nor does its leaf keep the floor.
+    if (LeafNavComponent)
+    {
+        LeafNavComponent->Unblock();
     }
 
     Super::EndPlay(EndPlayReason);
@@ -858,16 +1021,9 @@ bool ADoor::IsDoorwayOccupied() const
         FCollisionShape::MakeBox(DoorCollisionBox->GetScaledBoxExtent()),
         Params);
 
-    for (const FOverlapResult& Overlap : Overlaps)
+    if (HasPawnCapsule(Overlaps))
     {
-        // Only the capsule counts: character meshes are Pawn objects too and
-        // reach further, so the player closing the door would block himself.
-        const APawn* Pawn = Cast<APawn>(Overlap.GetActor());
-
-        if (Pawn && Overlap.GetComponent() == Pawn->GetRootComponent())
-        {
-            return true;
-        }
+        return true;
     }
 
     // An agent already walking the link is in the doorway before it reaches
@@ -992,6 +1148,29 @@ ADoor* ADoor::FindClosedDoorBetween(const UWorld* World, const FVector& From, co
     return nullptr;
 }
 
+ADoor* ADoor::FindSolidLeafBetween(const UWorld* World, const FVector& From, const FVector& To)
+{
+    if (!World)
+    {
+        return nullptr;
+    }
+
+    const FCollisionQueryParams Params(SCENE_QUERY_STAT(DoorLeafBetween), false);
+
+    for (TActorIterator<ADoor> It(World); It; ++It)
+    {
+        FHitResult Hit;
+
+        // Against the leaf alone, whatever it answers to each channel.
+        if (It->bLeafSolid && It->DoorMesh && It->DoorMesh->LineTraceComponent(Hit, From, To, Params))
+        {
+            return *It;
+        }
+    }
+
+    return nullptr;
+}
+
 // ===========================================================================
 // State transitions
 // ===========================================================================
@@ -1099,7 +1278,7 @@ void ADoor::EndHold(const TCHAR* Reason)
     HolderStateHandle.Reset();
     HolderOrderHandle.Reset();
 
-    SetActorTickEnabled(bJolting || !FMath::IsNearlyEqual(SwingYaw, TargetSwingYaw));
+    UpdateTickEnabled();
 }
 
 void ADoor::TickHold()
@@ -1175,6 +1354,7 @@ void ADoor::SetState(EDoorState NewState)
 
     CurrentState = NewState;
     ApplyState();
+    UpdateLeafSolid();
     UpdateWaitingAgents();
 }
 
@@ -1203,7 +1383,7 @@ void ADoor::ApplyState()
 
         case EDoorState::Broken:
             // Nothing left to interact with: it never closes again. The leaf
-            // still blocks sight.
+            // still blocks sight, and becomes solid once at rest.
             DoorCollisionBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
             InteractionSphere->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
@@ -1381,6 +1561,9 @@ void ADoor::ReleaseWaitingAgents()
 
         PathFollowing->FinishUsingCustomLink(DoorNavLink);
         PathFollowing->ResumeMove(Agent.RequestId);
+
+        // The leaf of another door may have become solid on its way meanwhile.
+        UDoorLeafNavComponent::RefreshPath(PathFollowing);
 
         AddCrossingAgent(Agent);
     }
