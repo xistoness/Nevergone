@@ -4,6 +4,7 @@
 #include "Actors/KnockableProp.h"
 
 #include "Nevergone.h"
+#include "ActorComponents/CoverSpotComponent.h"
 #include "Characters/ExcursionSurvivorNPC.h"
 #include "EngineTools/CollisionChannels.h"
 #include "World/ExcursionNoiseSubsystem.h"
@@ -89,10 +90,12 @@ void AKnockableProp::HandleBumpEnd(UPrimitiveComponent* OverlappedComponent, AAc
 	}
 
 	// Leaving is what lets the next approach knock the prop again.
-	if (ArmedByOverlappingSurvivor.IsEmpty())
-	{
-		SetActorTickEnabled(false);
-	}
+	UpdateTickEnabled();
+}
+
+void AKnockableProp::UpdateTickEnabled()
+{
+	SetActorTickEnabled(bToppling || !ArmedByOverlappingSurvivor.IsEmpty());
 }
 
 void AKnockableProp::Tick(float DeltaSeconds)
@@ -100,6 +103,10 @@ void AKnockableProp::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 
 	EvaluateBump();
+
+	TickTopple(DeltaSeconds);
+
+	UpdateTickEnabled();
 }
 
 void AKnockableProp::EvaluateBump()
@@ -125,21 +132,42 @@ void AKnockableProp::EvaluateBump()
 		// frame.
 		It.Value() = false;
 
-		Knock(Survivor);
+		// This approach has already knocked it.
+		if (KnockedBy == Survivor && GetWorld()->GetTimeSeconds() - LastRunnerKnockTime < RunnerKnockIntervalSeconds)
+		{
+			continue;
+		}
+
+		Knock(Survivor, Survivor->GetVelocity().Size2D());
 
 		// One knock per evaluation; a second fast survivor gets the next tick.
 		return;
 	}
-
-	if (ArmedByOverlappingSurvivor.IsEmpty())
-	{
-		SetActorTickEnabled(false);
-	}
 }
 
-void AKnockableProp::Knock(APawn* ByPawn)
+void AKnockableProp::KnockByRunner(APawn* Survivor, float Speed)
+{
+	if (!Survivor || !AExcursionSurvivorNPC::IsSurvivorBody(Survivor))
+	{
+		return;
+	}
+
+	// The bump, or this, has just done it.
+	if (!GetWorld() || GetWorld()->GetTimeSeconds() - LastKnockTime < RunnerKnockIntervalSeconds)
+	{
+		return;
+	}
+
+	LastRunnerKnockTime = GetWorld()->GetTimeSeconds();
+
+	Knock(Survivor, Speed);
+}
+
+void AKnockableProp::Knock(APawn* ByPawn, float Speed)
 {
 	KnockedBy = ByPawn;
+
+	LastKnockTime = GetWorld() ? GetWorld()->GetTimeSeconds() : LastKnockTime;
 
 	if (!bPhysicsEnabled)
 	{
@@ -158,11 +186,67 @@ void AKnockableProp::Knock(APawn* ByPawn)
 		Direction = ByPawn->GetActorForwardVector();
 	}
 
-	PropMesh->AddImpulse(Direction * KnockVelocity, NAME_None, /*bVelChange=*/true);
+	const UCoverSpotComponent* Spot = UCoverSpotComponent::Find(this);
+
+	if (Spot && Spot->CountsAsCover() && !Spot->IsExcluded())
+	{
+		StartTopple(Direction);
+	}
+	else
+	{
+		PropMesh->AddImpulse(Direction * KnockVelocity, NAME_None, /*bVelChange=*/true);
+	}
 
 	UE_LOG(LogNevergone, Log,
 		TEXT("[KnockableProp] %s knocked by %s at %.0f cm/s"),
-		*GetNameSafe(this), *GetNameSafe(ByPawn), ByPawn->GetVelocity().Size2D());
+		*GetNameSafe(this), *GetNameSafe(ByPawn), Speed);
+}
+
+void AKnockableProp::StartTopple(const FVector& Direction)
+{
+	const FBoxSphereBounds& Bounds = PropMesh->Bounds;
+
+	// Exact for a round body, close enough for a box.
+	const double Reach = FMath::Sqrt(FMath::Square(Direction.X * Bounds.BoxExtent.X)
+		+ FMath::Square(Direction.Y * Bounds.BoxExtent.Y));
+
+	TopplePivot = Bounds.Origin + Direction * Reach;
+	TopplePivot.Z = Bounds.Origin.Z - Bounds.BoxExtent.Z;
+
+	ToppleDirection = Direction;
+	ToppleElapsed = 0.0f;
+	bToppling = true;
+
+	UpdateTickEnabled();
+}
+
+void AKnockableProp::TickTopple(float DeltaSeconds)
+{
+	if (!bToppling)
+	{
+		return;
+	}
+
+	ToppleElapsed += DeltaSeconds;
+
+	const FVector Arm = PropMesh->GetCenterOfMass() - TopplePivot;
+
+	// Half a turn is always enough; longer, and something holds it up.
+	const bool bHeldUp = ToppleElapsed * ToppleTurnRate > 180.0f;
+
+	if (bHeldUp || FVector::DotProduct(Arm, ToppleDirection) > 0.0)
+	{
+		bToppling = false;
+
+		return;
+	}
+
+	// Every point of the body moves away from the survivor, so it does not
+	// stop the fall.
+	const FVector Turn = FVector::CrossProduct(FVector::UpVector, ToppleDirection) * FMath::DegreesToRadians(ToppleTurnRate);
+
+	PropMesh->SetPhysicsAngularVelocityInRadians(Turn);
+	PropMesh->SetPhysicsLinearVelocity(FVector::CrossProduct(Turn, Arm));
 }
 
 void AKnockableProp::HandlePropHit(UPrimitiveComponent* HitComponent, AActor* OtherActor,

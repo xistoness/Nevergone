@@ -57,7 +57,7 @@ void UAnimNotify_PlaySFX::Notify(
 	}
 	else
 	{
-		Audio->PlaySFXAtLocation(Sound, MeshComp->GetComponentLocation());
+		Audio->PlaySFXAtLocation(Sound, MeshComp->GetComponentLocation(), 1.0f, 1.0f, MeshComp->GetOwner());
 	}
 
 	UE_LOG(LogAnimNotifySFX, Verbose,

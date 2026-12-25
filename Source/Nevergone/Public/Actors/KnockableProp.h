@@ -25,6 +25,9 @@ class UStaticMeshComponent;
 //   After knocking the prop a survivor must leave the trigger and enter it
 //   again to knock it a second time, so standing against it does not kick
 //   it repeatedly. Each survivor is armed separately.
+//   A prop marked as cover (UCoverSpotComponent) is also knocked by a survivor
+//   who runs into it to take cover (KnockByRunner), and is tipped over its edge
+//   instead of pushed.
 //
 // Noise:
 //   Every physics impact is a candidate, filtered by two gates. The impact
@@ -47,6 +50,12 @@ public:
 	AKnockableProp();
 
 	virtual void Tick(float DeltaSeconds) override;
+
+	// Knocks the prop for a survivor who ran into it at Speed, as the bump does.
+	// Does nothing when the prop has just been knocked. For who measures the
+	// arrival itself (UExcursionCoverComponent): a mesh that nearly fills
+	// BumpTrigger stops the body before the bump reads its speed.
+	void KnockByRunner(APawn* Survivor, float Speed);
 
 protected:
 
@@ -73,6 +82,17 @@ protected:
 	// lamp and a light can topple alike.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Knockable", meta = (ClampMin = "0.0"))
 	float KnockVelocity = 150.0f;
+
+	// Only for a prop marked as cover (UCoverSpotComponent): how fast it is
+	// turned over its far edge, in degrees per second. A push only slides
+	// something that wide, or is lost against the survivor.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Knockable", meta = (ClampMin = "1.0"))
+	float ToppleTurnRate = 100.0f;
+
+	// A survivor who runs into it (KnockByRunner) and bumps it within this time
+	// knocks it once, in seconds.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Knockable", meta = (ClampMin = "0.0"))
+	float RunnerKnockIntervalSeconds = 1.0f;
 
 	// Impact strength, in cm/s of velocity change, below which a contact is
 	// silent. Resting on a shelf, sliding and being pushed stay under it.
@@ -102,7 +122,17 @@ private:
 	// fast enough.
 	void EvaluateBump();
 
-	void Knock(APawn* ByPawn);
+	void Knock(APawn* ByPawn, float Speed);
+
+	// Starts turning the body over its far edge, towards Direction (horizontal,
+	// unit).
+	void StartTopple(const FVector& Direction);
+
+	// Keeps it turning until its weight is past the edge; gravity does the rest.
+	void TickTopple(float DeltaSeconds);
+
+	// The tick runs while a survivor is in the trigger or the prop is toppling.
+	void UpdateTickEnabled();
 
 	// Survivors currently inside BumpTrigger, each with whether it can still
 	// knock the prop before leaving. The tick runs while this is not empty.
@@ -115,4 +145,18 @@ private:
 	bool bPhysicsEnabled = false;
 
 	float LastNoiseTime = -BIG_NUMBER;
+
+	float LastKnockTime = -BIG_NUMBER;
+
+	bool bToppling = false;
+
+	FVector ToppleDirection = FVector::ZeroVector;
+
+	// A point on the edge it turns over, in the world.
+	FVector TopplePivot = FVector::ZeroVector;
+
+	float ToppleElapsed = 0.0f;
+
+	// The last knock through KnockByRunner.
+	float LastRunnerKnockTime = -BIG_NUMBER;
 };

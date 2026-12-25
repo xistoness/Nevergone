@@ -119,6 +119,31 @@ bool UExcursionNoiseSubsystem::IsHeardAsPlaceNoise(FName StimulusTag, bool bMade
 	return false;
 }
 
+void UExcursionNoiseSubsystem::PlayNoiseSound(const UNoiseDefinition* Definition, const FVector& Location,
+	AActor* Emitter, const UPhysicalMaterial* Surface) const
+{
+	const UWorld* World = GetWorld();
+
+	USoundBase* Sound = Definition ? Definition->ResolveSound(UPhysicalMaterial::DetermineSurfaceType(Surface)) : nullptr;
+
+	if (!World || !Sound)
+	{
+		return;
+	}
+
+	const UGameInstance* GameInstance = World->GetGameInstance();
+
+	if (UAudioSubsystem* Audio = GameInstance ? GameInstance->GetSubsystem<UAudioSubsystem>() : nullptr)
+	{
+		float VolumeMultiplier = 1.0f;
+		float PitchMultiplier = 1.0f;
+
+		Definition->RollAudioVariation(VolumeMultiplier, PitchMultiplier);
+
+		Audio->PlaySFXAtLocation(Sound, Location, VolumeMultiplier, PitchMultiplier, Emitter);
+	}
+}
+
 void UExcursionNoiseSubsystem::EmitNoise(const UNoiseDefinition* Definition, const FVector& Location,
 	AActor* Instigator, const UPhysicalMaterial* Surface, const AActor* Source)
 {
@@ -148,20 +173,7 @@ void UExcursionNoiseSubsystem::EmitNoise(const UNoiseDefinition* Definition, con
 
 	// --- Audio: what the player hears ---
 
-	if (USoundBase* Sound = Definition->ResolveSound(SurfaceType))
-	{
-		UGameInstance* GameInstance = World->GetGameInstance();
-
-		if (UAudioSubsystem* Audio = GameInstance ? GameInstance->GetSubsystem<UAudioSubsystem>() : nullptr)
-		{
-			float VolumeMultiplier = 1.0f;
-			float PitchMultiplier = 1.0f;
-
-			Definition->RollAudioVariation(VolumeMultiplier, PitchMultiplier);
-
-			Audio->PlaySFXAtLocation(Sound, Location, VolumeMultiplier, PitchMultiplier);
-		}
-	}
+	PlayNoiseSound(Definition, Location, Instigator, Surface);
 
 	// --- AI: what enemies hear ---
 

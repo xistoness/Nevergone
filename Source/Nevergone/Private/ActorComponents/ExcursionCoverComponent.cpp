@@ -6,12 +6,17 @@
 #include "NevergoneCharacter.h"
 #include "Actors/Door.h"
 #include "Actors/ExcursionThrowable.h"
+#include "Actors/KnockableProp.h"
 #include "ActorComponents/CoverSpotComponent.h"
 #include "ActorComponents/ExplorationModeComponent.h"
+#include "Audio/AudioSubsystem.h"
 #include "Characters/CharacterBase.h"
+#include "Data/NoiseDefinition.h"
+#include "World/ExcursionNoiseSubsystem.h"
 
 #include "Components/CapsuleComponent.h"
 #include "Engine/CollisionProfile.h"
+#include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
@@ -121,6 +126,11 @@ void UExcursionCoverComponent::BeginPlay()
 {
 	Super::BeginPlay();
 
+	if (ACharacter* Character = GetCharacter())
+	{
+		Character->OnCharacterMovementUpdated.AddDynamic(this, &UExcursionCoverComponent::HandleMovementUpdated);
+	}
+
 	// The first tick finds out whether the camera has a shoulder offset to keep
 	// out of the walls, and turns the tick off when there is nothing to do.
 	SetComponentTickEnabled(true);
@@ -129,6 +139,11 @@ void UExcursionCoverComponent::BeginPlay()
 void UExcursionCoverComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	ExitCover(ECoverExitReason::Forced);
+
+	if (ACharacter* Character = GetCharacter())
+	{
+		Character->OnCharacterMovementUpdated.RemoveDynamic(this, &UExcursionCoverComponent::HandleMovementUpdated);
+	}
 
 	ReleaseCameraBlocks();
 
@@ -343,6 +358,15 @@ void UExcursionCoverComponent::TickEntry(float DeltaTime, bool bHadInput)
 
 	const FVector Move = PendingMove;
 
+	// What falls does so whatever kind of cover it would make, and on contact,
+	// with no push to wait for.
+	if (TryKnockOver(Move))
+	{
+		ResetPush();
+
+		return;
+	}
+
 	// The stick must be held, and the survivor pressed against something:
 	// walking by a wall is not entering.
 	if (Flat(Move).Size() < MinStickMagnitude)
@@ -359,7 +383,20 @@ void UExcursionCoverComponent::TickEntry(float DeltaTime, bool bHadInput)
 
 	FCoverContact Found;
 
-	if (!ProbeSurface(Character->GetActorLocation(), Move, Reach, EProbeChecks::Entry, Found)
+	EProbeFail Why = EProbeFail::None;
+
+	const bool bFound = ProbeSurface(Character->GetActorLocation(), Move, Reach, EProbeChecks::Entry, Found, &Why);
+
+	if (Why == EProbeFail::Moving && !bMovingLogged)
+	{
+		UE_LOG(LogNevergone, Verbose,
+			TEXT("[ExcursionCoverComponent] %s takes no cover: what it pushes against is still moving"),
+			*GetNameSafe(GetOwner()));
+	}
+
+	bMovingLogged = Why == EProbeFail::Moving;
+
+	if (!bFound
 		|| !CoverRules::IsPushingIntoSurface(Move, Found.Normal, MinPushDot)
 		|| !CoverRules::IsPressedAgainst(CoverRules::SpeedIntoSurface(Character->GetVelocity(), Found.Normal), EntryMaxSpeed))
 	{
@@ -383,7 +420,7 @@ void UExcursionCoverComponent::TickEntry(float DeltaTime, bool bHadInput)
 
 	if (CoverRules::HasPushedLongEnough(PushElapsed, EnterPushSeconds))
 	{
-		EnterCover(Found);
+		EnterContact(Found);
 	}
 }
 
@@ -399,6 +436,9 @@ void UExcursionCoverComponent::TickInCover(float DeltaTime, bool bHadInput)
 
 		return;
 	}
+
+	// The player may have gone to another body.
+	UpdateCoverMix();
 
 	// The mode ended under our feet (battle, death).
 	if (Base && !Base->IsInExplorationMode())
@@ -479,6 +519,11 @@ bool UExcursionCoverComponent::TryEnterCover(const FVector& TowardDirection, flo
 		? MaxDistance
 		: Character->GetCapsuleComponent()->GetScaledCapsuleRadius() + EntryReachMargin;
 
+	if (TryKnockOver(TowardDirection))
+	{
+		return false;
+	}
+
 	FCoverContact Found;
 
 	if (!ProbeSurface(Character->GetActorLocation(), TowardDirection, Reach, EProbeChecks::Entry, Found))
@@ -486,9 +531,178 @@ bool UExcursionCoverComponent::TryEnterCover(const FVector& TowardDirection, flo
 		return false;
 	}
 
-	EnterCover(Found);
+	EnterContact(Found);
 
 	return true;
+}
+
+void UExcursionCoverComponent::HandleMovementUpdated(float DeltaSeconds, FVector OldLocation, FVector OldVelocity)
+{
+	const ACharacter* Character = GetCharacter();
+
+	if (!Character || !GetWorld())
+	{
+		return;
+	}
+
+	// The one before the update too: the surface may have stopped the body in it.
+	ArrivalLog.Add(static_cast<float>(FMath::Max(OldVelocity.Size2D(), Character->GetVelocity().Size2D())),
+		GetWorld()->GetTimeSeconds());
+}
+
+float UExcursionCoverComponent::GetArrivalSpeed() const
+{
+	const UWorld* World = GetWorld();
+
+	const ACharacter* Character = GetCharacter();
+
+	if (!World || !Character)
+	{
+		return 0.0f;
+	}
+
+	// The push takes a while, with the body already stopped.
+	return FMath::Max(static_cast<float>(Character->GetVelocity().Size2D()),
+		ArrivalLog.GetPeak(World->GetTimeSeconds(), PushElapsed + ArrivalMemorySeconds));
+}
+
+AKnockableProp* UExcursionCoverComponent::FindBumpedProp(const FVector& Direction) const
+{
+	// A little thinner than the body, which may already touch it.
+	constexpr float Skin = 2.0f;
+
+	const ACharacter* Character = GetCharacter();
+
+	const UWorld* World = GetWorld();
+
+	const FVector Heading = Flat(Direction).GetSafeNormal();
+
+	if (!Character || !World || Heading.IsNearlyZero())
+	{
+		return nullptr;
+	}
+
+	const FVector Location = Character->GetActorLocation();
+
+	const FVector Start(Location.X, Location.Y, GetFloorZ() + CrouchedHideHeight);
+
+	const float Radius = Character->GetCapsuleComponent()->GetScaledCapsuleRadius() - Skin;
+
+	TArray<FHitResult> Hits;
+
+	World->SweepMultiByObjectType(Hits, Start, Start + Heading * (EntryReachMargin + Skin), FQuat::Identity,
+		MakeCoverObjectParams(), FCollisionShape::MakeSphere(Radius),
+		FCollisionQueryParams(SCENE_QUERY_STAT(CoverBump), false, Character));
+
+	for (const FHitResult& Hit : Hits)
+	{
+		AKnockableProp* Prop = Cast<AKnockableProp>(Hit.GetActor());
+
+		if (Prop && !Hit.bStartPenetrating && ClassifyHit(Hit) == EHitRole::Cover && !IsSurfaceMoving(Hit.GetComponent())
+			&& CoverRules::IsPushingIntoSurface(Heading, Flat(Hit.Normal).GetSafeNormal(), MinPushDot))
+		{
+			return Prop;
+		}
+	}
+
+	return nullptr;
+}
+
+bool UExcursionCoverComponent::TryKnockOver(const FVector& Direction)
+{
+	const ACharacter* Character = GetCharacter();
+
+	const float ArrivalSpeed = GetArrivalSpeed();
+
+	if (!Character || CoverRules::ResolveEntry(ArrivalSpeed, NoisyEntrySpeed, true) != ECoverEntry::Knocks)
+	{
+		return false;
+	}
+
+	AKnockableProp* Prop = FindBumpedProp(Direction);
+
+	if (!Prop)
+	{
+		return false;
+	}
+
+	LastEntry = ECoverEntry::Knocks;
+
+	UE_LOG(LogNevergone, Verbose,
+		TEXT("[ExcursionCoverComponent] %s arrived at %.0f cm/s: %s falls, no cover"),
+		*GetNameSafe(GetOwner()), ArrivalSpeed, *GetNameSafe(Prop));
+
+	Prop->KnockByRunner(Cast<APawn>(GetOwner()), ArrivalSpeed);
+
+	return true;
+}
+
+void UExcursionCoverComponent::EnterContact(const FCoverContact& Found)
+{
+	const float ArrivalSpeed = GetArrivalSpeed();
+
+	LastEntry = CoverRules::ResolveEntry(ArrivalSpeed, NoisyEntrySpeed, false);
+
+	UE_LOG(LogNevergone, Verbose,
+		TEXT("[ExcursionCoverComponent] %s arrived at %.0f cm/s (noisy from %.0f): %s entry"),
+		*GetNameSafe(GetOwner()), ArrivalSpeed, NoisyEntrySpeed,
+		LastEntry == ECoverEntry::Noisy ? TEXT("noisy") : TEXT("silent"));
+
+	EnterCover(Found);
+
+	if (LastEntry == ECoverEntry::Noisy)
+	{
+		EmitEntryNoise();
+	}
+}
+
+void UExcursionCoverComponent::EmitEntryNoise() const
+{
+	if (!CoverEntryNoise)
+	{
+		UE_LOG(LogNevergone, Verbose,
+			TEXT("[ExcursionCoverComponent] %s has no cover entry noise"),
+			*GetNameSafe(GetOwner()));
+
+		return;
+	}
+
+	// The cover is the noise's source: it does not muffle it for an enemy on
+	// the other side.
+	if (UExcursionNoiseSubsystem* Noise = UExcursionNoiseSubsystem::Get(this))
+	{
+		Noise->EmitNoise(CoverEntryNoise, Contact.Point, GetOwner(), nullptr, Contact.Actor.Get());
+
+		UE_LOG(LogNevergone, Verbose,
+			TEXT("[ExcursionCoverComponent] %s emitted entry noise %s against %s"),
+			*GetNameSafe(GetOwner()), *GetNameSafe(CoverEntryNoise), *GetNameSafe(Contact.Actor.Get()));
+	}
+}
+
+void UExcursionCoverComponent::UpdateCoverMix()
+{
+	const bool bWanted = bInCover && IsPlayerCharacter();
+
+	if (bCoverMixOn == bWanted)
+	{
+		return;
+	}
+
+	const UGameInstance* GameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+
+	UAudioSubsystem* Audio = GameInstance ? GameInstance->GetSubsystem<UAudioSubsystem>() : nullptr;
+
+	bCoverMixOn = bWanted;
+
+	if (Audio)
+	{
+		Audio->SetCoverMixActive(bWanted, this);
+
+		UE_LOG(LogNevergone, Verbose,
+			TEXT("[ExcursionCoverComponent] %s cover mix %s"),
+			*GetNameSafe(GetOwner()),
+			Audio->IsCoverMixActive() ? TEXT("on") : bWanted ? TEXT("not available") : TEXT("off"));
+	}
 }
 
 void UExcursionCoverComponent::EnterCover(const FCoverContact& NewContact)
@@ -542,6 +756,8 @@ void UExcursionCoverComponent::EnterCover(const FCoverContact& NewContact)
 	UE_LOG(LogNevergone, Verbose,
 		TEXT("[ExcursionCoverComponent] %s entered %s cover on %s"),
 		*GetNameSafe(GetOwner()), CoverRules::HeightName(Contact.Height), *GetNameSafe(Contact.Actor.Get()));
+
+	UpdateCoverMix();
 }
 
 void UExcursionCoverComponent::ExitCover(ECoverExitReason Reason)
@@ -595,6 +811,8 @@ void UExcursionCoverComponent::ExitCover(ECoverExitReason Reason)
 		CoverRules::ExitReasonName(Reason));
 
 	Contact = FCoverContact();
+
+	UpdateCoverMix();
 }
 
 void UExcursionCoverComponent::SetStanceAfterCover(bool bCrouched)
@@ -1304,7 +1522,7 @@ void UExcursionCoverComponent::TrySwitch(const FVector& Direction)
 	int32 InDoorway = 0;
 
 	// What the probes that found nothing ran into, by EProbeFail.
-	int32 Failed[7] = {};
+	int32 Failed[static_cast<int32>(EProbeFail::Count)] = {};
 
 	const auto Consider = [&](const FCoverContact& Candidate)
 	{
@@ -1386,11 +1604,12 @@ void UExcursionCoverComponent::TrySwitch(const FVector& Direction)
 	if (Picked == INDEX_NONE)
 	{
 		UE_LOG(LogNevergone, Verbose,
-			TEXT("[ExcursionCoverComponent] %s found no cover to switch to from %s: %d probes hit, %d on the same piece too near, %d in a doorway, %d left; refused: %d nothing, %d not cover, %d steep, %d no height, %d too narrow, %d doorway; at %s, normal %s, going %s"),
+			TEXT("[ExcursionCoverComponent] %s found no cover to switch to from %s: %d probes hit, %d on the same piece too near, %d in a doorway, %d left; refused: %d nothing, %d not cover, %d steep, %d no height, %d too narrow, %d doorway, %d moving; at %s, normal %s, going %s"),
 			*GetNameSafe(GetOwner()), *GetNameSafe(Contact.Actor.Get()), Found, TooNear, InDoorway, Candidates.Num(),
 			Failed[static_cast<int32>(EProbeFail::NoSurface)], Failed[static_cast<int32>(EProbeFail::Blocked)],
 			Failed[static_cast<int32>(EProbeFail::Steep)], Failed[static_cast<int32>(EProbeFail::NoHeight)],
 			Failed[static_cast<int32>(EProbeFail::TooNarrow)], Failed[static_cast<int32>(EProbeFail::Doorway)],
+			Failed[static_cast<int32>(EProbeFail::Moving)],
 			*Location.ToCompactString(), *Contact.Normal.ToCompactString(), *Direction.ToCompactString());
 
 		return;
@@ -1401,6 +1620,11 @@ void UExcursionCoverComponent::TrySwitch(const FVector& Direction)
 	SwitchTarget = Candidates[Picked];
 
 	SwitchStandPoint = Points[Picked];
+
+	if (const UPrimitiveComponent* Surface = SwitchTarget.Component.Get())
+	{
+		SwitchTargetTransform = Surface->GetComponentTransform();
+	}
 
 	SwitchElapsed = 0.0f;
 
@@ -1423,7 +1647,14 @@ void UExcursionCoverComponent::TickSwitch(float DeltaTime)
 
 	const FVector ToTarget = Flat(SwitchStandPoint - Character->GetActorLocation());
 
-	if (!SwitchTarget.Component.IsValid() || SwitchElapsed >= SwitchTimeoutSeconds)
+	UPrimitiveComponent* Target = SwitchTarget.Component.Get();
+
+	// Knocked over on the way: it falls, or lies somewhere else.
+	const bool bTargetFell = Target && Target->IsSimulatingPhysics()
+		&& (IsSurfaceMoving(Target) || CoverRules::HasSurfaceMoved(SwitchTargetTransform, Target->GetComponentTransform(),
+			SurfaceMoveTolerance, SurfaceTurnTolerance));
+
+	if (!Target || bTargetFell || SwitchElapsed >= SwitchTimeoutSeconds)
 	{
 		// Could not get there: back to the edge, still in the same cover.
 		bSwitching = false;
@@ -1605,6 +1836,13 @@ bool UExcursionCoverComponent::IsInAnyDoorway(const FVector& Location, float Mar
 	return false;
 }
 
+bool UExcursionCoverComponent::IsSurfaceMoving(UPrimitiveComponent* Component) const
+{
+	return Component && Component->IsSimulatingPhysics()
+		&& (Component->GetPhysicsLinearVelocity().Size() > SettledMaxSpeed
+			|| Component->GetPhysicsAngularVelocityInDegrees().Size() > SettledMaxTurnRate);
+}
+
 bool UExcursionCoverComponent::ProbeSurface(const FVector& Origin, const FVector& Direction, float Reach,
 	EProbeChecks Checks, FCoverContact& OutContact, EProbeFail* OutFail) const
 {
@@ -1676,6 +1914,11 @@ bool UExcursionCoverComponent::ProbeSurface(const FVector& Origin, const FVector
 	if (!Surface)
 	{
 		return Fail(bBlocked ? EProbeFail::Blocked : EProbeFail::NoSurface);
+	}
+
+	if (IsSurfaceMoving(Surface->GetComponent()))
+	{
+		return Fail(EProbeFail::Moving);
 	}
 
 	if (!CoverRules::IsSurfaceUsable(Surface->ImpactNormal, MaxSurfaceNormalZ))

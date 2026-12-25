@@ -20,11 +20,14 @@ class UNoiseDefinition;
 // animation point at a walk footstep, the ones on the run animation at a run
 // footstep. The notify never asks the character how it is moving.
 //
-// Enemy footsteps use the same notify with a definition whose Loudness is 0,
-// so they are heard by the player and ignored by AI.
+// On an exploration enemy the notify plays only the sound, never a noise for
+// the AI, and takes it from the enemy's definition
+// (UExplorationEnemyDefinition::FootstepNoise): Noise is ignored there.
 //
-// In blend spaces set Notify Trigger Mode to Highest Weighted Animation,
-// otherwise every blended animation fires its own footstep.
+// In blend spaces set Notify Trigger Mode to Highest Weighted Animation when
+// more than one animation has footsteps, otherwise each fires its own. When
+// only one has them, set All Animations, so its steps still play while another
+// (an idle) weighs more.
 // ---------------------------------------------------------------------------
 UCLASS(meta = (DisplayName = "Footstep (Nevergone)"))
 class NEVERGONE_API UAnimNotify_Footstep : public UAnimNotify

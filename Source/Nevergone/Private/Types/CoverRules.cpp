@@ -114,6 +114,38 @@ bool CoverRules::CanEnter(ECoverHeight Height, bool bSurfaceUsable, bool bBigEno
 	return Height != ECoverHeight::None && bSurfaceUsable && bBigEnough && !bInDoorway;
 }
 
+ECoverEntry CoverRules::ResolveEntry(float ArrivalSpeed, float NoisySpeed, bool bKnockable)
+{
+	if (ArrivalSpeed < NoisySpeed)
+	{
+		return ECoverEntry::Silent;
+	}
+
+	return bKnockable ? ECoverEntry::Knocks : ECoverEntry::Noisy;
+}
+
+void FCoverArrivalLog::Add(float Speed, double Now)
+{
+	Samples.RemoveAll([Now](const FSample& Sample)
+	{
+		return Now - Sample.Time > LifetimeSeconds;
+	});
+
+	Samples.Add({ Now, Speed });
+}
+
+float FCoverArrivalLog::GetPeak(double Now, double Window) const
+{
+	float Peak = 0.0f;
+
+	for (int32 Index = Samples.Num() - 1; Index >= 0 && Now - Samples[Index].Time <= Window; --Index)
+	{
+		Peak = FMath::Max(Peak, Samples[Index].Speed);
+	}
+
+	return Peak;
+}
+
 float CoverRules::SpeedIntoSurface(const FVector& Velocity, const FVector& Normal)
 {
 	const FVector Flat(Normal.X, Normal.Y, 0.0);

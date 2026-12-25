@@ -2,13 +2,17 @@
 
 #include "Audio/AudioSubsystem.h"
 
+#include "Nevergone.h"
+#include "Characters/ExplorationEnemyCharacter.h"
 #include "GameInstance/GameContextManager.h"
 #include "GameMode/Combat/CombatEventBus.h"
 #include "Characters/CharacterBase.h"
 #include "Localization/NevergoneGameUserSettings.h"
 
+#include "AudioDevice.h"
 #include "Components/AudioComponent.h"
 #include "Kismet/GameplayStatics.h"
+#include "Sound/AudioSettings.h"
 #include "Sound/SoundBase.h"
 #include "Sound/SoundClass.h"
 #include "Sound/SoundMix.h"
@@ -68,6 +72,8 @@ void UAudioSubsystem::Deinitialize()
 	// shutdown cannot trigger a re-apply on a half-torn-down subsystem.
 	FCoreUObjectDelegates::PostLoadMapWithWorld.Remove(PostLoadMapHandle);
 	PostLoadMapHandle.Reset();
+
+	TurnCoverMixOff();
 
 	// Pop the master mix if we pushed it. PopSoundMixModifier is no-op if the
 	// mix was never pushed; we still gate on bMasterMixPushed so the log is accurate.
@@ -223,7 +229,7 @@ void UAudioSubsystem::StopMusic(float FadeOutTime)
 // ---------------------------------------------------------------------------
 
 void UAudioSubsystem::PlaySFXAtLocation(USoundBase* Sound, FVector Location,
-	float VolumeMultiplier, float PitchMultiplier)
+	float VolumeMultiplier, float PitchMultiplier, AActor* Emitter)
 {
 	if (!Sound)
 	{
@@ -234,8 +240,7 @@ void UAudioSubsystem::PlaySFXAtLocation(USoundBase* Sound, FVector Location,
 	UWorld* World = GetGameInstance()->GetWorld();
 	if (!World) { return; }
 
-	UGameplayStatics::PlaySoundAtLocation(World, Sound, Location, VolumeMultiplier, PitchMultiplier,
-		/*StartTime=*/0.0f, ResolveWorldAttenuation(Sound));
+	PlayWorldSound(World, Sound, nullptr, Location, Emitter, VolumeMultiplier, PitchMultiplier);
 }
 
 UAudioComponent* UAudioSubsystem::PlaySFXAttached(USoundBase* Sound, USceneComponent* AttachTo,
@@ -254,9 +259,48 @@ UAudioComponent* UAudioSubsystem::PlaySFXAttached(USoundBase* Sound, USceneCompo
 		return nullptr;
 	}
 
-	return UGameplayStatics::SpawnSoundAttached(Sound, AttachTo, NAME_None, FVector(ForceInit),
-		EAttachLocation::KeepRelativeOffset, /*bStopWhenAttachedToDestroyed=*/false,
-		VolumeMultiplier, PitchMultiplier, /*StartTime=*/0.0f, ResolveWorldAttenuation(Sound));
+	return PlayWorldSound(AttachTo->GetWorld(), Sound, AttachTo, AttachTo->GetComponentLocation(), AttachTo->GetOwner(),
+		VolumeMultiplier, PitchMultiplier);
+}
+
+UAudioComponent* UAudioSubsystem::PlayWorldSound(UWorld* World, USoundBase* Sound, USceneComponent* AttachTo,
+	const FVector& Location, const AActor* Emitter, float VolumeMultiplier, float PitchMultiplier) const
+{
+	if (!World || !World->bAllowAudioPlayback || World->IsNetMode(NM_DedicatedServer))
+	{
+		return nullptr;
+	}
+
+	// What UGameplayStatics::SpawnSoundAtLocation and SpawnSoundAttached do.
+	// They play the component before handing it over, too late for the class.
+	FAudioDevice::FCreateComponentParams Params(World, AttachTo ? AttachTo->GetOwner() : nullptr);
+	Params.SetLocation(Location);
+	Params.bStopWhenOwnerDestroyed = false;
+	Params.AttenuationSettings = ResolveWorldAttenuation(Sound);
+
+	UAudioComponent* Component = FAudioDevice::CreateComponent(Sound, Params);
+
+	if (!Component)
+	{
+		return nullptr;
+	}
+
+	if (AttachTo)
+	{
+		Component->AttachToComponent(AttachTo, FAttachmentTransformRules::KeepRelativeTransform);
+		Component->SetRelativeLocationAndRotation(FVector::ZeroVector, FRotator::ZeroRotator);
+	}
+
+	Component->SoundClassOverride = ResolveWorldSoundClass(Sound, Emitter);
+	Component->SetVolumeMultiplier(VolumeMultiplier);
+	Component->SetPitchMultiplier(PitchMultiplier);
+	Component->bAllowSpatialization = Params.ShouldUseAttenuation();
+	Component->bIsUISound = !World->IsGameWorld();
+	Component->bAutoDestroy = true;
+	Component->SubtitlePriority = Sound->GetSubtitlePriority();
+	Component->Play();
+
+	return Component;
 }
 
 USoundAttenuation* UAudioSubsystem::ResolveWorldAttenuation(const USoundBase* Sound) const
@@ -273,6 +317,109 @@ USoundAttenuation* UAudioSubsystem::PickWorldAttenuation(const USoundBase* Sound
 	}
 
 	return Fallback;
+}
+
+USoundClass* UAudioSubsystem::ResolveWorldSoundClass(const USoundBase* Sound, const AActor* Emitter) const
+{
+	const TObjectPtr<USoundClass>* SFXClass = CategorySoundClasses.Find(ENevergoneAudioCategory::SFX);
+
+	return PickWorldSoundClass(Sound, Cast<AExplorationEnemyCharacter>(Emitter) != nullptr, ZombieSoundClass,
+		SFXClass ? SFXClass->Get() : nullptr, GetDefault<UAudioSettings>()->GetDefaultSoundClass());
+}
+
+USoundClass* UAudioSubsystem::PickWorldSoundClass(const USoundBase* Sound, bool bFromZombie, USoundClass* ZombieClass,
+	USoundClass* SFXClass, const USoundClass* ProjectDefault)
+{
+	if (!Sound)
+	{
+		return nullptr;
+	}
+
+	if (bFromZombie && ZombieClass)
+	{
+		return ZombieClass;
+	}
+
+	const USoundClass* Own = Sound->SoundClassObject;
+
+	return !Own || Own == ProjectDefault ? SFXClass : nullptr;
+}
+
+// ---------------------------------------------------------------------------
+// Cover mix
+// ---------------------------------------------------------------------------
+
+void UAudioSubsystem::TurnCoverMixOff()
+{
+	CoverMixRequester.Reset();
+
+	if (!bCoverMixActive)
+	{
+		return;
+	}
+
+	UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
+
+	if (World && PushedCoverMix)
+	{
+		UGameplayStatics::PopSoundMixModifier(World, PushedCoverMix);
+	}
+
+	PushedCoverMix = nullptr;
+
+	bCoverMixActive = false;
+
+	UE_LOG(LogNevergone, Verbose, TEXT("[AudioSubsystem] Cover mix off"));
+}
+
+void UAudioSubsystem::SetCoverMixActive(bool bActive, const UObject* Requester)
+{
+	if (!bActive)
+	{
+		if (CoverMixRequester == Requester)
+		{
+			TurnCoverMixOff();
+		}
+
+		return;
+	}
+
+	CoverMixRequester = Requester;
+
+	if (bCoverMixActive)
+	{
+		return;
+	}
+
+	// Without the zombie class the mix would lower the zombies too.
+	if (!CoverSoundMix || !ZombieSoundClass)
+	{
+		if (!bWarnedNoCoverMix)
+		{
+			bWarnedNoCoverMix = true;
+
+			UE_LOG(LogNevergone, Warning,
+				TEXT("[AudioSubsystem] CoverSoundMix (%s) or ZombieSoundClass (%s) not set in the game instance; zombies do not stand out in cover"),
+				*GetNameSafe(CoverSoundMix), *GetNameSafe(ZombieSoundClass));
+		}
+
+		return;
+	}
+
+	UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
+
+	if (!World)
+	{
+		return;
+	}
+
+	PushedCoverMix = CoverSoundMix;
+
+	bCoverMixActive = true;
+
+	UGameplayStatics::PushSoundMixModifier(World, PushedCoverMix);
+
+	UE_LOG(LogNevergone, Verbose, TEXT("[AudioSubsystem] Cover mix on: %s"), *GetNameSafe(PushedCoverMix));
 }
 
 // ---------------------------------------------------------------------------
@@ -443,6 +590,9 @@ void UAudioSubsystem::HandlePostLoadMap(UWorld* LoadedWorld)
 	UE_LOG(LogTemp, Log,
 		TEXT("[Audio] HandlePostLoadMap: world='%s' — re-applying volumes now that audio device is up"),
 		*GetNameSafe(LoadedWorld));
+
+	// Nobody is in cover in a level that has just loaded.
+	TurnCoverMixOff();
 
 	// ApplyAllVolumesFromSettings is idempotent and handles the lazy push
 	// (it only pushes if !bMasterMixPushed and the mix is valid). Calling

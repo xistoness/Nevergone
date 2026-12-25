@@ -121,14 +121,18 @@ public:
 	/**
 	 * Plays a one-shot SFX at a world location.
 	 * Use for: attack impacts, ability effects, footsteps.
+	 *
+	 * @param Emitter  Who makes the sound, when known. Picks its sound class
+	 *                 (ResolveWorldSoundClass).
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Audio|SFX")
 	void PlaySFXAtLocation(USoundBase* Sound, FVector Location,
-		float VolumeMultiplier = 1.0f, float PitchMultiplier = 1.0f);
+		float VolumeMultiplier = 1.0f, float PitchMultiplier = 1.0f, AActor* Emitter = nullptr);
 
 	/**
 	 * Plays a one-shot SFX attached to a scene component.
 	 * Use for: character-bound loops, projectiles that follow their owner.
+	 * The owner of the component is the emitter (ResolveWorldSoundClass).
 	 * Returns the playing component (auto-destroyed when it finishes) so the
 	 * caller can stop or pause a loop, or null when nothing played.
 	 */
@@ -146,6 +150,44 @@ public:
 
 	/** The rule behind ResolveWorldAttenuation, pure so it can be tested. */
 	static USoundAttenuation* PickWorldAttenuation(const USoundBase* Sound, USoundAttenuation* Fallback);
+
+	/**
+	 * The sound class a world sound plays with instead of its asset's, or null
+	 * to keep the asset's. An exploration enemy's sounds always take
+	 * ZombieSoundClass, so a new one is never left out of the cover mix. Any
+	 * other sound whose asset has no class of its own takes the SFX category's,
+	 * so it follows the effects volume and the cover mix.
+	 * PlaySFXAtLocation and PlaySFXAttached use it; an actor that plays a world
+	 * sound through its own UAudioComponent applies it too.
+	 */
+	USoundClass* ResolveWorldSoundClass(const USoundBase* Sound, const AActor* Emitter) const;
+
+	/**
+	 * The rule behind ResolveWorldSoundClass, pure so it can be tested.
+	 * ProjectDefault is the class the engine gives to a sound without one: an
+	 * asset that carries it is not saying anything about itself.
+	 */
+	static USoundClass* PickWorldSoundClass(const USoundBase* Sound, bool bFromZombie, USoundClass* ZombieClass,
+		USoundClass* SFXClass, const USoundClass* ProjectDefault);
+
+	// -----------------------------------------------------------------------
+	// Cover mix
+	// -----------------------------------------------------------------------
+
+	/**
+	 * Turns CoverSoundMix on or off: zombies stand out and the other world
+	 * sounds drop while the player is in cover. Its own mix, on top of the one
+	 * that carries the player's volumes. Asking for the state it is in does
+	 * nothing. Without the mix or the zombie class authored it stays off, with
+	 * one Warning per session. A level load turns it off.
+	 *
+	 * @param Requester  Whose cover it is. The last one to turn it on owns it:
+	 *                   another's request to turn it off is ignored, so the order
+	 *                   does not matter when the player changes bodies.
+	 */
+	void SetCoverMixActive(bool bActive, const UObject* Requester);
+
+	bool IsCoverMixActive() const { return bCoverMixActive; }
 
 	// -----------------------------------------------------------------------
 	// SFX API — 2D (no attenuation)
@@ -236,6 +278,14 @@ public:
 	UPROPERTY()
 	TObjectPtr<USoundAttenuation> DefaultWorldAttenuation;
 
+	// Mirrored from UMyGameInstance::ZombieSoundClass.
+	UPROPERTY()
+	TObjectPtr<USoundClass> ZombieSoundClass;
+
+	// Mirrored from UMyGameInstance::CoverSoundMix.
+	UPROPERTY()
+	TObjectPtr<USoundMix> CoverSoundMix;
+
 	UPROPERTY()
 	TObjectPtr<USoundMix> MasterSoundMix;
 
@@ -286,6 +336,15 @@ private:
 	/** Core playback: fades in a track on the persistent music component. */
 	void PlayMusicTrack(USoundBase* Track, float FadeInTime);
 
+	/**
+	 * Creates the component of a world sound, attached to AttachTo or at
+	 * Location when that is null, and plays it. The class and the attenuation
+	 * have to be set before it plays. Null when the engine refuses the sound
+	 * (out of range, no audio device).
+	 */
+	UAudioComponent* PlayWorldSound(UWorld* World, USoundBase* Sound, USceneComponent* AttachTo, const FVector& Location,
+		const AActor* Emitter, float VolumeMultiplier, float PitchMultiplier) const;
+
 	// -----------------------------------------------------------------------
 	// State
 	// -----------------------------------------------------------------------
@@ -327,5 +386,19 @@ private:
 	 * and MasterSoundMix are guaranteed valid) and pop on Deinitialize.
 	 */
 	bool bMasterMixPushed = false;
-	
+
+	/** The mix pushed by SetCoverMixActive: popped by this one, whatever CoverSoundMix is by then. */
+	UPROPERTY()
+	TObjectPtr<USoundMix> PushedCoverMix;
+
+	/** The last one to ask for the mix. */
+	TWeakObjectPtr<const UObject> CoverMixRequester;
+
+	bool bCoverMixActive = false;
+
+	/** Whoever asked for it. */
+	void TurnCoverMixOff();
+
+	/** The missing assets were already reported. */
+	bool bWarnedNoCoverMix = false;
 };

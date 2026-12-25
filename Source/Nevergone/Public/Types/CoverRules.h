@@ -60,6 +60,48 @@ enum class ECoverExitReason : uint8
 	SurfaceMoved,
 };
 
+// How the survivor gets into a cover, by how fast it arrived.
+enum class ECoverEntry : uint8
+{
+	Silent,
+
+	// Ran into it: the entry makes a noise.
+	Noisy,
+
+	// Ran into something that falls: no entry, and the fall is the noise.
+	Knocks,
+};
+
+// ---------------------------------------------------------------------------
+// FCoverArrivalLog
+//
+// How fast a body moved over the last moment. Entering cover takes a push, and
+// by the time it is done the surface has already stopped the body: the speed
+// that counts is the one it came with. Plain struct so it can be tested alone.
+// ---------------------------------------------------------------------------
+struct NEVERGONE_API FCoverArrivalLog
+{
+	// How long a speed is kept, in world seconds.
+	static constexpr double LifetimeSeconds = 1.0;
+
+	void Add(float Speed, double Now);
+
+	// The highest speed in the last Window seconds, 0 when there is none.
+	float GetPeak(double Now, double Window) const;
+
+private:
+
+	struct FSample
+	{
+		double Time = 0.0;
+
+		float Speed = 0.0f;
+	};
+
+	// Oldest first.
+	TArray<FSample> Samples;
+};
+
 // How the survivor peeks out of cover.
 UENUM(BlueprintType)
 enum class ECoverPeekType : uint8
@@ -153,6 +195,10 @@ namespace CoverRules
 	// Whether the survivor can enter. A doorway never is, whatever else is
 	// true: nobody stops there.
 	NEVERGONE_API bool CanEnter(ECoverHeight Height, bool bSurfaceUsable, bool bBigEnough, bool bInDoorway);
+
+	// What an entry at ArrivalSpeed does. Below NoisySpeed it is silent; from
+	// there on it makes a noise, or knocks over a cover that falls.
+	NEVERGONE_API ECoverEntry ResolveEntry(float ArrivalSpeed, float NoisySpeed, bool bKnockable);
 
 	// How fast the survivor moves into the surface, in cm/s: the part of the
 	// velocity against the normal, never negative. Sliding along a wall or

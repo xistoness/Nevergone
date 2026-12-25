@@ -8,6 +8,8 @@
 #include "ExcursionCoverComponent.generated.h"
 
 class ACharacter;
+class AKnockableProp;
+class UNoiseDefinition;
 class UPrimitiveComponent;
 class USpringArmComponent;
 
@@ -37,6 +39,16 @@ class USpringArmComponent;
 // control (the mode ending, a screen, a capture, death). The crouch button
 // does nothing in cover: the stance is the cover's height. Leaving low cover
 // brings back the stance from before it.
+//
+// Entering at a walk or crouched is silent. Arriving at a run (NoisyEntrySpeed,
+// by the speed before the surface stopped the body) makes a noise at the
+// contact point, once per entry; nothing else about the cover makes one. A
+// knockable prop marked as cover falls instead (by its own bump, or else
+// AKnockableProp::KnockByRunner), the survivor stays out, and it is no cover
+// while it moves.
+//
+// While the player (never the follower) is in cover the cover sound mix is on
+// (UAudioSubsystem::SetCoverMixActive): enemies stand out.
 //
 // The stick along the cover slides the survivor through the character
 // movement component, at crouch speed behind low cover and walking speed
@@ -101,8 +113,9 @@ public:
 
 	// Takes cover against the surface in TowardDirection (horizontal, any
 	// length) at once, with no push to wait for. It looks MaxDistance from the
-	// survivor's centre, or just past the capsule when that is zero. False
-	// when there is no valid cover there or the owner is not exploring.
+	// survivor's centre, or just past the capsule when that is zero. The arrival
+	// speed counts as in any entry. False when there is no valid cover there, the
+	// survivor ran into something that falls or the owner is not exploring.
 	bool TryEnterCover(const FVector& TowardDirection, float MaxDistance = 0.0f);
 
 	// Leaves the cover, with the stance and the camera going back. Does
@@ -128,6 +141,9 @@ public:
 	bool IsInCover() const { return bInCover; }
 
 	ECoverHeight GetHeight() const { return bInCover ? Contact.Height : ECoverHeight::None; }
+
+	// How the last entry (or the last one refused by a falling prop) went.
+	ECoverEntry GetLastEntry() const { return LastEntry; }
 
 	// True while the survivor walks to another cover.
 	bool IsSwitching() const { return bInCover && bSwitching; }
@@ -217,6 +233,20 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Enter", meta = (ClampMin = "0.0", Units = "cm"))
 	float EntryReachMargin = 14.0f;
 
+	// The horizontal speed on arrival from which entering makes a noise, or
+	// knocks over a knockable cover. Between walking and sprinting.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Enter", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float NoisyEntrySpeed = 400.0f;
+
+	// How long before the push the arrival speed still counts.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Enter", meta = (ClampMin = "0.0", ClampMax = "0.5", Units = "s"))
+	float ArrivalMemorySeconds = 0.15f;
+
+	// The noise of arriving at a run, tagged Noise.CoverEntry. Empty for a silent
+	// entry.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Enter")
+	TObjectPtr<UNoiseDefinition> CoverEntryNoise = nullptr;
+
 	// --- Detection ---
 
 	// Radius of the sphere that sweeps for the surface.
@@ -253,6 +283,14 @@ protected:
 	// How far around a doorway's box a cover is still not allowed.
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Detection", meta = (ClampMin = "0.0", Units = "cm"))
 	float DoorwayMargin = 30.0f;
+
+	// A physics body moving or turning faster than this is falling or rolling:
+	// no cover until it settles.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Detection", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float SettledMaxSpeed = 10.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Detection", meta = (ClampMin = "0.0", Units = "deg/s"))
+	float SettledMaxTurnRate = 15.0f;
 
 	// --- In cover ---
 
@@ -546,7 +584,7 @@ private:
 	enum class EProbeChecks : uint8 { None, Entry, Switch };
 
 	// Why a probe found no cover, for the log.
-	enum class EProbeFail : uint8 { None, NoSurface, Blocked, Steep, NoHeight, TooNarrow, Doorway };
+	enum class EProbeFail : uint8 { None, NoSurface, Blocked, Steep, NoHeight, TooNarrow, Doorway, Moving, Count };
 
 	// Finds a cover surface from Origin along Direction within Reach. OutFail, when given, says why nothing was found.
 	bool ProbeSurface(const FVector& Origin, const FVector& Direction, float Reach, EProbeChecks Checks,
@@ -590,6 +628,33 @@ private:
 	// The survivor can start a cover now: on the ground, and not busy with an
 	// aim, the tool ring or a screen.
 	bool CanTakeCover() const;
+
+	// The highest horizontal speed since a moment before the push.
+	float GetArrivalSpeed() const;
+
+	// Knocks over the knockable cover the survivor has just run into, going
+	// Direction. False when there is none. Apart from the entry checks: a prop
+	// falls even where it would be too narrow, or too near a door, to hide at.
+	bool TryKnockOver(const FVector& Direction);
+
+	// The knockable cover standing in front of the body, as wide as it is: a
+	// shoulder is enough to bump it. Null when there is none, or it is falling.
+	AKnockableProp* FindBumpedProp(const FVector& Direction) const;
+
+	// Enters Found, with the noise of a run when it was one.
+	void EnterContact(const FCoverContact& Found);
+
+	void EmitEntryNoise() const;
+
+	// A falling or rolling physics body.
+	bool IsSurfaceMoving(UPrimitiveComponent* Component) const;
+
+	// Every movement update of the character, whoever drives it.
+	UFUNCTION()
+	void HandleMovementUpdated(float DeltaSeconds, FVector OldLocation, FVector OldVelocity);
+
+	// Turns the cover sound mix on or off to match the state.
+	void UpdateCoverMix();
 
 	void EnterCover(const FCoverContact& NewContact);
 
@@ -666,6 +731,16 @@ private:
 
 	bool bInCover = false;
 
+	FCoverArrivalLog ArrivalLog;
+
+	ECoverEntry LastEntry = ECoverEntry::Silent;
+
+	// This component turned the cover sound mix on.
+	bool bCoverMixOn = false;
+
+	// For the log: the push meets a prop that still moves.
+	bool bMovingLogged = false;
+
 	FCoverContact Contact;
 
 	// How far the edges of the cover are, refreshed every frame in cover.
@@ -730,6 +805,9 @@ private:
 	FCoverContact SwitchTarget;
 
 	FVector SwitchStandPoint = FVector::ZeroVector;
+
+	// Where the other cover was when picked.
+	FTransform SwitchTargetTransform = FTransform::Identity;
 
 	float SwitchElapsed = 0.0f;
 

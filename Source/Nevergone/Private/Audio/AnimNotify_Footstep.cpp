@@ -5,6 +5,8 @@
 
 #include "Nevergone.h"
 #include "ActorComponents/ExcursionCoverComponent.h"
+#include "Characters/ExplorationEnemyCharacter.h"
+#include "Data/ExplorationEnemyDefinition.h"
 #include "Data/NoiseDefinition.h"
 #include "World/ExcursionNoiseSubsystem.h"
 
@@ -40,7 +42,22 @@ void UAnimNotify_Footstep::Notify(USkeletalMeshComponent* MeshComp, UAnimSequenc
 		return;
 	}
 
-	if (!Noise)
+	const AExplorationEnemyCharacter* Enemy = Cast<AExplorationEnemyCharacter>(Owner);
+
+	const UNoiseDefinition* Step = Noise;
+
+	if (Enemy)
+	{
+		Step = Enemy->GetDefinition() ? Enemy->GetDefinition()->FootstepNoise : nullptr;
+
+		// A type without footsteps, or one frozen by a capture.
+		if (!Step || Enemy->CustomTimeDilation <= 0.0f)
+		{
+			return;
+		}
+	}
+
+	if (!Step)
 	{
 		UE_LOG(LogNevergone, Warning,
 			TEXT("[AnimNotify_Footstep] %s fired a footstep on %s with no Noise assigned"),
@@ -70,7 +87,14 @@ void UAnimNotify_Footstep::Notify(USkeletalMeshComponent* MeshComp, UAnimSequenc
 
 	const UPhysicalMaterial* Surface = bHitGround ? Hit.PhysMaterial.Get() : nullptr;
 
-	NoiseSubsystem->EmitNoise(Noise, NoiseLocation, Owner, Surface);
+	if (Enemy)
+	{
+		NoiseSubsystem->PlayNoiseSound(Step, NoiseLocation, Owner, Surface);
+	}
+	else
+	{
+		NoiseSubsystem->EmitNoise(Step, NoiseLocation, Owner, Surface);
+	}
 }
 
 FString UAnimNotify_Footstep::GetNotifyName_Implementation() const

@@ -78,6 +78,12 @@ void AExcursionDevice::BeginPlay()
 		LoopAudio->SetAttenuationSettings(Audio->ResolveWorldAttenuation(LoopAudio->Sound));
 	}
 
+	// The same for its sound class.
+	if (Audio && !LoopAudio->SoundClassOverride)
+	{
+		LoopAudio->SoundClassOverride = Audio->ResolveWorldSoundClass(LoopAudio->Sound, this);
+	}
+
 	// The placed state, silently: nobody switched it on.
 	bIsOn = bStartOn;
 

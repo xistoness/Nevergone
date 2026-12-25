@@ -68,6 +68,7 @@ UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_Noise_Door)
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_Noise_PropFall)
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_Noise_Distraction)
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_Noise_Panting)
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_Noise_CoverEntry)
 // Place noises: heard whoever made them, they point enemies at a place.
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_Noise_Scream)
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_Noise_DoorKnock)

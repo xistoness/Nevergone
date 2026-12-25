@@ -209,6 +209,22 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Audio|SFX|Defaults")
 	TObjectPtr<USoundAttenuation> DefaultWorldAttenuation;
 
+	/**
+	 * Sound class of everything an exploration enemy emits, whatever its assets
+	 * say. A child of the SFX category's class, so the effects volume still
+	 * applies to it.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Audio|SFX|Defaults")
+	TObjectPtr<USoundClass> ZombieSoundClass;
+
+	/**
+	 * Mix on while the player is in cover: raises ZombieSoundClass and lowers the
+	 * SFX class (without its children). Duration negative, so it lasts until the
+	 * player leaves; its fade times are the transition.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Audio|Mixing")
+	TObjectPtr<USoundMix> CoverSoundMix;
+
 	/** Active Sound Mix used for per-category volume control. */
 	UPROPERTY(EditDefaultsOnly, Category = "Audio|Mixing")
 	TObjectPtr<USoundMix> MasterSoundMix;

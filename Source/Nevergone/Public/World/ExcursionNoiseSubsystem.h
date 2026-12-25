@@ -48,7 +48,8 @@ private:
 // UExcursionNoiseSubsystem
 //
 // The single entry point for gameplay noise. Every noise source (footsteps,
-// doors, props, distraction items) calls EmitNoise; nothing else calls
+// doors, props, distraction items) calls EmitNoise, or PlayNoiseSound for a
+// sound no enemy hears (their own footsteps); nothing else calls
 // ReportNoiseEvent or plays a noise sound on its own.
 //
 // A noise is resolved in three layers:
@@ -95,6 +96,12 @@ public:
 	// object never counts as a wall for its own noise.
 	void EmitNoise(const UNoiseDefinition* Definition, const FVector& Location,
 		AActor* Instigator, const UPhysicalMaterial* Surface = nullptr, const AActor* Source = nullptr);
+
+	// Only the sound of a noise, for the player: nothing reaches AI hearing,
+	// whatever the definition's Loudness. An enemy's footsteps use it. Emitter
+	// is who makes the sound, and picks its sound class.
+	void PlayNoiseSound(const UNoiseDefinition* Definition, const FVector& Location, AActor* Emitter,
+		const UPhysicalMaterial* Surface = nullptr) const;
 
 	// The Source a noise was emitted with, for a listener that heard it
 	// (instigator, stimulus location and tag). Null when it had none.

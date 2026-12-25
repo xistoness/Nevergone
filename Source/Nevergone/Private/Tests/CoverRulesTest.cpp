@@ -592,4 +592,39 @@ bool FNevergoneCoverPressedTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCoverArrivalTest, "Nevergone.Excursion.Cover.Arrival",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneCoverArrivalTest::RunTest(const FString& Parameters)
+{
+	using namespace CoverRules;
+
+	TestTrue(TEXT("Walking into a wall: silent"), ResolveEntry(300.0f, 400.0f, false) == ECoverEntry::Silent);
+	TestTrue(TEXT("Running into a wall: noisy"), ResolveEntry(550.0f, 400.0f, false) == ECoverEntry::Noisy);
+	TestTrue(TEXT("At the limit: noisy"), ResolveEntry(400.0f, 400.0f, false) == ECoverEntry::Noisy);
+
+	TestTrue(TEXT("Walking into a knockable cover: enters it"), ResolveEntry(300.0f, 400.0f, true) == ECoverEntry::Silent);
+	TestTrue(TEXT("Running into a knockable cover: it falls"), ResolveEntry(550.0f, 400.0f, true) == ECoverEntry::Knocks);
+	TestTrue(TEXT("At the limit: it falls, like its own bump"), ResolveEntry(400.0f, 400.0f, true) == ECoverEntry::Knocks);
+
+	// Ran up to the wall, which stopped the body; the push came after.
+	FCoverArrivalLog Log;
+
+	TestEqual(TEXT("Never moved"), Log.GetPeak(0.0, 0.25), 0.0f);
+
+	Log.Add(300.0f, 1.0);
+	Log.Add(550.0f, 1.1);
+	Log.Add(0.0f, 1.2);
+	Log.Add(0.0f, 1.3);
+
+	TestEqual(TEXT("Stopped a moment ago: the arrival counts"), Log.GetPeak(1.3, 0.25), 550.0f);
+	TestEqual(TEXT("Stopped for longer: it does not"), Log.GetPeak(1.4, 0.25), 0.0f);
+
+	Log.Add(120.0f, 3.0);
+
+	TestEqual(TEXT("Old speeds are forgotten"), Log.GetPeak(3.0, 10.0), 120.0f);
+
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

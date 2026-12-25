@@ -283,6 +283,14 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Signals")
 	FExplorationEnemyNoiseSignal BreakSignal;
 
+	// --- Footsteps ---
+
+	// Sound of each step, by surface. Only the player hears it: its Loudness and
+	// tag are ignored, and no other enemy reacts. Played by the footstep
+	// notifies of the enemy's animations. Empty for silent steps.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Footsteps")
+	TObjectPtr<UNoiseDefinition> FootstepNoise = nullptr;
+
 	// --- Doors ---
 
 	// Time between knocks at a latched door. Match it to the knock montage.

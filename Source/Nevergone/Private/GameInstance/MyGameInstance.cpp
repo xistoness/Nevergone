@@ -47,6 +47,8 @@ void UMyGameInstance::Init()
 		Audio->DefaultDeathSFX = DefaultDeathSFX;
 		Audio->DefaultHealSFX  = DefaultHealSFX;
 		Audio->DefaultWorldAttenuation = DefaultWorldAttenuation;
+		Audio->ZombieSoundClass = ZombieSoundClass;
+		Audio->CoverSoundMix = CoverSoundMix;
 		Audio->MasterSoundMix  = MasterSoundMix;
 		Audio->UISoundMap      = UISoundMap;
 
