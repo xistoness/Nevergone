@@ -70,15 +70,25 @@ Tarefa de Análise: só leitura, não cria branch. Responda no Relatório e pass
 1. **Build** sem erros e sem warnings novos.
 2. **Testes de automação**: lógica pura nova ou alterada ganha teste em `Source/Nevergone/Private/Tests/`, com nome começando por `Nevergone.`. Rode todos pela linha de comando, sem abrir a janela do editor.
 3. **Smoke test**: dois testes `Nevergone.Smoke.*`, ambos falham com qualquer `Error` ou `ensure` no log. `BootToLevel01` cobre o boot do jogo, o menu principal e a travessia Novo Jogo → `Level_01` (captura os Errors desde o carregamento do módulo, antes do teste começar; grava só no slot de teste `Automation_Smoke`, apagado no fim, nunca num slot do jogador). `Level01` abre a fase de teste da excursão (hoje `Level_01`) direto e roda alguns segundos.
-4. **Revisão**: um subagente revisa o diff contra o Briefing e o `docs/Conventions.md`. Corrija o que ele apontar antes do Relatório.
+4. **Noite**: tarefa que toca a noite (`Source/Nevergone/*/Night/`, os testes dela, `Scripts/night/`, `Content/Night/`) roda também `bash Scripts/night-check.sh`, que precisa terminar em `NIGHT CHECK: PASS`, e olha os screenshots do `Scripts/shot.sh`: diga o que está feio, escuro, torto ou ilegível.
+5. **Revisão**: um subagente revisa o diff contra o Briefing e o `docs/Conventions.md`. Corrija o que ele apontar antes do Relatório.
+
+## Missão
+
+Quando o Briefing disser "Missão", o Code trabalha sem aprovação de plano e sem parar entre etapas, anota em `docs/night/DECISIONS.md` as escolhas que o Cristopher poderia querer diferentes e só chama no fim. A Missão continua numa branch, e o merge em `main` continua esperando o OK dele.
 
 ## Comandos
 
 Preenchidos na sessão de calibração com a forma exata que funcionou no shell:
 
 - Build: `bash Scripts/build.sh` (alvo `NevergoneEditor Win64 Development`; recusa rodar com o editor aberto; ~25 s incremental, ~3 min completo)
-- Testes: `bash Scripts/test.sh` (todos os `Nevergone.*`, smoke incluído; ~50 s)
+- Testes: `bash Scripts/test.sh` (todos os `Nevergone.*`, smoke e noite incluídos; ~5 min, rode em segundo plano. Os testes da noite precisam de `Content/Night/`, que está fora do Git: num clone novo, recrie os assets antes)
 - Smoke test: `bash Scripts/smoke.sh` (só `Nevergone.Smoke.*`: boot + menu + Level_01, e Level_01 direto)
+- Testes da noite: `bash Scripts/night-test.sh [filtro]` (só `Nevergone.Night.*`).
+- Noite de ponta a ponta: `bash Scripts/night-check.sh` (11 noites aceleradas, sem renderização; ~4 min; JSON e logs em `Saved/Automation/Night/`).
+- Screenshots sem janela: `bash Scripts/shot.sh [mapa] [prefixo]` (câmeras com tag `Shot.<nome>`, PNG em `Saved/Automation/Shots/`). Cenas prontas: `bash Scripts/shot.sh /Game/Night/Maps/L_Night Scene_Siege` (ou `_Grab`, `_Types`, `_Defences`, `_Pose`); `Scene_Night` pede também `-NightScenario=Bot -benchmark -fps=30`.
+- Recriar os assets da noite, nesta ordem: `python Scripts/night/make_sounds.py` (Python normal, com numpy), `bash Scripts/night/run-py.sh build_assets.py`, `bash Scripts/night/run-py.sh build_map.py`. Mudou `NightConfig`: rode o segundo. Mudou o cenário: o terceiro. O segundo apaga mudanças feitas à mão no `DA_Night`.
+- Jogar a noite: `jogar-noite.bat` na raiz (controles em `docs/night/PLAY.md`).
 - Snapshot manual (Kopia, pasta do projeto inteira para o repositório no disco externo `G:`): `powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/kopia-snapshot-manual.ps1`. Inicia a tarefa agendada `Nevergone Kopia Snapshot` (elevada, com VSS), espera o fim e imprime `SNAPSHOT RECORDED` (exit 0), `SKIPPED` (exit 2, repositório inacessível) ou `FAILED` (exit 1). Se pulou por falta do HD, siga em frente: não pare nem peça o HD. A tarefa também roda sozinha quando o HD é conectado e aos domingos às 12:00; log em `C:\Users\Public\kopia-snapshot.log`. Registrar a tarefa de novo exige PowerShell de administrador: `powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/kopia-register-task.ps1`.
 
 Nenhum snapshot do Kopia é obrigatório para concluir tarefa, nem antes de reescrever histórico ou de mexer em campos de data assets, até o Cristopher avisar (por ora o que se mexe são assets free de loja que serão descartados, e os saves também). O Code não roda o snapshot manual por conta própria; o script e o snapshot ao conectar o HD continuam como estão.
@@ -86,6 +96,19 @@ Nenhum snapshot do Kopia é obrigatório para concluir tarefa, nem antes de rees
 Rode-os da raiz do projeto, nessa forma exata (é a que está no allow). Os testes rodam em `UnrealEditor-Cmd.exe -game -nullrhi`, sem janela; exit code ≠ 0 em falha. Log completo em `Saved/Automation/<Tests|Smoke>/run.log`. Não use `-nosound`: sem dispositivo de áudio, a música loga `Error`.
 
 Com o editor aberto e Live Coding ativo, o build externo falha: verifique antes e peça para fechá-lo.
+
+### Ambiente
+
+- Python do editor: roda pelo `run-py.sh`, e o script precisa terminar imprimindo `[night] DONE`. O commandlet não renderiza. O `build_assets.py` loga um `ensure` de decoder `BINKA` ao duplicar a música; não impede o resultado.
+- Git Bash converte `/Game/...` em caminho do Windows: `MSYS2_ARG_CONV_EXCL="*"` antes do executável do Unreal.
+- Screenshots: `-RenderOffscreen` funciona.
+- Noite acelerada: `-nullrhi -benchmark -fps=30`; 10 min de jogo vazio levam ~17 s.
+- A malha do sobrevivente (`Content/Man`) usa o esqueleto UE4, o mesmo das animações do `AnimStarterPack`; as de `Mannequins` são do UE5.
+- O zumbi `zom_3` usa ossos `mixamorig_*`, malha a -85 em Z e -90 de yaw. A malha tem 1 cm até animar: precisa animar sempre, senão pode ficar invisível.
+- O projeto não tem som de tiro: os da noite são sintetizados por script.
+- O `BP_ThirdPersonCharacter` tem uma lanterna própria (`Flashlight`), fortíssima: a noite a apaga em cada pessoa.
+- Os caminhos de navegação são para raio 42: um corpo mais largo enrosca nas quinas.
+- Caminho com espaço em argumento do Unreal precisa de aspas; sem elas, o arquivo vai parar em outro lugar.
 
 ## Logs
 
@@ -104,8 +127,9 @@ Lembre das tarefas manuais dele sem esperar que pergunte:
 ## Limites
 
 - Não editar `Content/`, `Binaries/`, `Intermediate/`, `DerivedDataCache/` e `Saved/` (em `Saved/`, só ler logs; exceção: `Saved/Automation/`, onde os scripts escrevem os relatórios de teste e o `build.log`). `Config/*.ini` só com pedido explícito.
+- `Content/Night/` é a exceção em `Content/`: pode ser criado e alterado, **só por script** (`Scripts/night/`, que precisam recriar tudo do zero). O resto de `Content/` continua proibido: assets existentes podem ser usados e duplicados para `Content/Night/`, nunca alterados nem salvos por cima. `Content/Night/` fica fora do Git, como o resto de `Content/`.
 - Não apagar arquivos sem pedir. Push comum é livre; reescrever histórico, forçar push ou apagar `main` (local ou remota), só com Briefing que peça e confirmação do Cristopher. Apagar a branch da tarefa depois do merge é parte do fluxo.
-- Não abrir o editor nem cookar o jogo.
+- Não abrir a janela do editor nem cookar o jogo. `UnrealEditor-Cmd.exe` pode rodar Python (pelo `run-py.sh`).
 - O editor do UE fica sempre em inglês (`Language=en` e `Locale=en` no `EditorSettings.ini` global); nenhuma tarefa muda o idioma do editor. No PIE, um `PreferredCulture` diferente de `en` troca o idioma do editor.
 
 ## Início de sessão
