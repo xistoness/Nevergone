@@ -1,0 +1,806 @@
+// Copyright Xyzto Works
+
+#include "Night/NightSurvivorComponent.h"
+
+#include "ActorComponents/ExplorationModeComponent.h"
+#include "Characters/CharacterBase.h"
+#include "Night/NightAnim.h"
+#include "Night/NightAudio.h"
+#include "Night/NightBarrier.h"
+#include "Night/NightConfig.h"
+#include "Night/NightDefences.h"
+#include "Night/NightEffects.h"
+#include "Night/NightGameMode.h"
+#include "Night/NightRules.h"
+#include "Night/NightShelter.h"
+#include "Night/NightZombie.h"
+#include "Nevergone.h"
+
+#include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+
+namespace
+{
+	// Share of the walk left while aiming.
+	constexpr float AimPace = 0.62f;
+
+	const FName HandBone(TEXT("hand_r"));
+}
+
+UNightSurvivorComponent::UNightSurvivorComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.TickGroup = TG_PrePhysics;
+}
+
+ACharacterBase* UNightSurvivorComponent::GetBody() const
+{
+	return Cast<ACharacterBase>(GetOwner());
+}
+
+UNightSurvivorAnimInstance* UNightSurvivorComponent::GetAnim() const
+{
+	const ACharacterBase* Body = GetBody();
+
+	return Body ? Cast<UNightSurvivorAnimInstance>(Body->GetMesh()->GetAnimInstance()) : nullptr;
+}
+
+const FNightProfileSpec& UNightSurvivorComponent::GetProfileSpec() const
+{
+	return Config->GetProfile(Profile);
+}
+
+void UNightSurvivorComponent::Setup(ANightGameMode* InMode, ENightProfile InProfile)
+{
+	Mode = InMode;
+	Config = Mode->GetConfig();
+	Profile = InProfile;
+
+	ACharacterBase* Body = GetBody();
+
+	check(Body);
+
+	Exploration = Body->FindComponentByClass<UExplorationModeComponent>();
+
+	Body->EnableExplorationMode();
+
+	UCharacterMovementComponent* Movement = Body->GetCharacterMovement();
+
+	// An ally walks by plain movement input, with nobody possessing it.
+	Movement->bRunPhysicsWithNoController = true;
+
+	// Only a possessed body gets one by itself.
+	Movement->SetDefaultMovementMode();
+
+	USkeletalMeshComponent* Skin = Body->GetMesh();
+
+	if (USkeletalMesh* Mesh = GetProfileSpec().Mesh)
+	{
+		Skin->SetSkeletalMesh(Mesh);
+	}
+
+	if (Config->SurvivorAnim)
+	{
+		Skin->SetAnimInstanceClass(Config->SurvivorAnim);
+	}
+
+	Loaded[static_cast<int32>(ENightWeapon::Pistol)] = Config->Pistol.Magazine;
+
+	// The shotgun starts loaded out of the same depot as every other shell.
+	Loaded[static_cast<int32>(ENightWeapon::Shotgun)] = Mode->TakeShells(NightRules::RoundsToLoad(Config->Shotgun, 0, Mode->GetShells()));
+
+	BuildWeapons();
+}
+
+void UNightSurvivorComponent::BuildWeapons()
+{
+	USkeletalMeshComponent* Skin = GetBody()->GetMesh();
+
+	AActor* Owner = GetOwner();
+
+	auto MakeRoot = [&](const TCHAR* Name)
+	{
+		USceneComponent* Root = NewObject<USceneComponent>(Owner, Name);
+
+		Root->SetupAttachment(Skin, HandBone);
+		Root->RegisterComponent();
+
+		return Root;
+	};
+
+	auto AddPart = [&](USceneComponent* Root, FName Mesh, FName Material, const FTransform& Where)
+	{
+		UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(Owner);
+
+		Part->SetupAttachment(Root);
+		Part->SetStaticMesh(Config->Mesh(Mesh));
+		Part->SetRelativeTransform(Where);
+		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Part->SetCanEverAffectNavigation(false);
+
+		if (!Material.IsNone())
+		{
+			Part->SetMaterial(0, Config->Material(Material));
+		}
+
+		Part->RegisterComponent();
+	};
+
+	// Inside a weapon's root the barrel runs along +X and up is +Z.
+	const FVector Palm(-9.0f, 3.0f, 0.0f);
+
+	PistolRoot = MakeRoot(TEXT("NightPistol"));
+	// Measured on the aiming poses, so that there the barrel looks ahead.
+	PistolRoot->SetRelativeTransform(FTransform(FRotator(5.0f, 168.0f, -3.0f), Palm));
+
+	AddPart(PistolRoot, TEXT("Pistol"), NAME_None, FTransform(FRotator(0.0f, -90.0f, 0.0f), FVector(-4.0f, 0.0f, -2.0f), FVector(0.85f)));
+
+	ShotgunRoot = MakeRoot(TEXT("NightShotgun"));
+	ShotgunRoot->SetRelativeTransform(FTransform(FRotator(2.0f, 159.0f, 9.0f), Palm));
+
+	const FRotator Along(90.0f, 0.0f, 0.0f);
+
+	AddPart(ShotgunRoot, TEXT("Cylinder"), TEXT("GunMetal"), FTransform(Along, FVector(38.0f, 0.0f, 7.0f), FVector(0.028f, 0.028f, 0.62f)));
+	AddPart(ShotgunRoot, TEXT("Cylinder"), TEXT("GunMetal"), FTransform(Along, FVector(33.0f, 0.0f, 3.6f), FVector(0.026f, 0.026f, 0.48f)));
+	AddPart(ShotgunRoot, TEXT("Cube"), TEXT("GunMetal"), FTransform(FRotator::ZeroRotator, FVector(2.0f, 0.0f, 4.5f), FVector(0.22f, 0.042f, 0.085f)));
+	AddPart(ShotgunRoot, TEXT("Cylinder"), TEXT("Wood"), FTransform(Along, FVector(30.0f, 0.0f, 3.4f), FVector(0.046f, 0.052f, 0.17f)));
+	AddPart(ShotgunRoot, TEXT("Cube"), TEXT("Wood"), FTransform(FRotator(12.0f, 0.0f, 0.0f), FVector(-24.0f, 0.0f, 0.5f), FVector(0.3f, 0.038f, 0.1f)));
+
+	// The excursion's own flashlight is made for the dark of a corridor: here
+	// it burnt whoever came to the boards white.
+	TInlineComponentArray<USpotLightComponent*> Lights(Owner);
+
+	for (USpotLightComponent* Light : Lights)
+	{
+		Light->SetIntensity(0.0f);
+	}
+
+	Torch = NewObject<USpotLightComponent>(Owner, TEXT("NightTorch"));
+	Torch->SetupAttachment(Skin);
+	// Even over the distance: a real lamp would burn out whoever is close.
+	Torch->SetIntensityUnits(ELightUnits::Unitless);
+	Torch->SetUseInverseSquaredFalloff(false);
+	Torch->SetLightFalloffExponent(1.5f);
+	Torch->SetIntensity(1.0f);
+	Torch->SetAttenuationRadius(3200.0f);
+	Torch->SetInnerConeAngle(9.0f);
+	Torch->SetOuterConeAngle(24.0f);
+	Torch->SetLightColor(FLinearColor(0.9f, 0.95f, 1.0f));
+	Torch->SetUsingAbsoluteLocation(true);
+	Torch->SetUsingAbsoluteRotation(true);
+	Torch->SetCastShadows(false);
+	Torch->RegisterComponent();
+}
+
+// ---------------------------------------------------------------------------
+// Commands
+// ---------------------------------------------------------------------------
+
+void UNightSurvivorComponent::SetTrigger(bool bHeld)
+{
+	if (!bHeld)
+	{
+		bTriggerFresh = true;
+	}
+
+	bTrigger = bHeld;
+}
+
+void UNightSurvivorComponent::SetAimRay(const FVector& Origin, const FVector& Direction)
+{
+	AimOrigin = Origin;
+	AimDirection = Direction.GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
+}
+
+ENightWeapon UNightSurvivorComponent::GetWeapon() const
+{
+	return Mounted ? ENightWeapon::Turret : Carried;
+}
+
+void UNightSurvivorComponent::CancelReload()
+{
+	ReloadLeft = 0.0f;
+}
+
+void UNightSurvivorComponent::SelectWeapon(ENightWeapon Weapon)
+{
+	if (Weapon == Carried || Weapon == ENightWeapon::Turret || !CanAct() || Mounted)
+	{
+		return;
+	}
+
+	CancelReload();
+
+	Carried = Weapon;
+
+	// Time to bring it up.
+	ShotIn = FMath::Max(ShotIn, 0.35f);
+
+	NightAudio::Play(this, Config, TEXT("WeaponSwap"), GetFeet(), 0.6f, 1.0f, GetOwner());
+}
+
+void UNightSurvivorComponent::SwapWeapon()
+{
+	SelectWeapon(Carried == ENightWeapon::Pistol ? ENightWeapon::Shotgun : ENightWeapon::Pistol);
+}
+
+void UNightSurvivorComponent::Reload()
+{
+	const ENightWeapon Weapon = GetWeapon();
+
+	if (Weapon == ENightWeapon::Turret || IsReloading() || !CanAct() || IsRepairing())
+	{
+		return;
+	}
+
+	const FNightWeaponSpec& Spec = Config->GetWeapon(Weapon);
+
+	if (NightRules::RoundsToLoad(Spec, GetLoaded(), Mode->GetShells()) <= 0)
+	{
+		return;
+	}
+
+	ReloadLeft = Spec.ReloadSeconds / GetProfileSpec().ReloadSpeed;
+
+	if (UNightSurvivorAnimInstance* Anim = GetAnim())
+	{
+		const bool bShotgun = Weapon == ENightWeapon::Shotgun;
+
+		if (UAnimSequence* Sequence = Config->Anim(bShotgun ? TEXT("ReloadShotgun") : TEXT("ReloadPistol")))
+		{
+			Anim->PlayUpper(Sequence, false, Sequence->GetPlayLength() / ReloadLeft, true);
+		}
+	}
+
+	NightAudio::Play(this, Config, Weapon == ENightWeapon::Shotgun ? TEXT("ShotgunReload") : TEXT("PistolReload"), GetFeet(), 0.7f, 1.0f, GetOwner());
+}
+
+bool UNightSurvivorComponent::Interact()
+{
+	if (!CanAct())
+	{
+		return false;
+	}
+
+	if (Mounted)
+	{
+		Dismount();
+
+		return true;
+	}
+
+	if (ANightTurret* Gun = Mode->FindTurretInReach(GetFeet()); Gun && Gun->Mount(this))
+	{
+		CancelReload();
+
+		Mounted = Gun;
+
+		return true;
+	}
+
+	if (ANightExplosive* Charge = Mode->FindDetonatorInReach(GetFeet()))
+	{
+		return Charge->Trigger();
+	}
+
+	return false;
+}
+
+void UNightSurvivorComponent::Dismount()
+{
+	if (Mounted)
+	{
+		Mounted->Dismount();
+
+		Mounted = nullptr;
+	}
+}
+
+void UNightSurvivorComponent::ReleaseCommands()
+{
+	SetTrigger(false);
+
+	bAiming = false;
+	bWantsRepair = false;
+	ExtraSpread = 0.0f;
+}
+
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+
+FVector UNightSurvivorComponent::GetFeet() const
+{
+	const ACharacterBase* Body = GetBody();
+
+	return Body->GetActorLocation() - FVector(0.0f, 0.0f, Body->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+}
+
+FVector UNightSurvivorComponent::GetEye() const
+{
+	return GetFeet() + FVector(0.0f, 0.0f, GetBody()->bIsCrouched ? 100.0f : 160.0f);
+}
+
+FVector UNightSurvivorComponent::GetMuzzle() const
+{
+	if (Mounted)
+	{
+		return Mounted->GetMuzzle();
+	}
+
+	return GetEye() + FVector(0.0f, 0.0f, -14.0f) + AimDirection * 62.0f + FVector::CrossProduct(FVector::UpVector, AimDirection) * 14.0f;
+}
+
+float UNightSurvivorComponent::GetRepairShare() const
+{
+	return RepairTarget ? FMath::Clamp(RepairTime * GetProfileSpec().RepairSpeed / RepairTarget->GetRepairSeconds(), 0.0f, 1.0f) : 0.0f;
+}
+
+bool UNightSurvivorComponent::WasJustFired(float Within) const
+{
+	return SinceShot < Within;
+}
+
+ANightBarrier* UNightSurvivorComponent::FindRepairable() const
+{
+	ANightBarrier* Best = nullptr;
+
+	float BestDistance = Config->RepairReach;
+
+	auto Consider = [&](const TArray<TObjectPtr<ANightBarrier>>& Barriers)
+	{
+		for (ANightBarrier* Barrier : Barriers)
+		{
+			const float Distance = Barrier->DistanceTo(GetFeet());
+
+			if (Barrier->CanBeRepaired() && Distance < BestDistance)
+			{
+				Best = Barrier;
+				BestDistance = Distance;
+			}
+		}
+	};
+
+	Consider(Mode->GetPerimeter());
+	Consider(Mode->GetPostBarriers());
+
+	return Best;
+}
+
+// ---------------------------------------------------------------------------
+// Tick
+// ---------------------------------------------------------------------------
+
+void UNightSurvivorComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+	if (!Mode || !GetBody())
+	{
+		return;
+	}
+
+	ShotIn = FMath::Max(0.0f, ShotIn - DeltaTime);
+	ImmuneLeft = FMath::Max(0.0f, ImmuneLeft - DeltaTime);
+	SinceShot += DeltaTime;
+
+	UpdateGrab(DeltaTime);
+
+	if (CanAct() && !Mode->IsOver())
+	{
+		UpdateReload(DeltaTime);
+
+		UpdateRepair(DeltaTime);
+
+		if (bTrigger && !IsRepairing() && !IsReloading() && ShotIn <= 0.0f && (bTriggerFresh || Config->GetWeapon(GetWeapon()).bAutomatic))
+		{
+			TryFire();
+		}
+	}
+	else
+	{
+		RepairTarget = nullptr;
+	}
+
+	UpdateBody(DeltaTime);
+}
+
+bool UNightSurvivorComponent::TryFire()
+{
+	const ENightWeapon Weapon = GetWeapon();
+
+	const FNightWeaponSpec& Spec = Config->GetWeapon(Weapon);
+
+	bTriggerFresh = false;
+
+	if (Mounted)
+	{
+		if (!Mounted->SpendRound(GetProfileSpec().TurretHeatScale))
+		{
+			ShotIn = 0.2f;
+
+			NightAudio::Play(this, Config, TEXT("DryFire"), GetFeet(), 0.6f, 1.0f, GetOwner());
+
+			return false;
+		}
+	}
+	else if (GetLoaded() <= 0)
+	{
+		NightAudio::Play(this, Config, TEXT("DryFire"), GetFeet(), 0.6f, 1.0f, GetOwner());
+
+		ShotIn = 0.25f;
+
+		Reload();
+
+		return false;
+	}
+	else
+	{
+		--Loaded[static_cast<int32>(Weapon)];
+	}
+
+	ShotIn = 1.0f / Spec.ShotsPerSecond;
+	SinceShot = 0.0f;
+
+	float Spread = (bAiming ? Spec.AimSpread : Spec.HipSpread);
+
+	if (Mounted)
+	{
+		Spread *= GetProfileSpec().TurretSpreadScale;
+
+		AimDirection = Mounted->ClampAim(AimDirection);
+	}
+
+	for (int32 Pellet = 0; Pellet < Spec.Pellets; ++Pellet)
+	{
+		// The ally's own error moves the whole shot, not each pellet.
+		static thread_local FVector Shifted;
+
+		if (Pellet == 0)
+		{
+			Shifted = ExtraSpread > 0.0f ? Mode->GetRandom().VRandCone(AimDirection, FMath::DegreesToRadians(ExtraSpread)) : AimDirection;
+		}
+
+		const FVector Direction = Mode->GetRandom().VRandCone(Shifted, FMath::DegreesToRadians(Spread));
+
+		Mode->FireRay(AimOrigin, Direction, GetMuzzle(), Weapon, Pellet == 0);
+	}
+
+	NightEffects::Muzzle(*GetOwner(), *Config, GetMuzzle(), AimDirection, Weapon);
+
+	NightAudio::Play(this, Config, Weapon == ENightWeapon::Shotgun ? TEXT("ShotgunFire") : Weapon == ENightWeapon::Turret ? TEXT("TurretFire") : TEXT("PistolFire"),
+		GetMuzzle(), 1.0f, FMath::FRandRange(0.95f, 1.05f), GetOwner());
+
+	if (UNightSurvivorAnimInstance* Anim = GetAnim(); Anim && !Mounted)
+	{
+		const bool bShotgun = Weapon == ENightWeapon::Shotgun;
+
+		Anim->PlayUpper(Config->Anim(bShotgun ? TEXT("FireShotgun") : TEXT("FirePistol")), false, bShotgun ? 1.3f : 1.6f, true);
+	}
+
+	if (APlayerController* Player = Cast<APlayerController>(GetBody()->GetController()))
+	{
+		const float Kick = Spec.Recoil * GetProfileSpec().RecoilScale;
+
+		FRotator View = Player->GetControlRotation();
+
+		View.Pitch = FMath::ClampAngle(View.Pitch + Kick, -80.0f, 80.0f);
+		View.Yaw += FMath::FRandRange(-0.35f, 0.35f) * Kick;
+
+		Player->SetControlRotation(View);
+	}
+
+	return true;
+}
+
+void UNightSurvivorComponent::UpdateReload(float DeltaTime)
+{
+	if (ReloadLeft <= 0.0f)
+	{
+		return;
+	}
+
+	ReloadLeft -= DeltaTime;
+
+	if (ReloadLeft > 0.0f)
+	{
+		return;
+	}
+
+	ReloadLeft = 0.0f;
+
+	const FNightWeaponSpec& Spec = Config->GetWeapon(Carried);
+
+	int32& Rounds = Loaded[static_cast<int32>(Carried)];
+
+	const int32 Wanted = NightRules::RoundsToLoad(Spec, Rounds, Mode->GetShells());
+
+	Rounds += Spec.bInfiniteAmmo ? Wanted : Mode->TakeShells(Wanted);
+}
+
+void UNightSurvivorComponent::UpdateRepair(float DeltaTime)
+{
+	ANightBarrier* Target = bWantsRepair && !Mounted ? FindRepairable() : nullptr;
+
+	if (Target && Mode->GetMaterial() < Target->GetRepairMaterial())
+	{
+		Target = nullptr;
+	}
+
+	if (Target != RepairTarget)
+	{
+		RepairTarget = Target;
+		RepairTime = 0.0f;
+		NextHammer = 0.0f;
+
+		if (Target)
+		{
+			// Hands on the boards: no shooting, and the reload starts over.
+			CancelReload();
+		}
+	}
+
+	if (!RepairTarget)
+	{
+		return;
+	}
+
+	RepairTime += DeltaTime;
+
+	NextHammer -= DeltaTime;
+
+	if (NextHammer <= 0.0f)
+	{
+		NextHammer = 0.55f;
+
+		NightAudio::Play(this, Config, TEXT("Hammer"), RepairTarget->GetActorLocation(), 0.8f, FMath::FRandRange(0.9f, 1.1f), GetOwner());
+	}
+
+	if (GetRepairShare() >= 1.0f)
+	{
+		RepairTime = 0.0f;
+
+		const int32 Cost = RepairTarget->GetRepairMaterial();
+
+		if (RepairTarget->Repair())
+		{
+			Mode->SpendMaterial(Cost);
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Grab
+// ---------------------------------------------------------------------------
+
+bool UNightSurvivorComponent::TryBeginGrab(ANightZombie* Zombie)
+{
+	if (!CanAct() || ImmuneLeft > 0.0f || !Zombie)
+	{
+		return false;
+	}
+
+	Dismount();
+
+	CancelReload();
+
+	ReleaseCommands();
+
+	Grabber = Zombie;
+	GrabLeft = Config->GrabWindow;
+
+	Mode->GetReport().Grabs++;
+
+	UE_LOG(LogNevergone, Log, TEXT("[NightSurvivorComponent] %s grabbed by %s"), *GetNameSafe(GetOwner()), *GetNameSafe(Zombie));
+
+	if (Mode->UseSafeguard())
+	{
+		NightAudio::Play(this, Config, TEXT("SafeguardBreak"), GetEye(), 1.3f, 1.0f, GetOwner());
+
+		EndGrab(ENightGrabEnd::Safeguard);
+
+		return true;
+	}
+
+	GetBody()->GetCharacterMovement()->StopMovementImmediately();
+	GetBody()->GetCharacterMovement()->DisableMovement();
+
+	NightAudio::Play(this, Config, TEXT("VictimScream"), GetEye(), 2.0f, 1.0f, GetOwner());
+	NightAudio::Play(this, Config, TEXT("GrabSnarl"), GetEye(), 1.2f, 1.0f, Zombie);
+
+	Mode->NotifyGrabbed(this);
+
+	return true;
+}
+
+void UNightSurvivorComponent::UpdateGrab(float DeltaTime)
+{
+	if (!IsGrabbed())
+	{
+		return;
+	}
+
+	GrabLeft -= DeltaTime;
+
+	if (GrabLeft > 0.0f)
+	{
+		return;
+	}
+
+	EndGrab(NightRules::UnansweredGrab(bBitten, Mode->GetRandom().FRand(), Config->GrabDeathChance));
+}
+
+void UNightSurvivorComponent::EndGrab(ENightGrabEnd End)
+{
+	if (!Grabber)
+	{
+		return;
+	}
+
+	ANightZombie* Zombie = Grabber;
+
+	Grabber = nullptr;
+	GrabLeft = 0.0f;
+	ImmuneLeft = Config->GrabImmunity;
+
+	FNightReport& Report = Mode->GetReport();
+
+	UE_LOG(LogNevergone, Log, TEXT("[NightSurvivorComponent] %s grab ended: %s"), *GetNameSafe(GetOwner()),
+		*UEnum::GetValueAsString(End));
+
+	switch (End)
+	{
+		case ENightGrabEnd::Safeguard:
+			Report.SafeguardsUsed++;
+			break;
+
+		case ENightGrabEnd::Rescued:
+			Report.Rescues++;
+			break;
+
+		case ENightGrabEnd::Bitten:
+			Report.Bites++;
+			bBitten = true;
+			NightAudio::Play(this, Config, TEXT("Bite"), GetEye(), 1.5f, 1.0f, Zombie);
+			break;
+
+		case ENightGrabEnd::Killed:
+			NightAudio::Play(this, Config, TEXT("Bite"), GetEye(), 1.5f, 0.8f, Zombie);
+			break;
+	}
+
+	GetBody()->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+
+	if (End == ENightGrabEnd::Killed)
+	{
+		Die();
+	}
+
+	// Dead already when it was a rescue.
+	Zombie->ReleaseGrab(End);
+
+	Mode->NotifyGrabEnded(this, End);
+}
+
+void UNightSurvivorComponent::Die()
+{
+	bDead = true;
+
+	Mode->GetReport().Deaths++;
+
+	ACharacterBase* Body = GetBody();
+
+	Body->GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Body->GetCharacterMovement()->DisableMovement();
+
+	if (UNightSurvivorAnimInstance* Anim = GetAnim())
+	{
+		Anim->SetUpper(false);
+		Anim->PlayFull(Config->Anim(TEXT("Death")), false);
+	}
+
+	PistolRoot->SetVisibility(false, true);
+	ShotgunRoot->SetVisibility(false, true);
+	Torch->SetVisibility(false);
+
+	NightAudio::Play(this, Config, TEXT("VictimDeath"), GetEye(), 1.3f, 1.0f, GetOwner());
+}
+
+// ---------------------------------------------------------------------------
+// Body
+// ---------------------------------------------------------------------------
+
+void UNightSurvivorComponent::UpdateBody(float DeltaTime)
+{
+	ACharacterBase* Body = GetBody();
+
+	if (bDead)
+	{
+		return;
+	}
+
+	UCharacterMovementComponent* Movement = Body->GetCharacterMovement();
+
+	// The exploration writes its own speed when a sprint starts or ends;
+	// whatever is there that this did not write is the new base.
+	if (!FMath::IsNearlyEqual(Movement->MaxWalkSpeed, AppliedSpeed))
+	{
+		BaseSpeed = Movement->MaxWalkSpeed;
+	}
+
+	AppliedSpeed = BaseSpeed * GetProfileSpec().MoveSpeed * (bAiming ? AimPace : 1.0f);
+
+	Movement->MaxWalkSpeed = AppliedSpeed;
+
+	const bool bPlayer = Body->IsPlayerControlled();
+
+	const bool bArmed = !IsRepairing() && !IsGrabbed();
+
+	// The body turns with the view while the weapon is up.
+	const bool bFacing = bPlayer && CanAct() && (bAiming || SinceShot < 1.2f || IsReloading() || Mounted);
+
+	Body->SetFacingClaim(EFacingSource::Aim, bFacing);
+
+	if (IsGrabbed())
+	{
+		Body->SetActorRotation((Grabber->GetFeet() - GetFeet()).GetSafeNormal2D().Rotation());
+	}
+	else if (IsRepairing())
+	{
+		const FVector ToBoards = (RepairTarget->GetActorLocation() - Body->GetActorLocation()).GetSafeNormal2D();
+
+		Body->SetActorRotation(FMath::RInterpTo(Body->GetActorRotation(), ToBoards.Rotation(), DeltaTime, 10.0f));
+	}
+
+	const bool bShotgun = Carried == ENightWeapon::Shotgun;
+
+	PistolRoot->SetVisibility(bArmed && !Mounted && !bShotgun, true);
+	ShotgunRoot->SetVisibility(bArmed && !Mounted && bShotgun, true);
+
+	// One torch follows the view of whoever is controlled; the others light
+	// what they aim at only as far as their own hands.
+	Torch->SetVisibility(!IsGrabbed() && Mode->GetDawn() < 0.75f);
+	Torch->SetIntensity(bPlayer ? 1.0f : 0.4f);
+	Torch->SetWorldLocationAndRotation(GetEye() + Body->GetActorForwardVector() * 25.0f, AimDirection.Rotation());
+
+	UNightSurvivorAnimInstance* Anim = GetAnim();
+
+	if (!Anim)
+	{
+		return;
+	}
+
+	if (IsGrabbed())
+	{
+		Anim->PlayFull(Config->Anim(TEXT("Struggle")), true, 1.6f);
+
+		return;
+	}
+
+	Anim->StopFull();
+
+	const bool bSprinting = Exploration && Exploration->IsSprinting();
+
+	Anim->SetUpper(!bSprinting || IsReloading());
+
+	if (IsRepairing())
+	{
+		Anim->PlayUpper(Config->Anim(TEXT("Hammering")), true, 0.7f);
+		Anim->SetAim(0.0f, 0.0f);
+
+		return;
+	}
+
+	const bool bRaised = bAiming || SinceShot < 0.9f || (!bPlayer && bTrigger) || Mounted;
+
+	if (!IsReloading() && SinceShot > 0.3f)
+	{
+		Anim->PlayUpper(Config->Anim(bShotgun ? (bRaised ? TEXT("AimShotgun") : TEXT("HoldShotgun")) : (bRaised ? TEXT("AimPistol") : TEXT("HoldPistol"))), true, bShotgun || bRaised ? 1.0f : 0.0f);
+	}
+
+	Anim->SetAim(bRaised ? AimDirection.Rotation().Pitch : 0.0f, 0.0f);
+}

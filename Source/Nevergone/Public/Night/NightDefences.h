@@ -1,0 +1,153 @@
+// Copyright Xyzto Works
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "NightDefences.generated.h"
+
+class ANightZombie;
+class UNightConfig;
+class UNightSurvivorComponent;
+class UPointLightComponent;
+class UStaticMeshComponent;
+
+// Spikes on the ground. Cut and slow whatever crosses them, by themselves,
+// until they are worn flat.
+UCLASS()
+class NEVERGONE_API ANightTrap : public AActor
+{
+	GENERATED_BODY()
+
+public:
+
+	ANightTrap();
+
+	virtual void Tick(float DeltaSeconds) override;
+
+	void Setup(const UNightConfig* InConfig);
+
+	int32 GetUsesLeft() const { return UsesLeft; }
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Night") FVector2D HalfSize = FVector2D(70.0f, 200.0f);
+
+private:
+
+	void Refresh();
+
+	UPROPERTY(VisibleAnywhere, Category = "Night") TArray<TObjectPtr<UStaticMeshComponent>> Spikes;
+
+	UPROPERTY(Transient) TObjectPtr<const UNightConfig> Config;
+
+	// Who already paid for this crossing.
+	TSet<TWeakObjectPtr<ANightZombie>> Inside;
+
+	int32 UsesLeft = 0;
+};
+
+// Barrels outside the wall and a detonator inside it. Goes off once.
+UCLASS()
+class NEVERGONE_API ANightExplosive : public AActor
+{
+	GENERATED_BODY()
+
+public:
+
+	ANightExplosive();
+
+	virtual void Tick(float DeltaSeconds) override;
+
+	void Setup(const UNightConfig* InConfig);
+
+	// False when it has gone off or is about to.
+	bool Trigger();
+
+	bool IsReady() const { return !bSpent && FuseLeft < 0.0f; }
+
+	bool IsSpent() const { return bSpent; }
+
+	FVector GetDetonatorPoint() const { return DetonatorPoint; }
+
+	// Where somebody stands to use the detonator, in the world.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Night") FVector DetonatorPoint = FVector::ZeroVector;
+
+private:
+
+	void Explode();
+
+	UPROPERTY(VisibleAnywhere, Category = "Night") TArray<TObjectPtr<UStaticMeshComponent>> Barrels;
+
+	// The box with the light on, at the detonator's point.
+	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UStaticMeshComponent> Panel;
+
+	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UPointLightComponent> PanelLight;
+
+	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UPointLightComponent> BarrelLight;
+
+	UPROPERTY(Transient) TObjectPtr<const UNightConfig> Config;
+
+	float FuseLeft = -1.0f;
+
+	bool bSpent = false;
+};
+
+// The fixed gun of a post: a narrow arc, a finite belt, and it overheats.
+UCLASS()
+class NEVERGONE_API ANightTurret : public AActor
+{
+	GENERATED_BODY()
+
+public:
+
+	ANightTurret();
+
+	virtual void Tick(float DeltaSeconds) override;
+
+	void Setup(const UNightConfig* InConfig);
+
+	bool Mount(UNightSurvivorComponent* Who);
+
+	void Dismount();
+
+	UNightSurvivorComponent* GetGunner() const { return Gunner; }
+
+	// Takes a round off the belt and heats the gun. False when it cannot fire.
+	bool SpendRound(float HeatScale);
+
+	int32 GetBelt() const { return Belt; }
+
+	float GetHeat() const { return Heat; }
+
+	bool IsOverheated() const { return bOverheated; }
+
+	// The nearest direction the gun can point to.
+	FVector ClampAim(const FVector& Direction) const;
+
+	// Whether a direction is inside its arc.
+	bool Covers(const FVector& Point) const;
+
+	void PointAt(const FVector& Direction);
+
+	FVector GetMuzzle() const;
+
+	// Where the gunner stands.
+	FVector GetGunnerPoint() const;
+
+private:
+
+	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UStaticMeshComponent> Tripod;
+
+	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<USceneComponent> Pivot;
+
+	UPROPERTY(VisibleAnywhere, Category = "Night") TArray<TObjectPtr<UStaticMeshComponent>> GunParts;
+
+	UPROPERTY(Transient) TObjectPtr<const UNightConfig> Config;
+
+	UPROPERTY(Transient) TObjectPtr<UNightSurvivorComponent> Gunner;
+
+	int32 Belt = 0;
+
+	float Heat = 0.0f;
+
+	bool bOverheated = false;
+};

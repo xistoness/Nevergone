@@ -1,0 +1,65 @@
+// Copyright Xyzto Works
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Night/NightTypes.h"
+
+class UNightConfig;
+
+// What a zombie sees of one barrier when it chooses.
+struct FNightBarrierOption
+{
+	float Distance = 0.0f;
+
+	bool bStanding = true;
+
+	int32 Attackers = 0;
+
+	// Somebody is at the post behind it.
+	bool bManned = false;
+};
+
+// ---------------------------------------------------------------------------
+// NightRules
+//
+// The night's decisions with no world behind them, so they can be tested.
+// ---------------------------------------------------------------------------
+namespace NightRules
+{
+	// What one pellet takes from a zombie.
+	NEVERGONE_API float ShotDamage(const FNightWeaponSpec& Weapon, ENightZombieType Type, float Distance, bool bHead);
+
+	// The stretch of perimeter a zombie outside goes for: the nearest one,
+	// standing (to break) or down (to walk through). A standing one with no
+	// room left only counts when nothing else does. INDEX_NONE with no options.
+	NEVERGONE_API int32 PickPerimeter(TConstArrayView<FNightBarrierOption> Options, int32 MaxAttackers);
+
+	// The post a zombie inside the yard goes for, among the barriers still
+	// standing: the nearest one, or for a leaper the nearest manned one.
+	// INDEX_NONE when every post is down.
+	NEVERGONE_API int32 PickPost(TConstArrayView<FNightBarrierOption> Options, ENightZombieType Type, int32 MaxAttackers);
+
+	// Whether a zombie could grab somebody there. Inside the shelter only who
+	// is at a post whose barrier is down, or everyone once no post stands.
+	NEVERGONE_API bool IsExposed(ENightZone Zone, bool bAtPost, bool bPostStanding, bool bAnyPostStanding);
+
+	// How a grab ends when its window closes with the attacker alive.
+	NEVERGONE_API ENightGrabEnd UnansweredGrab(bool bAlreadyBitten, float Roll, float DeathChance);
+
+	// How light the sky is, 0 to 1, for a share of the horde dead. Night holds
+	// for the first half and the sun is out for the last ones.
+	NEVERGONE_API float DawnAlpha(float KilledShare);
+
+	// What is left in the depot and goes to the magazine on a reload.
+	NEVERGONE_API int32 RoundsToLoad(const FNightWeaponSpec& Weapon, int32 Loaded, int32 Depot);
+
+	// The order of types of one wave: the special ones spread through it,
+	// never the first to arrive.
+	NEVERGONE_API TArray<ENightZombieType> BuildWave(const FNightWave& Wave, FRandomStream& Random);
+
+	// Whether a ray passes within Radius of the segment A-B, and how far along
+	// the ray. Distance is only written on a hit.
+	NEVERGONE_API bool RayHitsCapsule(const FVector& Origin, const FVector& Direction, float Length,
+		const FVector& A, const FVector& B, float Radius, float& OutDistance);
+}

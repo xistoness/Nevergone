@@ -1,0 +1,211 @@
+// Copyright Xyzto Works
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "Night/NightTypes.h"
+#include "NightSurvivorComponent.generated.h"
+
+class ACharacterBase;
+class ANightBarrier;
+class ANightGameMode;
+class ANightPost;
+class ANightTurret;
+class ANightZombie;
+class UExplorationModeComponent;
+class UNightConfig;
+class UNightSurvivorAnimInstance;
+class USpotLightComponent;
+class UStaticMeshComponent;
+
+// ---------------------------------------------------------------------------
+// UNightSurvivorComponent
+//
+// What one person can do during the night, added at runtime to the same body
+// the excursion uses. It never decides anything: the player's controller, the
+// bot and the ally brain all drive it through the same few commands.
+// ---------------------------------------------------------------------------
+UCLASS()
+class NEVERGONE_API UNightSurvivorComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+
+	UNightSurvivorComponent();
+
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+
+	void Setup(ANightGameMode* InMode, ENightProfile InProfile);
+
+	// --- Commands ---
+
+	void SetTrigger(bool bHeld);
+
+	void SetAiming(bool bHeld) { bAiming = bHeld; }
+
+	// Where a shot fired now would go.
+	void SetAimRay(const FVector& Origin, const FVector& Direction);
+
+	void Reload();
+
+	void SelectWeapon(ENightWeapon Weapon);
+
+	void SwapWeapon();
+
+	void SetRepairing(bool bHeld) { bWantsRepair = bHeld; }
+
+	// Takes or leaves the fixed gun, or fires a detonator. False when there is
+	// nothing here to use.
+	bool Interact();
+
+	void Dismount();
+
+	// Lets go of every held command, as when the control passes on.
+	void ReleaseCommands();
+
+	// --- Grab ---
+
+	// False when this person cannot be grabbed now.
+	bool TryBeginGrab(ANightZombie* Zombie);
+
+	void EndGrab(ENightGrabEnd End);
+
+	bool IsGrabbed() const { return Grabber != nullptr; }
+
+	ANightZombie* GetGrabber() const { return Grabber; }
+
+	float GetGrabLeft() const { return GrabLeft; }
+
+	// --- State ---
+
+	bool IsAlive() const { return !bDead; }
+
+	bool IsBitten() const { return bBitten; }
+
+	bool CanAct() const { return !bDead && !IsGrabbed(); }
+
+	bool IsAiming() const { return bAiming; }
+
+	bool IsReloading() const { return ReloadLeft > 0.0f; }
+
+	bool IsRepairing() const { return RepairTarget != nullptr; }
+
+	ANightBarrier* GetRepairTarget() const { return RepairTarget; }
+
+	float GetRepairShare() const;
+
+	ENightWeapon GetWeapon() const;
+
+	int32 GetLoaded() const { return Loaded[static_cast<int32>(GetWeapon())]; }
+
+	ANightTurret* GetMounted() const { return Mounted; }
+
+	ENightProfile GetProfile() const { return Profile; }
+
+	const FNightProfileSpec& GetProfileSpec() const;
+
+	const UNightConfig* GetConfig() const { return Config; }
+
+	ANightGameMode* GetMode() const { return Mode; }
+
+	ACharacterBase* GetBody() const;
+
+	FVector GetFeet() const;
+
+	FVector GetEye() const;
+
+	FVector GetMuzzle() const;
+
+	// The barrier in reach that repairing would work on, or null.
+	ANightBarrier* FindRepairable() const;
+
+	bool WasJustFired(float Within) const;
+
+	// Aim error on top of the weapon's, in degrees. The player has none.
+	float ExtraSpread = 0.0f;
+
+	// The post this person defends when nobody controls them.
+	UPROPERTY(Transient) TObjectPtr<ANightPost> Post;
+
+private:
+
+	bool TryFire();
+
+	void UpdateReload(float DeltaTime);
+
+	void UpdateRepair(float DeltaTime);
+
+	void UpdateGrab(float DeltaTime);
+
+	void UpdateBody(float DeltaTime);
+
+	void CancelReload();
+
+	void Die();
+
+	void BuildWeapons();
+
+	UNightSurvivorAnimInstance* GetAnim() const;
+
+	UPROPERTY(Transient) TObjectPtr<ANightGameMode> Mode;
+
+	UPROPERTY(Transient) TObjectPtr<const UNightConfig> Config;
+
+	UPROPERTY(Transient) TObjectPtr<ANightZombie> Grabber;
+
+	UPROPERTY(Transient) TObjectPtr<ANightBarrier> RepairTarget;
+
+	UPROPERTY(Transient) TObjectPtr<ANightTurret> Mounted;
+
+	UPROPERTY(Transient) TObjectPtr<USceneComponent> PistolRoot;
+
+	UPROPERTY(Transient) TObjectPtr<USceneComponent> ShotgunRoot;
+
+	UPROPERTY(Transient) TObjectPtr<USpotLightComponent> Torch;
+
+	UPROPERTY(Transient) TObjectPtr<UExplorationModeComponent> Exploration;
+
+	ENightProfile Profile = ENightProfile::Strength;
+
+	ENightWeapon Carried = ENightWeapon::Pistol;
+
+	int32 Loaded[3] = { 0, 0, 0 };
+
+	FVector AimOrigin = FVector::ZeroVector;
+
+	FVector AimDirection = FVector::ForwardVector;
+
+	bool bTrigger = false;
+
+	// The trigger was let go since the last shot.
+	bool bTriggerFresh = true;
+
+	bool bAiming = false;
+
+	bool bWantsRepair = false;
+
+	bool bDead = false;
+
+	bool bBitten = false;
+
+	float ShotIn = 0.0f;
+
+	float ReloadLeft = 0.0f;
+
+	float RepairTime = 0.0f;
+
+	float NextHammer = 0.0f;
+
+	float GrabLeft = 0.0f;
+
+	float ImmuneLeft = 0.0f;
+
+	float SinceShot = 1000.0f;
+
+	// The speed the exploration asked for, before this person's own pace.
+	float BaseSpeed = 0.0f;
+
+	float AppliedSpeed = -1.0f;
+};

@@ -1,0 +1,228 @@
+// Copyright Xyzto Works
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "NightTypes.generated.h"
+
+class USkeletalMesh;
+class USoundBase;
+
+UENUM(BlueprintType)
+enum class ENightZombieType : uint8
+{
+	// Goes for the nearest barrier, and grabs whoever is exposed.
+	Common,
+
+	// Tough and slow. Ignores people and tears barriers down.
+	Brute,
+
+	// Jumps the perimeter and goes straight for a manned post.
+	Leaper,
+};
+
+UENUM(BlueprintType)
+enum class ENightWeapon : uint8
+{
+	Pistol,
+
+	Shotgun,
+
+	// The fixed gun of a post. Never carried.
+	Turret,
+};
+
+UENUM(BlueprintType)
+enum class ENightProfile : uint8
+{
+	Strength,
+
+	Dexterity,
+
+	Skill,
+};
+
+UENUM(BlueprintType)
+enum class ENightOrder : uint8
+{
+	None,
+
+	Focus,
+
+	Repair,
+
+	Move,
+
+	Trigger,
+};
+
+UENUM(BlueprintType)
+enum class ENightBarrierKind : uint8
+{
+	// A stretch of the outer line. Once down it stays down for the night.
+	Perimeter,
+
+	// What stands between a post and the yard. Can be raised again.
+	Post,
+};
+
+// Where a point is, for the rule of who is exposed.
+UENUM(BlueprintType)
+enum class ENightZone : uint8
+{
+	Outside,
+
+	Yard,
+
+	Interior,
+};
+
+UENUM(BlueprintType)
+enum class ENightGrabEnd : uint8
+{
+	// The safeguard broke instead of the person.
+	Safeguard,
+
+	// Somebody killed the attacker in time.
+	Rescued,
+
+	Bitten,
+
+	Killed,
+};
+
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FNightWeaponSpec
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere) float Damage = 34.0f;
+
+	UPROPERTY(EditAnywhere) int32 Pellets = 1;
+
+	UPROPERTY(EditAnywhere) float HeadMultiplier = 3.0f;
+
+	// How much of the damage a brute takes from this weapon.
+	UPROPERTY(EditAnywhere) float BruteMultiplier = 1.0f;
+
+	UPROPERTY(EditAnywhere, meta = (Units = "deg")) float HipSpread = 2.0f;
+
+	UPROPERTY(EditAnywhere, meta = (Units = "deg")) float AimSpread = 0.4f;
+
+	UPROPERTY(EditAnywhere) float ShotsPerSecond = 4.0f;
+
+	UPROPERTY(EditAnywhere) int32 Magazine = 12;
+
+	UPROPERTY(EditAnywhere, meta = (Units = "s")) float ReloadSeconds = 1.6f;
+
+	// Pitch the view climbs per shot.
+	UPROPERTY(EditAnywhere, meta = (Units = "deg")) float Recoil = 0.6f;
+
+	UPROPERTY(EditAnywhere, meta = (Units = "cm")) float Range = 6000.0f;
+
+	// Past this distance the damage falls, down to a quarter at Range.
+	UPROPERTY(EditAnywhere, meta = (Units = "cm")) float FalloffStart = 3000.0f;
+
+	// How far a hit pushes a common zombie back.
+	UPROPERTY(EditAnywhere, meta = (Units = "cm")) float Push = 0.0f;
+
+	// How many bodies one pellet goes through.
+	UPROPERTY(EditAnywhere) int32 MaxTargets = 1;
+
+	// The trigger can be held.
+	UPROPERTY(EditAnywhere) bool bAutomatic = false;
+
+	// Never runs dry. False: rounds come from the shared depot.
+	UPROPERTY(EditAnywhere) bool bInfiniteAmmo = true;
+
+	UPROPERTY(EditAnywhere) TObjectPtr<USoundBase> FireSound;
+
+	UPROPERTY(EditAnywhere) TObjectPtr<USoundBase> ReloadSound;
+};
+
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FNightZombieSpec
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere) float Health = 100.0f;
+
+	UPROPERTY(EditAnywhere, meta = (Units = "cm/s")) float Speed = 330.0f;
+
+	// Random share added to or taken from the speed of each one.
+	UPROPERTY(EditAnywhere) float SpeedVariation = 0.15f;
+
+	UPROPERTY(EditAnywhere) float BarrierDamage = 12.0f;
+
+	UPROPERTY(EditAnywhere, meta = (Units = "s")) float AttackInterval = 1.4f;
+
+	UPROPERTY(EditAnywhere) bool bGrabs = true;
+
+	UPROPERTY(EditAnywhere) FVector MeshScale = FVector::OneVector;
+
+	UPROPERTY(EditAnywhere, meta = (Units = "cm")) float Radius = 34.0f;
+
+	UPROPERTY(EditAnywhere, meta = (Units = "cm")) float HalfHeight = 88.0f;
+
+	// Height of the head above the feet, to tell a headshot.
+	UPROPERTY(EditAnywhere, meta = (Units = "cm")) float HeadHeight = 160.0f;
+
+	UPROPERTY(EditAnywhere, meta = (Units = "cm")) float HeadForward = 18.0f;
+
+	UPROPERTY(EditAnywhere, meta = (Units = "cm")) float HeadRadius = 15.0f;
+
+	// Whether a hit stops it for a moment.
+	UPROPERTY(EditAnywhere) bool bStaggers = true;
+
+	// Pitch of its voice.
+	UPROPERTY(EditAnywhere) float VoicePitch = 1.0f;
+};
+
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FNightProfileSpec
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere) FText Name;
+
+	UPROPERTY(EditAnywhere) FText Trait;
+
+	UPROPERTY(EditAnywhere) TObjectPtr<USkeletalMesh> Mesh;
+
+	UPROPERTY(EditAnywhere) float RecoilScale = 1.0f;
+
+	UPROPERTY(EditAnywhere) float RepairSpeed = 1.0f;
+
+	UPROPERTY(EditAnywhere) float ReloadSpeed = 1.0f;
+
+	UPROPERTY(EditAnywhere) float MoveSpeed = 1.0f;
+
+	// Aim error while an ally, in degrees.
+	UPROPERTY(EditAnywhere, meta = (Units = "deg")) float AllySpread = 2.6f;
+
+	UPROPERTY(EditAnywhere) float TurretSpreadScale = 1.0f;
+
+	UPROPERTY(EditAnywhere) float TurretHeatScale = 1.0f;
+};
+
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FNightWave
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere) int32 Common = 8;
+
+	UPROPERTY(EditAnywhere) int32 Brute = 0;
+
+	UPROPERTY(EditAnywhere) int32 Leaper = 0;
+
+	UPROPERTY(EditAnywhere, meta = (Units = "s")) float SpawnInterval = 3.0f;
+
+	// The lull after this wave.
+	UPROPERTY(EditAnywhere, meta = (Units = "s")) float LullSeconds = 8.0f;
+
+	// How many sides it comes from at once.
+	UPROPERTY(EditAnywhere) int32 Sides = 1;
+
+	int32 Total() const { return Common + Brute + Leaper; }
+};

@@ -1,0 +1,824 @@
+// Copyright Xyzto Works
+
+#include "Night/NightGameMode.h"
+
+#include "Audio/AudioSubsystem.h"
+#include "Characters/CharacterBase.h"
+#include "Night/NightAlly.h"
+#include "Night/NightAudio.h"
+#include "Night/NightBarrier.h"
+#include "Night/NightConfig.h"
+#include "Night/NightDefences.h"
+#include "Night/NightEffects.h"
+#include "Night/NightHUD.h"
+#include "Night/NightNav.h"
+#include "Night/NightPlayerController.h"
+#include "Night/NightRules.h"
+#include "Night/NightShelter.h"
+#include "Night/NightSky.h"
+#include "Night/NightSurvivorComponent.h"
+#include "Night/NightZombie.h"
+#include "Nevergone.h"
+
+#include "Components/CapsuleComponent.h"
+#include "Engine/GameInstance.h"
+#include "EngineUtils.h"
+#include "HAL/PlatformMisc.h"
+#include "Kismet/GameplayStatics.h"
+#include "NavigationSystem.h"
+
+namespace
+{
+	// A night that lasts this long, in game seconds, is broken.
+	constexpr float NeverEnding = 2700.0f;
+
+	constexpr float UseReach = 170.0f;
+
+	template <typename T>
+	void GatherActors(UWorld* World, TArray<TObjectPtr<T>>& Out)
+	{
+		for (TActorIterator<T> It(World); It; ++It)
+		{
+			Out.Add(*It);
+		}
+
+		// The same order in every run, for the same seed to give the same night.
+		Out.Sort([](const T& A, const T& B) { return A.GetFName().LexicalLess(B.GetFName()); });
+	}
+}
+
+ANightGameMode::ANightGameMode()
+{
+	PrimaryActorTick.bCanEverTick = true;
+
+	DefaultPawnClass = nullptr;
+
+	PlayerControllerClass = ANightPlayerController::StaticClass();
+
+	HUDClass = ANightHUD::StaticClass();
+
+	ConfigAsset = TSoftObjectPtr<UNightConfig>(FSoftObjectPath(TEXT("/Game/Night/Data/DA_Night.DA_Night")));
+}
+
+ANightGameMode* ANightGameMode::Get(const UObject* Context)
+{
+	const UWorld* World = Context ? Context->GetWorld() : nullptr;
+
+	return World ? World->GetAuthGameMode<ANightGameMode>() : nullptr;
+}
+
+void ANightGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
+{
+	Super::InitGame(MapName, Options, ErrorMessage);
+
+	CommandLine = FNightCommandLine::Read();
+
+	const int32 Seed = CommandLine.Seed != 0 ? CommandLine.Seed : FMath::Rand();
+
+	Random.Initialize(Seed);
+
+	Report = FNightReport();
+	Report.Scenario = CommandLine.Scenario;
+	Report.Seed = Seed;
+
+	Config = ConfigAsset.LoadSynchronous();
+
+	if (!Config)
+	{
+		UE_LOG(LogNevergone, Error, TEXT("[NightGameMode] %s is missing; run Scripts/night/build_assets.py"), *ConfigAsset.ToString());
+
+		Config = NewObject<UNightConfig>(this);
+	}
+
+	bAlliesActive = CommandLine.Scenario != TEXT("NoFire");
+}
+
+void ANightGameMode::StartPlay()
+{
+	GatherLevel();
+
+	Super::StartPlay();
+
+	SpawnSurvivors();
+
+	Report.WavesTotal = Config->Waves.Num();
+	Report.ZombiesTotal = Config->GetZombieTotal();
+
+	WaveTimer = Config->FirstWaveDelay;
+
+	// An accelerated night has no audio device to play it on.
+	if (UAudioSubsystem* Audio = GetGameInstance()->GetSubsystem<UAudioSubsystem>(); Audio && GetWorld()->GetAudioDeviceRaw())
+	{
+		Audio->PlayMusic(Config->Sound(TEXT("Ambience")), EMusicState::Exploration, 1.0f, 3.0f);
+	}
+}
+
+void ANightGameMode::GatherLevel()
+{
+	UWorld* World = GetWorld();
+
+	TArray<TObjectPtr<ANightBarrier>> Barriers;
+
+	GatherActors(World, Barriers);
+	GatherActors(World, Posts);
+	GatherActors(World, Arrivals);
+	GatherActors(World, Explosives);
+	GatherActors(World, Turrets);
+	GatherActors(World, Traps);
+
+	Shells = Config->StartShells;
+	Material = Config->StartMaterial;
+	Safeguards = Config->StartSafeguards;
+
+	for (ANightPost* Post : Posts)
+	{
+		if (Post->Barrier)
+		{
+			Post->Barrier->Post = Post;
+		}
+	}
+
+	for (ANightBarrier* Barrier : Barriers)
+	{
+		Barrier->Setup(Config);
+
+		const bool bPerimeter = Barrier->Kind == ENightBarrierKind::Perimeter;
+
+		(bPerimeter ? Perimeter : PostBarriers).Add(Barrier);
+
+		Barrier->OnFell.AddWeakLambda(this, [this, bPerimeter](ANightBarrier*)
+		{
+			(bPerimeter ? Report.PerimeterLost : Report.PostBarriersLost)++;
+		});
+	}
+
+	for (ANightTrap* Trap : Traps)
+	{
+		Trap->Setup(Config);
+	}
+
+	for (ANightExplosive* Explosive : Explosives)
+	{
+		Explosive->Setup(Config);
+	}
+
+	for (ANightTurret* Turret : Turrets)
+	{
+		Turret->Setup(Config);
+	}
+
+	for (TActorIterator<ANightShelter> It(World); It; ++It)
+	{
+		Shelter = *It;
+	}
+
+	for (TActorIterator<ANightSky> It(World); It; ++It)
+	{
+		Sky = *It;
+	}
+
+	if (!Shelter || Posts.IsEmpty() || Arrivals.IsEmpty())
+	{
+		UE_LOG(LogNevergone, Warning, TEXT("[NightGameMode] %s has no shelter to defend"), *GetNameSafe(World));
+
+		bWaves = false;
+
+		if (!Shelter)
+		{
+			Shelter = World->SpawnActor<ANightShelter>();
+		}
+	}
+}
+
+void ANightGameMode::SpawnSurvivors()
+{
+	UClass* BodyClass = Config->SurvivorClass.LoadSynchronous();
+
+	const ENightProfile Profiles[] = { ENightProfile::Strength, ENightProfile::Dexterity, ENightProfile::Skill };
+
+	for (int32 Index = 0; BodyClass && Index < UE_ARRAY_COUNT(Profiles) && Posts.IsValidIndex(Index); ++Index)
+	{
+		// The one who is good with the fixed gun starts beside it.
+		ANightPost* Post = Posts[Index];
+
+		if (Profiles[Index] == ENightProfile::Skill)
+		{
+			for (ANightPost* Each : Posts)
+			{
+				Post = Each->Turret ? Each : Post;
+			}
+		}
+
+		FActorSpawnParameters Params;
+
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+		ACharacterBase* Body = GetWorld()->SpawnActor<ACharacterBase>(BodyClass, Post->GetStandPoint() + FVector(0.0f, 0.0f, 98.0f),
+			Post->GetActorRotation(), Params);
+
+		if (!Body)
+		{
+			UE_LOG(LogNevergone, Error, TEXT("[NightGameMode] Could not spawn %s"), *GetNameSafe(BodyClass));
+
+			continue;
+		}
+
+		UNightSurvivorComponent* Person = NewObject<UNightSurvivorComponent>(Body, TEXT("NightSurvivor"));
+
+		Person->RegisterComponent();
+		Person->Setup(this, Profiles[Index]);
+		Person->Post = Post;
+
+		UNightAllyComponent* Brain = NewObject<UNightAllyComponent>(Body, TEXT("NightAlly"));
+
+		Brain->RegisterComponent();
+		Brain->Setup(Person);
+
+		Survivors.Add(Person);
+	}
+
+	if (ANightPlayerController* Player = Cast<ANightPlayerController>(GetWorld()->GetFirstPlayerController()); Player && !Survivors.IsEmpty())
+	{
+		Player->TakeControl(Survivors[0], true);
+	}
+}
+
+void ANightGameMode::RestartNight()
+{
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)));
+}
+
+// ---------------------------------------------------------------------------
+// Horde
+// ---------------------------------------------------------------------------
+
+int32 ANightGameMode::GetAlive() const
+{
+	int32 Alive = 0;
+
+	for (const ANightZombie* Zombie : Zombies)
+	{
+		Alive += Zombie->IsAlive() ? 1 : 0;
+	}
+
+	return Alive;
+}
+
+void ANightGameMode::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	if (QuitIn > 0.0f)
+	{
+		QuitIn -= DeltaSeconds;
+
+		if (QuitIn <= 0.0f)
+		{
+			FPlatformMisc::RequestExit(false);
+		}
+	}
+
+	if (IsOver())
+	{
+		return;
+	}
+
+	Report.Seconds += DeltaSeconds;
+
+	if (const double Now = FPlatformTime::Seconds(); LastFrameAt > 0.0)
+	{
+		FrameMs.Add(float((Now - LastFrameAt) * 1000.0));
+
+		LastFrameAt = Now;
+	}
+	else
+	{
+		LastFrameAt = Now;
+	}
+
+	if (CommandLine.Scenario == TEXT("Fake"))
+	{
+		// Ten pretend minutes, to prove the harness without a night in it.
+		if (Report.Seconds >= 600.0f)
+		{
+			EndNight(ENightOutcome::Victory);
+		}
+
+		return;
+	}
+
+	for (ANightBarrier* Barrier : Perimeter)
+	{
+		Barrier->Attackers = 0;
+	}
+
+	for (ANightBarrier* Barrier : PostBarriers)
+	{
+		Barrier->Attackers = 0;
+	}
+
+	for (const ANightZombie* Zombie : Zombies)
+	{
+		if (ANightBarrier* Barrier = Zombie->IsAlive() ? Zombie->GetTargetBarrier() : nullptr)
+		{
+			++Barrier->Attackers;
+		}
+
+		Report.LongestIdle = FMath::Max(Report.LongestIdle, Zombie->LongestIdle);
+	}
+
+	if (bWaves)
+	{
+		UpdateWaves(DeltaSeconds);
+	}
+
+	CheckEnd();
+
+	if (!IsOver() && !CommandLine.ReportPath.IsEmpty() && Report.Seconds > NeverEnding)
+	{
+		UE_LOG(LogNevergone, Error, TEXT("[NightGameMode] The night never ended: wave %d, %d alive, %d waiting"),
+			WaveIndex, GetAlive(), Queue.Num());
+
+		EndNight(ENightOutcome::Defeat);
+	}
+}
+
+void ANightGameMode::UpdateWaves(float DeltaSeconds)
+{
+	WaveTimer -= DeltaSeconds;
+
+	if (bLull)
+	{
+		if (WaveTimer <= 0.0f && Config->Waves.IsValidIndex(WaveIndex + 1))
+		{
+			BeginWave();
+		}
+
+		return;
+	}
+
+	const FNightWave& Wave = Config->Waves[WaveIndex];
+
+	if (!Queue.IsEmpty())
+	{
+		if (WaveTimer <= 0.0f && GetAlive() < Config->MaxAlive)
+		{
+			WaveTimer = Wave.SpawnInterval * Random.FRandRange(0.6f, 1.4f);
+
+			SpawnNext();
+		}
+
+		SinceQueueEmpty = 0.0f;
+
+		return;
+	}
+
+	SinceQueueEmpty += DeltaSeconds;
+
+	if (Config->Waves.IsValidIndex(WaveIndex + 1)
+		&& (GetAlive() <= Config->StragglersForLull || SinceQueueEmpty > Config->WavePatience))
+	{
+		bLull = true;
+
+		WaveTimer = Wave.LullSeconds;
+	}
+}
+
+void ANightGameMode::BeginWave()
+{
+	++WaveIndex;
+
+	bLull = false;
+
+	WaveTimer = 0.0f;
+
+	SinceQueueEmpty = 0.0f;
+
+	Report.WavesStarted = WaveIndex + 1;
+
+	const FNightWave& Wave = Config->Waves[WaveIndex];
+
+	Queue = NightRules::BuildWave(Wave, Random);
+
+	TArray<int32> Sides;
+
+	for (const ANightArrival* Arrival : Arrivals)
+	{
+		Sides.AddUnique(Arrival->Side);
+	}
+
+	WaveSides.Reset();
+
+	while (WaveSides.Num() < Wave.Sides && !Sides.IsEmpty())
+	{
+		const int32 Pick = Random.RandHelper(Sides.Num());
+
+		WaveSides.Add(Sides[Pick]);
+
+		Sides.RemoveAt(Pick);
+	}
+
+	UE_LOG(LogNevergone, Log, TEXT("[NightGameMode] Wave %d of %d: %d zombies from %d sides, at %.0f s"),
+		WaveIndex + 1, Config->Waves.Num(), Queue.Num(), WaveSides.Num(), Report.Seconds);
+
+	// The howl comes from where they do.
+	for (const ANightArrival* Arrival : Arrivals)
+	{
+		if (WaveSides.Contains(Arrival->Side))
+		{
+			NightAudio::Play(this, Config, TEXT("WaveHowl"), Arrival->GetActorLocation() * 0.6f, 1.6f, 0.8f);
+
+			break;
+		}
+	}
+}
+
+void ANightGameMode::SpawnNext()
+{
+	TArray<ANightArrival*> Options;
+
+	for (ANightArrival* Arrival : Arrivals)
+	{
+		if (WaveSides.Contains(Arrival->Side))
+		{
+			Options.Add(Arrival);
+		}
+	}
+
+	const ANightArrival* Arrival = Options[Random.RandHelper(Options.Num())];
+
+	const FVector Offset(Random.FRandRange(-250.0f, 250.0f), Random.FRandRange(-250.0f, 250.0f), 0.0f);
+
+	const ENightZombieType Type = Queue[0];
+
+	Queue.RemoveAt(0);
+
+	SpawnZombie(Type, Arrival->GetActorLocation() + Offset);
+}
+
+ANightZombie* ANightGameMode::SpawnZombie(ENightZombieType Type, const FVector& Feet)
+{
+	FActorSpawnParameters Params;
+
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	const FVector Where = Feet + FVector(0.0f, 0.0f, Config->GetZombie(Type).HalfHeight + 4.0f);
+
+	const FRotator Facing((-Feet).GetSafeNormal2D().Rotation());
+
+	ANightZombie* Zombie = GetWorld()->SpawnActor<ANightZombie>(Where, Facing, Params);
+
+	if (Zombie)
+	{
+		Zombie->Setup(this, Type, Random);
+		Zombie->Wave = WaveIndex;
+
+		Zombies.Add(Zombie);
+
+		Report.MaxAlive = FMath::Max(Report.MaxAlive, GetAlive());
+	}
+
+	return Zombie;
+}
+
+void ANightGameMode::NotifyZombieDied(ANightZombie* Zombie, FName Cause)
+{
+	Zombies.Remove(Zombie);
+
+	switch (Zombie->GetType())
+	{
+		case ENightZombieType::Common: Report.KillsCommon++; break;
+		case ENightZombieType::Brute: Report.KillsBrute++; break;
+		case ENightZombieType::Leaper: Report.KillsLeaper++; break;
+	}
+
+	Report.TrapKills += Cause == TEXT("Trap") ? 1 : 0;
+	Report.ExplosiveKills += Cause == TEXT("Explosive") ? 1 : 0;
+	Report.TurretKills += Cause == TEXT("Turret") ? 1 : 0;
+
+	Report.LongestIdle = FMath::Max(Report.LongestIdle, Zombie->LongestIdle);
+
+	if (Sky)
+	{
+		Sky->SetDawn(NightRules::DawnAlpha(float(Report.Kills()) / FMath::Max(1, Report.ZombiesTotal)));
+	}
+}
+
+void ANightGameMode::RepositionStuck(ANightZombie& Zombie)
+{
+	if (Arrivals.IsEmpty())
+	{
+		return;
+	}
+
+	const FVector From = Zombie.GetFeet();
+
+	Report.Repositioned++;
+
+	Zombie.Relocate(Arrivals[Random.RandHelper(Arrivals.Num())]->GetActorLocation());
+
+	UE_LOG(LogNevergone, Log, TEXT("[NightGameMode] %s got nowhere at %s and was moved to %s"),
+		*GetNameSafe(&Zombie), *From.ToCompactString(), *Zombie.GetFeet().ToCompactString());
+}
+
+float ANightGameMode::GetDawn() const
+{
+	return Sky ? Sky->GetDawn() : 0.0f;
+}
+
+// ---------------------------------------------------------------------------
+// People
+// ---------------------------------------------------------------------------
+
+ANightPost* ANightGameMode::FindPostAt(const FVector& Feet) const
+{
+	for (ANightPost* Post : Posts)
+	{
+		if (Post->Contains(Feet))
+		{
+			return Post;
+		}
+	}
+
+	return nullptr;
+}
+
+UNightSurvivorComponent* ANightGameMode::FindOccupant(const ANightPost& Post) const
+{
+	for (UNightSurvivorComponent* Person : Survivors)
+	{
+		if (Person->IsAlive() && Post.Contains(Person->GetFeet()))
+		{
+			return Person;
+		}
+	}
+
+	return nullptr;
+}
+
+bool ANightGameMode::IsExposed(const UNightSurvivorComponent& Person) const
+{
+	const ANightPost* At = FindPostAt(Person.GetFeet());
+
+	const bool bAnyStanding = PostBarriers.ContainsByPredicate([](const ANightBarrier* Barrier) { return Barrier->IsStanding(); });
+
+	return NightRules::IsExposed(Shelter->GetZone(Person.GetFeet()), At != nullptr, At && At->IsStanding(), bAnyStanding);
+}
+
+UNightSurvivorComponent* ANightGameMode::FindPrey(const ANightZombie& Zombie, float Range) const
+{
+	UNightSurvivorComponent* Best = nullptr;
+
+	float BestDistance = Range;
+
+	for (UNightSurvivorComponent* Person : Survivors)
+	{
+		const float Distance = FVector::Dist2D(Person->GetFeet(), Zombie.GetFeet());
+
+		if (Distance >= BestDistance || !Person->CanAct() || !IsExposed(*Person))
+		{
+			continue;
+		}
+
+		float Length = 0.0f;
+
+		// Behind a wall is not in reach, however close.
+		if (Distance > Config->GrabReach
+			&& (!FNightMover::CanReach(Zombie, Person->GetFeet(), UNightNavFilter_Zombie::StaticClass(), &Length) || Length > Range * 1.4f))
+		{
+			continue;
+		}
+
+		Best = Person;
+		BestDistance = Distance;
+	}
+
+	return Best;
+}
+
+UNightSurvivorComponent* ANightGameMode::FindNearestLiving(const FVector& Point, const UNightSurvivorComponent* Except, bool bAbleOnly) const
+{
+	UNightSurvivorComponent* Best = nullptr;
+
+	float BestDistance = UE_BIG_NUMBER;
+
+	for (UNightSurvivorComponent* Person : Survivors)
+	{
+		const float Distance = FVector::DistSquared2D(Person->GetFeet(), Point);
+
+		if (Person != Except && Person->IsAlive() && (!bAbleOnly || Person->CanAct()) && Distance < BestDistance)
+		{
+			Best = Person;
+			BestDistance = Distance;
+		}
+	}
+
+	return Best;
+}
+
+void ANightGameMode::NotifyGrabbed(UNightSurvivorComponent* Person)
+{
+	OnGrabbed.Broadcast(Person);
+}
+
+void ANightGameMode::NotifyGrabEnded(UNightSurvivorComponent* Person, ENightGrabEnd End)
+{
+	if (End == ENightGrabEnd::Killed)
+	{
+		OnPersonDied.Broadcast(Person);
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Depot
+// ---------------------------------------------------------------------------
+
+int32 ANightGameMode::TakeShells(int32 Count)
+{
+	const int32 Given = FMath::Clamp(Count, 0, Shells);
+
+	Shells -= Given;
+
+	return Given;
+}
+
+void ANightGameMode::SpendMaterial(int32 Count)
+{
+	Material = FMath::Max(0, Material - Count);
+
+	Report.Repairs++;
+}
+
+bool ANightGameMode::UseSafeguard()
+{
+	if (Safeguards <= 0)
+	{
+		return false;
+	}
+
+	--Safeguards;
+
+	return true;
+}
+
+void ANightGameMode::SetDepot(int32 InShells, int32 InMaterial, int32 InSafeguards)
+{
+	Shells = InShells;
+	Material = InMaterial;
+	Safeguards = InSafeguards;
+}
+
+// ---------------------------------------------------------------------------
+// Shots
+// ---------------------------------------------------------------------------
+
+bool ANightGameMode::HasLineOfFire(const FVector& From, const FVector& To) const
+{
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(NightLineOfFire), false);
+
+	return !GetWorld()->LineTraceTestByChannel(From, To, ECC_Visibility, Params);
+}
+
+int32 ANightGameMode::FireRay(const FVector& Origin, const FVector& Direction, const FVector& Muzzle, ENightWeapon Weapon, bool bTracer)
+{
+	const FNightWeaponSpec& Spec = Config->GetWeapon(Weapon);
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(NightShot), false);
+
+	FHitResult Wall;
+
+	const bool bWall = GetWorld()->LineTraceSingleByChannel(Wall, Origin, Origin + Direction * Spec.Range, ECC_Visibility, Params);
+
+	const float Length = bWall ? Wall.Distance : Spec.Range;
+
+	struct FBody
+	{
+		ANightZombie* Zombie;
+
+		float Distance;
+
+		bool bHead;
+	};
+
+	TArray<FBody, TInlineAllocator<16>> Bodies;
+
+	for (ANightZombie* Zombie : Zombies)
+	{
+		float Distance = 0.0f;
+
+		bool bHead = false;
+
+		if (Zombie->IsAlive() && Zombie->TraceShot(Origin, Direction, Length, Distance, bHead))
+		{
+			Bodies.Add({ Zombie, Distance, bHead });
+		}
+	}
+
+	Bodies.Sort([](const FBody& A, const FBody& B) { return A.Distance < B.Distance; });
+
+	const int32 Hits = FMath::Min(Bodies.Num(), Spec.MaxTargets);
+
+	for (int32 Index = 0; Index < Hits; ++Index)
+	{
+		const FBody& Body = Bodies[Index];
+
+		Body.Zombie->TakeShot(NightRules::ShotDamage(Spec, Body.Zombie->GetType(), Body.Distance, Body.bHead), Direction, Body.bHead,
+			Spec.Push, Weapon, Origin + Direction * Body.Distance);
+	}
+
+	const bool bStopped = Hits >= Spec.MaxTargets;
+
+	if (bWall && !bStopped)
+	{
+		NightEffects::Impact(*this, *Config, Wall.ImpactPoint, Wall.ImpactNormal);
+	}
+
+	if (bTracer)
+	{
+		NightEffects::Tracer(*this, *Config, Muzzle, Origin + Direction * (bStopped ? Bodies[Hits - 1].Distance : Length));
+	}
+
+	return Hits;
+}
+
+ANightTurret* ANightGameMode::FindTurretInReach(const FVector& Feet) const
+{
+	for (ANightTurret* Turret : Turrets)
+	{
+		if (!Turret->GetGunner() && FVector::DistSquared2D(Turret->GetGunnerPoint(), Feet) < FMath::Square(UseReach))
+		{
+			return Turret;
+		}
+	}
+
+	return nullptr;
+}
+
+ANightExplosive* ANightGameMode::FindDetonatorInReach(const FVector& Feet) const
+{
+	for (ANightExplosive* Explosive : Explosives)
+	{
+		if (Explosive->IsReady() && FVector::DistSquared2D(Explosive->GetDetonatorPoint(), Feet) < FMath::Square(UseReach))
+		{
+			return Explosive;
+		}
+	}
+
+	return nullptr;
+}
+
+// ---------------------------------------------------------------------------
+// End
+// ---------------------------------------------------------------------------
+
+void ANightGameMode::CheckEnd()
+{
+	const bool bAnyAlive = Survivors.ContainsByPredicate([](const UNightSurvivorComponent* Person) { return Person->IsAlive(); });
+
+	if (!Survivors.IsEmpty() && !bAnyAlive)
+	{
+		EndNight(ENightOutcome::Defeat);
+	}
+	else if (bWaves && Report.Kills() >= Report.ZombiesTotal)
+	{
+		EndNight(ENightOutcome::Victory);
+	}
+}
+
+void ANightGameMode::EndNight(ENightOutcome Outcome)
+{
+	Report.Outcome = Outcome;
+	Report.ShellsLeft = Shells;
+	Report.MaterialLeft = Material;
+
+	if (!FrameMs.IsEmpty())
+	{
+		double Sum = 0.0;
+
+		for (const float Ms : FrameMs) { Sum += Ms; }
+
+		FrameMs.Sort();
+
+		Report.FrameMsAverage = float(Sum / FrameMs.Num());
+		Report.FrameMsP99 = FrameMs[FrameMs.Num() * 99 / 100];
+	}
+
+	if (Outcome == ENightOutcome::Victory && Sky)
+	{
+		Sky->SetDawn(1.0f);
+	}
+
+	UE_LOG(LogNevergone, Log, TEXT("[NightGameMode] Night over: %s after %.0f s, %d of %d killed, %d deaths"),
+		*UEnum::GetValueAsString(Outcome), Report.Seconds, Report.Kills(), Report.ZombiesTotal, Report.Deaths);
+
+	NightAudio::PlayInterface(this, Config, Outcome == ENightOutcome::Victory ? TEXT("Victory") : TEXT("Defeat"));
+
+	OnOver.Broadcast(Report);
+
+	if (!CommandLine.ReportPath.IsEmpty())
+	{
+		Report.Save(CommandLine.ReportPath);
+
+		QuitIn = 1.0f;
+	}
+}

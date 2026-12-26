@@ -30,6 +30,11 @@ public class Nevergone : ModuleRules
 			// AudioMixer: required for UAudioComponent, USoundBase, USoundClass, USoundMix
 			// MetasoundEngine: required for MetaSound assets (MS_BattleMusic, etc.)
 			"AudioMixer",
+			// Night report written as JSON
+			"Json",
+			"JsonUtilities",
+			// Fonts of the night HUD
+			"SlateCore",
 			"MetasoundEngine"
 		});
 		

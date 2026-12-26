@@ -1,0 +1,122 @@
+// Copyright Xyzto Works
+
+#include "Misc/AutomationTest.h"
+
+#include "Night/NightConfig.h"
+#include "Night/NightRules.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+constexpr EAutomationTestFlags NightRulesFlags = EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter;
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightDamageTest, "Nevergone.Night.Rules.Damage", NightRulesFlags)
+
+bool FNightDamageTest::RunTest(const FString& Parameters)
+{
+	FNightWeaponSpec Weapon;
+
+	Weapon.Damage = 30.0f;
+	Weapon.HeadMultiplier = 3.0f;
+	Weapon.BruteMultiplier = 0.5f;
+	Weapon.FalloffStart = 1000.0f;
+	Weapon.Range = 3000.0f;
+
+	const float Body = NightRules::ShotDamage(Weapon, ENightZombieType::Common, 500.0f, false);
+
+	TestEqual(TEXT("Body shot"), Body, 30.0f);
+	TestEqual(TEXT("Head shot"), NightRules::ShotDamage(Weapon, ENightZombieType::Common, 500.0f, true), 90.0f);
+	TestEqual(TEXT("Brute's hide"), NightRules::ShotDamage(Weapon, ENightZombieType::Brute, 500.0f, false), 15.0f);
+	TestTrue(TEXT("Weaker from afar"), NightRules::ShotDamage(Weapon, ENightZombieType::Common, 2500.0f, false) < Body);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightTargetRulesTest, "Nevergone.Night.Rules.BarrierChoice", NightRulesFlags)
+
+bool FNightTargetRulesTest::RunTest(const FString& Parameters)
+{
+	auto Option = [](float Distance, bool bStanding, int32 Attackers, bool bManned)
+	{
+		FNightBarrierOption Out;
+
+		Out.Distance = Distance;
+		Out.bStanding = bStanding;
+		Out.Attackers = Attackers;
+		Out.bManned = bManned;
+
+		return Out;
+	};
+
+	TestEqual(TEXT("The nearest stretch"), NightRules::PickPerimeter({ Option(900, true, 0, false), Option(400, true, 0, false), Option(700, true, 0, false) }, 6), 1);
+	TestEqual(TEXT("A crowded one is left for another"), NightRules::PickPerimeter({ Option(400, true, 6, false), Option(700, true, 0, false) }, 6), 1);
+
+	const TArray<FNightBarrierOption> Posts = { Option(400, true, 0, false), Option(600, true, 0, true) };
+
+	TestEqual(TEXT("Common goes to the nearest post"), NightRules::PickPost(Posts, ENightZombieType::Common, 6), 0);
+	TestEqual(TEXT("Leaper goes to somebody"), NightRules::PickPost(Posts, ENightZombieType::Leaper, 6), 1);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightGrabRulesTest, "Nevergone.Night.Rules.GrabAndExposure", NightRulesFlags)
+
+bool FNightGrabRulesTest::RunTest(const FString& Parameters)
+{
+	TestEqual(TEXT("Unlucky"), NightRules::UnansweredGrab(false, 0.1f, 0.3f), ENightGrabEnd::Killed);
+	TestEqual(TEXT("Bitten"), NightRules::UnansweredGrab(false, 0.9f, 0.3f), ENightGrabEnd::Bitten);
+	TestEqual(TEXT("The second bite kills"), NightRules::UnansweredGrab(true, 0.9f, 0.3f), ENightGrabEnd::Killed);
+
+	TestFalse(TEXT("Behind standing boards nobody is exposed"), NightRules::IsExposed(ENightZone::Interior, true, true, true));
+	TestTrue(TEXT("Behind fallen boards they are"), NightRules::IsExposed(ENightZone::Interior, true, false, true));
+	TestTrue(TEXT("Outside they are"), NightRules::IsExposed(ENightZone::Yard, false, true, true));
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightWaveRulesTest, "Nevergone.Night.Rules.WavesSkyAndLoading", NightRulesFlags)
+
+bool FNightWaveRulesTest::RunTest(const FString& Parameters)
+{
+	const UNightConfig* Config = GetDefault<UNightConfig>();
+
+	int32 Total = 0;
+	int32 Peak = 0;
+	int32 PeakAt = 0;
+
+	FRandomStream Random(3);
+
+	for (int32 Index = 0; Index < Config->Waves.Num(); ++Index)
+	{
+		const FNightWave& Wave = Config->Waves[Index];
+
+		TestEqual(TEXT("A wave has all its zombies"), NightRules::BuildWave(Wave, Random).Num(), Wave.Total());
+
+		Total += Wave.Total();
+
+		if (Wave.Total() > Peak)
+		{
+			Peak = Wave.Total();
+			PeakAt = Index;
+		}
+	}
+
+	TestTrue(TEXT("Between 90 and 120 zombies"), Total >= 90 && Total <= 120);
+	TestTrue(TEXT("It grows before it thins out"), PeakAt > Config->Waves.Num() / 2);
+	TestTrue(TEXT("The last ones are few"), Config->Waves.Last().Total() < Peak / 2);
+
+	TestEqual(TEXT("Dark at the start"), NightRules::DawnAlpha(0.0f), 0.0f);
+	TestEqual(TEXT("Day at the end"), NightRules::DawnAlpha(1.0f), 1.0f);
+	TestTrue(TEXT("Lighter as they die"), NightRules::DawnAlpha(0.7f) > NightRules::DawnAlpha(0.3f));
+
+	FNightWeaponSpec Shotgun;
+
+	Shotgun.Magazine = 5;
+	Shotgun.bInfiniteAmmo = false;
+
+	TestEqual(TEXT("Loads what is missing"), NightRules::RoundsToLoad(Shotgun, 2, 40), 3);
+	TestEqual(TEXT("Never more than the depot has"), NightRules::RoundsToLoad(Shotgun, 0, 2), 2);
+
+	return true;
+}
+
+#endif

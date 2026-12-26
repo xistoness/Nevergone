@@ -1,0 +1,177 @@
+// Copyright Xyzto Works
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "Night/NightNav.h"
+#include "Night/NightTypes.h"
+#include "NightZombie.generated.h"
+
+class ANightBarrier;
+class ANightGameMode;
+class UNightConfig;
+class UNightSurvivorComponent;
+class UNightZombieAnimInstance;
+
+UENUM()
+enum class ENightZombieState : uint8
+{
+	// On its way to a barrier, a gap or somebody.
+	Moving,
+
+	// Tearing at a barrier.
+	Attacking,
+
+	Leaping,
+
+	Grabbing,
+
+	// Thrown back for a moment.
+	Staggered,
+
+	Dead,
+};
+
+// ---------------------------------------------------------------------------
+// ANightZombie
+//
+// One body of the horde. No AI controller, no perception: every one of them
+// already knows where the shelter is, so it only picks a target by the rule of
+// its type (NightRules) and walks there.
+// ---------------------------------------------------------------------------
+UCLASS()
+class NEVERGONE_API ANightZombie : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+
+	ANightZombie();
+
+	virtual void Tick(float DeltaSeconds) override;
+
+	void Setup(ANightGameMode* InMode, ENightZombieType InType, FRandomStream& Random);
+
+	// How the ray of a shot meets this body. False when it misses.
+	bool TraceShot(const FVector& Origin, const FVector& Direction, float Length, float& OutDistance, bool& bOutHead) const;
+
+	void TakeShot(float Damage, const FVector& Direction, bool bHead, float Push, ENightWeapon Weapon, const FVector& Where);
+
+	// Damage with no weapon behind it. Cause says who gets the kill.
+	void TakeRawDamage(float Damage, FName Cause, const FVector& Direction = FVector::ZeroVector);
+
+	void Slow(float Scale, float Seconds);
+
+	// Takes hold of somebody within reach. False when they cannot be held now.
+	bool Grab(UNightSurvivorComponent& Person);
+
+	// Called by the victim when the grab ends with this zombie alive.
+	void ReleaseGrab(ENightGrabEnd End);
+
+	// Moved to another arrival, because it got nowhere here.
+	void Relocate(const FVector& Where);
+
+	bool IsAlive() const { return State != ENightZombieState::Dead; }
+
+	ENightZombieType GetType() const { return Type; }
+
+	ENightZombieState GetState() const { return State; }
+
+	ANightBarrier* GetTargetBarrier() const { return TargetBarrier.Get(); }
+
+	UNightSurvivorComponent* GetTargetPerson() const { return TargetPerson.Get(); }
+
+	FVector GetHeadLocation() const;
+
+	FVector GetChestLocation() const;
+
+	FVector GetFeet() const;
+
+	float GetHealth() const { return Health; }
+
+	// Longest time it stood idle, for the report.
+	float LongestIdle = 0.0f;
+
+	int32 Wave = 0;
+
+private:
+
+	void Think();
+
+	void Roam();
+
+	void Move(float DeltaSeconds);
+
+	void AttackBarrier(float DeltaSeconds);
+
+	void BeginLeap(const ANightBarrier& Over);
+
+	void TickLeap(float DeltaSeconds);
+
+	bool TryGrab();
+
+	void SetState(ENightZombieState NewState);
+
+	void UpdateStuck(float DeltaSeconds);
+
+	void UpdateVoice(float DeltaSeconds);
+
+	void Die(const FVector& Direction, FName Cause);
+
+	// The point the current target asks it to stand on.
+	bool GetGoal(FVector& OutGoal) const;
+
+	UNightZombieAnimInstance* GetAnim() const;
+
+	const FNightZombieSpec& GetSpec() const;
+
+	UPROPERTY(Transient) TObjectPtr<ANightGameMode> Mode;
+
+	UPROPERTY(Transient) TObjectPtr<const UNightConfig> Config;
+
+	TWeakObjectPtr<ANightBarrier> TargetBarrier;
+
+	TWeakObjectPtr<UNightSurvivorComponent> TargetPerson;
+
+	// Place in the line at the target barrier.
+	// Where a Brute with nothing left to break is going.
+	TWeakObjectPtr<ANightBarrier> Roaming;
+
+	int32 Slot = 0;
+
+	FNightMover Mover;
+
+	ENightZombieType Type = ENightZombieType::Common;
+
+	ENightZombieState State = ENightZombieState::Moving;
+
+	float Health = 100.0f;
+
+	float Speed = 300.0f;
+
+	float StateTime = 0.0f;
+
+	float ThinkIn = 0.0f;
+
+	float NextHit = 0.0f;
+
+	float NextVoice = 0.0f;
+
+	float NextStep = 0.0f;
+
+	float SlowScale = 1.0f;
+
+	float SlowLeft = 0.0f;
+
+	float StaggerLeft = 0.0f;
+
+	FVector LeapFrom = FVector::ZeroVector;
+
+	FVector LeapTo = FVector::ZeroVector;
+
+	// Where it last made progress, and how long ago.
+	FVector Anchor = FVector::ZeroVector;
+
+	float Idle = 0.0f;
+};

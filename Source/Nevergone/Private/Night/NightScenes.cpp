@@ -1,0 +1,362 @@
+// Copyright Xyzto Works
+
+#include "Night/NightScenes.h"
+
+#include "Characters/CharacterBase.h"
+#include "Night/NightAlly.h"
+#include "Night/NightBarrier.h"
+#include "Night/NightDefences.h"
+#include "Night/NightGameMode.h"
+#include "Night/NightPlayerController.h"
+#include "Night/NightShelter.h"
+#include "Night/NightSurvivorComponent.h"
+#include "Night/NightZombie.h"
+
+namespace
+{
+	// The night as a stage: short names for what every scene does.
+	struct FStage
+	{
+		explicit FStage(UWorld& InWorld) : World(&InWorld) {}
+
+		ANightGameMode& Mode() const { return *ANightGameMode::Get(World); }
+
+		ANightPlayerController& Player() const { return *CastChecked<ANightPlayerController>(World->GetFirstPlayerController()); }
+
+		UNightSurvivorComponent& Me() const { return *Player().GetControlled(); }
+
+		ANightPost& Post(int32 Index) const { return *Mode().GetPosts()[Index]; }
+
+		// A point in front of a post: metres out, metres to its right.
+		FVector Before(int32 PostIndex, float Out, float Right, float Up = 0.0f) const
+		{
+			const ANightPost& Where = Post(PostIndex);
+
+			return Where.GetActorLocation() + Where.GetActorForwardVector() * Out * 100.0f + Where.GetActorRightVector() * Right * 100.0f + FVector(0.0f, 0.0f, Up * 100.0f);
+		}
+
+		void Look(const FVector& At) const
+		{
+			FVector Eye;
+			FRotator Ignored;
+
+			Player().GetPlayerViewPoint(Eye, Ignored);
+
+			Player().SetControlRotation((At - Eye).Rotation());
+		}
+
+		void Horde(int32 PostIndex, int32 Count, float Near, float Far) const
+		{
+			for (int32 Index = 0; Index < Count; ++Index)
+			{
+				const float Share = Count > 1 ? float(Index) / (Count - 1) : 0.5f;
+
+				Mode().SpawnZombie(ENightZombieType::Common, Before(PostIndex, FMath::Lerp(Near, Far, Share), 6.0f * FMath::Sin(Index * 2.4f)));
+			}
+		}
+
+		void Empty() const
+		{
+			for (ANightZombie* Zombie : TArray<ANightZombie*>(Mode().GetZombies()))
+			{
+				if (Zombie->IsAlive())
+				{
+					Zombie->TakeRawDamage(100000.0f, TEXT("Scene"));
+				}
+			}
+		}
+
+		UWorld* World;
+	};
+
+	FNightFrame Seen(const TCHAR* Name, float Wait, TFunction<void()> Before)
+	{
+		FNightFrame Frame;
+
+		Frame.Name = Name;
+		Frame.Wait = Wait;
+		Frame.Before = MoveTemp(Before);
+
+		return Frame;
+	}
+
+	FNightFrame From(const TCHAR* Name, float Wait, const FVector& Eye, const FVector& Look, TFunction<void()> Before, float Fov = 80.0f)
+	{
+		FNightFrame Frame = Seen(Name, Wait, MoveTemp(Before));
+
+		Frame.Eye = Eye;
+		Frame.Look = Look;
+		Frame.Fov = Fov;
+
+		return Frame;
+	}
+
+	// How a survivor holds things, from close by, in the light of the interior.
+	void BuildPose(const FStage& Stage, TArray<FNightFrame>& Out)
+	{
+		const FVector Feet(-200.0f, 0.0f, 2.0f);
+
+		const FVector Chest = Feet + FVector(0.0f, 0.0f, 118.0f);
+
+		auto Stand = [Stage, Feet](ENightWeapon Weapon, bool bAim)
+		{
+			Stage.Mode().SetWavesEnabled(false);
+
+			ACharacterBase* Body = Stage.Me().GetBody();
+
+			Body->SetActorLocationAndRotation(Feet + FVector(0.0f, 0.0f, 90.0f), FRotator(0.0f, 180.0f, 0.0f));
+
+			Stage.Player().SetControlRotation(FRotator(0.0f, 180.0f, 0.0f));
+
+			Stage.Me().SelectWeapon(Weapon);
+
+			Stage.Player().Input_Aim(bAim);
+		};
+
+		const FVector Front = Chest + FVector(-190.0f, -110.0f, 20.0f);
+		const FVector Back = Chest + FVector(150.0f, 120.0f, 50.0f);
+
+		Out.Add(From(TEXT("PistolHold"), 1.5f, Front, Chest, [=]() { Stand(ENightWeapon::Pistol, false); }));
+		Out.Add(From(TEXT("PistolAim"), 1.0f, Front, Chest, [=]() { Stand(ENightWeapon::Pistol, true); }));
+		Out.Add(From(TEXT("PistolAimBack"), 1.0f, Back, Chest, [=]() { Stand(ENightWeapon::Pistol, true); }));
+		Out.Add(From(TEXT("TheOther"), 1.5f, FVector(420.0f, 320.0f, 170.0f), FVector(560.0f, 450.0f, 115.0f), []() {}, 90.0f));
+		Out.Add(From(TEXT("ShotgunHold"), 1.5f, Front, Chest, [=]() { Stand(ENightWeapon::Shotgun, false); }));
+		Out.Add(From(TEXT("ShotgunAim"), 1.0f, Front, Chest, [=]() { Stand(ENightWeapon::Shotgun, true); }));
+		Out.Add(From(TEXT("ShotgunAimBack"), 1.0f, Back, Chest, [=]() { Stand(ENightWeapon::Shotgun, true); }));
+	}
+
+	// Shooting from a post, the horde at the boards, the boards down.
+	void BuildSiege(const FStage& Stage, TArray<FNightFrame>& Out)
+	{
+		Out.Add(Seen(TEXT("Aim"), 2.2f, [Stage]()
+		{
+			Stage.Mode().SetWavesEnabled(false);
+			Stage.Mode().SetAlliesActive(false);
+
+			Stage.Horde(0, 7, 8.0f, 14.0f);
+			Stage.Player().Input_Aim(true);
+			Stage.Look(Stage.Before(0, 9.0f, 0.0f, 1.2f));
+		}));
+
+		Out.Add(Seen(TEXT("Shot"), 0.05f, [Stage]() { Stage.Player().Input_Trigger(true); }));
+
+		Out.Add(Seen(TEXT("AtTheBoards"), 6.0f, [Stage]()
+		{
+			Stage.Player().Input_Trigger(false);
+			Stage.Player().Input_Aim(false);
+		}));
+
+		const FVector Outside = Stage.Before(0, 6.5f, 4.5f, 2.6f);
+
+		Out.Add(From(TEXT("AtTheBoardsOutside"), 0.6f, Outside, Stage.Before(0, 1.0f, 0.0f, 1.0f), []() {}));
+
+		Out.Add(Seen(TEXT("Worn"), 1.0f, [Stage]()
+		{
+			ANightBarrier* Boards = Stage.Post(0).Barrier;
+
+			while (Boards->GetHealthShare() > 0.22f)
+			{
+				Boards->TakeHit(10.0f, nullptr);
+			}
+		}));
+
+		Out.Add(Seen(TEXT("Fallen"), 1.0f, [Stage]() { Stage.Post(0).Barrier->TakeHit(10000.0f, nullptr); }));
+	}
+
+	// Somebody held, from their side and from the one who can help.
+	void BuildGrab(const FStage& Stage, TArray<FNightFrame>& Out)
+	{
+		Out.Add(From(TEXT("Held"), 0.9f, FVector(-250.0f, 260.0f, 190.0f), FVector(-500.0f, 0.0f, 110.0f), [Stage]()
+		{
+			Stage.Mode().SetWavesEnabled(false);
+			Stage.Mode().SetAlliesActive(false);
+			Stage.Mode().SetDepot(40, 12, 0);
+
+			UNightSurvivorComponent* Held = Stage.Mode().GetSurvivors()[0];
+
+			// The rescuer inside, with a clear line.
+			Stage.Mode().GetSurvivors()[1]->GetBody()->SetActorLocation(FVector(-150.0f, -250.0f, 92.0f));
+
+			ANightZombie* Zombie = Stage.Mode().SpawnZombie(ENightZombieType::Common, Held->GetFeet() + FVector(60.0f, -60.0f, 0.0f));
+
+			Zombie->Grab(*Held);
+		}));
+
+		Out.Add(Seen(TEXT("Rescuer"), 0.4f, []() {}));
+	}
+
+	// The three kinds next to one another, in the light of the yard.
+	void BuildTypes(const FStage& Stage, TArray<FNightFrame>& Out)
+	{
+		const FVector Middle = Stage.Before(0, 9.0f, 0.0f);
+
+		auto Line = [Stage, Middle]()
+		{
+			Stage.Mode().SetWavesEnabled(false);
+			Stage.Mode().SetAlliesActive(false);
+
+			const ENightZombieType Types[] = { ENightZombieType::Common, ENightZombieType::Brute, ENightZombieType::Leaper };
+
+			for (int32 Index = 0; Index < 3; ++Index)
+			{
+				Stage.Mode().SpawnZombie(Types[Index], Middle + FVector(0.0f, (Index - 1) * 210.0f, 0.0f));
+			}
+		};
+
+		Out.Add(From(TEXT("SideBySide"), 0.45f, Middle + FVector(620.0f, 40.0f, 150.0f), Middle + FVector(0.0f, 0.0f, 90.0f), Line, 60.0f));
+
+		Out.Add(Seen(TEXT("FromThePost"), 0.7f, [Stage]() { Stage.Empty(); Stage.Horde(0, 1, 12.0f, 12.0f);
+			Stage.Mode().SpawnZombie(ENightZombieType::Brute, Stage.Before(0, 12.0f, 2.5f)); Stage.Mode().SpawnZombie(ENightZombieType::Leaper, Stage.Before(0, 12.0f, -2.5f));
+			Stage.Look(Stage.Before(0, 9.0f, 0.0f, 1.0f)); }));
+	}
+
+	// The gun, an order being given, a charge going off, a repair.
+	void BuildDefences(const FStage& Stage, TArray<FNightFrame>& Out)
+	{
+		Out.Add(Seen(TEXT("Gun"), 1.6f, [Stage]()
+		{
+			Stage.Mode().SetWavesEnabled(false);
+			Stage.Mode().SetAlliesActive(false);
+
+			const int32 Index = Stage.Mode().GetPosts().IndexOfByPredicate([](const ANightPost* Post) { return Post->Turret != nullptr; });
+
+			for (int32 Person = 0; Person < 3; ++Person)
+			{
+				if (Stage.Mode().GetSurvivors()[Person]->Post == Stage.Mode().GetPosts()[Index])
+				{
+					Stage.Player().Input_Survivor(Person);
+				}
+			}
+
+			Stage.Horde(Index, 8, 9.0f, 15.0f);
+
+			if (!Stage.Me().GetMounted())
+			{
+				Stage.Me().Interact();
+			}
+		}));
+
+		Out.Add(Seen(TEXT("GunFire"), 0.5f, [Stage]() { Stage.Player().Input_Trigger(true); }));
+
+		Out.Add(Seen(TEXT("Order"), 1.2f, [Stage]()
+		{
+			Stage.Empty();
+			Stage.Player().Input_Trigger(false);
+			Stage.Player().Input_Survivor(0);
+			Stage.Player().Input_Order(true);
+			Stage.Horde(0, 1, 11.0f, 11.0f);
+		}));
+
+		Out.Add(Seen(TEXT("OrderPoint"), 0.25f, [Stage]()
+		{
+			for (const ANightZombie* Zombie : Stage.Mode().GetZombies())
+			{
+				if (Zombie->IsAlive())
+				{
+					Stage.Look(Zombie->GetChestLocation() + Zombie->GetVelocity() * 0.25f);
+				}
+			}
+		}));
+
+		Out.Add(Seen(TEXT("Repair"), 1.0f, [Stage]()
+		{
+			Stage.Player().Input_Order(false);
+			Stage.Empty();
+			Stage.Post(0).Barrier->TakeHit(120.0f, nullptr);
+			Stage.Look(Stage.Before(0, 4.0f, 0.0f, 0.8f));
+			Stage.Player().Input_Interact(true);
+		}));
+
+		Out.Add(From(TEXT("Explosion"), 0.75f, FVector(-1000.0f, 1150.0f, 260.0f), FVector(-1000.0f, 2480.0f, 100.0f), [Stage]()
+		{
+			ANightExplosive* Near = nullptr;
+
+			for (ANightExplosive* Each : Stage.Mode().GetExplosives())
+			{
+				Near = !Near || Each->GetActorLocation().Y > Near->GetActorLocation().Y ? Each : Near;
+			}
+
+			for (int32 Index = 0; Index < 6; ++Index)
+			{
+				Stage.Mode().SpawnZombie(ENightZombieType::Common, Near->GetActorLocation() + FVector(-250.0f + Index * 100.0f, 230.0f, 0.0f));
+			}
+
+			Near->Trigger();
+		}));
+	}
+
+	// A whole night played by the bot: -NightScenario=Bot.
+	void BuildNight(const FStage& Stage, TArray<FNightFrame>& Out)
+	{
+		auto Wait = [&](const TCHAR* Name, float Settle, TFunction<bool()> When)
+		{
+			FNightFrame Frame = Seen(Name, Settle, nullptr);
+
+			Frame.When = MoveTemp(When);
+
+			Out.Add(MoveTemp(Frame));
+		};
+
+		auto Over = [&](const TCHAR* Name, TFunction<bool()> When)
+		{
+			Wait(Name, 0.5f, MoveTemp(When));
+
+			Out.Last().Eye = FVector(-2900.0f, -2700.0f, 1900.0f);
+			Out.Last().Look = FVector(0.0f, 0.0f, 0.0f);
+		};
+
+		auto Killed = [Stage](float Share)
+		{
+			return [Stage, Share]() { return Stage.Mode().IsOver() || Stage.Mode().GetReport().Kills() >= Share * Stage.Mode().GetReport().ZombiesTotal; };
+		};
+
+		Wait(TEXT("1_Start"), 1.0f, []() { return true; });
+		Wait(TEXT("2_FirstWave"), 1.0f, [Stage]() { return Stage.Mode().GetReport().Kills() >= 2; });
+		Wait(TEXT("3_Peak"), 0.2f, [Stage]() { return Stage.Mode().IsOver() || Stage.Mode().GetAlive() >= 18; });
+		Over(TEXT("4_PeakAbove"), []() { return true; });
+		Wait(TEXT("5_FallenBarrier"), 1.0f, [Stage]() { return Stage.Mode().IsOver() || Stage.Mode().GetReport().PostBarriersLost > 0; });
+		Over(TEXT("6_Half"), Killed(0.6f));
+		Wait(TEXT("7_Dawn"), 1.0f, Killed(0.9f));
+		Over(TEXT("8_DawnAbove"), []() { return true; });
+		Wait(TEXT("9_Result"), 2.0f, [Stage]() { return Stage.Mode().IsOver(); });
+	}
+}
+
+TArray<FNightFrame> NightScenes::Build(UWorld& World, const FString& Scene)
+{
+	TArray<FNightFrame> Frames;
+
+	const FStage Stage(World);
+
+	if (Scene == TEXT("Scene_Pose"))
+	{
+		BuildPose(Stage, Frames);
+	}
+	else if (Scene == TEXT("Scene_Siege"))
+	{
+		BuildSiege(Stage, Frames);
+	}
+	else if (Scene == TEXT("Scene_Grab"))
+	{
+		BuildGrab(Stage, Frames);
+	}
+	else if (Scene == TEXT("Scene_Types"))
+	{
+		BuildTypes(Stage, Frames);
+	}
+	else if (Scene == TEXT("Scene_Defences"))
+	{
+		BuildDefences(Stage, Frames);
+	}
+	else if (Scene == TEXT("Scene_Night"))
+	{
+		BuildNight(Stage, Frames);
+	}
+
+	for (FNightFrame& Frame : Frames)
+	{
+		Frame.Name = Scene + TEXT("_") + Frame.Name;
+	}
+
+	return Frames;
+}

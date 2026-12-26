@@ -40,7 +40,7 @@ run_automation() {
 
   # A hung instance (a dialog, a stuck load) would otherwise block forever.
   # -culture=en: engine tests compare formatted text and fail under other locales.
-  timeout 600 "$EDITOR_CMD" "$(winpath "$UPROJECT")" -game -nullrhi -unattended -nosplash -nopause -culture=en \
+  timeout 1200 "$EDITOR_CMD" "$(winpath "$UPROJECT")" -game -nullrhi -unattended -nosplash -nopause -culture=en \
     -ExecCmds="Automation RunTests $filter" \
     -TestExit="Automation Test Queue Empty" \
     -ReportExportPath="$(winpath "$out_dir")" \
@@ -49,7 +49,7 @@ run_automation() {
   # The smoke tests delete their own slot; a killed run (timeout) leaves it behind.
   rm -f "$TEST_SLOT_FILE"
   if [ $exit_code -eq 124 ]; then
-    echo "FAIL: $name timed out after 600 s (log: $log)"
+    echo "FAIL: $name timed out after 1200 s (log: $log)"
     return 1
   fi
 

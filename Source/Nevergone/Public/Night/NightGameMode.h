@@ -1,0 +1,246 @@
+// Copyright Xyzto Works
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/GameModeBase.h"
+#include "Night/NightCommandLine.h"
+#include "Night/NightReport.h"
+#include "Night/NightTypes.h"
+#include "NightGameMode.generated.h"
+
+class ANightArrival;
+class ANightBarrier;
+class ANightExplosive;
+class ANightPost;
+class ANightShelter;
+class ANightSky;
+class ANightTrap;
+class ANightTurret;
+class ANightZombie;
+class UNightConfig;
+class UNightSurvivorComponent;
+
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnNightPerson, UNightSurvivorComponent*);
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnNightOver, const FNightReport&);
+
+// ---------------------------------------------------------------------------
+// ANightGameMode
+//
+// Runs one night: puts the people at their posts, sends the waves, keeps the
+// shared depot and decides when it is over. Set as the game mode of the
+// night's level; it knows nothing of the excursion's flow.
+// ---------------------------------------------------------------------------
+UCLASS()
+class NEVERGONE_API ANightGameMode : public AGameModeBase
+{
+	GENERATED_BODY()
+
+public:
+
+	ANightGameMode();
+
+	static ANightGameMode* Get(const UObject* Context);
+
+	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
+
+	virtual void StartPlay() override;
+
+	virtual void Tick(float DeltaSeconds) override;
+
+	void RestartNight();
+
+	// --- What is in the level ---
+
+	const UNightConfig* GetConfig() const { return Config; }
+
+	const ANightShelter* GetShelter() const { return Shelter; }
+
+	const TArray<TObjectPtr<ANightBarrier>>& GetPerimeter() const { return Perimeter; }
+
+	const TArray<TObjectPtr<ANightBarrier>>& GetPostBarriers() const { return PostBarriers; }
+
+	const TArray<TObjectPtr<ANightPost>>& GetPosts() const { return Posts; }
+
+	const TArray<TObjectPtr<ANightArrival>>& GetArrivals() const { return Arrivals; }
+
+	const TArray<TObjectPtr<ANightExplosive>>& GetExplosives() const { return Explosives; }
+
+	const TArray<TObjectPtr<ANightTurret>>& GetTurrets() const { return Turrets; }
+
+	const TArray<TObjectPtr<ANightTrap>>& GetTraps() const { return Traps; }
+
+	// --- Horde ---
+
+	const TArray<TObjectPtr<ANightZombie>>& GetZombies() const { return Zombies; }
+
+	int32 GetAlive() const;
+
+	ANightZombie* SpawnZombie(ENightZombieType Type, const FVector& Feet);
+
+	void NotifyZombieDied(ANightZombie* Zombie, FName Cause);
+
+	void RepositionStuck(ANightZombie& Zombie);
+
+	// A lull between waves, or before the first.
+	bool IsLull() const { return bLull; }
+
+	int32 GetWave() const { return WaveIndex; }
+
+	float GetDawn() const;
+
+	// No waves come by themselves: a test puts in what it needs.
+	void SetWavesEnabled(bool bEnabled) { bWaves = bEnabled; }
+
+	bool AreWavesEnabled() const { return bWaves; }
+
+	// --- People ---
+
+	const TArray<TObjectPtr<UNightSurvivorComponent>>& GetSurvivors() const { return Survivors; }
+
+	UNightSurvivorComponent* FindOccupant(const ANightPost& Post) const;
+
+	ANightPost* FindPostAt(const FVector& Feet) const;
+
+	bool IsExposed(const UNightSurvivorComponent& Person) const;
+
+	// The nearest exposed person this zombie can walk to within Range.
+	UNightSurvivorComponent* FindPrey(const ANightZombie& Zombie, float Range) const;
+
+	UNightSurvivorComponent* FindNearestLiving(const FVector& Point, const UNightSurvivorComponent* Except, bool bAbleOnly = false) const;
+
+	void NotifyGrabbed(UNightSurvivorComponent* Person);
+
+	void NotifyGrabEnded(UNightSurvivorComponent* Person, ENightGrabEnd End);
+
+	// Off in the scenario where nobody shoots.
+	bool AreAlliesActive() const { return bAlliesActive; }
+
+	void SetAlliesActive(bool bActive) { bAlliesActive = bActive; }
+
+	// --- Depot ---
+
+	int32 GetShells() const { return Shells; }
+
+	int32 GetMaterial() const { return Material; }
+
+	int32 GetSafeguards() const { return Safeguards; }
+
+	// Takes up to Count and says how many it gave.
+	int32 TakeShells(int32 Count);
+
+	void SpendMaterial(int32 Count);
+
+	bool UseSafeguard();
+
+	void SetDepot(int32 InShells, int32 InMaterial, int32 InSafeguards);
+
+	// --- Shots and defences ---
+
+	// One pellet through the world. Returns how many bodies it hit.
+	int32 FireRay(const FVector& Origin, const FVector& Direction, const FVector& Muzzle, ENightWeapon Weapon, bool bTracer);
+
+	// Whether nothing solid stands between two points.
+	bool HasLineOfFire(const FVector& From, const FVector& To) const;
+
+	ANightTurret* FindTurretInReach(const FVector& Feet) const;
+
+	ANightExplosive* FindDetonatorInReach(const FVector& Feet) const;
+
+	// --- End ---
+
+	bool IsOver() const { return Report.Outcome != ENightOutcome::None; }
+
+	FNightReport& GetReport() { return Report; }
+
+	const FNightReport& GetReport() const { return Report; }
+
+	FRandomStream& GetRandom() { return Random; }
+
+	const FNightCommandLine& GetCommandLine() const { return CommandLine; }
+
+	FOnNightPerson OnGrabbed;
+
+	FOnNightPerson OnPersonDied;
+
+	FOnNightOver OnOver;
+
+private:
+
+	void GatherLevel();
+
+	void SpawnSurvivors();
+
+	void UpdateWaves(float DeltaSeconds);
+
+	void BeginWave();
+
+	void SpawnNext();
+
+	void CheckEnd();
+
+	void EndNight(ENightOutcome Outcome);
+
+	UPROPERTY(EditDefaultsOnly, Category = "Night") TSoftObjectPtr<UNightConfig> ConfigAsset;
+
+	UPROPERTY(Transient) TObjectPtr<UNightConfig> Config;
+
+	UPROPERTY(Transient) TObjectPtr<ANightShelter> Shelter;
+
+	UPROPERTY(Transient) TObjectPtr<ANightSky> Sky;
+
+	UPROPERTY(Transient) TArray<TObjectPtr<ANightBarrier>> Perimeter;
+
+	UPROPERTY(Transient) TArray<TObjectPtr<ANightBarrier>> PostBarriers;
+
+	UPROPERTY(Transient) TArray<TObjectPtr<ANightPost>> Posts;
+
+	UPROPERTY(Transient) TArray<TObjectPtr<ANightArrival>> Arrivals;
+
+	UPROPERTY(Transient) TArray<TObjectPtr<ANightExplosive>> Explosives;
+
+	UPROPERTY(Transient) TArray<TObjectPtr<ANightTurret>> Turrets;
+
+	UPROPERTY(Transient) TArray<TObjectPtr<ANightTrap>> Traps;
+
+	UPROPERTY(Transient) TArray<TObjectPtr<ANightZombie>> Zombies;
+
+	UPROPERTY(Transient) TArray<TObjectPtr<UNightSurvivorComponent>> Survivors;
+
+	FNightCommandLine CommandLine;
+
+	FNightReport Report;
+
+	// Real milliseconds of every frame of the night.
+	TArray<float> FrameMs;
+
+	double LastFrameAt = 0.0;
+
+	FRandomStream Random;
+
+	TArray<ENightZombieType> Queue;
+
+	TArray<int32> WaveSides;
+
+	int32 WaveIndex = INDEX_NONE;
+
+	float WaveTimer = 0.0f;
+
+	// Since the last zombie of the wave arrived.
+	float SinceQueueEmpty = 0.0f;
+
+	// Real seconds since the night was over, before the program quits.
+	float QuitIn = -1.0f;
+
+	int32 Shells = 0;
+
+	int32 Material = 0;
+
+	int32 Safeguards = 0;
+
+	bool bLull = true;
+
+	bool bWaves = true;
+
+	bool bAlliesActive = true;
+};

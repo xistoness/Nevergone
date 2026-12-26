@@ -1,0 +1,58 @@
+# Como jogar a noite
+
+Dois cliques em `jogar-noite.bat`, na raiz do projeto. Abre em janela, sem o editor. Na primeira vez pode demorar enquanto o Unreal prepara os materiais.
+
+**Objetivo:** matar todos os zumbis com pelo menos uma pessoa viva. A noite dura uns 9 minutos. Não há contador: o céu clareia conforme eles morrem.
+
+## Controles
+
+| Ação | Teclado e mouse | Gamepad (Xbox) |
+|---|---|---|
+| Andar / câmera | WASD / mouse | Analógicos |
+| Correr / agachar | Shift / Ctrl | L3 / R3 |
+| Atirar / mirar | Botão esquerdo / direito | RT / LT |
+| Recarregar | R | B |
+| Trocar de arma | Q ou roda do mouse | Y |
+| Próximo sobrevivente | Tab | RB |
+| Escolher o sobrevivente | 1, 2, 3 | Direcional: esquerda, cima, direita |
+| Usar a arma fixa ou o detonador | E (toque) | X (toque) |
+| Reparar ou reerguer barricada | E (segurar) | X (segurar) |
+| Dar ordem | C ou botão do meio: segure, aponte, solte | LB: segure, aponte, solte |
+| Pausar | Esc ou P | Start |
+| Jogar de novo, no resultado | Enter | A |
+| Sair, na pausa ou no resultado | Delete | Back |
+
+## Quem é quem
+
+| | Perfil | Bom em |
+|---|---|---|
+| 1. Marcus, portão sul | Força | Menos recuo, reparo rápido |
+| 2. Nolan, doca | Destreza | Recarrega e anda mais rápido, melhor pontaria como aliado |
+| 3. Elias, arma fixa | Perícia | Arma fixa |
+
+Quem você não controla defende o próprio posto sozinho. São cinco postos para três pessoas.
+
+## O que saber
+
+- **Pistola:** munição infinita. Um tiro na cabeça mata o zumbi comum; no corpo, são quatro.
+- **Escopeta:** os cartuchos vêm de um depósito que os três dividem.
+- **Barricadas:** as tábuas mostram o dano. Reparar gasta material, e quem repara não atira. Trecho destruído do perímetro não volta; barricada de posto volta, mais devagar e mais cara.
+- **Agarrão:** acontece no posto caído ou fora do abrigo. Os 2 primeiros são desfeitos por safeguards. Depois disso, a pessoa grita e você tem 2 segundos para matar o zumbi que a segura. Se for quem você controla, o controle passa na hora para o mais próximo. Sem resgate, ela é mordida ou morre; a segunda mordida mata.
+- **Ordens:** aponte para um zumbi (atirar nele), uma barricada gasta (reparar), a lâmpada de um posto (ir para lá) ou uma carga (detonar). Vai quem estiver mais perto do alvo.
+- **Demolidor:** enorme, lento, ignora gente e derruba barricadas. Pede escopeta, arma fixa ou explosivo.
+- **Saltador:** corre agachado, pula o perímetro e vai direto a um posto.
+- **Defesas:** estacas em frente ao portão sul e à doca; uma arma fixa a oeste, com 180 tiros; duas cargas no pátio, a leste e ao sul, com o detonador dentro do abrigo.
+
+## O que observar
+
+1. Trocar de pessoa no meio da briga: você sabe na hora onde está e para onde olha?
+2. O agarrão: dá para perceber quem foi e chegar em 2 segundos?
+3. As ordens com um botão só: saiu a ordem que você queria?
+4. Os aliados ajudam demais ou de menos?
+5. O céu basta para saber quanto falta?
+
+## Para mexer nos números
+
+Quase tudo está em `Content/Night/Data/DA_Night`: ondas, vida, dano, depósito, tempo do agarrão, aliados. Rodar `Scripts/night/build_assets.py` recria esse arquivo e apaga mudanças feitas à mão; o que for para ficar vai em `NightConfig.h/.cpp`.
+
+Para conferir depois de mexer: `bash Scripts/night-check.sh`, uns 4 minutos.
