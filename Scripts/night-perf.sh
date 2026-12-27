@@ -18,7 +18,7 @@ rm -f "$JSON" "$LOG"
 require_exe "$EDITOR_CMD" || exit 1
 
 MSYS2_ARG_CONV_EXCL="*" timeout 1500 "$EDITOR_CMD" "$(winpath "$UPROJECT")" /Game/Night/Maps/L_Night -game -RenderOffscreen -windowed -ForceRes -ResX=1920 -ResY=1080 \
-  -unattended -nosplash -nopause -culture=en -benchmark -fps=30 -deterministic -NightScenario=Bot -NightSeed="$SEED" -NightNumber="$NIGHT" \
+  -unattended -nosplash -nopause -culture=en "$NO_GAMEPAD" -benchmark -fps=30 -deterministic -NightScenario=Bot -NightSeed="$SEED" -NightNumber="$NIGHT" \
   -NightReport="$(cygpath -m "$JSON")" -abslog="$(winpath "$LOG")" >/dev/null 2>&1
 
 [ -f "$JSON" ] || { echo "FAIL: no report (log: $LOG)"; exit 1; }

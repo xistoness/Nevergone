@@ -15,7 +15,7 @@ run_night() {
   rm -f "$json" "$log"
   # -benchmark with -fps: every frame is 1/30 s of game, as fast as the CPU goes.
   MSYS2_ARG_CONV_EXCL="*" timeout "${NIGHT_TIMEOUT:-900}" "$EDITOR_CMD" "$(winpath "$UPROJECT")" "$map" -game -nullrhi -unattended -nosplash -nopause \
-    -culture=en -benchmark -fps=30 -deterministic -NightScenario="$scenario" -NightSeed="$seed" \
+    -culture=en "$NO_GAMEPAD" -benchmark -fps=30 -deterministic -NightScenario="$scenario" -NightSeed="$seed" \
     -NightReport="$(cygpath -m "$json")" "$@" -abslog="$(winpath "$log")" >/dev/null 2>&1
   [ -f "$json" ]
 }

@@ -19,7 +19,7 @@ SETARG=()
 [ -n "$SET" ] && SETARG=("-NightShotSet=$SET")
 
 MSYS2_ARG_CONV_EXCL="*" timeout 900 "$EDITOR_CMD" "$(winpath "$UPROJECT")" "$MAP" -game -RenderOffscreen -windowed -ForceRes -ResX=1280 -ResY=720 \
-  -unattended -nosplash -nopause -culture=en -NightShots="$(cygpath -m "$OUT")" "${SETARG[@]}" "$@" \
+  -unattended -nosplash -nopause -culture=en "$NO_GAMEPAD" -NightShots="$(cygpath -m "$OUT")" "${SETARG[@]}" "$@" \
   -abslog="$(winpath "$LOG")" >/dev/null 2>&1
 
 grep -E 'Error: |Ensure' "$LOG" | sed 's/^\[[^]]*\]\[[^]]*\]//' | cut -c1-300 | sort | uniq -c | head -15

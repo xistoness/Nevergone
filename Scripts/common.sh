@@ -10,6 +10,10 @@ EDITOR_CMD="$ENGINE_DIR/Engine/Binaries/Win64/UnrealEditor-Cmd.exe"
 # Save file of the slot the smoke tests use (see Tests/SmokeSaveSlot.h).
 TEST_SLOT_FILE="$PROJECT_DIR/Saved/SaveGames/Automation_Smoke.sav"
 
+# A controller on the desk is not part of a run by script: a pad that drifts
+# or is touched would move the player in it.
+NO_GAMEPAD="-DisablePlugins=XInputDevice"
+
 # Windows form of a path, for the engine executables.
 winpath() { cygpath -w "$1"; }
 
@@ -40,7 +44,7 @@ run_automation() {
 
   # A hung instance (a dialog, a stuck load) would otherwise block forever.
   # -culture=en: engine tests compare formatted text and fail under other locales.
-  timeout 1200 "$EDITOR_CMD" "$(winpath "$UPROJECT")" -game -nullrhi -unattended -nosplash -nopause -culture=en \
+  timeout 1200 "$EDITOR_CMD" "$(winpath "$UPROJECT")" -game -nullrhi -unattended -nosplash -nopause -culture=en "$NO_GAMEPAD" \
     -ExecCmds="Automation RunTests $filter" \
     -TestExit="Automation Test Queue Empty" \
     -ReportExportPath="$(winpath "$out_dir")" \
