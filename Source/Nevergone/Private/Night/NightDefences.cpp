@@ -44,7 +44,13 @@ namespace
 	constexpr float LeverSeconds = 0.2f;
 
 	// The lenses, ready; and half a blink while the fuse burns.
-	constexpr float LensGlow = 0.12f;
+	constexpr float LensGlow = 0.04f;
+
+	// Deep red: any green in it and a lit lens reads as pink.
+	const FLinearColor LensColour(1.0f, 0.004f, 0.0f);
+
+	// The lens's own texture, darkened: its light is right next to it.
+	const FLinearColor LensTint(0.3f, 0.02f, 0.02f);
 
 	constexpr float BlinkSeconds = 0.06f;
 
@@ -278,7 +284,15 @@ void ANightExplosive::Setup(const UNightConfig* InConfig)
 
 	for (UStaticMeshComponent* Lamp : { PanelLamp.Get(), PackLamp.Get() })
 	{
-		LampMaterials.Add(Lamp->CreateDynamicMaterialInstance(0));
+		UMaterialInstanceDynamic* Lens = Lamp->CreateDynamicMaterialInstance(0);
+
+		if (Lens)
+		{
+			Lens->SetVectorParameterValue(TEXT("GlowColour"), LensColour);
+			Lens->SetVectorParameterValue(TEXT("Tint"), LensTint);
+		}
+
+		LampMaterials.Add(Lens);
 	}
 
 	SetLit(true);
