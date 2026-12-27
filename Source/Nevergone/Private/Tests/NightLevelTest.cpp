@@ -754,6 +754,57 @@ bool FNightOrderRepairTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightOrderEndsTest, "Nevergone.Night.Order.SaysHowItEnded", NightLevelFlags)
+
+bool FNightOrderEndsTest::RunTest(const FString& Parameters)
+{
+	TSharedRef<FNightStage> Stage = FNightStage::Open(*this);
+
+	TSharedRef<TArray<ENightOrderEnd>> Ends = MakeShared<TArray<ENightOrderEnd>>();
+
+	const auto Shoot = [Stage]()
+	{
+		Stage->Zombie = Stage->Mode().SpawnZombie(ENightZombieType::Common, Stage->Before(*Stage->Person(1).Post, 15.0f));
+
+		NightOrders::Give(Stage->Mode(), { ENightOrder::Focus, Stage->Zombie, Stage->Zombie->GetChestLocation() }, &Stage->Person(0));
+	};
+
+	Stage->Do([Stage, Ends, Shoot]()
+	{
+		Stage->Mode().OnOrderEnded.AddLambda([Ends](UNightSurvivorComponent*, const FNightOrderTarget&, ENightOrderEnd End) { Ends->Add(End); });
+
+		Shoot();
+
+		// Another one for the same person, before the first is over.
+		Shoot();
+	});
+
+	Stage->Do([this, Stage, Ends]()
+	{
+		TestTrue(TEXT("A new order drops the one before"), Ends->Num() == 1 && Ends->Last() == ENightOrderEnd::Cancelled);
+
+		Stage->Zombie->TakeRawDamage(100000.0f, TEXT("Test"));
+	});
+
+	Stage->Until(TEXT("the target is down and the order done"), 3.0, [Ends]() { return Ends->Num() == 2 && Ends->Last() == ENightOrderEnd::Done; });
+
+	Stage->Do([Stage]()
+	{
+		ANightBarrier* Boards = Stage->Person(1).Post->Barrier;
+
+		Boards->TakeHit(60.0f, nullptr);
+
+		NightOrders::Give(Stage->Mode(), { ENightOrder::Repair, Boards, Boards->GetActorLocation() }, &Stage->Person(0));
+
+		// Nothing left to repair it with.
+		Stage->Mode().SpendMaterial(Stage->Mode().GetMaterial());
+	});
+
+	Stage->Until(TEXT("the order proves impossible"), 5.0, [Ends]() { return Ends->Num() == 3 && Ends->Last() == ENightOrderEnd::Impossible; });
+
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightOrderMoveTest, "Nevergone.Night.Order.MovePost", NightLevelFlags)
 
 bool FNightOrderMoveTest::RunTest(const FString& Parameters)

@@ -45,6 +45,8 @@ private:
 
 	void Box(float X, float Y, float Width, float Height, const FLinearColor& Colour);
 
+	void Line(float X, float Y, float ToX, float ToY, float Thickness, const FLinearColor& Colour);
+
 	void DrawCrosshair();
 
 	void DrawWeapon();

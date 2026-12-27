@@ -6,7 +6,9 @@ Uma linha por escolha, a mais nova em cima. "Config" é `Content/Night/Data/DA_N
 
 | Escolha | Por quê | Onde mudar |
 |---|---|---|
-| A primeira noite tem 48 zumbis em 4 ondas, sem Demolidor; cada noite soma 18 zumbis, mais Demolidores e Saltadores e meio lado atacado a mais | Uma novidade por vez; as noites 1, 3 e 5 duram o que o Briefing pede | Config, `Growth` |
+| Os aliados mudam de ponto dentro do próprio posto quando outro é bem melhor (linha de tiro livre, longe de quem agarra); quem tem mais Destreza muda mais e erra menos andando | Eles paravam na frente do tiro dos outros e não fugiam do agarrão | Config, `AllyDodgeRange`, `AllySpotGain`; por perfil, `SpotSeconds`, `WalkSpreadScale` |
+| Uma ordem acaba de três jeitos, cada um com sinal e som próprios: feita, cancelada (outra ordem ou alguém fez antes) e impossível (sem material, sem caminho, tempo esgotado) | Pedido do Briefing; os sons são sintetizados | `NightHUD.cpp`, `make_sounds.py` |
+| A primeira noite tem 48 zumbis em 4 ondas, sem Demolidor; cada noite soma 22 zumbis e uma onda, mais Demolidores e Saltadores e meio lado atacado a mais | Uma novidade por vez; as noites 1, 3 e 5 duram o que o Briefing pede | Config, `Growth` |
 | Cadência igual em qualquer taxa de quadros, sem compensar o dano: a arma fixa superaquece em 7,8 s com Marcus e Nolan e em 15,5 s com Elias | A cadência configurada passa a ser a real | Config, `ShotsPerSecond`, `TurretHeatPerShot` |
 | O depósito fica de frente para o sul (portão) | O painel dos pés de cabra tem 160 cm e esconde o estoque de quem olha por trás | `Scripts/night/build_map.py` |
 | Quem está encostado na parede de dentro, no caminho da folha da porta, é empurrado para o cômodo (250 cm/s); zumbis não | A folha não pode prender ninguém | `ANightDoor::ClearTheWay` |

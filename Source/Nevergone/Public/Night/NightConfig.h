@@ -125,6 +125,13 @@ public:
 	// Share of the pistol's rate an ally keeps up.
 	UPROPERTY(EditAnywhere, Category = "People") float AllyFireRate = 0.36f;
 
+	// A zombie that could take hold of an ally this close makes it step away.
+	UPROPERTY(EditAnywhere, Category = "People", meta = (Units = "cm")) float AllyDodgeRange = 260.0f;
+
+	// How much better another spot has to be, for an ally to bother. A spot
+	// with a clear line to the threat is worth 100 more than one without.
+	UPROPERTY(EditAnywhere, Category = "People") float AllySpotGain = 25.0f;
+
 	// Allies leave this many shells for the player.
 	UPROPERTY(EditAnywhere, Category = "People") int32 AllyShellReserve = 16;
 

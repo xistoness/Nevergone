@@ -143,6 +143,20 @@ int32 NightRules::ShellBoxes(int32 Shells)
 	return FMath::DivideAndRoundUp(FMath::Max(0, Shells), 5);
 }
 
+float NightRules::SpotScore(const FNightSpot& Spot)
+{
+	// Being out of reach stops mattering a few steps away; so does company.
+	const float Safe = FMath::Clamp(Spot.Threat / 450.0f, 0.0f, 1.0f);
+	const float Room = FMath::Clamp(Spot.Company / 130.0f, 0.0f, 1.0f);
+
+	return (Spot.bClearLine ? 100.0f : 0.0f) - (Spot.bInTheWay ? 70.0f : 0.0f) + 90.0f * Safe + 40.0f * Room - Spot.Walk * 0.05f;
+}
+
+bool NightRules::ShouldChangeSpot(float Here, float There, float Seconds, float Least, float Gain, bool bDanger)
+{
+	return bDanger ? There > Here + 5.0f : Seconds >= Least && There > Here + Gain;
+}
+
 TArray<FNightWave> NightRules::PlanNight(const FNightGrowth& Growth, int32 Night)
 {
 	const float Past = FMath::Max(0, Night - 1);

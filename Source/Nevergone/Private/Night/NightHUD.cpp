@@ -209,6 +209,18 @@ void ANightHUD::DrawPeople()
 			Colour = Alarm;
 			Colour.A = 0.8f + 0.2f * FMath::Sin(GetWorld()->GetTimeSeconds() * 14.0f);
 		}
+		else if (Brain && !bMine && Brain->GetOrder() != ENightOrder::None)
+		{
+			switch (Brain->GetOrder())
+			{
+				case ENightOrder::Focus: State = LOCTEXT("StateFocus", "Shooting your target"); break;
+				case ENightOrder::Repair: State = Each->IsRepairing() ? LOCTEXT("StateRepairOrder", "Repairing, as ordered") : LOCTEXT("StateToRepair", "Going to repair"); break;
+				case ENightOrder::Trigger: State = LOCTEXT("StateTrigger", "Going to the detonator"); break;
+				default: State = FText::Format(LOCTEXT("StateMove", "Going to: {0}"), Each->Post ? Each->Post->DisplayName : FText::GetEmpty()); break;
+			}
+
+			Colour = Accent;
+		}
 		else if (Each->IsRepairing())
 		{
 			State = LOCTEXT("StateRepairing", "Repairing");
@@ -216,11 +228,6 @@ void ANightHUD::DrawPeople()
 		else if (Each->IsReloading())
 		{
 			State = LOCTEXT("StateReloading", "Reloading");
-		}
-		else if (Brain && !bMine && Brain->GetOrder() != ENightOrder::None)
-		{
-			State = LOCTEXT("StateOrdered", "On your order");
-			Colour = Accent;
 		}
 		else if (Each->Post)
 		{
@@ -328,83 +335,185 @@ void ANightHUD::DrawPrompt()
 	}
 }
 
+void ANightHUD::Line(float X, float Y, float ToX, float ToY, float Thickness, const FLinearColor& Colour)
+{
+	FCanvasLineItem Item(FVector2D(X * Unit, Y * Unit), FVector2D(ToX * Unit, ToY * Unit));
+
+	Item.LineThickness = Thickness * Unit;
+	Item.BlendMode = SE_BLEND_Translucent;
+
+	Item.SetColor(Colour);
+
+	Canvas->DrawItem(Item);
+}
+
 void ANightHUD::DrawOrder()
 {
-	const bool bPreview = Player->IsOrdering();
-
-	const FNightOrderTarget& Order = bPreview ? Player->GetOrderPreview() : Player->GetLastOrder();
-
-	const float X = Wide * 0.5f;
-	const float Y = Tall * 0.5f + 62.0f;
-
-	if (bPreview && !Order.IsValid())
+	// What an order is called, in as few words as it takes.
+	auto Name = [](const FNightOrderTarget& Order)
 	{
-		Text(LOCTEXT("OrderNothing", "Point at a zombie, a barricade, a post or a charge"), X, Y, 20.0f, Faint, EAlign::Centre);
-
-		return;
-	}
-
-	if (!Order.IsValid() || (!bPreview && Player->GetSinceOrder() > 1.6f))
-	{
-		return;
-	}
-
-	FText What;
-
-	switch (Order.Kind)
-	{
-		case ENightOrder::Focus: What = LOCTEXT("OrderFocus", "Shoot this one"); break;
-		case ENightOrder::Repair: What = LOCTEXT("OrderRepair", "Repair this barricade"); break;
-		case ENightOrder::Trigger: What = LOCTEXT("OrderTrigger", "Set off the charge"); break;
-		case ENightOrder::Move:
+		switch (Order.Kind)
 		{
-			const ANightPost* Post = Cast<ANightPost>(Order.Actor.Get());
+			case ENightOrder::Focus: return LOCTEXT("OrderFocus", "Shoot");
+			case ENightOrder::Trigger: return LOCTEXT("OrderTrigger", "Set off");
+			case ENightOrder::Repair:
+			{
+				const ANightBarrier* Barrier = Cast<ANightBarrier>(Order.Actor.Get());
 
-			What = FText::Format(LOCTEXT("OrderMove", "Defend: {0}"), Post ? Post->DisplayName : FText::GetEmpty());
+				return Barrier && !Barrier->IsStanding() ? LOCTEXT("OrderRaise", "Rebuild") : LOCTEXT("OrderRepair", "Repair");
+			}
+			case ENightOrder::Move:
+			{
+				const ANightPost* Post = Cast<ANightPost>(Order.Actor.Get());
 
-			break;
+				return FText::Format(LOCTEXT("OrderMove", "Defend {0}"), Post ? Post->DisplayName : FText::GetEmpty());
+			}
+			default: return FText::GetEmpty();
 		}
-		default: break;
-	}
+	};
 
-	FVector Place = Order.Point;
-
-	if (const ANightZombie* Zombie = Cast<ANightZombie>(Order.Actor.Get()))
+	// Where its target is on the screen, and half its height there.
+	auto Find = [this](const FNightOrderTarget& Order, FVector2D& OutAt, float& OutHalf)
 	{
-		Place = Zombie->GetChestLocation();
-	}
+		const ANightZombie* Zombie = Cast<ANightZombie>(Order.Actor.Get());
 
-	const FVector Screen = Project(Place, false);
+		const FVector Screen = Project(Zombie ? Zombie->GetChestLocation() : Order.Point, false);
 
-	const FLinearColor Colour = bPreview ? Ink : Accent;
+		OutAt = FVector2D(Screen.X, Screen.Y) / Unit;
+		OutHalf = 34.0f;
 
-	if (Screen.Z > 0.0f)
+		if (Zombie)
+		{
+			OutHalf = FMath::Clamp(FMath::Abs(float(Project(Zombie->GetFeet(), false).Y - Screen.Y)) / Unit, 24.0f, 170.0f);
+		}
+
+		return Order.Kind != ENightOrder::None && Screen.Z > 0.0f;
+	};
+
+	FVector2D At;
+
+	float Half = 0.0f;
+
+	auto Corners = [this](const FVector2D& Centre, float Size, const FLinearColor& Colour)
 	{
-		// Four corners around the target.
-		const float CX = Screen.X / Unit;
-		const float CY = Screen.Y / Unit;
-
-		const float Half = bPreview ? 30.0f : 30.0f + 18.0f * FMath::Max(0.0f, 1.0f - Player->GetSinceOrder() * 4.0f);
-
 		for (int32 Corner = 0; Corner < 4; ++Corner)
 		{
 			const float SX = Corner & 1 ? 1.0f : -1.0f;
 			const float SY = Corner & 2 ? 1.0f : -1.0f;
 
-			Box(CX + SX * Half - (SX > 0.0f ? 12.0f : 0.0f), CY + SY * Half - 1.0f, 12.0f, 4.0f, Colour);
-			Box(CX + SX * Half - 1.0f, CY + SY * Half - (SY > 0.0f ? 12.0f : 0.0f), 4.0f, 12.0f, Colour);
-		}
-	}
+			const float X = Centre.X + SX * Size;
+			const float Y = Centre.Y + SY * Size;
 
-	if (!bPreview)
+			Line(X, Y, X - SX * 14.0f, Y, 4.0f, Colour);
+			Line(X, Y, X, Y - SY * 14.0f, 4.0f, Colour);
+		}
+	};
+
+	// Orders under way: a small lozenge on the target, with who is on it.
+	for (const UNightSurvivorComponent* Each : Mode->GetSurvivors())
 	{
-		if (const UNightSurvivorComponent* Who = Player->GetLastExecutor())
+		const UNightAllyComponent* Brain = UNightAllyComponent::Of(Each);
+
+		if (Each == Person || !Brain || !Find(Brain->GetOrderTarget(), At, Half))
 		{
-			What = FText::Format(LOCTEXT("OrderGiven", "{0}: {1}"), Who->GetProfileSpec().Name, What);
+			continue;
+		}
+
+		const FLinearColor Colour(Accent.R, Accent.G, Accent.B, 0.75f);
+
+		constexpr float Size = 8.0f;
+
+		const float Y = At.Y - Half - 14.0f;
+
+		Line(At.X - Size, Y, At.X, Y - Size, 2.5f, Colour);
+		Line(At.X, Y - Size, At.X + Size, Y, 2.5f, Colour);
+		Line(At.X + Size, Y, At.X, Y + Size, 2.5f, Colour);
+		Line(At.X, Y + Size, At.X - Size, Y, 2.5f, Colour);
+
+		Text(Each->GetProfileSpec().Name, At.X, Y - 32.0f, 16.0f, Colour, EAlign::Centre);
+
+		// Closing in on it as the order is given.
+		if (const float Since = Player->GetSinceOrder(); Player->GetLastExecutor() == Each && Since < 0.35f)
+		{
+			Corners(At, Half + 40.0f * (1.0f - Since / 0.35f), Accent);
 		}
 	}
 
-	Text(What, X, Y, 22.0f, Colour, EAlign::Centre);
+	const float X = Wide * 0.5f;
+
+	float Y = Tall * 0.5f + 62.0f;
+
+	if (Player->IsOrdering())
+	{
+		const FNightOrderTarget& Order = Player->GetOrderPreview();
+
+		if (!Order.IsValid())
+		{
+			Text(LOCTEXT("OrderNothing", "No order here: point at a zombie, a barricade, a post or a charge"), X, Y, 20.0f, Faint, EAlign::Centre);
+		}
+		else
+		{
+			const UNightSurvivorComponent* Who = NightOrders::FindExecutor(*Mode, Order, Person);
+
+			const bool bMaterial = NightOrders::HasMaterialFor(*Mode, Order);
+
+			const FText By = !Who ? LOCTEXT("OrderNobody", "nobody can") : !bMaterial ? LOCTEXT("OrderNoMaterial", "no material") : Who->GetProfileSpec().Name;
+
+			const FLinearColor Colour = Who && bMaterial ? Ink : Alarm;
+
+			if (Find(Order, At, Half))
+			{
+				Corners(At, Half, Colour);
+			}
+
+			Text(FText::Format(INVTEXT("{0} \u2014 {1}"), Name(Order), By), X, Y, 24.0f, Colour, EAlign::Centre, true);
+		}
+
+		Y += 34.0f;
+	}
+
+	// Orders over: a tick, a dash or a cross, never told apart by colour alone.
+	for (const FNightOrderNotice& Notice : Player->GetNotices())
+	{
+		FLinearColor Colour = Notice.End == ENightOrderEnd::Done ? FLinearColor(0.45f, 0.9f, 0.4f) : Notice.End == ENightOrderEnd::Cancelled ? Faint : Alarm;
+
+		Colour.A = FMath::Clamp((FNightOrderNotice::Seconds - Notice.Age) * 2.0f, 0.0f, 1.0f);
+
+		auto Sign = [&](float SX, float SY, float S)
+		{
+			switch (Notice.End)
+			{
+				case ENightOrderEnd::Done:
+					Line(SX - S, SY, SX - S * 0.25f, SY + S * 0.7f, 4.0f, Colour);
+					Line(SX - S * 0.25f, SY + S * 0.7f, SX + S, SY - S * 0.8f, 4.0f, Colour);
+					break;
+				case ENightOrderEnd::Cancelled:
+					Line(SX - S, SY, SX + S, SY, 4.0f, Colour);
+					break;
+				default:
+					Line(SX - S, SY - S, SX + S, SY + S, 4.0f, Colour);
+					Line(SX - S, SY + S, SX + S, SY - S, 4.0f, Colour);
+					break;
+			}
+		};
+
+		if (Find(Notice.Order, At, Half))
+		{
+			Sign(At.X, At.Y, 16.0f);
+		}
+
+		const FText How = Notice.End == ENightOrderEnd::Done ? LOCTEXT("OrderDone", "done")
+			: Notice.End == ENightOrderEnd::Cancelled ? LOCTEXT("OrderCancelled", "cancelled") : LOCTEXT("OrderImpossible", "not possible");
+
+		const FText What = Notice.Order.Kind == ENightOrder::None ? LOCTEXT("OrderNone", "No order") : Name(Notice.Order);
+
+		Text(Notice.Who.IsValid() ? FText::Format(INVTEXT("{0}: {1}, {2}"), Notice.Who->GetProfileSpec().Name, What, How)
+			: Notice.Order.Kind == ENightOrder::None ? What : FText::Format(INVTEXT("{0}: {1}"), What, How), X + 14.0f, Y, 20.0f, Colour, EAlign::Left);
+
+		Sign(X - 8.0f, Y + 13.0f, 8.0f);
+
+		Y += 28.0f;
+	}
 }
 
 void ANightHUD::DrawControls(float X, float Y)

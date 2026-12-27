@@ -186,6 +186,7 @@ void ANightPlayerController::BeginPlay()
 	}
 
 	Mode->OnGrabbed.AddUObject(this, &ANightPlayerController::HandleGrabbed);
+	Mode->OnOrderEnded.AddUObject(this, &ANightPlayerController::HandleOrderEnded);
 
 	if (Mode->GetCommandLine().Scenario == TEXT("Bot"))
 	{
@@ -397,7 +398,7 @@ void ANightPlayerController::Input_Order(bool bHeld)
 
 	bOrdering = false;
 
-	if (!CanPlay() || !OrderPreview.IsValid())
+	if (!CanPlay())
 	{
 		return;
 	}
@@ -412,8 +413,27 @@ void ANightPlayerController::Input_Order(bool bHeld)
 	}
 	else
 	{
-		NightAudio::PlayInterface(this, GetMode()->GetConfig(), TEXT("OrderRefused"));
+		// Nothing there, nobody free or nothing to do it with: it says so.
+		HandleOrderEnded(nullptr, OrderPreview, ENightOrderEnd::Impossible);
 	}
+}
+
+void ANightPlayerController::HandleOrderEnded(UNightSurvivorComponent* Person, const FNightOrderTarget& Order, ENightOrderEnd End)
+{
+	if (GetMode()->IsOver())
+	{
+		return;
+	}
+
+	Notices.Add({ Order, Person, End });
+
+	if (Notices.Num() > 3)
+	{
+		Notices.RemoveAt(0);
+	}
+
+	NightAudio::PlayInterface(this, GetMode()->GetConfig(), End == ENightOrderEnd::Done ? TEXT("OrderDone")
+		: End == ENightOrderEnd::Cancelled ? TEXT("OrderCancelled") : TEXT("OrderImpossible"));
 }
 
 void ANightPlayerController::Input_Pause()
@@ -563,6 +583,14 @@ void ANightPlayerController::PlayerTick(float DeltaTime)
 	}
 
 	SinceOrder += DeltaTime;
+
+	for (FNightOrderNotice& Notice : Notices)
+	{
+		Notice.Age += DeltaTime;
+	}
+
+	Notices.RemoveAll([](const FNightOrderNotice& Notice) { return Notice.Age > FNightOrderNotice::Seconds; });
+
 	SinceSwitch += DeltaTime;
 
 	// Dead, or held while nobody else could take over: the first able one.

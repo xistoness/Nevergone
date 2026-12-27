@@ -73,6 +73,42 @@ bool FNightGrabRulesTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightSpotRulesTest, "Nevergone.Night.Rules.AllySpots", NightRulesFlags)
+
+bool FNightSpotRulesTest::RunTest(const FString& Parameters)
+{
+	FNightSpot Good;
+
+	Good.bClearLine = true;
+
+	FNightSpot Blind = Good;
+	FNightSpot InTheWay = Good;
+	FNightSpot AtHand = Good;
+	FNightSpot Shared = Good;
+	FNightSpot Far = Good;
+
+	Blind.bClearLine = false;
+	InTheWay.bInTheWay = true;
+	AtHand.Threat = 100.0f;
+	Shared.Company = 40.0f;
+	Far.Walk = 300.0f;
+
+	for (const FNightSpot& Worse : { Blind, InTheWay, AtHand, Shared, Far })
+	{
+		TestTrue(TEXT("Seeing, safe, alone and near is best"), NightRules::SpotScore(Good) > NightRules::SpotScore(Worse));
+	}
+
+	TestTrue(TEXT("Seeing matters more than the walk"), NightRules::SpotScore(Far) > NightRules::SpotScore(Blind));
+
+	TestFalse(TEXT("Not before its time"), NightRules::ShouldChangeSpot(0.0f, 100.0f, 1.0f, 3.0f, 25.0f, false));
+	TestFalse(TEXT("Not for a little better"), NightRules::ShouldChangeSpot(80.0f, 100.0f, 5.0f, 3.0f, 25.0f, false));
+	TestTrue(TEXT("For a clearly better one"), NightRules::ShouldChangeSpot(60.0f, 100.0f, 5.0f, 3.0f, 25.0f, false));
+	TestTrue(TEXT("In danger at once, for anything better"), NightRules::ShouldChangeSpot(80.0f, 100.0f, 0.1f, 3.0f, 25.0f, true));
+	TestFalse(TEXT("And never for a worse one"), NightRules::ShouldChangeSpot(100.0f, 80.0f, 9.0f, 3.0f, 25.0f, true));
+
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightWaveRulesTest, "Nevergone.Night.Rules.WavesSkyAndLoading", NightRulesFlags)
 
 bool FNightWaveRulesTest::RunTest(const FString& Parameters)

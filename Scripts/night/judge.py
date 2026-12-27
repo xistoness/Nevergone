@@ -28,6 +28,13 @@ for name, night, seed in expected:
         fails.append('%s: ended as %s' % (key, r['outcome']))
     if r['longestIdle'] > 30:
         fails.append('%s: a zombie was idle for %.0f s' % (key, r['longestIdle']))
+    # Allies move inside their post: off it only on the way there, and never held.
+    if r['longestAllyAway'] > 8:
+        fails.append('%s: an ally with no order was off the post for %.0f s' % (key, r['longestAllyAway']))
+    if r['longestAllyStuck'] > 3:
+        fails.append('%s: an ally was stuck for %.0f s' % (key, r['longestAllyStuck']))
+    if name != 'NoFire' and night > 1 and r['allySteps'] < 3:
+        fails.append('%s: the allies changed spots %d times' % (key, r['allySteps']))
     with open(os.path.join(folder, key + '.log'), encoding='utf-8', errors='replace') as log:
         bad = [l.strip() for l in log if (': Error:' in l or 'nsure condition failed' in l or 'Fatal error' in l) and not IGNORED.search(l)]
     if bad:

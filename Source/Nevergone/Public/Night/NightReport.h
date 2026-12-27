@@ -87,6 +87,16 @@ struct NEVERGONE_API FNightReport
 	// The longest a zombie stood still doing nothing.
 	UPROPERTY() float LongestIdle = 0.0f;
 
+	// The longest an ally with no order was off the ground of its own post,
+	// the way there from another one included.
+	UPROPERTY() float LongestAllyAway = 0.0f;
+
+	// The longest an ally wanted to walk and did not move.
+	UPROPERTY() float LongestAllyStuck = 0.0f;
+
+	// Times an ally went to another spot of its post.
+	UPROPERTY() int32 AllySteps = 0;
+
 	UPROPERTY() int32 MaxAlive = 0;
 
 	// Real time per frame, for the night played with rendering.

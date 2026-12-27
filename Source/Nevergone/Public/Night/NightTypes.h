@@ -56,6 +56,19 @@ enum class ENightOrder : uint8
 	Trigger,
 };
 
+// How an order is over.
+UENUM(BlueprintType)
+enum class ENightOrderEnd : uint8
+{
+	Done,
+
+	// Given up for another, or for whoever took it being held or taken over.
+	Cancelled,
+
+	// It turned out there was no way.
+	Impossible,
+};
+
 UENUM(BlueprintType)
 enum class ENightBarrierKind : uint8
 {
@@ -200,6 +213,12 @@ struct NEVERGONE_API FNightProfileSpec
 	// Aim error while an ally, in degrees.
 	UPROPERTY(EditAnywhere, meta = (Units = "deg")) float AllySpread = 2.6f;
 
+	// How many times worse an ally shoots on its feet's way somewhere.
+	UPROPERTY(EditAnywhere) float WalkSpreadScale = 1.9f;
+
+	// The least an ally stays at one spot of its post before a better one.
+	UPROPERTY(EditAnywhere, meta = (Units = "s")) float SpotSeconds = 4.5f;
+
 	UPROPERTY(EditAnywhere) float TurretSpreadScale = 1.0f;
 
 	// Share of the fixed gun's climb towards overheating under fire: at half,
@@ -238,11 +257,11 @@ struct NEVERGONE_API FNightGrowth
 
 	UPROPERTY(EditAnywhere) float Waves = 4.0f;
 
-	UPROPERTY(EditAnywhere) float WavesANight = 0.75f;
+	UPROPERTY(EditAnywhere) float WavesANight = 1.0f;
 
 	UPROPERTY(EditAnywhere) float Zombies = 48.0f;
 
-	UPROPERTY(EditAnywhere) float ZombiesANight = 18.0f;
+	UPROPERTY(EditAnywhere) float ZombiesANight = 22.0f;
 
 	// Share of the zombies that are of each special kind. The first night has
 	// no brutes: people meet one new thing at a time.

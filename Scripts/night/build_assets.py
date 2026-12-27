@@ -96,8 +96,7 @@ Z = '/Game/Audio/SFX/Units/Zombies/'; E = '/Game/Audio/SFX/Exploration/'; U = '/
 for name, path in {
     'BarrierBreak': E + 'Doors/DoorBreak', 'ZombieDeath': Z + 'SFX_Zombie_GiveUp', 'LeaperScream': Z + 'SFX_ZombieScream', 'ZombieAngry': Z + 'SFX_ZombieInvestigating',
     'ZombieVoice': Z + 'SFX_ZombieSupsicious', 'BruteVoice': Z + 'SFX_ZombieInvestigating', 'WaveHowl': Z + 'SFX_ZombieScream', 'GrabSnarl': Z + 'SFX_Zombie_Capture',
-    'VictimDeath': '/Game/Audio/SFX/Combat/DefaultDeath', 'SafeguardBreak': E + 'KnockableProps/KP_Bottle_Concrete', 'Switch': U + 'TabSwitch', 'OrderGiven': U + 'ButtonConfirm',
-    'OrderRefused': U + 'AbilityUseInvalid'}.items(): sounds[name] = need(path)
+    'VictimDeath': '/Game/Audio/SFX/Combat/DefaultDeath', 'SafeguardBreak': E + 'KnockableProps/KP_Bottle_Concrete', 'Switch': U + 'TabSwitch', 'OrderGiven': U + 'ButtonConfirm'}.items(): sounds[name] = need(path)
 # The sounds a fight in the yard has to be heard by from the other side.
 far = f'{ROOT}/Audio/SA_NightFar'; fresh(far)
 a = tools.create_asset('SA_NightFar', f'{ROOT}/Audio', unreal.SoundAttenuation, unreal.SoundAttenuationFactory())

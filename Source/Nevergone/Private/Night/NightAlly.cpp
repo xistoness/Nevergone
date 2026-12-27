@@ -108,13 +108,8 @@ FNightOrderTarget NightOrders::Pick(const ANightGameMode& Mode, const FVector& O
 	return Best;
 }
 
-UNightSurvivorComponent* NightOrders::Give(ANightGameMode& Mode, const FNightOrderTarget& Target, const UNightSurvivorComponent* Player)
+UNightSurvivorComponent* NightOrders::FindExecutor(const ANightGameMode& Mode, const FNightOrderTarget& Target, const UNightSurvivorComponent* Player)
 {
-	if (!Target.IsValid())
-	{
-		return nullptr;
-	}
-
 	FVector Place = Target.Point;
 
 	if (const ANightExplosive* Explosive = Cast<ANightExplosive>(Target.Actor.Get()))
@@ -122,7 +117,24 @@ UNightSurvivorComponent* NightOrders::Give(ANightGameMode& Mode, const FNightOrd
 		Place = Explosive->GetDetonatorPoint();
 	}
 
-	UNightSurvivorComponent* Who = Mode.FindNearestLiving(Place, Player, true);
+	return Mode.FindNearestLiving(Place, Player, true);
+}
+
+bool NightOrders::HasMaterialFor(const ANightGameMode& Mode, const FNightOrderTarget& Target)
+{
+	const ANightBarrier* Barrier = Target.Kind == ENightOrder::Repair ? Cast<ANightBarrier>(Target.Actor.Get()) : nullptr;
+
+	return !Barrier || Mode.GetMaterial() >= Barrier->GetRepairMaterial();
+}
+
+UNightSurvivorComponent* NightOrders::Give(ANightGameMode& Mode, const FNightOrderTarget& Target, const UNightSurvivorComponent* Player)
+{
+	if (!Target.IsValid() || !HasMaterialFor(Mode, Target))
+	{
+		return nullptr;
+	}
+
+	UNightSurvivorComponent* Who = FindExecutor(Mode, Target, Player);
 
 	UNightAllyComponent* Brain = UNightAllyComponent::Of(Who);
 
@@ -163,6 +175,8 @@ ANightGameMode* UNightAllyComponent::GetMode() const
 
 void UNightAllyComponent::TakeOrder(const FNightOrderTarget& InTarget)
 {
+	EndOrder(ENightOrderEnd::Cancelled);
+
 	Order = InTarget;
 	OrderTime = 0.0f;
 
@@ -188,11 +202,23 @@ void UNightAllyComponent::TakeOrder(const FNightOrderTarget& InTarget)
 		*UEnum::GetValueAsString(Order.Kind), *GetNameSafe(Order.Actor.Get()));
 }
 
-void UNightAllyComponent::ClearOrder()
+void UNightAllyComponent::EndOrder(ENightOrderEnd End)
 {
+	if (Order.Kind == ENightOrder::None)
+	{
+		return;
+	}
+
+	const FNightOrderTarget Ended = Order;
+
 	Order = FNightOrderTarget();
 
 	Person->SetRepairing(false);
+
+	UE_LOG(LogNevergone, Log, TEXT("[NightAllyComponent] %s ends order %s: %s"), *GetNameSafe(GetOwner()),
+		*UEnum::GetValueAsString(Ended.Kind), *UEnum::GetValueAsString(End));
+
+	GetMode()->OnOrderEnded.Broadcast(Person, Ended, End);
 }
 
 void UNightAllyComponent::SettleAt()
@@ -230,7 +256,7 @@ void UNightAllyComponent::SetSprint(bool bOn)
 	}
 }
 
-bool UNightAllyComponent::WalkTo(const FVector& Goal, float Within)
+bool UNightAllyComponent::WalkTo(const FVector& Goal, float Within, bool bHurry)
 {
 	ACharacterBase* Body = Person->GetBody();
 
@@ -259,7 +285,9 @@ bool UNightAllyComponent::WalkTo(const FVector& Goal, float Within)
 
 	Body->AddMovementInput(Direction);
 
-	SetSprint(Distance > 350.0f);
+	SetSprint(bHurry || Distance > 350.0f);
+
+	bWalking = true;
 
 	return false;
 }
@@ -284,7 +312,7 @@ void UNightAllyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 			SetSprint(false);
 
 			// The body goes to somebody else, or to nobody: the order with it.
-			Order = FNightOrderTarget();
+			EndOrder(ENightOrderEnd::Cancelled);
 
 			Person->ReleaseCommands();
 		}
@@ -292,7 +320,7 @@ void UNightAllyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		return;
 	}
 
-	Person->ExtraSpread = Person->GetProfileSpec().AllySpread * (Person->GetMounted() ? 0.6f : 1.0f);
+	bWalking = false;
 
 	const bool bBusy = UpdateOrder(DeltaTime);
 
@@ -301,7 +329,13 @@ void UNightAllyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		UpdatePost(DeltaTime);
 	}
 
+	const FNightProfileSpec& Spec = Person->GetProfileSpec();
+
+	Person->ExtraSpread = Spec.AllySpread * (Person->GetMounted() ? 0.6f : bWalking ? Spec.WalkSpreadScale : 1.0f);
+
 	UpdateFight(DeltaTime);
+
+	Watch(DeltaTime);
 }
 
 void UNightAllyComponent::UpdatePost(float DeltaTime)
@@ -349,15 +383,220 @@ void UNightAllyComponent::UpdatePost(float DeltaTime)
 
 	ANightTurret* Turret = Person->Post->Turret;
 
-	const FVector Place = Turret ? Turret->GetGunnerPoint() : Person->Post->GetStandPoint();
+	// Behind the gun there is one place to be.
+	if (!Turret)
+	{
+		UpdateSpot(DeltaTime);
 
-	if (WalkTo(Place, 55.0f) && Turret && !Person->GetMounted() && Turret->GetBelt() > 0 && Person->Post->IsStanding())
+		WalkTo(Person->Post->GetStandPoint() + Person->Post->GetActorQuat().RotateVector(Spot), 40.0f, bDanger);
+
+		return;
+	}
+
+	if (WalkTo(Turret->GetGunnerPoint(), 55.0f) && !Person->GetMounted() && Turret->GetBelt() > 0 && Person->Post->IsStanding())
 	{
 		Person->Interact();
 	}
-	else if (Person->GetMounted() && Turret && (Turret->GetBelt() <= 0 || !Person->Post->IsStanding()))
+	else if (Person->GetMounted() && (Turret->GetBelt() <= 0 || !Person->Post->IsStanding()))
 	{
 		Person->Dismount();
+	}
+}
+
+bool UNightAllyComponent::IsInDanger() const
+{
+	const UNightConfig* Config = Person->GetConfig();
+
+	const FVector Feet = Person->GetFeet();
+
+	for (const ANightZombie* Zombie : GetMode()->GetZombies())
+	{
+		if (!Zombie->IsAlive() || Zombie->GetType() == ENightZombieType::Brute || Zombie->GetState() == ENightZombieState::Grabbing)
+		{
+			continue;
+		}
+
+		const float Distance = FVector::Dist2D(Zombie->GetFeet(), Feet);
+
+		// Boards between the two are enough, but not for who jumps.
+		const bool bLeaper = Zombie->GetType() == ENightZombieType::Leaper;
+
+		if (Distance < Config->AllyDodgeRange * (bLeaper ? 1.5f : 1.0f) && (bLeaper || GetMode()->IsExposed(*Person)))
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
+FNightSpot UNightAllyComponent::Look(const FVector& Feet, const ANightZombie* Threat) const
+{
+	const FVector Eye = Feet + (Person->GetEye() - Person->GetFeet());
+
+	// As wide as somebody's shoulders, and a little more.
+	constexpr float Shoulders = 60.0f;
+
+	auto Between = [](const FVector& From, const FVector& To, const FVector& Point)
+	{
+		return FMath::PointDistToSegment(FVector(Point.X, Point.Y, 0.0f), FVector(From.X, From.Y, 0.0f), FVector(To.X, To.Y, 0.0f)) < Shoulders;
+	};
+
+	FNightSpot Out;
+
+	Out.Walk = FVector::Dist2D(Feet, Person->GetFeet());
+
+	if (Threat)
+	{
+		Out.bClearLine = GetMode()->HasLineOfFire(Eye, Threat->GetChestLocation()) || GetMode()->HasLineOfFire(Eye, Threat->GetHeadLocation());
+	}
+
+	for (const UNightSurvivorComponent* Other : GetMode()->GetSurvivors())
+	{
+		if (Other == Person || !Other->IsAlive())
+		{
+			continue;
+		}
+
+		const FVector There = Other->GetFeet();
+
+		Out.Company = FMath::Min(Out.Company, FVector::Dist2D(There, Feet));
+
+		Out.bInTheWay |= Between(There + Other->GetAimDirection() * Shoulders, There + Other->GetAimDirection() * 900.0f, Feet)
+			|| (Threat && Between(Feet, Threat->GetFeet(), There));
+	}
+
+	for (const ANightZombie* Zombie : GetMode()->GetZombies())
+	{
+		if (Zombie->IsAlive() && Zombie->GetType() != ENightZombieType::Brute)
+		{
+			Out.Threat = FMath::Min(Out.Threat, FVector::Dist2D(Zombie->GetFeet(), Feet));
+		}
+	}
+
+	return Out;
+}
+
+void UNightAllyComponent::UpdateSpot(float DeltaTime)
+{
+	ANightPost& Post = *Person->Post;
+
+	if (SpotOf != &Post)
+	{
+		SpotOf = &Post;
+		Spot = FVector::ZeroVector;
+		SpotTime = 0.0f;
+	}
+
+	if (!Post.Contains(Person->GetFeet()))
+	{
+		bDanger = false;
+
+		return;
+	}
+
+	SpotTime += DeltaTime;
+	LookIn -= DeltaTime;
+
+	if (LookIn > 0.0f)
+	{
+		return;
+	}
+
+	LookIn = 0.4f;
+
+	bDanger = IsInDanger();
+
+	const FNightProfileSpec& Spec = Person->GetProfileSpec();
+
+	const ANightZombie* Threat = Target.Get();
+
+	if (!bDanger && (!Threat || SpotTime < Spec.SpotSeconds))
+	{
+		return;
+	}
+
+	// From the boards to well behind them, and from one side to the other, all
+	// of it on the post's own ground.
+	const float Reach = Post.Radius - 30.0f;
+
+	const FVector Stand = Post.GetStandPoint();
+
+	const float Now = NightRules::SpotScore(Look(Stand + Post.GetActorQuat().RotateVector(Spot), Threat));
+
+	TArray<TPair<float, FVector>> Options;
+
+	for (const float Forward : { 20.0f, -50.0f, -110.0f, -165.0f })
+	{
+		for (const float Side : { -155.0f, -80.0f, 0.0f, 80.0f, 155.0f })
+		{
+			const FVector Offset(Forward, Side, 0.0f);
+
+			if (Offset.Size2D() <= Reach && FVector::Dist2D(Offset, Spot) > 50.0f)
+			{
+				Options.Emplace(NightRules::SpotScore(Look(Stand + Post.GetActorQuat().RotateVector(Offset), Threat)), Offset);
+			}
+		}
+	}
+
+	Options.StableSort([](const TPair<float, FVector>& A, const TPair<float, FVector>& B) { return A.Key > B.Key; });
+
+	for (const TPair<float, FVector>& Option : Options)
+	{
+		if (!NightRules::ShouldChangeSpot(Now, Option.Key, SpotTime, Spec.SpotSeconds, Person->GetConfig()->AllySpotGain, bDanger))
+		{
+			return;
+		}
+
+		// On this side of the wall, and a short walk: not round through a door.
+		const FVector Goal = Stand + Post.GetActorQuat().RotateVector(Option.Value);
+
+		const float Straight = FVector::Dist2D(Goal, Person->GetFeet());
+
+		float Length = 0.0f;
+
+		if (GetMode()->HasLineOfFire(Stand + FVector(0.0f, 0.0f, 60.0f), Goal + FVector(0.0f, 0.0f, 60.0f))
+			&& FNightMover::CanReach(*Person->GetBody(), Goal, UNightNavFilter_Survivor::StaticClass(), &Length) && Length < Straight * 1.4f + 60.0f)
+		{
+			Spot = Option.Value;
+			SpotTime = 0.0f;
+
+			GetMode()->GetReport().AllySteps++;
+
+			return;
+		}
+	}
+}
+
+void UNightAllyComponent::Watch(float DeltaTime)
+{
+	FNightReport& Report = GetMode()->GetReport();
+
+	const bool bAway = Order.Kind == ENightOrder::None && Person->Post && !Person->Post->Contains(Person->GetFeet());
+
+	Away = bAway ? Away + DeltaTime : 0.0f;
+
+	Report.LongestAllyAway = FMath::Max(Report.LongestAllyAway, Away);
+
+	if (!bWalking || FVector::Dist2D(Person->GetFeet(), StuckAt) > 30.0f)
+	{
+		StuckAt = Person->GetFeet();
+
+		Stuck = 0.0f;
+	}
+
+	Stuck += bWalking ? DeltaTime : 0.0f;
+
+	Report.LongestAllyStuck = FMath::Max(Report.LongestAllyStuck, Stuck);
+
+	// Something it cannot walk round: its own place will do.
+	if (Stuck > 3.0f)
+	{
+		Spot = FVector::ZeroVector;
+		SpotTime = 0.0f;
+		Stuck = 0.0f;
+
+		Mover.Reset();
 	}
 }
 
@@ -372,10 +611,10 @@ bool UNightAllyComponent::UpdateOrder(float DeltaTime)
 
 	AActor* Actor = Order.Actor.Get();
 
-	// Nobody hammers on or walks to a lever for ever.
+	// Nobody hammers on or walks to a lever for ever. A zombie that is gone is dead.
 	if (!Actor || OrderTime > 45.0f)
 	{
-		ClearOrder();
+		EndOrder(!Actor && Order.Kind == ENightOrder::Focus ? ENightOrderEnd::Done : ENightOrderEnd::Impossible);
 
 		return false;
 	}
@@ -386,9 +625,13 @@ bool UNightAllyComponent::UpdateOrder(float DeltaTime)
 		{
 			const ANightZombie* Zombie = Cast<ANightZombie>(Actor);
 
-			if (!Zombie || !Zombie->IsAlive() || OrderTime > Person->GetConfig()->FocusSeconds)
+			if (!Zombie || !Zombie->IsAlive())
 			{
-				ClearOrder();
+				EndOrder(ENightOrderEnd::Done);
+			}
+			else if (OrderTime > Person->GetConfig()->FocusSeconds)
+			{
+				EndOrder(ENightOrderEnd::Impossible);
 			}
 
 			// Shoots it from wherever its post is.
@@ -401,7 +644,8 @@ bool UNightAllyComponent::UpdateOrder(float DeltaTime)
 
 			if (!Barrier || !Barrier->CanBeRepaired() || GetMode()->GetMaterial() < Barrier->GetRepairMaterial())
 			{
-				ClearOrder();
+				// Whole again, or down for good, or nothing left to nail on.
+				EndOrder(Barrier && Barrier->IsStanding() && !Barrier->CanBeRepaired() ? ENightOrderEnd::Done : ENightOrderEnd::Impossible);
 
 				return false;
 			}
@@ -417,9 +661,13 @@ bool UNightAllyComponent::UpdateOrder(float DeltaTime)
 		}
 
 		case ENightOrder::Move:
-			if (!Person->Post || FVector::Dist2D(Person->GetFeet(), Person->Post->GetStandPoint()) < 90.0f || OrderTime > 20.0f)
+			if (Person->Post && FVector::Dist2D(Person->GetFeet(), Person->Post->GetStandPoint()) < 90.0f)
 			{
-				ClearOrder();
+				EndOrder(ENightOrderEnd::Done);
+			}
+			else if (!Person->Post || OrderTime > 20.0f)
+			{
+				EndOrder(ENightOrderEnd::Impossible);
 			}
 
 			// UpdatePost does the walking: the post is already its own.
@@ -429,9 +677,10 @@ bool UNightAllyComponent::UpdateOrder(float DeltaTime)
 		{
 			ANightExplosive* Explosive = Cast<ANightExplosive>(Actor);
 
+			// Somebody else was faster.
 			if (!Explosive || !Explosive->IsReady())
 			{
-				ClearOrder();
+				EndOrder(ENightOrderEnd::Cancelled);
 
 				return false;
 			}
@@ -440,7 +689,7 @@ bool UNightAllyComponent::UpdateOrder(float DeltaTime)
 			{
 				Explosive->Trigger();
 
-				ClearOrder();
+				EndOrder(ENightOrderEnd::Done);
 			}
 
 			return true;

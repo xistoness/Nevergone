@@ -119,6 +119,8 @@ public:
 
 	FVector GetMuzzle() const;
 
+	const FVector& GetAimDirection() const { return AimDirection; }
+
 	// The barrier in reach that repairing would work on, or null.
 	ANightBarrier* FindRepairable() const;
 

@@ -4,14 +4,20 @@ Para continuar: leia a página da tarefa (Ordem 19.428 no banco Tarefas) e este 
 
 | Etapa | Estado |
 |---|---|
-| M0 Preparação | feita; a classe de configuração nasce na M4, com o que ela aponta |
-| M1 Pistola e refletores | em andamento |
-| M2 a M11 | a fazer |
+| M0 Preparação | feita; a classe de configuração nasce na M4 |
+| M1 Pistola e refletores | feita; falta medir o quadro depois (o jogo do Cristopher usava a GPU) |
+| M2 Muro e pátio | feita e revisada; falta a mesma medida |
+| M3 Noite: cadência, crescimento, aliados, ordens | feita; revisão em andamento |
+| M4 a M11 | a fazer |
 
 ## Próximo passo
 
-M1.
+M4, o golpe.
 
 ## Para o Relatório final
 
-(uma linha por fato que não se recupera do diff)
+- M1: antes, média de 9,92 ms por quadro e 1% mais lento de 29,07/29,81/33,55 ms. Limites: +0,5 ms e +2 ms.
+- M2: na reimportação, só `Trap_Stake_C` e `Trap_Stake_C_Used` mudaram de tamanho; 66 malhas conferem com os manuais.
+- M3, segundos até superaquecer (Marcus/Nolan/Elias): 144 fps 7,7/7,7/15,4; 60 fps 7,8/7,8/15,5; 30 fps 7,7/7,7/15,5.
+- M3, só os aliados, na mesma noite 3: antes 5,4/3,9/4,7 min; andando 5,8/6,2/5,9 min.
+- M3, duração com o bot: noite 1, 4,3 min; noite 3, 7,1; noite 5, 10,8 (de 9,7 a 12,7).

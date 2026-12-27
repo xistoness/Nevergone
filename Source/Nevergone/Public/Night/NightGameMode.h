@@ -20,9 +20,11 @@ class ANightTurret;
 class ANightZombie;
 class UNightConfig;
 class UNightSurvivorComponent;
+struct FNightOrderTarget;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnNightPerson, UNightSurvivorComponent*);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnNightOver, const FNightReport&);
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnNightOrderEnded, UNightSurvivorComponent*, const FNightOrderTarget&, ENightOrderEnd);
 
 // ---------------------------------------------------------------------------
 // ANightGameMode
@@ -165,6 +167,8 @@ public:
 	FOnNightPerson OnGrabbed;
 
 	FOnNightPerson OnPersonDied;
+
+	FOnNightOrderEnded OnOrderEnded;
 
 	FOnNightOver OnOver;
 

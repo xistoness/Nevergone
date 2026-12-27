@@ -113,6 +113,8 @@ UNightConfig::UNightConfig()
 	Dexterity.ReloadSpeed = 1.45f;
 	Dexterity.MoveSpeed = 1.15f;
 	Dexterity.AllySpread = 1.7f;
+	Dexterity.WalkSpreadScale = 1.35f;
+	Dexterity.SpotSeconds = 2.8f;
 	Dexterity.TurretSpreadScale = 1.2f;
 
 	Skill.Name = LOCTEXT("NameSkill", "Elias");

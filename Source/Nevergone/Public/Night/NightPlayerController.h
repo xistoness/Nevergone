@@ -91,6 +91,9 @@ public:
 
 	const FNightOrderTarget& GetLastOrder() const { return LastOrder; }
 
+	// The orders that were over a moment ago, the newest last.
+	const TArray<FNightOrderNotice>& GetNotices() const { return Notices; }
+
 	UNightSurvivorComponent* GetLastExecutor() const { return LastExecutor.Get(); }
 
 	float GetSinceOrder() const { return SinceOrder; }
@@ -106,6 +109,8 @@ private:
 	void BuildActions();
 
 	void HandleGrabbed(UNightSurvivorComponent* Person);
+
+	void HandleOrderEnded(UNightSurvivorComponent* Person, const FNightOrderTarget& Order, ENightOrderEnd End);
 
 	void UpdateCamera(float DeltaTime);
 
@@ -146,6 +151,8 @@ private:
 	FNightOrderTarget OrderPreview;
 
 	FNightOrderTarget LastOrder;
+
+	TArray<FNightOrderNotice> Notices;
 
 	TWeakObjectPtr<UNightSurvivorComponent> LastExecutor;
 

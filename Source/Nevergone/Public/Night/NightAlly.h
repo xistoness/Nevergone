@@ -27,22 +27,43 @@ struct NEVERGONE_API FNightOrderTarget
 	bool IsValid() const { return Kind != ENightOrder::None && Actor.IsValid(); }
 };
 
+// An order that is over, for the player to be told.
+struct FNightOrderNotice
+{
+	static constexpr float Seconds = 2.2f;
+
+	FNightOrderTarget Order;
+
+	// Null when nobody ever took it.
+	TWeakObjectPtr<UNightSurvivorComponent> Who;
+
+	ENightOrderEnd End = ENightOrderEnd::Done;
+
+	float Age = 0.0f;
+};
+
 namespace NightOrders
 {
 	// What the crosshair means: a zombie to focus, a charge to set off, a
 	// damaged barrier to repair or a post to man. The nearest to the centre.
 	NEVERGONE_API FNightOrderTarget Pick(const ANightGameMode& Mode, const FVector& Origin, const FVector& Direction);
 
-	// Gives it to the able person nearest to the target who is not Player.
-	// Null when nobody can.
+	// The able person nearest to the target who is not Player: who would do it.
+	NEVERGONE_API UNightSurvivorComponent* FindExecutor(const ANightGameMode& Mode, const FNightOrderTarget& Target, const UNightSurvivorComponent* Player);
+
+	// Whether the depot has what the order takes.
+	NEVERGONE_API bool HasMaterialFor(const ANightGameMode& Mode, const FNightOrderTarget& Target);
+
+	// Gives it to its executor. Null when nobody can, or there is no material.
 	NEVERGONE_API UNightSurvivorComponent* Give(ANightGameMode& Mode, const FNightOrderTarget& Target, const UNightSurvivorComponent* Player);
 }
 
 // ---------------------------------------------------------------------------
 // UNightAllyComponent
 //
-// The mind of whoever the player is not controlling. Without orders it stays
-// at its post, shoots what threatens it, and falls back when the post is lost.
+// The mind of whoever the player is not controlling. Without orders it holds
+// its post: moves between spots behind the boards, shoots what threatens it,
+// steps away from what could grab it, and falls back when the post is lost.
 // ---------------------------------------------------------------------------
 UCLASS()
 class NEVERGONE_API UNightAllyComponent : public UActorComponent
@@ -59,7 +80,7 @@ public:
 
 	void TakeOrder(const FNightOrderTarget& Target);
 
-	void ClearOrder();
+	void EndOrder(ENightOrderEnd End);
 
 	ENightOrder GetOrder() const { return Order.Kind; }
 
@@ -73,8 +94,19 @@ public:
 
 private:
 
-	// Moves towards a point. True once there.
-	bool WalkTo(const FVector& Goal, float Within);
+	// Moves towards a point, at a run when it is far or bHurry. True once there.
+	bool WalkTo(const FVector& Goal, float Within, bool bHurry = false);
+
+	// Picks where in its post to fight from, now and then.
+	void UpdateSpot(float DeltaTime);
+
+	// A zombie about to have it, or a leaper coming down on it.
+	bool IsInDanger() const;
+
+	FNightSpot Look(const FVector& Feet, const ANightZombie* Threat) const;
+
+	// For the report: off its post, or not getting anywhere.
+	void Watch(float DeltaTime);
 
 	void UpdatePost(float DeltaTime);
 
@@ -99,12 +131,31 @@ private:
 
 	FNightMover Mover;
 
+	// Where it stands, off the post's own point, in the post's axes.
+	FVector Spot = FVector::ZeroVector;
+
+	float SpotTime = 0.0f;
+
+	float LookIn = 0.0f;
+
+	bool bDanger = false;
+
+	bool bWalking = false;
+
+	float Away = 0.0f;
+
+	float Stuck = 0.0f;
+
+	FVector StuckAt = FVector::ZeroVector;
+
+	TWeakObjectPtr<ANightPost> SpotOf;
+
 	float OrderTime = 0.0f;
 
-	// Since it started looking at the current target.
 	// Since the boards of its post fell.
 	float SinceLost = 0.0f;
 
+	// Since it started looking at the current target.
 	float OnTarget = 0.0f;
 
 	// How often it pulls, slower than the weapon allows.

@@ -44,6 +44,24 @@ private:
 	float Wait = 0.0f;
 };
 
+// A spot of a post an ally could fight from.
+struct FNightSpot
+{
+	// Something to shoot at can be seen from it.
+	bool bClearLine = false;
+
+	// Somebody else's shots pass through it, or its own through somebody.
+	bool bInTheWay = false;
+
+	// To the nearest zombie that could take hold of somebody there.
+	float Threat = 10000.0f;
+
+	// To the nearest other person.
+	float Company = 10000.0f;
+
+	float Walk = 0.0f;
+};
+
 // ---------------------------------------------------------------------------
 // NightRules
 //
@@ -105,6 +123,13 @@ namespace NightRules
 	// The waves of the Nth night in a city, from 1 on. Every night is longer
 	// than the one before, with more kinds and more sides at once.
 	NEVERGONE_API TArray<FNightWave> PlanNight(const FNightGrowth& Growth, int32 Night);
+
+	// How good a spot is; a clear line to the threat is worth 100.
+	NEVERGONE_API float SpotScore(const FNightSpot& Spot);
+
+	// Whether to leave a spot for another: never before Least seconds on it
+	// and only for one better by Gain. In danger, for anything better.
+	NEVERGONE_API bool ShouldChangeSpot(float Here, float There, float Seconds, float Least, float Gain, bool bDanger);
 
 	// The order of types of one wave: the special ones spread through it,
 	// never the first to arrive.

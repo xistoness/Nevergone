@@ -493,9 +493,14 @@ namespace
 			}
 		}));
 
+		// Given: a mark on it until it falls. Then the sign that it is done.
+		Out.Add(Seen(TEXT("OrderMark"), 0.3f, [Stage]() { Stage.Player().Input_Order(false); }));
+
+		Out.Add(Seen(TEXT("OrderDone"), 0.4f, [Stage]() { Stage.Mode().SetAlliesActive(true); Stage.Empty(); }));
+
 		Out.Add(Seen(TEXT("Repair"), 1.0f, [Stage]()
 		{
-			Stage.Player().Input_Order(false);
+			Stage.Mode().SetAlliesActive(false);
 			Stage.Empty();
 			Stage.Post(0).Barrier->TakeHit(120.0f, nullptr);
 			Stage.Look(Stage.Before(0, 4.0f, 0.0f, 0.8f));
