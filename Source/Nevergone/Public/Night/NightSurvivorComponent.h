@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Night/NightRules.h"
 #include "Night/NightTypes.h"
 #include "NightSurvivorComponent.generated.h"
 
@@ -207,7 +208,7 @@ private:
 
 	bool bBitten = false;
 
-	float ShotIn = 0.0f;
+	FNightCadence Cadence;
 
 	float ReloadLeft = 0.0f;
 

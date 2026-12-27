@@ -224,7 +224,7 @@ void UNightSurvivorComponent::SelectWeapon(ENightWeapon Weapon)
 	Carried = Weapon;
 
 	// Time to bring it up.
-	ShotIn = FMath::Max(ShotIn, 0.35f);
+	Cadence.Hold(0.35f);
 
 	NightAudio::Play(this, Config, TEXT("WeaponSwap"), GetFeet(), 0.6f, 1.0f, GetOwner());
 }
@@ -391,7 +391,7 @@ void UNightSurvivorComponent::TickComponent(float DeltaTime, ELevelTick TickType
 		return;
 	}
 
-	ShotIn = FMath::Max(0.0f, ShotIn - DeltaTime);
+	Cadence.Advance(DeltaTime, bTrigger);
 	ImmuneLeft = FMath::Max(0.0f, ImmuneLeft - DeltaTime);
 	SinceShot += DeltaTime;
 
@@ -407,7 +407,8 @@ void UNightSurvivorComponent::TickComponent(float DeltaTime, ELevelTick TickType
 
 		UpdateRepair(DeltaTime);
 
-		if (bTrigger && !IsRepairing() && !IsReloading() && ShotIn <= 0.0f && (bTriggerFresh || Config->GetWeapon(GetWeapon()).bAutomatic))
+		// More than once in a frame longer than the time between shots.
+		while (bTrigger && !IsRepairing() && !IsReloading() && Cadence.IsReady() && (bTriggerFresh || Config->GetWeapon(GetWeapon()).bAutomatic))
 		{
 			TryFire();
 		}
@@ -432,7 +433,7 @@ bool UNightSurvivorComponent::TryFire()
 	{
 		if (!Mounted->SpendRound(GetProfileSpec().TurretHeatClimb))
 		{
-			ShotIn = 0.2f;
+			Cadence.Hold(0.2f);
 
 			NightAudio::Play(this, Config, TEXT("DryFire"), GetFeet(), 0.6f, 1.0f, GetOwner());
 
@@ -443,7 +444,7 @@ bool UNightSurvivorComponent::TryFire()
 	{
 		NightAudio::Play(this, Config, TEXT("DryFire"), GetFeet(), 0.6f, 1.0f, GetOwner());
 
-		ShotIn = 0.25f;
+		Cadence.Hold(0.25f);
 
 		Reload();
 
@@ -454,7 +455,7 @@ bool UNightSurvivorComponent::TryFire()
 		--Loaded[static_cast<int32>(Weapon)];
 	}
 
-	ShotIn = 1.0f / Spec.ShotsPerSecond;
+	Cadence.Fired(1.0f / Spec.ShotsPerSecond);
 	SinceShot = 0.0f;
 
 	float Spread = (bAiming ? Spec.AimSpread : Spec.HipSpread);

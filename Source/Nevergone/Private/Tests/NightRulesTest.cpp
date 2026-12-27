@@ -142,21 +142,47 @@ bool FNightTurretHeatTest::RunTest(const FString& Parameters)
 {
 	const UNightConfig* Config = GetDefault<UNightConfig>();
 
-	// The trigger held down, a shot on the first frame it is allowed.
-	auto SecondsToOverheat = [Config](const FNightProfileSpec& Profile, float FrameRate)
+	const float Interval = 1.0f / Config->Turret.ShotsPerSecond;
+
+	// The trigger held down for ten seconds.
+	auto ShotsInTen = [Interval](float FrameRate)
+	{
+		FNightCadence Cadence;
+
+		int32 Shots = 0;
+
+		for (int32 Index = 0; Index < FMath::RoundToInt(FrameRate * 10.0f); ++Index)
+		{
+			for (Cadence.Advance(1.0f / FrameRate, true); Cadence.IsReady(); Cadence.Fired(Interval))
+			{
+				++Shots;
+			}
+		}
+
+		return Shots;
+	};
+
+	// And until the gun stops.
+	auto SecondsToOverheat = [Config, Interval](const FNightProfileSpec& Profile, float FrameRate)
 	{
 		const float Frame = 1.0f / FrameRate;
-		const int32 Every = FMath::CeilToInt(FrameRate / Config->Turret.ShotsPerSecond - 0.001f);
+
+		FNightCadence Cadence;
 
 		float Heat = 0.0f;
+		float Since = Interval;
 
 		for (int32 Index = 0; Index < 100000; ++Index)
 		{
 			Heat = FMath::Max(0.0f, Heat - Config->TurretCoolPerSecond * Frame);
 
-			if (Index % Every == 0)
+			Since += Frame;
+
+			for (Cadence.Advance(Frame, true); Cadence.IsReady(); Cadence.Fired(Interval))
 			{
-				Heat += NightRules::TurretShotHeat(Config->TurretHeatPerShot, Config->TurretCoolPerSecond, Every * Frame, Profile.TurretHeatClimb);
+				Heat += NightRules::TurretShotHeat(Config->TurretHeatPerShot, Config->TurretCoolPerSecond, Index == 0 ? Interval : Since, Profile.TurretHeatClimb);
+
+				Since = 0.0f;
 			}
 
 			if (Heat >= 1.0f)
@@ -168,8 +194,24 @@ bool FNightTurretHeatTest::RunTest(const FString& Parameters)
 		return -1.0f;
 	};
 
+	const float Wanted = 10.0f * Config->Turret.ShotsPerSecond;
+	const float Reference = SecondsToOverheat(Config->Strength, 144.0f);
+
+	FNightCadence LetGo;
+
+	LetGo.Fired(0.1f);
+	LetGo.Advance(5.0f, false);
+	LetGo.Fired(Interval);
+
+	TestFalse(TEXT("Nothing is saved up while the trigger is up"), LetGo.IsReady());
+
 	for (const float FrameRate : { 30.0f, 60.0f, 144.0f })
 	{
+		const int32 Shots = ShotsInTen(FrameRate);
+
+		TestTrue(FString::Printf(TEXT("At %.0f fps it fires %d shots in 10 s"), FrameRate, Shots), FMath::Abs(Shots - Wanted) <= Wanted * 0.05f);
+		TestTrue(TEXT("And takes as long to overheat as at any other"), FMath::Abs(SecondsToOverheat(Config->Strength, FrameRate) - Reference) <= Reference * 0.05f);
+
 		const float Marcus = SecondsToOverheat(Config->Strength, FrameRate);
 		const float Nolan = SecondsToOverheat(Config->Dexterity, FrameRate);
 		const float Elias = SecondsToOverheat(Config->Skill, FrameRate);

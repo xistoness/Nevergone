@@ -21,6 +21,30 @@ struct FNightBarrierOption
 };
 
 // ---------------------------------------------------------------------------
+// FNightCadence
+//
+// The time between two shots. What a frame leaves over after a shot was due
+// counts for the next one, so the rate is the weapon's at any frame rate.
+// Letting go of the trigger forgets it: nothing is saved up for a burst.
+// ---------------------------------------------------------------------------
+struct NEVERGONE_API FNightCadence
+{
+	void Advance(float DeltaTime, bool bHeld);
+
+	bool IsReady() const { return Wait <= 0.0f; }
+
+	void Fired(float Interval) { Wait += Interval; }
+
+	// Not before this long from now, whatever it was waiting for.
+	void Hold(float Seconds) { Wait = FMath::Max(Wait, Seconds); }
+
+private:
+
+	// Below zero, and only for the frame it happened in: how late that is.
+	float Wait = 0.0f;
+};
+
+// ---------------------------------------------------------------------------
 // NightRules
 //
 // The night's decisions with no world behind them, so they can be tested.

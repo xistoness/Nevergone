@@ -524,7 +524,7 @@ void UNightAllyComponent::UpdateFight(float DeltaTime)
 
 	ACharacterBase* Body = Person->GetBody();
 
-	NextShot -= DeltaTime;
+	Pull.Advance(DeltaTime, Target.IsValid());
 	ThinkIn -= DeltaTime;
 
 	if (Person->IsRepairing())
@@ -624,7 +624,7 @@ void UNightAllyComponent::UpdateFight(float DeltaTime)
 	Person->SelectWeapon(bHardTarget && (bShells || (Person->GetWeapon() == ENightWeapon::Shotgun && Person->GetLoaded() > 0))
 		? ENightWeapon::Shotgun : ENightWeapon::Pistol);
 
-	if (OnTarget < Config->AllyReaction || NextShot > 0.0f)
+	if (OnTarget < Config->AllyReaction || !Pull.IsReady())
 	{
 		return;
 	}
@@ -638,5 +638,5 @@ void UNightAllyComponent::UpdateFight(float DeltaTime)
 
 	const FNightWeaponSpec& Spec = Config->GetWeapon(Person->GetWeapon());
 
-	NextShot = 1.0f / (Spec.ShotsPerSecond * (Person->GetWeapon() == ENightWeapon::Pistol ? Config->AllyFireRate : 0.8f));
+	Pull.Fired(1.0f / (Spec.ShotsPerSecond * (Person->GetWeapon() == ENightWeapon::Pistol ? Config->AllyFireRate : 0.8f)));
 }

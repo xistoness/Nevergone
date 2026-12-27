@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "Night/NightNav.h"
+#include "Night/NightRules.h"
 #include "Night/NightTypes.h"
 #include "NightAlly.generated.h"
 
@@ -106,7 +107,8 @@ private:
 
 	float OnTarget = 0.0f;
 
-	float NextShot = 0.0f;
+	// How often it pulls, slower than the weapon allows.
+	FNightCadence Pull;
 
 	float ThinkIn = 0.0f;
 

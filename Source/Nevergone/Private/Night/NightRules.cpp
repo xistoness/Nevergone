@@ -2,6 +2,16 @@
 
 #include "Night/NightRules.h"
 
+void FNightCadence::Advance(float DeltaTime, bool bHeld)
+{
+	Wait = Wait > 0.0f ? Wait - DeltaTime : 0.0f;
+
+	if (!bHeld)
+	{
+		Wait = FMath::Max(0.0f, Wait);
+	}
+}
+
 float NightRules::ShotDamage(const FNightWeaponSpec& Weapon, ENightZombieType Type, float Distance, bool bHead)
 {
 	if (Distance > Weapon.Range)
