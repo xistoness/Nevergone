@@ -5,6 +5,8 @@
 #   textures  the set's name: T_<name>_BC, _N and _ORM become one material
 #   meshes    what comes in, without SM_. The code asks for them by this name:
 #             Config->Mesh("Shotgun_Pump")
+#   glow      optional: the meshes that shine, each with the linear colour of
+#             its light and how strong. Each gets its own instance of M_Prop.
 ASSETS = [
     dict(folder='Environment/Structures/Barricade', textures='Barricade',
          meshes=['Barricade_Board_A', 'Barricade_Board_B', 'Barricade_Board_C', 'Barricade_Board_D',
@@ -23,6 +25,11 @@ ASSETS = [
     dict(folder='Environment/Doors/SteelDoor', textures='Door',
          meshes=['Door_Frame', 'Door_Leaf', 'Door_Roller', 'Door_Bar']),
     dict(folder='Items/Weapons/Crowbar', textures='Crowbar', meshes=['Crowbar']),
+    dict(folder='Environment/Lights', textures='Lights',
+         meshes=['Flood_Arm', 'Flood_Head', 'Flood_Lens', 'PostLamp', 'PostLamp_Tubes', 'Pendant', 'Pendant_Bulb'],
+         glow={'Flood_Lens': ((.25, .50, 1.0), 0.5),        # the floods: build_map.py
+               'PostLamp_Tubes': ((1.0, .42, .10), 0.6),    # the posts: ANightPost
+               'Pendant_Bulb': ((1.0, .39, .08), 0.8)}),    # the ceiling: build_map.py
 ]
 
 ROOT = '/Game/Night/Props'

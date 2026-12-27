@@ -1,5 +1,6 @@
 # Brings the project's own assets (asset_list.py) into /Game/Night/Props:
-# textures, one material instance per set over M_Prop, and Nanite meshes.
+# textures, one material instance per set over M_Prop (and one more for each
+# mesh that shines), and Nanite meshes.
 # Every mesh is measured against the MANUAL.md next to it.
 # The originals are only read. Run: run-py.sh import_assets.py
 import os, re, sys, unreal
@@ -78,17 +79,26 @@ mul = MEL.create_material_expression(m, unreal.MaterialExpressionMultiply, -450,
 MEL.connect_material_expressions(glow, '', mul, 'A'); MEL.connect_material_expressions(hue, '', mul, 'B'); MEL.connect_material_property(mul, '', MP.MP_EMISSIVE_COLOR)
 MEL.recompile_material(m); EAL.save_loaded_asset(m)
 
-instances = {}
-for n, textures in sets.items():
-    path = '%s/%s/MI_%s' % (ROOT, n, n)
+def instance(n, name, textures):
+    path = '%s/%s/%s' % (ROOT, n, name)
     if EAL.does_asset_exist(path): EAL.delete_asset(path)
-    i = tools.create_asset('MI_' + n, '%s/%s' % (ROOT, n), unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    i = tools.create_asset(name, '%s/%s' % (ROOT, n), unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
     MEL.set_material_instance_parent(i, m)
     for k, t in textures.items(): MEL.set_material_instance_texture_parameter_value(i, k, t)
     for k, t in textures.items():
         if MEL.get_material_instance_texture_parameter_value(i, k) != t: raise RuntimeError('%s did not take %s' % (path, k))
-    MEL.update_material_instance(i); EAL.save_loaded_asset(i); instances[n] = i
-log('material instances %d' % len(instances))
+    MEL.update_material_instance(i); EAL.save_loaded_asset(i); return i
+
+instances = {n: instance(n, 'MI_' + n, textures) for n, textures in sets.items()}
+shining = {}
+for e in ASSETS:
+    for mesh, (colour, strength) in e.get('glow', {}).items():
+        i = instance(e['textures'], 'MI_' + mesh, sets[e['textures']])
+        MEL.set_material_instance_vector_parameter_value(i, 'GlowColour', unreal.LinearColor(*colour))
+        MEL.set_material_instance_scalar_parameter_value(i, 'Glow', strength)
+        if abs(MEL.get_material_instance_scalar_parameter_value(i, 'Glow') - strength) > 0.001: raise RuntimeError('%s did not take its glow' % mesh)
+        MEL.update_material_instance(i); EAL.save_loaded_asset(i); shining[mesh] = i
+log('material instances %d, shining %d' % (len(instances), len(shining)))
 
 # --- Meshes ---
 def options():
@@ -110,7 +120,7 @@ for e in ASSETS:
         if '`SM_%s`' % n in broken: raise RuntimeError('SM_%s is being corrected (MANUAL.md): take it off the list' % n)
     made = bring([(need_file(e['folder'], 'SM_%s.fbx' % n), folder, 'SM_' + n) for n in e['meshes']], options())
     for n, s in zip(e['meshes'], made):
-        for slot in range(len(s.static_materials)): s.set_material(slot, instances[e['textures']])
+        for slot in range(len(s.static_materials)): s.set_material(slot, shining.get(n, instances[e['textures']]))
         nanite = s.get_editor_property('nanite_settings')
         if not nanite.enabled: nanite.enabled = True; s.set_editor_property('nanite_settings', nanite)
         page = manual.split('## SM_%s\n' % n)[1].split('\n## ')[0]

@@ -30,6 +30,10 @@ Uma linha por escolha, a mais nova em cima. "Config" é `Content/Night/Data/DA_N
 | O navmesh é criado quando o mapa abre, não salvo nele | Criar os atores dele por linha de comando derruba o editor | `NightNav.cpp` |
 | Módulos `Json`, `JsonUtilities` e `SlateCore` no `Build.cs` | Relatório em JSON e fontes do HUD | `Nevergone.Build.cs` |
 | `PythonScriptPlugin` ligado no `.uproject`, só no editor | Criar mapa e assets por script | `Nevergone.uproject` |
+| As peças que brilham têm a cor da luz, mais saturada e com brilho baixo | Na cor exata e forte, elas saíam brancas | `Scripts/night/asset_list.py`, `glow` |
+| A lente da carga tem a textura escurecida e brilho 0,04 | A luz vermelha ao lado clareava a lente até o rosa | `NightDefences.cpp`, `LensTint`, `LensGlow` |
+| A lâmpada do teto não é iluminada pela própria luz nem faz sombra com ela (canal de luz 1) | A centímetros da luz, a cúpula saía branca | `Scripts/night/build_map.py` |
+| No anexo, a luz de posto fica a 262 cm, por baixo do telhado | Ele é aberto: não há verga a 250 | `Scripts/night/build_map.py`, `post()` |
 
 ## Critérios de prova
 

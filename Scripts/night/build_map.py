@@ -35,11 +35,12 @@ def mesh(m, loc, scale=(1, 1, 1), yaw=0, material=None, pitch=0, roll=0, folder=
 def block(x0, x1, y0, y1, z0, z1, material, folder='Shelter', solid=True):
     return mesh(CUBE, ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), ((x1 - x0) / 100, (y1 - y0) / 100, (z1 - z0) / 100), 0, material, folder=folder, solid=solid)
 
-GROUND, CONCRETE, FLOOR, WOOD, METAL, GLOW = mat('Ground'), mat('Concrete'), mat('Floor'), mat('Wood'), mat('Metal'), mat('LampGlow')
+GROUND, CONCRETE, FLOOR, WOOD, METAL = mat('Ground'), mat('Concrete'), mat('Floor'), mat('Wood'), mat('Metal')
 PANEL = '/Game/SD_Art/Industrial_Infrastructure/Assets/Wall_Panels/'
 PROP = '/Game/IndustrialPropsPack/Mesh/SM_LowPoly/SM_GH_'
 CARGO = '/Game/LevelPrototyping/IndustryPropsPack6/Meshes/SM_'
 FURN = '/Game/FreeFurniturePack/Meshes/SM_'
+LIGHT = '/Game/Night/Props/Lights/SM_'   # asset_list.py: what shines is its own mesh
 
 log('Ground')
 # --- Ground ---
@@ -98,17 +99,29 @@ def lamp(loc, colour, cd, radius, shadows=False, folder='Lights'):
     c.set_editor_property('attenuation_radius', radius); c.set_editor_property('light_color', unreal.Color(*[int(v * 255) for v in reversed(colour)], 255)); c.set_editor_property('cast_shadows', shadows); return a
 WARM = (1, .66, .36)
 for x, y in ((0, -480), (0, 480)):
-    lamp((x, y, 285), WARM, 16, 1100, True); mesh(CYL, (x, y, 318), (.3, .3, .12), 0, GLOW, folder='Lights', solid=False); block(x - 1, x + 1, y - 1, y + 1, 322, HIGH, METAL, solid=False)
+    # Hung from the ceiling; the light just under the shade, which would shadow the floor.
+    lamp((x, y, 308), WARM, 16, 1100, True)
+    for part in ('Pendant', 'Pendant_Bulb'):
+        # Off the lamp's channel: centimetres from its own light, the shade came out white.
+        c = mesh(LIGHT + part, (x, y, HIGH), folder='Lights', solid=False).static_mesh_component
+        channels = unreal.LightingChannels(); channels.set_editor_property('channel0', False); channels.set_editor_property('channel1', True)
+        c.set_editor_property('lighting_channels', channels)
 
 # No inverse square: whoever stood under it came out white and the fence stayed dark.
-def flood(loc, yaw, pitch, power=1.5, cone=46, radius=3600):
+def flood(foot, yaw, pitch, power=1.5, cone=46, radius=3600):
+    # foot: the arm's, on the roof. The head sits on its socket (23, 0, 80), and the light in front of the lens.
+    fx, fy = math.cos(math.radians(yaw)), math.sin(math.radians(yaw)); tilt = math.radians(pitch)
+    head = (foot[0] + fx * 23, foot[1] + fy * 23, foot[2] + 80)
+    loc = (head[0] + fx * math.cos(tilt) * 9, head[1] + fy * math.cos(tilt) * 9, head[2] + math.sin(tilt) * 9)
+    mesh(LIGHT + 'Flood_Arm', foot, yaw=yaw, folder='Lights', solid=False)
+    for part in ('Flood_Head', 'Flood_Lens'): mesh(LIGHT + part, head, yaw=yaw, pitch=pitch, folder='Lights', solid=False)
     a = spawn(unreal.SpotLight, loc, rot(yaw, pitch), folder='Lights'); c = a.get_component_by_class(unreal.SpotLightComponent)
     c.set_editor_property('intensity_units', unreal.LightUnits.UNITLESS); c.set_editor_property('use_inverse_squared_falloff', False); c.set_editor_property('light_falloff_exponent', 1.5)
     c.set_mobility(unreal.ComponentMobility.MOVABLE); c.set_editor_property('intensity', power); c.set_editor_property('attenuation_radius', radius)
     c.set_editor_property('outer_cone_angle', cone); c.set_editor_property('inner_cone_angle', cone * .4); c.set_editor_property('light_color', unreal.Color(170, 215, 255, 255)); c.set_editor_property('cast_shadows', False)
-    mesh(CUBE, (loc[0], loc[1], loc[2] + 14), (.3, .45, .22), yaw, METAL, pitch=pitch, folder='Lights', solid=False)
-# One flood over each side, from the roof's edge out past the fence.
-flood((S - 60, 0, 440), 180, -17); flood((N + 60, 350, 440), 0, -17); flood((0, EA + 60, 440), 90, -17); flood((0, W - 60, 440), -90, -17); flood((AX + 40, -650, 320), 0, -12, 1.1)
+# One flood over each side, 12 cm in from the roof's edge, lighting out past the fence.
+ROOF, ANNEX_ROOF, IN = HIGH + 14, 274, 40 - 12
+flood((S - IN, 0, ROOF), 180, -17); flood((N + IN, 350, ROOF), 0, -17); flood((0, EA + IN, ROOF), 90, -17); flood((0, W - IN, ROOF), -90, -17); flood((AX + IN, -650, ANNEX_ROOF), 0, -12, 1.1)
 
 log('Perimeter: chest-high concrete with ten ')
 # --- Perimeter: chest-high concrete with ten stretches of boards ---
@@ -134,7 +147,7 @@ for i, x in enumerate(GAPS['W']): barrier('Fence_W%d' % i, K.PERIMETER, x, PW, -
 
 log('Posts')
 # --- Posts ---
-def post(name, title, x, y, yaw, width, turret=False):
+def post(name, title, x, y, yaw, width, turret=False, head=LINTEL):
     f = V(math.cos(math.radians(yaw)), math.sin(math.radians(yaw)), 0)
     b = barrier('Boards_' + name, K.POST, x, y, yaw, width, 118)
     back = 195 if turret else 120
@@ -142,10 +155,10 @@ def post(name, title, x, y, yaw, width, turret=False):
     p.set_editor_property('barrier', b); p.set_editor_property('display_name', unreal.Text(title))
     if turret:
         g = spawn(night('Turret'), (x - f.x * 110, y - f.y * 110, 2), rot(yaw), 'Turret_' + name); p.set_editor_property('turret', g)
-    lx, ly = x - f.x * 60, y - f.y * 60
-    mesh(CUBE, (lx, ly, 238), (.14, .5, .08), yaw, GLOW, folder='Lights', solid=False)
+    # The lamp sits under whatever spans the opening, in the middle of the wall and along it.
+    for part in ('PostLamp', 'PostLamp_Tubes'): mesh(LIGHT + part, (x, y, head), yaw=yaw, folder='Lights', solid=False)
     return p
-posts = [post('1_Gate', 'South gate', S, 0, 180, 400), post('2_Dock', 'Loading dock', N, 450, 0, 400), post('3_Gun', 'Gun bay', 0, W, -90, 400, True), post('4_Window', 'East window', 0, EA, 90, 400), post('5_Annex', 'Annex', AX, -650, 0, 400)]
+posts = [post('1_Gate', 'South gate', S, 0, 180, 400), post('2_Dock', 'Loading dock', N, 450, 0, 400), post('3_Gun', 'Gun bay', 0, W, -90, 400, True), post('4_Window', 'East window', 0, EA, 90, 400), post('5_Annex', 'Annex', AX, -650, 0, 400, head=262)]
 for name, x, y, yaw in (('South', S, 700, 180), ('North', N, -100, 0)): spawn(night('Door'), (x, y, 130), rot(yaw), 'Door_' + name)
 
 log('Defences')

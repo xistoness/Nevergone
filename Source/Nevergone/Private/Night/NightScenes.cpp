@@ -309,6 +309,38 @@ namespace
 		Out.Add(From(TEXT("Gun_2_HotBack"), 0.1f, GunBack, Gun, []() {}));
 	}
 
+	// Each fixture from close by, the yard they light and the charge's lenses.
+	void BuildLights(const FStage& Stage, TArray<FNightFrame>& Out)
+	{
+		auto Quiet = [Stage]()
+		{
+			Stage.Mode().SetWavesEnabled(false);
+			Stage.Mode().SetAlliesActive(false);
+		};
+
+		// Where build_map.py puts them.
+		Out.Add(From(TEXT("Flood_South"), 1.5f, FVector(-1000.0f, 170.0f, 470.0f), FVector(-745.0f, 0.0f, 420.0f), Quiet, 60.0f));
+		Out.Add(From(TEXT("Flood_Annex"), 0.5f, FVector(1470.0f, -470.0f, 360.0f), FVector(1235.0f, -650.0f, 320.0f), []() {}, 60.0f));
+		Out.Add(From(TEXT("PostLamp_Gate"), 0.5f, FVector(-460.0f, 130.0f, 170.0f), FVector(-700.0f, 0.0f, 235.0f), []() {}, 70.0f));
+		Out.Add(From(TEXT("PostLamp_Annex"), 0.5f, FVector(960.0f, -520.0f, 170.0f), FVector(1190.0f, -650.0f, 245.0f), []() {}, 70.0f));
+		Out.Add(From(TEXT("Pendant"), 0.5f, FVector(-170.0f, 300.0f, 250.0f), FVector(0.0f, 480.0f, 325.0f), []() {}, 70.0f));
+		Out.Add(From(TEXT("Inside"), 0.5f, FVector(-620.0f, -900.0f, 230.0f), FVector(300.0f, 500.0f, 90.0f), []() {}, 90.0f));
+		Out.Add(From(TEXT("Yard_South"), 0.5f, FVector(-2900.0f, -1300.0f, 650.0f), FVector(-900.0f, 0.0f, 100.0f), []() {}));
+		Out.Add(From(TEXT("Yard_Above"), 0.5f, FVector(-3600.0f, -3200.0f, 3600.0f), FVector(0.0f, 0.0f, 0.0f), []() {}));
+
+		for (ANightExplosive* Charge : Stage.Mode().GetExplosives())
+		{
+			const FVector Detonator = Charge->GetDetonatorPoint();
+			const FVector Lens = Detonator + FVector(0.0f, 0.0f, 109.0f);
+			const FVector Toward = (Detonator - Charge->GetActorLocation()).GetSafeNormal2D();
+
+			Out.Add(From(TEXT("Charge_PanelLamp"), 0.5f, Lens + FVector(70.0f, -70.0f, 25.0f), Lens, []() {}, 45.0f));
+			Out.Add(From(TEXT("Charge_PackLamp"), 0.5f, Charge->GetActorLocation() + Toward * 240.0f + FVector(0.0f, 0.0f, 120.0f), Charge->GetActorLocation() + FVector(0.0f, 0.0f, 55.0f), []() {}, 50.0f));
+
+			break;
+		}
+	}
+
 	// Shooting from a post, the horde at the boards, the boards down.
 	void BuildSiege(const FStage& Stage, TArray<FNightFrame>& Out)
 	{
@@ -519,6 +551,10 @@ TArray<FNightFrame> NightScenes::Build(UWorld& World, const FString& Scene)
 	else if (Scene == TEXT("Scene_Props"))
 	{
 		BuildProps(Stage, Frames);
+	}
+	else if (Scene == TEXT("Scene_Lights"))
+	{
+		BuildLights(Stage, Frames);
 	}
 	else if (Scene == TEXT("Scene_Siege"))
 	{

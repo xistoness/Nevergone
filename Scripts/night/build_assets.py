@@ -71,7 +71,6 @@ mats = {
     'Dust': material('M_Dust', flat((.25, .23, .2), .9)),
     'Blood': material('M_BloodBit', flat((.13, .004, .003), .25)),
     'Fire': material('M_Fire', flat((1, .5, .1), .5, (28, 11, 2.2)), shading_model=unreal.MaterialShadingModel.MSM_UNLIT),
-    'LampGlow': material('M_LampGlow', flat((1, .7, .4), .5, (7, 3.6, 1.3)), shading_model=unreal.MaterialShadingModel.MSM_UNLIT),
     'BruteSkin': material('M_BruteSkin', skin((.035, .004, .002), .55), blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, shading_model=unreal.MaterialShadingModel.MSM_UNLIT, used_with_skeletal_mesh=True),
     'LeaperSkin': material('M_LeaperSkin', skin((.11, .12, .10), .5), blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, shading_model=unreal.MaterialShadingModel.MSM_UNLIT, used_with_skeletal_mesh=True),
 }
