@@ -460,12 +460,6 @@ void AExplorationPlayerController::SetupStrikeInput(UEnhancedInputComponent& Inp
     }
 
     Input.BindAction(StrikeInput, ETriggerEvent::Started, this, &AExplorationPlayerController::OnStrike);
-
-    if (UEnhancedInputLocalPlayerSubsystem* Subsystem =
-        ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
-    {
-        Subsystem->AddMappingContext(StrikeMappingContext, 0);
-    }
 }
 
 void AExplorationPlayerController::OnStrike()
@@ -1347,6 +1341,15 @@ void AExplorationPlayerController::OnPossess(APawn* InPawn)
         TEXT("[ExplorationPlayerController] OnPossess -> %s"), *GetNameSafe(InPawn));
 
     ApplyDefaultInputMappings();
+
+    // After the default ones, which clear every mapping first.
+    UEnhancedInputLocalPlayerSubsystem* InputSubsystem =
+        ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer());
+
+    if (InputSubsystem && StrikeMappingContext)
+    {
+        InputSubsystem->AddMappingContext(StrikeMappingContext, 0);
+    }
 
     if (ACharacterBase* PossessedCharacter = Cast<ACharacterBase>(InPawn))
     {
