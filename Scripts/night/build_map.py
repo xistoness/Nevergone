@@ -84,9 +84,10 @@ for x in (-250, 250):
 
 log('Inside: the depot in the middle, somewhe')
 # --- Inside: the depot in the middle, somewhere people live around it ---
-for p, l, yaw, sc in ((CARGO + 'Rack01', (0, 0, 0), 90, .42), (CARGO + 'Box01', (120, -170, 0), 12, .8), (CARGO + 'Box02', (-130, 190, 0), -20, .8), (CARGO + 'CartonBox01', (-60, -190, 0), 30, 1), (CARGO + 'CartonBox02', (-95, -150, 0), 70, 1),
-        (FURN + 'Military_Bed', (-560, -780, 2), 0, 1), (FURN + 'Military_Bed_2', (-560, -560, 2), 0, 1), (FURN + 'Old_Table', (430, 780, 2), 90, 1), (FURN + 'Old_Chair', (330, 800, 2), 40, 1), (FURN + 'Classic_Leather_sofa_2', (-560, 420, 2), 90, 1),
-        (PROP + 'IND_OilBarrel_Metal_A', (630, 60, 2), 0, 1), (PROP + 'PROP_JerryCan_Green_A', (560, 100, 2), 20, 1), (PROP + 'CNT_Pallet_Wood_A', (610, -300, 14), 5, 1), (CARGO + 'WaterTank01', (590, 870, 2), 0, 1), (PROP + 'PROP_OilLamp_Brown_A', (430, 780, 76), 0, 1)):
+# Nothing within a body's width of the wall a steel door's leaf runs along.
+spawn(night('Depot'), (0, 0, 2), rot(180), 'Depot', 'Inside')
+for p, l, yaw, sc in ((FURN + 'Military_Bed', (-560, -780, 2), 0, 1), (FURN + 'Military_Bed_2', (-560, -560, 2), 0, 1), (FURN + 'Old_Table', (430, 780, 2), 90, 1), (FURN + 'Old_Chair', (330, 800, 2), 40, 1), (FURN + 'Classic_Leather_sofa_2', (-400, 470, 2), 90, 1),
+        (PROP + 'IND_OilBarrel_Metal_A', (260, 940, 2), 0, 1), (PROP + 'PROP_JerryCan_Green_A', (340, 945, 2), 20, 1), (PROP + 'CNT_Pallet_Wood_A', (610, -300, 14), 5, 1), (CARGO + 'WaterTank01', (590, 870, 2), 0, 1), (PROP + 'PROP_OilLamp_Brown_A', (430, 780, 76), 0, 1)):
     for tail in ('', '_Low'):
         if EAL.does_asset_exist(p + tail): mesh(p + tail, l, (sc, sc, sc), yaw, folder='Inside'); break
     else: log('no ' + p)
@@ -145,15 +146,16 @@ def post(name, title, x, y, yaw, width, turret=False):
     mesh(CUBE, (lx, ly, 238), (.14, .5, .08), yaw, GLOW, folder='Lights', solid=False)
     return p
 posts = [post('1_Gate', 'South gate', S, 0, 180, 400), post('2_Dock', 'Loading dock', N, 450, 0, 400), post('3_Gun', 'Gun bay', 0, W, -90, 400, True), post('4_Window', 'East window', 0, EA, 90, 400), post('5_Annex', 'Annex', AX, -650, 0, 400)]
-for name, x, y, yaw in (('South', S, 700, 0), ('North', N, -100, 0)): spawn(night('Door'), (x, y, 130), rot(yaw), 'Door_' + name)
+for name, x, y, yaw in (('South', S, 700, 180), ('North', N, -100, 0)): spawn(night('Door'), (x, y, 130), rot(yaw), 'Door_' + name)
 
 log('Defences')
 # --- Defences ---
 # Points towards +X: each looks at who comes from outside.
 spawn(night('Trap'), (S - 260, 0, 0), rot(180), 'Trap_South'); spawn(night('Trap'), (N + 260, 450, 0), rot(0), 'Trap_North')
-def charge(name, loc, panel):
-    a = spawn(night('Explosive'), loc, rot(0), name); a.set_editor_property('detonator_point', V(*panel)); return a
-charge('Charge_East', (-1000, 2480, 0), (-330, 930, 2)); charge('Charge_South', (-2280, 1200, 0), (-640, 330, 2))
+def charge(name, loc, panel, facing):
+    # The detonator's front turns to the inside of the shelter.
+    a = spawn(night('Explosive'), loc, rot(0), name); a.set_editor_property('detonator_yaw', facing); a.set_editor_property('detonator_point', V(*panel)); return a
+charge('Charge_East', (-1000, 2480, 0), (-330, 930, 2), -90); charge('Charge_South', (-2280, 1200, 0), (-640, 330, 2), 0)
 
 log('Yard: things to look at that leave the w')
 # --- Yard: things to look at that leave the ways open ---

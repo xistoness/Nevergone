@@ -11,6 +11,7 @@
 #include "Night/NightShelter.h"
 #include "Night/NightSurvivorComponent.h"
 #include "Night/NightZombie.h"
+#include "EngineUtils.h"
 
 namespace
 {
@@ -131,6 +132,77 @@ namespace
 		Out.Add(From(TEXT("ShotgunShotLater"), 0.1f, Side, Chest + FVector(-30.0f, 0.0f, 20.0f), [Stage]() { Stage.Player().Input_Trigger(false); }));
 	}
 
+	// The charge ready, its panel, and what is left after it.
+	void BuildCharge(const FStage& Stage, TArray<FNightFrame>& Out)
+	{
+		ANightExplosive* Charge = nullptr;
+
+		for (ANightExplosive* Each : Stage.Mode().GetExplosives())
+		{
+			Charge = !Charge || Each->GetActorLocation().Y > Charge->GetActorLocation().Y ? Each : Charge;
+		}
+
+		const FVector At = Charge->GetActorLocation() + FVector(0.0f, 0.0f, 45.0f);
+		const FVector Eye = At + FVector(150.0f, -330.0f, 150.0f);
+		const FVector Panel = Charge->GetDetonatorPoint() + FVector(0.0f, 0.0f, 75.0f);
+		const FVector PanelEye = Panel + FVector(110.0f, -150.0f, 45.0f);
+
+		Out.Add(From(TEXT("Charge_1_Ready"), 0.8f, Eye, At, []() {}));
+		Out.Add(From(TEXT("Charge_1_Panel"), 0.5f, PanelEye, Panel, []() {}, 60.0f));
+		Out.Add(From(TEXT("Charge_2_PanelThrown"), 0.35f, PanelEye, Panel, [Charge]() { Charge->Trigger(); }, 60.0f));
+		Out.Add(From(TEXT("Charge_2_After"), 4.0f, Eye + FVector(40.0f, -60.0f, 90.0f), At, []() {}));
+	}
+
+	// The bench with a full stock, half of it and none.
+	void BuildDepot(const FStage& Stage, TArray<FNightFrame>& Out)
+	{
+		const FVector At(0.0f, 0.0f, 85.0f);
+		const FVector Near(-260.0f, 90.0f, 180.0f);
+		const FVector Across(-640.0f, 40.0f, 170.0f);
+
+		Out.Add(From(TEXT("Depot_1_Full"), 0.8f, Near, At, [Stage]() { Stage.Mode().SetDepot(60, 15, 4); }, 60.0f));
+		Out.Add(From(TEXT("Depot_1_FullAcross"), 0.3f, Across, At, []() {}, 60.0f));
+		Out.Add(From(TEXT("Depot_2_Half"), 0.5f, Near, At, [Stage]() { Stage.Mode().SetDepot(27, 7, 2); }, 60.0f));
+		Out.Add(From(TEXT("Depot_2_HalfAcross"), 0.3f, Across, At, []() {}, 60.0f));
+		Out.Add(From(TEXT("Depot_3_Empty"), 0.5f, Near, At, [Stage]() { Stage.Mode().SetDepot(0, 0, 0); }, 60.0f));
+	}
+
+	// Each door shut, half way and open, from both sides.
+	void BuildDoors(const FStage& Stage, TArray<FNightFrame>& Out)
+	{
+		int32 Number = 0;
+
+		for (TActorIterator<ANightDoor> It(Stage.World); It; ++It, ++Number)
+		{
+			ANightDoor* Door = *It;
+
+			const FVector At = Door->GetActorLocation() + FVector(0.0f, 0.0f, 10.0f);
+			const FVector Outward = Door->GetActorForwardVector();
+			const FVector Along = Door->GetActorRightVector();
+
+			const float Opens[] = { 0.0f, 0.5f, 1.0f };
+
+			for (int32 Step = 0; Step < 3; ++Step)
+			{
+				const float Open = Opens[Step];
+
+				for (const bool bInside : { true, false })
+				{
+					const FVector Eye = At + Outward * (bInside ? -380.0f : 380.0f) + Along * 90.0f + FVector(0.0f, 0.0f, 50.0f);
+
+					const FString Name = FString::Printf(TEXT("Door%d_%d_%s"), Number, Step, bInside ? TEXT("Inside") : TEXT("Outside"));
+
+					Out.Add(From(*Name, 0.4f, Eye, At + Along * 60.0f, [Door, Open]() { Door->Hold(Open); }, 85.0f));
+				}
+			}
+
+			// Given back with the next picture, whichever it is.
+			FNightFrame& Last = Out.Last();
+
+			Out.Add(From(*FString::Printf(TEXT("Door%d_3_Released"), Number), 0.4f, Last.Eye.GetValue(), Last.Look, [Door]() { Door->Hold(-1.0f); }, 85.0f));
+		}
+	}
+
 	// What is built around the shelter, new and worn, each from close by.
 	void BuildProps(const FStage& Stage, TArray<FNightFrame>& Out)
 	{
@@ -183,6 +255,10 @@ namespace
 		{
 			Trap(true).Wear(Trap(true).GetUsesLeft() / 2);
 		}));
+
+		BuildCharge(Stage, Out);
+		BuildDepot(Stage, Out);
+		BuildDoors(Stage, Out);
 
 		const int32 GunPost = Stage.Mode().GetPosts().IndexOfByPredicate([](const ANightPost* Post) { return Post->Turret != nullptr; });
 

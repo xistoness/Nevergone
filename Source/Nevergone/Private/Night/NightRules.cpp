@@ -118,6 +118,11 @@ float NightRules::TurretShotHeat(float HeatPerShot, float CoolPerSecond, float I
 	return Lost + (HeatPerShot - Lost) * Climb;
 }
 
+int32 NightRules::ShellBoxes(int32 Shells)
+{
+	return FMath::DivideAndRoundUp(FMath::Max(0, Shells), 5);
+}
+
 TArray<ENightZombieType> NightRules::BuildWave(const FNightWave& Wave, FRandomStream& Random)
 {
 	TArray<ENightZombieType> Out;

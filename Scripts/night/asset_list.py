@@ -16,6 +16,13 @@ ASSETS = [
     dict(folder='Environment/Structures/StakeTrap', textures='StakeTrap',
          meshes=['Trap_Frame', 'Trap_Stake_A', 'Trap_Stake_B', 'Trap_Stake_C',
                  'Trap_Stake_A_Used', 'Trap_Stake_B_Used', 'Trap_Stake_C_Used']),
+    dict(folder='Environment/Structures/Charge', textures='Charge',
+         meshes=['Charge_Drum', 'Charge_Pack', 'Charge_Husk', 'Charge_Lid', 'Charge_Detonator', 'Charge_Lever', 'Charge_Lamp']),
+    dict(folder='Environment/Structures/Depot', textures='Depot',
+         meshes=['Depot_Bench', 'Depot_ShellBox', 'Depot_ShellBox_Open', 'Depot_Plank_A', 'Depot_Plank_B']),
+    dict(folder='Environment/Doors/SteelDoor', textures='Door',
+         meshes=['Door_Frame', 'Door_Leaf', 'Door_Roller', 'Door_Bar']),
+    dict(folder='Items/Weapons/Crowbar', textures='Crowbar', meshes=['Crowbar']),
 ]
 
 ROOT = '/Game/Night/Props'

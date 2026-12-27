@@ -65,6 +65,9 @@ namespace NightRules
 	// only the rest, so that half the climb means twice as long at any frame rate.
 	NEVERGONE_API float TurretShotHeat(float HeatPerShot, float CoolPerSecond, float Interval, float Climb);
 
+	// Boxes of shells on the depot's bench: one for every five, or what is left of five.
+	NEVERGONE_API int32 ShellBoxes(int32 Shells);
+
 	// The order of types of one wave: the special ones spread through it,
 	// never the first to arrive.
 	NEVERGONE_API TArray<ENightZombieType> BuildWave(const FNightWave& Wave, FRandomStream& Random);

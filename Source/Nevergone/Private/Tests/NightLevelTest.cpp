@@ -3,10 +3,13 @@
 #include "Tests/NightTestStage.h"
 
 #include "Camera/PlayerCameraManager.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMeshActor.h"
+#include "EngineUtils.h"
 #include "NavMesh/RecastNavMesh.h"
 #include "Night/NightNav.h"
+#include "Night/NightShelter.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -940,6 +943,112 @@ bool FNightTurretTest::RunTest(const FString& Parameters)
 		Stage->Player().Input_Move(0.0f, -1.0f);
 
 		TestNull(TEXT("Stepping back leaves it"), Stage->Person(2).GetMounted());
+	});
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightDepotTest, "Nevergone.Night.Shelter.DepotShowsTheStock", NightLevelFlags)
+
+bool FNightDepotTest::RunTest(const FString& Parameters)
+{
+	TSharedRef<FNightStage> Stage = FNightStage::Open(*this);
+
+	auto Bench = [Stage]() -> const ANightDepot*
+	{
+		TActorIterator<ANightDepot> It(Stage->World());
+
+		return It ? *It : nullptr;
+	};
+
+	Stage->Do([Stage]() { Stage->Mode().SetDepot(16, 7, 1); });
+	Stage->Wait(0.2);
+
+	Stage->Do([this, Bench]()
+	{
+		const ANightDepot* Depot = Bench();
+
+		if (TestNotNull(TEXT("The level has a depot"), Depot))
+		{
+			TestEqual(TEXT("Boxes"), Depot->GetShownBoxes(), 4);
+			TestEqual(TEXT("Planks"), Depot->GetShownPlanks(), 7);
+			TestEqual(TEXT("Crowbars"), Depot->GetShownBars(), 1);
+		}
+	});
+
+	Stage->Do([Stage]() { Stage->Mode().SetDepot(500, 500, 500); });
+	Stage->Wait(0.2);
+
+	Stage->Do([this, Bench]()
+	{
+		if (const ANightDepot* Depot = Bench())
+		{
+			TestTrue(TEXT("Past the room there is, it shows full"), Depot->GetShownBoxes() == 12 && Depot->GetShownPlanks() == 15 && Depot->GetShownBars() == 4);
+		}
+	});
+
+	return true;
+}
+
+// Both doors: each has its own way round.
+IMPLEMENT_COMPLEX_AUTOMATION_TEST(FNightDoorWayTest, "Nevergone.Night.Shelter.DoorNeverTraps", NightLevelFlags)
+
+void FNightDoorWayTest::GetTests(TArray<FString>& OutBeautifiedNames, TArray<FString>& OutTestCommands) const
+{
+	for (const TCHAR* Which : { TEXT("0"), TEXT("1") })
+	{
+		OutBeautifiedNames.Add(Which);
+		OutTestCommands.Add(Which);
+	}
+}
+
+bool FNightDoorWayTest::RunTest(const FString& Parameters)
+{
+	TSharedRef<FNightStage> Stage = FNightStage::Open(*this);
+
+	const int32 Which = FCString::Atoi(*Parameters);
+
+	auto Door = [Stage, Which]() -> ANightDoor*
+	{
+		int32 Index = 0;
+
+		for (TActorIterator<ANightDoor> It(Stage->World()); It; ++It)
+		{
+			if (Index++ == Which)
+			{
+				return *It;
+			}
+		}
+
+		return nullptr;
+	};
+
+	// One ally against the inside wall where the leaf runs, another in front of
+	// the door to open it.
+	Stage->Do([Stage, Door]()
+	{
+		Stage->Mode().SetAlliesActive(false);
+
+		const FTransform Way = Door()->GetActorTransform();
+
+		Stage->Person(1).GetBody()->SetActorLocation(Way.TransformPositionNoScale(FVector(-40.0f, 150.0f, -38.0f)));
+		Stage->Person(2).GetBody()->SetActorLocation(Way.TransformPositionNoScale(FVector(-130.0f, 0.0f, -38.0f)));
+	});
+
+	Stage->Until(TEXT("the door is open"), 5.0, [Door]() { return Door()->GetOpen() >= 1.0f; });
+	Stage->Wait(1.0);
+
+	Stage->Do([this, Stage, Door]()
+	{
+		const FVector Local = Door()->GetActorTransform().InverseTransformPositionNoScale(Stage->Person(1).GetBody()->GetActorLocation());
+
+		AddInfo(FString::Printf(TEXT("The ally ended at %s from the door"), *Local.ToString()));
+
+		const float Radius = CastChecked<ACharacter>(Stage->Person(1).GetOwner())->GetCapsuleComponent()->GetScaledCapsuleRadius();
+
+		// The leaf's inner face is 32 cm in from the middle of the wall.
+		TestTrue(TEXT("Out of the leaf's way, into the room"), Local.X <= -31.0f - Radius);
+		TestTrue(TEXT("Still inside the wall"), Local.X > -160.0f);
 	});
 
 	return true;

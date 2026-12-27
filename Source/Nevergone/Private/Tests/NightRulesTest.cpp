@@ -116,6 +116,10 @@ bool FNightWaveRulesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Loads what is missing"), NightRules::RoundsToLoad(Shotgun, 2, 40), 3);
 	TestEqual(TEXT("Never more than the depot has"), NightRules::RoundsToLoad(Shotgun, 0, 2), 2);
 
+	TestEqual(TEXT("A box for every five shells"), NightRules::ShellBoxes(40), 8);
+	TestEqual(TEXT("And one for what is left of five"), NightRules::ShellBoxes(1), 1);
+	TestEqual(TEXT("None with none"), NightRules::ShellBoxes(0), 0);
+
 	TestEqual(TEXT("The pump is home when the shot leaves"), NightRules::PumpTravel(0.0f), 0.0f);
 	TestEqual(TEXT("It goes all the way back"), NightRules::PumpTravel(NightRules::PumpBack), 1.0f);
 	TestEqual(TEXT("And is home before the next shot"), NightRules::PumpTravel(0.9f), 0.0f);

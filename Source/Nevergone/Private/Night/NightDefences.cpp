@@ -13,8 +13,8 @@
 
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
-#include "UObject/ConstructorHelpers.h"
 
 namespace
 {
@@ -35,6 +35,18 @@ namespace
 	constexpr float GlowFrom = 0.2f;
 
 	constexpr float GlowPeak = 6.0f;
+
+	constexpr int32 DrumCount = 3;
+
+	// The detonator's lever: how far it goes and how fast.
+	constexpr float LeverThrow = -130.0f;
+
+	constexpr float LeverSeconds = 0.2f;
+
+	// The lenses, ready; and half a blink while the fuse burns.
+	constexpr float LensGlow = 0.12f;
+
+	constexpr float BlinkSeconds = 0.06f;
 
 	UStaticMeshComponent* MakePart(AActor* Owner, const TCHAR* Name, USceneComponent* Parent, UStaticMesh* Mesh)
 	{
@@ -200,52 +212,145 @@ ANightExplosive::ANightExplosive()
 
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
-
-	for (int32 Index = 0; Index < 3; ++Index)
+	for (int32 Index = 0; Index < DrumCount; ++Index)
 	{
 		Barrels.Add(MakePart(this, *FString::Printf(TEXT("Barrel%d"), Index), GetRootComponent(), nullptr));
+		Husks.Add(MakePart(this, *FString::Printf(TEXT("Husk%d"), Index), GetRootComponent(), nullptr));
+		Husks[Index]->SetVisibility(false);
 	}
 
-	BarrelLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("BarrelLight"));
-	BarrelLight->SetupAttachment(GetRootComponent());
-	BarrelLight->SetRelativeLocation(FVector(0.0f, 0.0f, 160.0f));
-	BarrelLight->SetIntensityUnits(ELightUnits::Candelas);
-	BarrelLight->SetIntensity(3.0f);
-	BarrelLight->SetAttenuationRadius(320.0f);
-	BarrelLight->SetLightColor(FLinearColor(1.0f, 0.08f, 0.03f));
-	BarrelLight->SetCastShadows(false);
+	Lid = MakePart(this, TEXT("Lid"), GetRootComponent(), nullptr);
+	Lid->SetVisibility(false);
 
-	Panel = MakePart(this, TEXT("Panel"), GetRootComponent(), Cube.Object);
-	Panel->SetRelativeScale3D(FVector(0.25f, 0.35f, 0.9f));
+	Pack = MakePart(this, TEXT("Pack"), GetRootComponent(), nullptr);
+
+	PackLamp = MakePart(this, TEXT("PackLamp"), Pack, nullptr);
+	PackLamp->SetupAttachment(Pack, TEXT("PackLamp"));
+
+	Panel = MakePart(this, TEXT("Panel"), GetRootComponent(), nullptr);
 	Panel->SetUsingAbsoluteLocation(true);
+	Panel->SetUsingAbsoluteRotation(true);
 
-	PanelLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("PanelLight"));
-	PanelLight->SetupAttachment(GetRootComponent());
-	PanelLight->SetUsingAbsoluteLocation(true);
-	PanelLight->SetIntensityUnits(ELightUnits::Candelas);
-	PanelLight->SetIntensity(1.6f);
-	PanelLight->SetAttenuationRadius(220.0f);
-	PanelLight->SetLightColor(FLinearColor(1.0f, 0.08f, 0.03f));
-	PanelLight->SetCastShadows(false);
+	Lever = MakePart(this, TEXT("Lever"), Panel, nullptr);
+	Lever->SetupAttachment(Panel, TEXT("Lever"));
+
+	PanelLamp = MakePart(this, TEXT("PanelLamp"), Panel, nullptr);
+	PanelLamp->SetupAttachment(Panel, TEXT("Lamp"));
+
+	auto MakeLight = [this](const TCHAR* Name, USceneComponent* Lamp, const FVector& Off, float Candelas, float Radius)
+	{
+		UPointLightComponent* Light = CreateDefaultSubobject<UPointLightComponent>(Name);
+
+		Light->SetupAttachment(Lamp);
+		Light->SetRelativeLocation(Off);
+		Light->SetIntensityUnits(ELightUnits::Candelas);
+		Light->SetIntensity(Candelas);
+		Light->SetAttenuationRadius(Radius);
+		Light->SetLightColor(FLinearColor(1.0f, 0.08f, 0.03f));
+		Light->SetCastShadows(false);
+
+		return Light;
+	};
+
+	// Just off the lenses, or they would wash their own box out.
+	BarrelLight = MakeLight(TEXT("BarrelLight"), PackLamp, FVector(45.0f, 0.0f, 30.0f), 0.7f, 320.0f);
+	PanelLight = MakeLight(TEXT("PanelLight"), PanelLamp, FVector(30.0f, 0.0f, 20.0f), 0.35f, 220.0f);
+}
+
+void ANightExplosive::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+
+	// In the editor nobody calls Setup.
+	if (const UNightConfig* Default = Config ? Config.Get() : UNightConfig::DefaultAsset().LoadSynchronous())
+	{
+		Dress(*Default);
+	}
 }
 
 void ANightExplosive::Setup(const UNightConfig* InConfig)
 {
 	Config = InConfig;
 
-	const FVector Spots[] = { FVector(-45.0f, -30.0f, 0.0f), FVector(-40.0f, 58.0f, 0.0f), FVector(38.0f, 12.0f, 0.0f) };
+	Dress(*Config);
 
-	for (int32 Index = 0; Index < Barrels.Num(); ++Index)
+	LampMaterials.Reset();
+
+	for (UStaticMeshComponent* Lamp : { PanelLamp.Get(), PackLamp.Get() })
 	{
-		Barrels[Index]->SetStaticMesh(Config->Mesh(TEXT("RedBarrel")));
-		Barrels[Index]->SetRelativeLocation(Spots[Index]);
+		LampMaterials.Add(Lamp->CreateDynamicMaterialInstance(0));
 	}
 
-	Panel->SetMaterial(0, Config->Material(TEXT("Metal")));
-	Panel->SetWorldLocation(DetonatorPoint + FVector(0.0f, 0.0f, 45.0f));
+	SetLit(true);
+}
 
-	PanelLight->SetWorldLocation(DetonatorPoint + FVector(0.0f, 0.0f, 115.0f));
+void ANightExplosive::Dress(const UNightConfig& From)
+{
+	// By its name's text: the number behind an FName changes from run to run.
+	FRandomStream Random(int32(FCrc::StrCrc32(*GetName())));
+
+	const FVector Spots[DrumCount] = { FVector(-45.0f, -30.0f, 0.0f), FVector(-40.0f, 58.0f, 0.0f), FVector(38.0f, 12.0f, 0.0f) };
+
+	// The one the shelter sees first wears the pack, turned to the detonator.
+	int32 Front = 0;
+
+	for (int32 Index = 1; Index < DrumCount; ++Index)
+	{
+		if (FVector::DistSquared2D(GetActorLocation() + Spots[Index], DetonatorPoint) < FVector::DistSquared2D(GetActorLocation() + Spots[Front], DetonatorPoint))
+		{
+			Front = Index;
+		}
+	}
+
+	const float Facing = (DetonatorPoint - GetActorLocation() - Spots[Front]).Rotation().Yaw;
+
+	for (int32 Index = 0; Index < DrumCount; ++Index)
+	{
+		const float Yaw = Index == Front ? Facing : Random.FRandRange(0.0f, 360.0f);
+
+		Barrels[Index]->SetStaticMesh(From.Mesh(TEXT("Charge_Drum")));
+		Barrels[Index]->SetRelativeLocationAndRotation(Spots[Index], FRotator(0.0f, Yaw, 0.0f));
+
+		UStaticMesh* Husk = From.Mesh(TEXT("Charge_Husk"));
+
+		// One of the other two went over.
+		const FRotator Turn(0.0f, Random.FRandRange(0.0f, 360.0f), Index == (Front + 1) % DrumCount ? 90.0f : 0.0f);
+
+		const float Lift = Husk ? FMath::Max(0.0f, -float(Husk->GetBoundingBox().TransformBy(FTransform(Turn)).Min.Z)) : 0.0f;
+
+		Husks[Index]->SetStaticMesh(Husk);
+		Husks[Index]->SetRelativeLocationAndRotation(Spots[Index] + FVector(0.0f, 0.0f, Lift), Turn);
+	}
+
+	// Thrown about two metres, away from the wall.
+	const FVector Away = (GetActorLocation() - DetonatorPoint).GetSafeNormal2D().RotateAngleAxis(Random.FRandRange(-60.0f, 60.0f), FVector::UpVector);
+
+	Lid->SetStaticMesh(From.Mesh(TEXT("Charge_Lid")));
+	Lid->SetRelativeLocationAndRotation(Away * 200.0f + FVector(0.0f, 0.0f, 1.0f), FRotator(0.0f, Random.FRandRange(0.0f, 360.0f), 0.0f));
+
+	Pack->SetStaticMesh(From.Mesh(TEXT("Charge_Pack")));
+	Pack->SetRelativeLocationAndRotation(Spots[Front], FRotator(0.0f, Facing, 0.0f));
+
+	Panel->SetStaticMesh(From.Mesh(TEXT("Charge_Detonator")));
+	Panel->SetWorldLocationAndRotation(DetonatorPoint, FRotator(0.0f, DetonatorYaw, 0.0f));
+
+	Lever->SetStaticMesh(From.Mesh(TEXT("Charge_Lever")));
+	PanelLamp->SetStaticMesh(From.Mesh(TEXT("Charge_Lamp")));
+	PackLamp->SetStaticMesh(From.Mesh(TEXT("Charge_Lamp")));
+}
+
+void ANightExplosive::SetLit(bool bLit)
+{
+	for (UMaterialInstanceDynamic* Lens : LampMaterials)
+	{
+		if (Lens)
+		{
+			Lens->SetScalarParameterValue(TEXT("Glow"), bLit ? LensGlow : 0.0f);
+		}
+	}
+
+	PanelLight->SetVisibility(bLit);
+	BarrelLight->SetVisibility(bLit);
 }
 
 bool ANightExplosive::Trigger()
@@ -266,6 +371,16 @@ void ANightExplosive::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
+	// The lever goes down and stays there, whatever happens to the drums.
+	const bool bTriggered = bSpent || FuseLeft >= 0.0f;
+
+	if (bTriggered && Thrown < 1.0f)
+	{
+		Thrown = FMath::Min(1.0f, Thrown + DeltaSeconds / LeverSeconds);
+
+		Lever->SetRelativeRotation(FRotator(LeverThrow * Thrown, 0.0f, 0.0f));
+	}
+
 	if (bSpent || FuseLeft < 0.0f)
 	{
 		return;
@@ -276,6 +391,10 @@ void ANightExplosive::Tick(float DeltaSeconds)
 	if (FuseLeft < 0.0f)
 	{
 		Explode();
+	}
+	else
+	{
+		SetLit(FMath::Fmod(FuseLeft, BlinkSeconds * 2.0f) > BlinkSeconds);
 	}
 }
 
@@ -315,13 +434,17 @@ void ANightExplosive::Explode()
 
 	NightEffects::Explosion(*this, *Config, Centre, Config->ExplosiveRadius);
 
-	for (UStaticMeshComponent* Barrel : Barrels)
+	for (int32 Index = 0; Index < DrumCount; ++Index)
 	{
-		Barrel->SetVisibility(false);
+		Barrels[Index]->SetVisibility(false);
+		Husks[Index]->SetVisibility(true);
 	}
 
-	BarrelLight->SetVisibility(false);
-	PanelLight->SetVisibility(false);
+	Lid->SetVisibility(true);
+	Pack->SetVisibility(false);
+	PackLamp->SetVisibility(false);
+
+	SetLit(false);
 }
 
 // --- Turret ---

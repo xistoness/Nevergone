@@ -53,7 +53,8 @@ private:
 	int32 UsesLeft = 0;
 };
 
-// Barrels outside the wall and a detonator inside it. Goes off once.
+// Drums outside the wall and a detonator inside it. Goes off once, and leaves
+// what is left of them.
 UCLASS()
 class NEVERGONE_API ANightExplosive : public AActor
 {
@@ -62,6 +63,8 @@ class NEVERGONE_API ANightExplosive : public AActor
 public:
 
 	ANightExplosive();
+
+	virtual void OnConstruction(const FTransform& Transform) override;
 
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -79,14 +82,38 @@ public:
 	// Where somebody stands to use the detonator, in the world.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Night") FVector DetonatorPoint = FVector::ZeroVector;
 
+	// Where the detonator's front looks: into the shelter.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Night") float DetonatorYaw = 0.0f;
+
 private:
+
+	void Dress(const UNightConfig& From);
+
+	// Both lenses and their lights.
+	void SetLit(bool bLit);
 
 	void Explode();
 
 	UPROPERTY(VisibleAnywhere, Category = "Night") TArray<TObjectPtr<UStaticMeshComponent>> Barrels;
 
-	// The box with the light on, at the detonator's point.
+	// Box, battery and straps around the drum nearest the shelter.
+	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UStaticMeshComponent> Pack;
+
+	// What is left of each drum, and the lid one of them threw.
+	UPROPERTY(VisibleAnywhere, Category = "Night") TArray<TObjectPtr<UStaticMeshComponent>> Husks;
+
+	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UStaticMeshComponent> Lid;
+
+	// The detonator, at its point.
 	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UStaticMeshComponent> Panel;
+
+	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UStaticMeshComponent> Lever;
+
+	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UStaticMeshComponent> PanelLamp;
+
+	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UStaticMeshComponent> PackLamp;
+
+	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> LampMaterials;
 
 	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UPointLightComponent> PanelLight;
 
@@ -95,6 +122,9 @@ private:
 	UPROPERTY(Transient) TObjectPtr<const UNightConfig> Config;
 
 	float FuseLeft = -1.0f;
+
+	// Left of the lever's swing, 0 at rest to 1 thrown.
+	float Thrown = 0.0f;
 
 	bool bSpent = false;
 };

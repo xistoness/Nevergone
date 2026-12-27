@@ -10,6 +10,7 @@
 class ANightBarrier;
 class ANightTurret;
 class UBoxComponent;
+class UNightConfig;
 class UPointLightComponent;
 class UStaticMeshComponent;
 
@@ -87,6 +88,56 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UPointLightComponent> Lamp;
 };
 
+// The shelter's stock, on a bench for anybody to count from across the room.
+// It only shows what the game mode holds.
+UCLASS()
+class NEVERGONE_API ANightDepot : public AActor
+{
+	GENERATED_BODY()
+
+public:
+
+	ANightDepot();
+
+	virtual void OnConstruction(const FTransform& Transform) override;
+
+	virtual void BeginPlay() override;
+
+	virtual void Tick(float DeltaSeconds) override;
+
+	// How many of each are on the bench.
+	int32 GetShownBoxes() const { return ShownBoxes; }
+
+	int32 GetShownPlanks() const { return ShownPlanks; }
+
+	int32 GetShownBars() const { return ShownBars; }
+
+private:
+
+	void Dress(const UNightConfig& From);
+
+	void Show(int32 Shells, int32 Material, int32 Safeguards);
+
+	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UStaticMeshComponent> Bench;
+
+	// What stops people and paths: the bench, not the panel above it.
+	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UBoxComponent> Block;
+
+	UPROPERTY(VisibleAnywhere, Category = "Night") TArray<TObjectPtr<UStaticMeshComponent>> Boxes;
+
+	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UStaticMeshComponent> OpenBox;
+
+	UPROPERTY(VisibleAnywhere, Category = "Night") TArray<TObjectPtr<UStaticMeshComponent>> Planks;
+
+	UPROPERTY(VisibleAnywhere, Category = "Night") TArray<TObjectPtr<UStaticMeshComponent>> Bars;
+
+	int32 ShownBoxes = 0;
+
+	int32 ShownPlanks = 0;
+
+	int32 ShownBars = 0;
+};
+
 // A steel leaf that slides open for people and stays shut for the horde.
 UCLASS()
 class NEVERGONE_API ANightDoor : public AActor
@@ -101,11 +152,39 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Night") float OpenDistance = 190.0f;
 
+	virtual void OnConstruction(const FTransform& Transform) override;
+
+	virtual void BeginPlay() override;
+
+	// 0 shut to 1 open.
+	float GetOpen() const { return Open; }
+
+	const UStaticMeshComponent* GetLeaf() const { return Leaf; }
+
+	// Keeps it that far open, for the screenshots. Negative gives it back.
+	void Hold(float InOpen);
+
 private:
+
+	void Dress(const UNightConfig& From);
+
+	// Leaf, bar and rollers where Open puts them.
+	void Pose();
+
+	// Whoever stands in the leaf's way along the inside wall steps out of it.
+	void ClearTheWay(float DeltaSeconds);
 
 	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UBoxComponent> NavBox;
 
+	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UStaticMeshComponent> Frame;
+
 	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UStaticMeshComponent> Leaf;
 
+	UPROPERTY(VisibleAnywhere, Category = "Night") TArray<TObjectPtr<UStaticMeshComponent>> Rollers;
+
+	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UStaticMeshComponent> Bar;
+
 	float Open = 0.0f;
+
+	float Held = -1.0f;
 };
