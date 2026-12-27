@@ -9,11 +9,12 @@
 class ANightZombie;
 class UNightConfig;
 class UNightSurvivorComponent;
+class UMaterialInstanceDynamic;
 class UPointLightComponent;
 class UStaticMeshComponent;
 
-// Spikes on the ground. Cut and slow whatever crosses them, by themselves,
-// until they are worn flat.
+// Stakes on the ground, their points towards +X. Cut and slow whatever crosses
+// them, by themselves, until every one of them is broken.
 UCLASS()
 class NEVERGONE_API ANightTrap : public AActor
 {
@@ -23,17 +24,24 @@ public:
 
 	ANightTrap();
 
+	virtual void OnConstruction(const FTransform& Transform) override;
+
 	virtual void Tick(float DeltaSeconds) override;
 
 	void Setup(const UNightConfig* InConfig);
 
 	int32 GetUsesLeft() const { return UsesLeft; }
 
+	// Takes uses off it, as crossings do.
+	void Wear(int32 Uses);
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Night") FVector2D HalfSize = FVector2D(70.0f, 200.0f);
 
 private:
 
 	void Refresh();
+
+	UPROPERTY(VisibleAnywhere, Category = "Night") TArray<TObjectPtr<UStaticMeshComponent>> Frames;
 
 	UPROPERTY(VisibleAnywhere, Category = "Night") TArray<TObjectPtr<UStaticMeshComponent>> Spikes;
 
@@ -101,6 +109,8 @@ public:
 
 	ANightTurret();
 
+	virtual void OnConstruction(const FTransform& Transform) override;
+
 	virtual void Tick(float DeltaSeconds) override;
 
 	void Setup(const UNightConfig* InConfig);
@@ -135,11 +145,20 @@ public:
 
 private:
 
+	void Dress(const UNightConfig& From);
+
 	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UStaticMeshComponent> Tripod;
 
-	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<USceneComponent> Pivot;
+	// Turns to the sides only.
+	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UStaticMeshComponent> Yoke;
 
-	UPROPERTY(VisibleAnywhere, Category = "Night") TArray<TObjectPtr<UStaticMeshComponent>> GunParts;
+	// On the yoke, up and down only.
+	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UStaticMeshComponent> Gun;
+
+	// On the gun: slides back with each shot and glows with the heat.
+	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UStaticMeshComponent> Barrel;
+
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BarrelMaterial;
 
 	UPROPERTY(Transient) TObjectPtr<const UNightConfig> Config;
 
@@ -148,6 +167,9 @@ private:
 	int32 Belt = 0;
 
 	float Heat = 0.0f;
+
+	// Left of the last shot's recoil, 1 to 0.
+	float Kick = 0.0f;
 
 	bool bOverheated = false;
 };

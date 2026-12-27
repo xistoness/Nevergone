@@ -54,6 +54,12 @@ namespace NightRules
 	// What is left in the depot and goes to the magazine on a reload.
 	NEVERGONE_API int32 RoundsToLoad(const FNightWeaponSpec& Weapon, int32 Loaded, int32 Depot);
 
+	// How far back a pump is, 0 to 1, for a share of the time between shots.
+	// All the way back at PumpBack.
+	inline constexpr float PumpBack = 0.45f;
+
+	NEVERGONE_API float PumpTravel(float Share);
+
 	// The order of types of one wave: the special ones spread through it,
 	// never the first to arrive.
 	NEVERGONE_API TArray<ENightZombieType> BuildWave(const FNightWave& Wave, FRandomStream& Random);

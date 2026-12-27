@@ -38,11 +38,18 @@ public:
 		FVector From = FVector::OneVector;
 
 		FVector To = FVector::ZeroVector;
+
+		// Degrees per second, on itself.
+		FRotator Spin = FRotator::ZeroRotator;
 	};
 
 	void Begin(float InLife, float InGravity);
 
-	void AddBit(UStaticMesh* Mesh, UMaterialInterface* Material, const FTransform& Where, const FVector& Velocity, const FVector& EndScale);
+	// Bits that get there stay there.
+	void SetFloor(float InFloor) { Floor = InFloor; }
+
+	void AddBit(UStaticMesh* Mesh, UMaterialInterface* Material, const FTransform& Where, const FVector& Velocity, const FVector& EndScale,
+		const FRotator& Spin = FRotator::ZeroRotator);
 
 	void AddFlash(const FLinearColor& Colour, float Candelas, float Radius);
 
@@ -59,6 +66,8 @@ private:
 	float Age = 0.0f;
 
 	float Gravity = 0.0f;
+
+	float Floor = -UE_BIG_NUMBER;
 };
 
 // What the night shows for an instant. Nothing here decides anything, and
@@ -66,6 +75,9 @@ private:
 namespace NightEffects
 {
 	void Muzzle(const AActor& Context, const UNightConfig& Config, const FVector& Where, const FVector& Direction, ENightWeapon Weapon);
+
+	// An empty case thrown along the +X of where it comes out.
+	void Eject(const AActor& Context, const UNightConfig& Config, FName Mesh, const FTransform& Port);
 
 	void Tracer(const AActor& Context, const UNightConfig& Config, const FVector& From, const FVector& To);
 

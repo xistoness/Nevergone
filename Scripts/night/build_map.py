@@ -149,7 +149,8 @@ for name, x, y, yaw in (('South', S, 700, 0), ('North', N, -100, 0)): spawn(nigh
 
 log('Defences')
 # --- Defences ---
-spawn(night('Trap'), (S - 260, 0, 0), rot(0), 'Trap_South'); spawn(night('Trap'), (N + 260, 450, 0), rot(0), 'Trap_North')
+# Points towards +X: each looks at who comes from outside.
+spawn(night('Trap'), (S - 260, 0, 0), rot(180), 'Trap_South'); spawn(night('Trap'), (N + 260, 450, 0), rot(0), 'Trap_North')
 def charge(name, loc, panel):
     a = spawn(night('Explosive'), loc, rot(0), name); a.set_editor_property('detonator_point', V(*panel)); return a
 charge('Charge_East', (-1000, 2480, 0), (-330, 930, 2)); charge('Charge_South', (-2280, 1200, 0), (-640, 330, 2))

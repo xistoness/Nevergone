@@ -24,7 +24,6 @@ Uma linha por escolha, a mais nova em cima. "Config" é `Content/Night/Data/DA_N
 | A onda seguinte vem quando sobram 2 zumbis ou depois de 70 s | Um zumbi perdido não segura a noite | Config, `StragglersForLull`, `WavePatience` |
 | Os três levam pistola e escopeta; a recarga puxa do depósito de qualquer lugar | Buscar munição a pé ficou fora | `UNightSurvivorComponent` |
 | Sons de tiro, explosão e grito são sintetizados por script | O projeto não tem esses sons e nada pode vir de fora | `Scripts/night/make_sounds.py` |
-| A escopeta e a arma fixa são formas simples | Não há malha delas no projeto | `NightSurvivorComponent.cpp`, `NightDefences.cpp` |
 | O navmesh é criado quando o mapa abre, não salvo nele | Criar os atores dele por linha de comando derruba o editor | `NightNav.cpp` |
 | Módulos `Json`, `JsonUtilities` e `SlateCore` no `Build.cs` | Relatório em JSON e fontes do HUD | `Nevergone.Build.cs` |
 | `PythonScriptPlugin` ligado no `.uproject`, só no editor | Criar mapa e assets por script | `Nevergone.uproject` |

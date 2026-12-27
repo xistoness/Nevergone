@@ -28,6 +28,9 @@ namespace
 	// Share of the walk left while aiming.
 	constexpr float AimPace = 0.62f;
 
+	// How far the shotgun's pump slides.
+	constexpr float PumpStroke = 6.5f;
+
 	const FName HandBone(TEXT("hand_r"));
 }
 
@@ -112,7 +115,7 @@ void UNightSurvivorComponent::BuildWeapons()
 		return Root;
 	};
 
-	auto AddPart = [&](USceneComponent* Root, FName Mesh, FName Material, const FTransform& Where)
+	auto AddPart = [&](USceneComponent* Root, FName Mesh, const FTransform& Where)
 	{
 		UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(Owner);
 
@@ -122,12 +125,9 @@ void UNightSurvivorComponent::BuildWeapons()
 		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Part->SetCanEverAffectNavigation(false);
 
-		if (!Material.IsNone())
-		{
-			Part->SetMaterial(0, Config->Material(Material));
-		}
-
 		Part->RegisterComponent();
+
+		return Part;
 	};
 
 	// Inside a weapon's root the barrel runs along +X and up is +Z.
@@ -137,18 +137,14 @@ void UNightSurvivorComponent::BuildWeapons()
 	// Measured on the aiming poses, so that there the barrel looks ahead.
 	PistolRoot->SetRelativeTransform(FTransform(FRotator(5.0f, 168.0f, -3.0f), Palm));
 
-	AddPart(PistolRoot, TEXT("Pistol"), NAME_None, FTransform(FRotator(0.0f, -90.0f, 0.0f), FVector(-4.0f, 0.0f, -2.0f), FVector(0.85f)));
+	AddPart(PistolRoot, TEXT("Pistol"), FTransform(FRotator(0.0f, -90.0f, 0.0f), FVector(-4.0f, 0.0f, -2.0f), FVector(0.85f)));
 
 	ShotgunRoot = MakeRoot(TEXT("NightShotgun"));
 	ShotgunRoot->SetRelativeTransform(FTransform(FRotator(2.0f, 159.0f, 9.0f), Palm));
 
-	const FRotator Along(90.0f, 0.0f, 0.0f);
-
-	AddPart(ShotgunRoot, TEXT("Cylinder"), TEXT("GunMetal"), FTransform(Along, FVector(38.0f, 0.0f, 7.0f), FVector(0.028f, 0.028f, 0.62f)));
-	AddPart(ShotgunRoot, TEXT("Cylinder"), TEXT("GunMetal"), FTransform(Along, FVector(33.0f, 0.0f, 3.6f), FVector(0.026f, 0.026f, 0.48f)));
-	AddPart(ShotgunRoot, TEXT("Cube"), TEXT("GunMetal"), FTransform(FRotator::ZeroRotator, FVector(2.0f, 0.0f, 4.5f), FVector(0.22f, 0.042f, 0.085f)));
-	AddPart(ShotgunRoot, TEXT("Cylinder"), TEXT("Wood"), FTransform(Along, FVector(30.0f, 0.0f, 3.4f), FVector(0.046f, 0.052f, 0.17f)));
-	AddPart(ShotgunRoot, TEXT("Cube"), TEXT("Wood"), FTransform(FRotator(12.0f, 0.0f, 0.0f), FVector(-24.0f, 0.0f, 0.5f), FVector(0.3f, 0.038f, 0.1f)));
+	// Made for this root: the origin is the palm.
+	ShotgunBody = AddPart(ShotgunRoot, TEXT("Shotgun"), FTransform::Identity);
+	ShotgunPump = AddPart(ShotgunRoot, TEXT("Shotgun_Pump"), FTransform::Identity);
 
 	// The excursion's own flashlight is made for the dark of a corridor: here
 	// it burnt whoever came to the boards white.
@@ -388,6 +384,8 @@ void UNightSurvivorComponent::TickComponent(float DeltaTime, ELevelTick TickType
 	ImmuneLeft = FMath::Max(0.0f, ImmuneLeft - DeltaTime);
 	SinceShot += DeltaTime;
 
+	UpdatePump(DeltaTime);
+
 	UpdateGrab(DeltaTime);
 
 	if (CanAct() && !Mode->IsOver())
@@ -470,7 +468,15 @@ bool UNightSurvivorComponent::TryFire()
 		Mode->FireRay(AimOrigin, Direction, GetMuzzle(), Weapon, Pellet == 0);
 	}
 
-	NightEffects::Muzzle(*GetOwner(), *Config, GetMuzzle(), AimDirection, Weapon);
+	if (Weapon == ENightWeapon::Shotgun)
+	{
+		SincePump = 0.0f;
+
+		bShellInside = true;
+	}
+
+	// The flash comes out of the barrel one sees; what is hit does not change.
+	NightEffects::Muzzle(*GetOwner(), *Config, Weapon == ENightWeapon::Shotgun ? ShotgunBody->GetSocketLocation(TEXT("Muzzle")) : GetMuzzle(), AimDirection, Weapon);
 
 	NightAudio::Play(this, Config, Weapon == ENightWeapon::Shotgun ? TEXT("ShotgunFire") : Weapon == ENightWeapon::Turret ? TEXT("TurretFire") : TEXT("PistolFire"),
 		GetMuzzle(), 1.0f, FMath::FRandRange(0.95f, 1.05f), GetOwner());
@@ -495,6 +501,22 @@ bool UNightSurvivorComponent::TryFire()
 	}
 
 	return true;
+}
+
+void UNightSurvivorComponent::UpdatePump(float DeltaTime)
+{
+	SincePump += DeltaTime;
+
+	const float Share = SincePump * Config->GetWeapon(ENightWeapon::Shotgun).ShotsPerSecond;
+
+	ShotgunPump->SetRelativeLocation(FVector(-PumpStroke * NightRules::PumpTravel(Share), 0.0f, 0.0f));
+
+	if (bShellInside && Share >= NightRules::PumpBack)
+	{
+		bShellInside = false;
+
+		NightEffects::Eject(*GetOwner(), *Config, TEXT("Shotgun_Shell"), ShotgunBody->GetSocketTransform(TEXT("Eject")));
+	}
 }
 
 void UNightSurvivorComponent::UpdateReload(float DeltaTime)

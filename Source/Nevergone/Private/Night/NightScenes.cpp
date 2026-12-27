@@ -123,6 +123,114 @@ namespace
 		Out.Add(From(TEXT("ShotgunHold"), 1.5f, Front, Chest, [=]() { Stand(ENightWeapon::Shotgun, false); }));
 		Out.Add(From(TEXT("ShotgunAim"), 1.0f, Front, Chest, [=]() { Stand(ENightWeapon::Shotgun, true); }));
 		Out.Add(From(TEXT("ShotgunAimBack"), 1.0f, Back, Chest, [=]() { Stand(ENightWeapon::Shotgun, true); }));
+
+		// The right side, where the shell comes out.
+		const FVector Side = Chest + FVector(-60.0f, -170.0f, 45.0f);
+
+		Out.Add(From(TEXT("ShotgunShot"), 0.48f, Side, Chest + FVector(-30.0f, 0.0f, 20.0f), [Stage]() { Stage.Player().Input_Trigger(true); }));
+		Out.Add(From(TEXT("ShotgunShotLater"), 0.1f, Side, Chest + FVector(-30.0f, 0.0f, 20.0f), [Stage]() { Stage.Player().Input_Trigger(false); }));
+	}
+
+	// What is built around the shelter, new and worn, each from close by.
+	void BuildProps(const FStage& Stage, TArray<FNightFrame>& Out)
+	{
+		const FVector Boards = Stage.Before(0, 1.2f, 0.0f, 0.75f);
+		const FVector BoardsEye = Stage.Before(0, 5.2f, 1.6f, 1.7f);
+
+		auto Wear = [Stage](float Share)
+		{
+			ANightBarrier* Barrier = Stage.Post(0).Barrier;
+
+			while (Barrier->GetHealthShare() > Share)
+			{
+				Barrier->TakeHit(5.0f, nullptr);
+			}
+		};
+
+		Out.Add(From(TEXT("Boards_1_Whole"), 1.5f, BoardsEye, Boards, [Stage]()
+		{
+			Stage.Mode().SetWavesEnabled(false);
+			Stage.Mode().SetAlliesActive(false);
+		}));
+
+		Out.Add(Seen(TEXT("Boards_1_WholeInside"), 0.8f, [Stage]() { Stage.Look(Stage.Before(0, 6.0f, 0.0f, 0.5f)); }));
+		Out.Add(From(TEXT("Boards_2_Half"), 1.0f, BoardsEye, Boards, [=]() { Wear(0.5f); }));
+		Out.Add(From(TEXT("Boards_2_HalfFar"), 0.3f, Stage.Before(0, 11.5f, 2.0f, 1.7f), Boards, []() {}, 60.0f));
+		Out.Add(From(TEXT("Boards_3_Fallen"), 1.0f, BoardsEye, Boards, [Stage]() { Stage.Post(0).Barrier->TakeHit(10000.0f, nullptr); }));
+
+		// From the south, over the middle stretch and the one next to it.
+		Out.Add(From(TEXT("Fence"), 0.5f, FVector(-2650.0f, 420.0f, 190.0f), FVector(-2000.0f, 0.0f, 70.0f), []() {}));
+
+		auto Trap = [Stage](bool bSouth) -> ANightTrap&
+		{
+			ANightTrap* Found = nullptr;
+
+			for (ANightTrap* Each : Stage.Mode().GetTraps())
+			{
+				Found = !Found || (Each->GetActorLocation().X < Found->GetActorLocation().X) == bSouth ? Each : Found;
+			}
+
+			return *Found;
+		};
+
+		const FVector South = Trap(true).GetActorLocation();
+		const FVector North = Trap(false).GetActorLocation();
+
+		Out.Add(From(TEXT("Trap_1_South"), 0.8f, South + FVector(-270.0f, 130.0f, 140.0f), South, []() {}));
+		Out.Add(From(TEXT("Trap_1_North"), 0.5f, North + FVector(270.0f, 130.0f, 140.0f), North, []() {}));
+
+		Out.Add(From(TEXT("Trap_2_HalfWorn"), 0.5f, South + FVector(-270.0f, 130.0f, 140.0f), South, [Trap]()
+		{
+			Trap(true).Wear(Trap(true).GetUsesLeft() / 2);
+		}));
+
+		const int32 GunPost = Stage.Mode().GetPosts().IndexOfByPredicate([](const ANightPost* Post) { return Post->Turret != nullptr; });
+
+		const FVector Gun = Stage.Post(GunPost).Turret->GetActorLocation() + FVector(0.0f, 0.0f, 125.0f);
+		const FVector Ahead = Stage.Post(GunPost).GetActorForwardVector();
+		const FVector Right = Stage.Post(GunPost).GetActorRightVector();
+
+		const FVector GunFront = Gun + Ahead * 210.0f + Right * 150.0f + FVector(0.0f, 0.0f, 55.0f);
+		const FVector GunBack = Gun - Ahead * 190.0f + Right * 170.0f + FVector(0.0f, 0.0f, 45.0f);
+
+		// Marcus: the one with the skill for it never gets it hot.
+		auto TakeGun = [Stage, GunPost, Gun, Ahead]()
+		{
+			ANightTurret* Fixed = Stage.Post(GunPost).Turret;
+
+			if (UNightSurvivorComponent* There = Fixed->GetGunner())
+			{
+				There->Dismount();
+			}
+
+			Stage.Mode().GetSurvivors()[2]->GetBody()->SetActorLocation(FVector(-150.0f, 250.0f, 92.0f));
+
+			Stage.Player().Input_Survivor(0);
+			Stage.Me().GetBody()->SetActorLocation(Fixed->GetGunnerPoint() + FVector(0.0f, 0.0f, 92.0f));
+			Stage.Me().Interact();
+
+			Stage.Look(Gun + Ahead * 1500.0f + FVector(0.0f, 0.0f, -100.0f));
+		};
+
+		Out.Add(From(TEXT("Gun_1_Front"), 1.6f, GunFront, Gun, TakeGun));
+		Out.Add(From(TEXT("Gun_1_Back"), 0.4f, GunBack, Gun, []() {}));
+		Out.Add(Seen(TEXT("Gun_1_Gunner"), 0.6f, []() {}));
+
+		// Hot, and still firing.
+		FNightFrame Hot = Seen(TEXT("Gun_2_HotGunner"), 0.1f, []() {});
+
+		Hot.Patience = 20.0f;
+		Hot.When = [Stage, Gun, Ahead]()
+		{
+			Stage.Player().Input_Trigger(true);
+			Stage.Look(Gun + Ahead * 1500.0f + FVector(0.0f, 0.0f, -100.0f));
+
+			return Stage.Me().GetMounted() && Stage.Me().GetMounted()->GetHeat() > 0.85f;
+		};
+
+		Out.Add(MoveTemp(Hot));
+		Out.Add(From(TEXT("Gun_2_HotFront"), 0.1f, GunFront, Gun, []() {}));
+		Out.Add(From(TEXT("Gun_2_HotBack"), 0.1f, GunBack, Gun, []() {}));
 	}
 
 	// Shooting from a post, the horde at the boards, the boards down.
@@ -331,6 +439,10 @@ TArray<FNightFrame> NightScenes::Build(UWorld& World, const FString& Scene)
 	if (Scene == TEXT("Scene_Pose"))
 	{
 		BuildPose(Stage, Frames);
+	}
+	else if (Scene == TEXT("Scene_Props"))
+	{
+		BuildProps(Stage, Frames);
 	}
 	else if (Scene == TEXT("Scene_Siege"))
 	{

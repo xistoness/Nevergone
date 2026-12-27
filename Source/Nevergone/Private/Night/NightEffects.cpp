@@ -27,19 +27,26 @@ void ANightBurst::Begin(float InLife, float InGravity)
 	Gravity = InGravity;
 }
 
-void ANightBurst::AddBit(UStaticMesh* Mesh, UMaterialInterface* Material, const FTransform& Where, const FVector& Velocity, const FVector& EndScale)
+void ANightBurst::AddBit(UStaticMesh* Mesh, UMaterialInterface* Material, const FTransform& Where, const FVector& Velocity, const FVector& EndScale,
+	const FRotator& Spin)
 {
 	UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this);
 
 	Part->SetStaticMesh(Mesh);
-	Part->SetMaterial(0, Material);
 	Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Part->SetCanEverAffectNavigation(false);
 	Part->SetCastShadow(false);
+
+	// Without one the mesh wears its own.
+	if (Material)
+	{
+		Part->SetMaterial(0, Material);
+	}
+
 	Part->SetWorldTransform(Where);
 	Part->RegisterComponent();
 
-	Bits.Add({ Part, Velocity, Where.GetScale3D(), EndScale });
+	Bits.Add({ Part, Velocity, Where.GetScale3D(), EndScale, Spin });
 }
 
 void ANightBurst::AddFlash(const FLinearColor& Colour, float Candelas, float Radius)
@@ -79,6 +86,21 @@ void ANightBurst::Tick(float DeltaSeconds)
 
 			Part->AddWorldOffset(Bit.Velocity * DeltaSeconds);
 			Part->SetWorldScale3D(FMath::Lerp(Bit.From, Bit.To, Alpha));
+
+			if (!Bit.Spin.IsZero())
+			{
+				Part->AddLocalRotation(Bit.Spin * DeltaSeconds);
+			}
+
+			if (FVector At = Part->GetComponentLocation(); At.Z < Floor)
+			{
+				At.Z = Floor;
+
+				Part->SetWorldLocationAndRotation(At, FRotator(0.0f, Part->GetComponentRotation().Yaw, 0.0f));
+
+				Bit.Velocity = FVector::ZeroVector;
+				Bit.Spin = FRotator::ZeroRotator;
+			}
 		}
 	}
 
@@ -126,6 +148,33 @@ void NightEffects::Muzzle(const AActor& Context, const UNightConfig& Config, con
 
 	Burst->AddBit(Config.Mesh(TEXT("Sphere")), Config.Material(TEXT("Fire")), FTransform(Direction.Rotation(), Where + Direction * 12.0f,
 		FVector(Size * 2.2f, Size * 0.6f, Size * 0.6f)), Direction * 200.0f, FVector(Size * 0.4f, 0.01f, 0.01f));
+}
+
+void NightEffects::Eject(const AActor& Context, const UNightConfig& Config, FName Mesh, const FTransform& Port)
+{
+	const FVector Where = Port.GetLocation();
+
+	ANightBurst* Burst = SpawnBurst(Context, Where, 2.5f, 980.0f);
+
+	if (!Burst)
+	{
+		return;
+	}
+
+	FHitResult Ground;
+
+	if (Context.GetWorld()->LineTraceSingleByObjectType(Ground, Where, Where - FVector(0.0f, 0.0f, 400.0f), FCollisionObjectQueryParams(ECC_WorldStatic)))
+	{
+		Burst->SetFloor(Ground.ImpactPoint.Z + 1.0f);
+	}
+
+	const FVector Out = Port.GetUnitAxis(EAxis::X) * FMath::FRandRange(120.0f, 190.0f) + FVector(0.0f, 0.0f, FMath::FRandRange(90.0f, 150.0f));
+
+	// It lies along the barrel, a quarter turn from the way out.
+	const FRotator Along = (Port.GetRotation() * FRotator(0.0f, -90.0f, 0.0f).Quaternion()).Rotator();
+
+	Burst->AddBit(Config.Mesh(Mesh), nullptr, FTransform(Along, Where), Out, FVector::OneVector,
+		FRotator(FMath::FRandRange(400.0f, 900.0f), FMath::FRandRange(-300.0f, 300.0f), 0.0f));
 }
 
 void NightEffects::Tracer(const AActor& Context, const UNightConfig& Config, const FVector& From, const FVector& To)

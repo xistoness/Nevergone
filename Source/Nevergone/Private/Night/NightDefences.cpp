@@ -12,11 +12,28 @@
 
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
 {
-	constexpr int32 SpikeCount = 24;
+	constexpr int32 FrameCount = 4;
+
+	constexpr int32 SlotsPerFrame = 6;
+
+	constexpr int32 SpikeCount = FrameCount * SlotsPerFrame;
+
+	constexpr float FrameLength = 100.0f;
+
+	// How far a shot throws the fixed gun's barrel back, and for how long.
+	constexpr float BarrelRecoil = 5.0f;
+
+	constexpr float BarrelRecoilSeconds = 0.09f;
+
+	// The barrel starts to show it past the first of these.
+	constexpr float GlowFrom = 0.2f;
+
+	constexpr float GlowPeak = 6.0f;
 
 	UStaticMeshComponent* MakePart(AActor* Owner, const TCHAR* Name, USceneComponent* Parent, UStaticMesh* Mesh)
 	{
@@ -39,11 +56,36 @@ ANightTrap::ANightTrap()
 
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cone(TEXT("/Engine/BasicShapes/Cone.Cone"));
+	for (int32 Index = 0; Index < FrameCount; ++Index)
+	{
+		UStaticMeshComponent* Frame = MakePart(this, *FString::Printf(TEXT("Frame%d"), Index), GetRootComponent(), nullptr);
+
+		Frame->SetRelativeLocation(FVector(0.0f, (Index - (FrameCount - 1) * 0.5f) * FrameLength, 0.0f));
+
+		Frames.Add(Frame);
+	}
 
 	for (int32 Index = 0; Index < SpikeCount; ++Index)
 	{
-		Spikes.Add(MakePart(this, *FString::Printf(TEXT("Spike%d"), Index), GetRootComponent(), Cone.Object));
+		UStaticMeshComponent* Spike = MakePart(this, *FString::Printf(TEXT("Spike%d"), Index), GetRootComponent(), nullptr);
+
+		Spike->SetupAttachment(Frames[Index / SlotsPerFrame], *FString::Printf(TEXT("Slot%d"), Index % SlotsPerFrame));
+
+		Spikes.Add(Spike);
+	}
+}
+
+void ANightTrap::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+
+	// In the editor nobody calls Setup.
+	if (!Config)
+	{
+		if (const UNightConfig* Default = UNightConfig::DefaultAsset().LoadSynchronous())
+		{
+			Setup(Default);
+		}
 	}
 }
 
@@ -56,23 +98,44 @@ void ANightTrap::Setup(const UNightConfig* InConfig)
 	Refresh();
 }
 
+void ANightTrap::Wear(int32 Uses)
+{
+	UsesLeft = FMath::Max(0, UsesLeft - Uses);
+
+	Refresh();
+}
+
 void ANightTrap::Refresh()
 {
-	FRandomStream Random(GetTypeHash(GetFName()));
+	// By its name's text: the number behind an FName changes from run to run.
+	FRandomStream Random(int32(FCrc::StrCrc32(*GetName())));
+
+	static const FName Whole[] = { TEXT("Trap_Stake_A"), TEXT("Trap_Stake_B"), TEXT("Trap_Stake_C") };
+	static const FName Used[] = { TEXT("Trap_Stake_A_Used"), TEXT("Trap_Stake_B_Used"), TEXT("Trap_Stake_C_Used") };
+
+	for (UStaticMeshComponent* Frame : Frames)
+	{
+		Frame->SetStaticMesh(Config->Mesh(TEXT("Trap_Frame")));
+	}
 
 	const int32 Up = FMath::CeilToInt(SpikeCount * float(UsesLeft) / FMath::Max(1, Config->TrapUses));
 
 	for (int32 Index = 0; Index < Spikes.Num(); ++Index)
 	{
-		const float X = Random.FRandRange(-HalfSize.X, HalfSize.X);
-		const float Y = FMath::Lerp(-HalfSize.Y, HalfSize.Y, (Index + 0.5f) / SpikeCount);
+		// The rebar in about a quarter of them.
+		const float Roll = Random.FRand();
 
+		const int32 Variant = Roll < 0.25f ? 2 : Roll < 0.625f ? 1 : 0;
+
+		const FRotator Turn(0.0f, Random.FRandRange(-15.0f, 15.0f), 0.0f);
+
+		const float Scale = Random.FRandRange(0.92f, 1.05f);
+
+		// Spread over the trap, not from one end.
 		const bool bUp = (Index * 7) % SpikeCount < Up;
 
-		const FRotator Lean(bUp ? Random.FRandRange(-22.0f, 22.0f) : 86.0f, Random.FRandRange(0.0f, 360.0f), 0.0f);
-
-		Spikes[Index]->SetRelativeTransform(FTransform(Lean, FVector(X, Y, bUp ? 17.0f : 4.0f), FVector(0.07f, 0.07f, 0.42f)));
-		Spikes[Index]->SetMaterial(0, Config->Material(TEXT("Metal")));
+		Spikes[Index]->SetStaticMesh(Config->Mesh(bUp ? Whole[Variant] : Used[Variant]));
+		Spikes[Index]->SetRelativeTransform(FTransform(Turn, FVector::ZeroVector, FVector(Scale)));
 	}
 }
 
@@ -115,7 +178,7 @@ void ANightTrap::Tick(float DeltaSeconds)
 
 		Inside.Add(Zombie);
 
-		--UsesLeft;
+		Wear(1);
 
 		++Mode->GetReport().TrapHits;
 
@@ -125,8 +188,6 @@ void ANightTrap::Tick(float DeltaSeconds)
 
 		Zombie->Slow(Config->TrapSlow, Config->TrapSlowSeconds);
 		Zombie->TakeRawDamage(Config->TrapDamage, TEXT("Trap"));
-
-		Refresh();
 	}
 }
 
@@ -270,30 +331,33 @@ ANightTurret::ANightTurret()
 
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	Tripod = MakePart(this, TEXT("Tripod"), GetRootComponent(), nullptr);
 
-	Tripod = MakePart(this, TEXT("Tripod"), GetRootComponent(), Cylinder.Object);
-	Tripod->SetRelativeTransform(FTransform(FRotator::ZeroRotator, FVector(0.0f, 0.0f, 65.0f), FVector(0.12f, 0.12f, 1.3f)));
+	Yoke = MakePart(this, TEXT("Yoke"), GetRootComponent(), nullptr);
+	Yoke->SetRelativeLocation(FVector(0.0f, 0.0f, 138.0f));
 
-	Pivot = CreateDefaultSubobject<USceneComponent>(TEXT("Pivot"));
-	Pivot->SetupAttachment(GetRootComponent());
-	Pivot->SetRelativeLocation(FVector(0.0f, 0.0f, 138.0f));
+	Gun = MakePart(this, TEXT("Gun"), Yoke, nullptr);
 
-	auto AddGun = [&](const TCHAR* Name, UStaticMesh* Mesh, const FTransform& Where)
+	Barrel = MakePart(this, TEXT("Barrel"), Gun, nullptr);
+}
+
+void ANightTurret::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+
+	// In the editor nobody calls Setup.
+	if (const UNightConfig* Default = Config ? Config.Get() : UNightConfig::DefaultAsset().LoadSynchronous())
 	{
-		UStaticMeshComponent* Part = MakePart(this, Name, Pivot, Mesh);
+		Dress(*Default);
+	}
+}
 
-		Part->SetRelativeTransform(Where);
-
-		GunParts.Add(Part);
-	};
-
-	AddGun(TEXT("Receiver"), Cube.Object, FTransform(FRotator::ZeroRotator, FVector(-8.0f, 0.0f, 0.0f), FVector(0.62f, 0.13f, 0.17f)));
-	AddGun(TEXT("BarrelTube"), Cylinder.Object, FTransform(FRotator(90.0f, 0.0f, 0.0f), FVector(62.0f, 0.0f, 2.0f), FVector(0.055f, 0.055f, 0.85f)));
-	AddGun(TEXT("Shield"), Cube.Object, FTransform(FRotator::ZeroRotator, FVector(24.0f, 0.0f, 2.0f), FVector(0.03f, 0.75f, 0.42f)));
-	AddGun(TEXT("BeltBox"), Cube.Object, FTransform(FRotator::ZeroRotator, FVector(-6.0f, 20.0f, -8.0f), FVector(0.26f, 0.2f, 0.24f)));
-	AddGun(TEXT("Grip"), Cube.Object, FTransform(FRotator::ZeroRotator, FVector(-42.0f, 0.0f, -4.0f), FVector(0.05f, 0.34f, 0.05f)));
+void ANightTurret::Dress(const UNightConfig& From)
+{
+	Tripod->SetStaticMesh(From.Mesh(TEXT("Turret_Base")));
+	Yoke->SetStaticMesh(From.Mesh(TEXT("Turret_Yoke")));
+	Gun->SetStaticMesh(From.Mesh(TEXT("Turret_Gun")));
+	Barrel->SetStaticMesh(From.Mesh(TEXT("Turret_Barrel")));
 }
 
 void ANightTurret::Setup(const UNightConfig* InConfig)
@@ -302,12 +366,9 @@ void ANightTurret::Setup(const UNightConfig* InConfig)
 
 	Belt = Config->TurretBelt;
 
-	Tripod->SetMaterial(0, Config->Material(TEXT("GunMetal")));
+	Dress(*Config);
 
-	for (UStaticMeshComponent* Part : GunParts)
-	{
-		Part->SetMaterial(0, Config->Material(TEXT("GunMetal")));
-	}
+	BarrelMaterial = Barrel->CreateDynamicMaterialInstance(0);
 }
 
 bool ANightTurret::Mount(UNightSurvivorComponent* Who)
@@ -335,6 +396,10 @@ bool ANightTurret::SpendRound(float HeatScale)
 	}
 
 	--Belt;
+
+	Kick = 1.0f;
+
+	NightEffects::Eject(*this, *Config, TEXT("Turret_Casing"), Gun->GetSocketTransform(TEXT("Eject")));
 
 	Heat += Config->TurretHeatPerShot * HeatScale;
 
@@ -372,12 +437,16 @@ bool ANightTurret::Covers(const FVector& Point) const
 
 void ANightTurret::PointAt(const FVector& Direction)
 {
-	Pivot->SetWorldRotation(ClampAim(Direction).Rotation());
+	const FRotator Aim = GetActorTransform().InverseTransformVectorNoScale(ClampAim(Direction)).Rotation();
+
+	Yoke->SetRelativeRotation(FRotator(0.0f, Aim.Yaw, 0.0f));
+
+	Gun->SetRelativeRotation(FRotator(Aim.Pitch, 0.0f, 0.0f));
 }
 
 FVector ANightTurret::GetMuzzle() const
 {
-	return Pivot->GetComponentTransform().TransformPosition(FVector(108.0f, 0.0f, 2.0f));
+	return Gun->GetSocketLocation(TEXT("Muzzle"));
 }
 
 FVector ANightTurret::GetGunnerPoint() const
@@ -400,5 +469,14 @@ void ANightTurret::Tick(float DeltaSeconds)
 	if (bOverheated && Heat < 0.35f)
 	{
 		bOverheated = false;
+	}
+
+	Kick = FMath::Max(0.0f, Kick - DeltaSeconds / BarrelRecoilSeconds);
+
+	Barrel->SetRelativeLocation(FVector(-BarrelRecoil * Kick, 0.0f, 0.0f));
+
+	if (BarrelMaterial)
+	{
+		BarrelMaterial->SetScalarParameterValue(TEXT("Glow"), GlowPeak * FMath::Square(FMath::Clamp((Heat - GlowFrom) / (1.0f - GlowFrom), 0.0f, 1.0f)));
 	}
 }

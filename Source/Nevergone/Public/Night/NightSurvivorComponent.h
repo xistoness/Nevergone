@@ -147,6 +147,9 @@ private:
 
 	void BuildWeapons();
 
+	// The pump goes back and home between shots, and the shell jumps out.
+	void UpdatePump(float DeltaTime);
+
 	UNightSurvivorAnimInstance* GetAnim() const;
 
 	UPROPERTY(Transient) TObjectPtr<ANightGameMode> Mode;
@@ -162,6 +165,10 @@ private:
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> PistolRoot;
 
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> ShotgunRoot;
+
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ShotgunBody;
+
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ShotgunPump;
 
 	UPROPERTY(Transient) TObjectPtr<USpotLightComponent> Torch;
 
@@ -203,6 +210,11 @@ private:
 	float ImmuneLeft = 0.0f;
 
 	float SinceShot = 1000.0f;
+
+	// Since the last shot of the shotgun alone.
+	float SincePump = 1000.0f;
+
+	bool bShellInside = false;
 
 	// The speed the exploration asked for, before this person's own pace.
 	float BaseSpeed = 0.0f;

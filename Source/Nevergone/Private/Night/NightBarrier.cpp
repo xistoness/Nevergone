@@ -11,8 +11,6 @@
 
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Materials/MaterialInterface.h"
-#include "UObject/ConstructorHelpers.h"
 
 namespace
 {
@@ -21,6 +19,24 @@ namespace
 	constexpr int32 BoardColumns = 3;
 
 	constexpr int32 StakeCount = 4;
+
+	// The boards are 150 long with nails 64 from the middle: columns this far
+	// apart put every nail on a stake, in an opening this wide.
+	constexpr float ColumnStep = 128.0f;
+
+	constexpr float MadeForWidth = 400.0f;
+
+	constexpr float NailAt = ColumnStep * 0.5f;
+
+	constexpr float StakeHeight = 136.0f;
+
+	// How far a hit throws a board, and how far out one hangs by its last nail.
+	constexpr float ShakeReach = 5.0f;
+
+	constexpr float HangingAt = 21.0f;
+
+	// The rows the sheet is nailed across.
+	constexpr int32 SheetRow = 1;
 
 	constexpr float Thickness = 14.0f;
 
@@ -43,14 +59,11 @@ ANightBarrier::ANightBarrier()
 
 	SetRootComponent(Blocker);
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
-
 	auto MakePart = [&](const FString& Name)
 	{
 		UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(*Name);
 
 		Part->SetupAttachment(Blocker);
-		Part->SetStaticMesh(Cube.Object);
 		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Part->SetCanEverAffectNavigation(false);
 
@@ -60,17 +73,26 @@ ANightBarrier::ANightBarrier()
 	for (int32 Index = 0; Index < BoardRows * BoardColumns; ++Index)
 	{
 		Boards.Add(MakePart(FString::Printf(TEXT("Board%d"), Index)));
+		Stubs.Add(MakePart(FString::Printf(TEXT("Stub%d"), Index)));
 	}
 
 	for (int32 Index = 0; Index < StakeCount; ++Index)
 	{
 		Stakes.Add(MakePart(FString::Printf(TEXT("Stake%d"), Index)));
 	}
+
+	Sheet = MakePart(TEXT("Sheet"));
 }
 
 void ANightBarrier::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
+
+	// In the editor nobody calls Setup.
+	if (!Config)
+	{
+		Config = UNightConfig::DefaultAsset().LoadSynchronous();
+	}
 
 	Layout();
 
@@ -84,38 +106,85 @@ void ANightBarrier::Layout()
 	// The actor's origin is the middle of the blocker; the ground is below it.
 	const float Ground = -BlockerHeight * 0.5f;
 
-	// Same boards every time for the same barrier.
-	FRandomStream Random(GetTypeHash(GetFName()));
+	if (!Config)
+	{
+		return;
+	}
+
+	// Same boards every time for the same barrier: by its name's text, because
+	// the number behind an FName changes from run to run.
+	FRandomStream Random(int32(FCrc::StrCrc32(*GetName())));
+
+	static const FName BoardMesh[] = { TEXT("Barricade_Board_A"), TEXT("Barricade_Board_B"), TEXT("Barricade_Board_C"), TEXT("Barricade_Board_D") };
+
+	// How tall each one is.
+	constexpr float BoardTall[] = { 24.0f, 20.0f, 23.5f, 22.0f };
 
 	WholePose.Reset();
 	FallenPose.Reset();
+	StubStake.Reset();
 
 	const float Row = Height / BoardRows;
-	const float Column = Width / BoardColumns;
+
+	const float Stretch = Width / MadeForWidth;
 
 	for (int32 Index = 0; Index < Boards.Num(); ++Index)
 	{
-		const float Y = -Width * 0.5f + Column * (Index % BoardColumns + 0.5f);
+		const int32 Column = Index % BoardColumns;
+
+		const float Y = ColumnStep * Stretch * (Column - (BoardColumns - 1) * 0.5f);
 		const float Z = Ground + Row * (Index / BoardColumns + 0.5f);
 
-		const FVector Scale(0.05f, (Column + 26.0f) / 100.0f, Row * Random.FRandRange(0.62f, 0.8f) / 100.0f);
+		const int32 Variant = Random.RandHelper(UE_ARRAY_COUNT(BoardMesh));
 
-		WholePose.Add(FTransform(FRotator(0.0f, Random.FRandRange(-2.0f, 2.0f), Random.FRandRange(-5.0f, 5.0f)),
-			FVector((Index % 2 ? 7.0f : 12.0f), Y, Z), Scale));
+		// Half a turn shows the same face with the ends swapped.
+		const bool bFlipped = Random.FRand() < 0.5f;
 
-		FallenPose.Add(FTransform(FRotator(Random.FRandRange(80.0f, 95.0f), Random.FRandRange(-60.0f, 60.0f), 0.0f),
+		const float Turn = bFlipped ? 180.0f : 0.0f;
+
+		// The gaps between rows stay open enough to shoot through.
+		const FVector Scale(1.0f, Stretch, FMath::Clamp(Row * Random.FRandRange(0.76f, 0.84f) / BoardTall[Variant], 1.0f, 1.25f));
+
+		WholePose.Add(FTransform(FRotator(0.0f, Random.FRandRange(-1.0f, 1.0f), Turn + Random.FRandRange(-3.0f, 3.0f)),
+			FVector((Index % 2 ? 8.0f : 12.5f), Y, Z), Scale));
+
+		FallenPose.Add(FTransform(FRotator(Random.FRandRange(84.0f, 90.0f), Random.FRandRange(-60.0f, 60.0f), Turn),
 			FVector(Random.FRandRange(-90.0f, 60.0f), Y + Random.FRandRange(-30.0f, 30.0f), Ground + 4.0f + Index * 0.4f), Scale));
+
+		Boards[Index]->SetStaticMesh(Config->Mesh(BoardMesh[Variant]));
+
+		// A and C are the brown ones, B and D the grey ones. One stub keeps the
+		// nails at +Y and the other those at -Y.
+		const bool bBrown = Variant % 2 == 0;
+
+		Stubs[Index]->SetStaticMesh(Config->Mesh(bBrown ? TEXT("Barricade_Stub_A") : TEXT("Barricade_Stub_B")));
+
+		StubStake.Add(Random.FRand() < 0.55f ? Column + (bBrown != bFlipped ? 1 : 0) : INDEX_NONE);
 	}
 
 	for (int32 Index = 0; Index < Stakes.Num(); ++Index)
 	{
-		const float Y = FMath::Lerp(-Width * 0.5f + 8.0f, Width * 0.5f - 8.0f, Index / float(StakeCount - 1));
+		const float Y = ColumnStep * Stretch * (Index - (StakeCount - 1) * 0.5f);
 
-		const float Tall = Height + 18.0f;
-
-		Stakes[Index]->SetRelativeTransform(FTransform(FRotator::ZeroRotator, FVector(0.0f, Y, Ground + Tall * 0.5f),
-			FVector(0.09f, 0.09f, Tall / 100.0f)));
+		Stakes[Index]->SetStaticMesh(Config->Mesh(TEXT("Barricade_Stake")));
+		Stakes[Index]->SetRelativeTransform(FTransform(FRotator::ZeroRotator, FVector(0.0f, Y, Ground), FVector(1.0f, 1.0f, (Height + 18.0f) / StakeHeight)));
 	}
+
+	// The draws are made for everyone, so that the boards do not depend on it.
+	const bool bSheet = Random.FRand() < 0.6f;
+
+	const int32 Column = Random.RandHelper(BoardColumns);
+
+	const float Y = ColumnStep * Stretch * (Column - (BoardColumns - 1) * 0.5f);
+
+	SheetWhole = FTransform(FRotator(0.0f, 0.0f, Random.FRandRange(-4.0f, 4.0f)), FVector(16.5f, Y, Ground + Row * (SheetRow + 1)));
+
+	SheetFallen = FTransform(FRotator(88.0f, Random.FRandRange(-40.0f, 40.0f), 0.0f), FVector(Random.FRandRange(45.0f, 75.0f), Y, Ground + 10.0f));
+
+	SheetColumn = bSheet && Kind == ENightBarrierKind::Post ? Column : INDEX_NONE;
+
+	Sheet->SetStaticMesh(Config->Mesh(TEXT("Barricade_Sheet")));
+	Sheet->SetVisibility(SheetColumn != INDEX_NONE);
 }
 
 void ANightBarrier::Setup(const UNightConfig* InConfig)
@@ -128,22 +197,6 @@ void ANightBarrier::Setup(const UNightConfig* InConfig)
 
 	// A placed actor runs no construction when the game loads the level.
 	Layout();
-
-	if (UMaterialInterface* Wood = Config->Material(TEXT("Wood")))
-	{
-		for (UStaticMeshComponent* Board : Boards)
-		{
-			Board->SetMaterial(0, Wood);
-		}
-	}
-
-	if (UMaterialInterface* Metal = Config->Material(TEXT("Metal")))
-	{
-		for (UStaticMeshComponent* Stake : Stakes)
-		{
-			Stake->SetMaterial(0, Metal);
-		}
-	}
 
 	RefreshBoards();
 }
@@ -254,6 +307,27 @@ void ANightBarrier::SetBlocking(bool bBlocking)
 	Blocker->SetCanEverAffectNavigation(bBlocking);
 }
 
+float ANightBarrier::GetLean(int32 Stake) const
+{
+	// Leans inwards as it weakens, and lies flat once down.
+	if (!IsStanding())
+	{
+		return Stake % 2 ? 78.0f : 64.0f;
+	}
+
+	return (1.0f - GetHealthShare()) * 16.0f;
+}
+
+FTransform ANightBarrier::OnStake(const FTransform& Whole, float Lean) const
+{
+	// Around the foot of the stakes.
+	const FVector Foot(0.0f, 0.0f, -BlockerHeight * 0.5f);
+
+	const FQuat Turn = FRotator(Lean, 0.0f, 0.0f).Quaternion();
+
+	return FTransform(Turn * Whole.GetRotation(), Foot + Turn.RotateVector(Whole.GetLocation() - Foot), Whole.GetScale3D());
+}
+
 void ANightBarrier::RefreshBoards()
 {
 	if (WholePose.Num() != Boards.Num())
@@ -266,39 +340,61 @@ void ANightBarrier::RefreshBoards()
 	// Top boards go first; the last two only with the barrier itself.
 	const int32 Total = Boards.Num();
 
-	const float Whole = Share * Total;
+	const int32 Up = IsStanding() ? FMath::Max(2, FMath::CeilToInt(Share * Total)) : 0;
+
+	// The next one to go already hangs by a nail.
+	const int32 Hanging = Share < 1.0f && FMath::CeilToInt(Share * Total) == Up ? Up - 1 : INDEX_NONE;
+
+	Pose.Reset();
 
 	for (int32 Index = 0; Index < Total; ++Index)
 	{
-		const bool bOn = IsStanding() && (Index < FMath::CeilToInt(Whole) || Index < 2);
+		const bool bOn = Index < Up;
 
-		FTransform Pose = bOn ? WholePose[Index] : FallenPose[Index];
+		FTransform Where = WholePose[Index];
 
-		// The next one to go already hangs by a nail.
-		if (bOn && Index == FMath::CeilToInt(Whole) - 1 && Share < 1.0f)
+		if (bOn && Index == Hanging)
 		{
-			Pose.ConcatenateRotation(FRotator(0.0f, 0.0f, 24.0f).Quaternion());
-			Pose.AddToTranslation(FVector(6.0f, 0.0f, -10.0f));
+			const FVector Nail(0.0f, -NailAt * Where.GetScale3D().Y, 0.0f);
+
+			const FQuat Drop = FRotator(0.0f, 0.0f, 24.0f).Quaternion();
+
+			FVector At = Where.GetLocation() + Nail - Drop.RotateVector(Nail);
+
+			// It swings down in front of everything else.
+			At.X = HangingAt;
+
+			Where.SetLocation(At);
+			Where.SetRotation(Drop * Where.GetRotation());
 		}
 
-		Boards[Index]->SetRelativeTransform(Pose);
+		Pose.Add(bOn ? OnStake(Where, GetLean(0)) : FallenPose[Index]);
+
+		Boards[Index]->SetRelativeTransform(Pose[Index]);
+
+		const bool bStub = !bOn && StubStake[Index] != INDEX_NONE;
+
+		Stubs[Index]->SetVisibility(bStub);
+
+		if (bStub)
+		{
+			Stubs[Index]->SetRelativeTransform(OnStake(WholePose[Index], GetLean(StubStake[Index])));
+		}
 	}
 
 	for (int32 Index = 0; Index < Stakes.Num(); ++Index)
 	{
-		FRotator Lean = FRotator::ZeroRotator;
+		Stakes[Index]->SetRelativeRotation(FRotator(GetLean(Index), 0.0f, 0.0f));
+	}
 
-		// Leans inwards as it weakens, and lies flat once down.
-		if (!IsStanding())
-		{
-			Lean.Pitch = Index % 2 ? 78.0f : 64.0f;
-		}
-		else
-		{
-			Lean.Pitch = (1.0f - Share) * 16.0f;
-		}
+	if (SheetColumn != INDEX_NONE)
+	{
+		// Goes with the first of the boards that hold it.
+		const int32 Holder = (SheetRow + 1) * BoardColumns + SheetColumn;
 
-		Stakes[Index]->SetRelativeRotation(Lean);
+		bSheetOn = Holder < Up && Holder != Hanging;
+
+		Sheet->SetRelativeTransform(bSheetOn ? OnStake(SheetWhole, GetLean(0)) : SheetFallen);
 	}
 }
 
@@ -340,14 +436,24 @@ void ANightBarrier::Tick(float DeltaSeconds)
 	{
 		const float Wave = FMath::Sin(Time * 55.0f + Index * 1.7f) * Shake;
 
-		FVector Location = WholePose[Index].GetLocation();
+		FVector Location = Pose[Index].GetLocation();
 
 		if (Index < FMath::CeilToInt(GetHealthShare() * Boards.Num()) - 1)
 		{
-			Location.X += Wave * 5.0f;
+			Location.X += Wave * ShakeReach;
 
 			Boards[Index]->SetRelativeLocation(Location);
 		}
+	}
+
+	if (SheetColumn != INDEX_NONE && bSheetOn)
+	{
+		// Pushed out by the boards behind it, never through them.
+		FVector Location = OnStake(SheetWhole, GetLean(0)).GetLocation();
+
+		Location.X += Shake * ShakeReach;
+
+		Sheet->SetRelativeLocation(Location);
 	}
 }
 

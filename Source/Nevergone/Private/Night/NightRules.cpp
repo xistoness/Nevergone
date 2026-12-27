@@ -105,6 +105,12 @@ int32 NightRules::RoundsToLoad(const FNightWeaponSpec& Weapon, int32 Loaded, int
 	return Weapon.bInfiniteAmmo ? Missing : FMath::Clamp(Depot, 0, Missing);
 }
 
+float NightRules::PumpTravel(float Share)
+{
+	// The recoil first, then back, then home before the next shot.
+	return FMath::SmoothStep(0.2f, PumpBack, Share) * (1.0f - FMath::SmoothStep(PumpBack, 0.8f, Share));
+}
+
 TArray<ENightZombieType> NightRules::BuildWave(const FNightWave& Wave, FRandomStream& Random)
 {
 	TArray<ENightZombieType> Out;

@@ -57,7 +57,7 @@ ANightGameMode::ANightGameMode()
 
 	HUDClass = ANightHUD::StaticClass();
 
-	ConfigAsset = TSoftObjectPtr<UNightConfig>(FSoftObjectPath(TEXT("/Game/Night/Data/DA_Night.DA_Night")));
+	ConfigAsset = UNightConfig::DefaultAsset();
 }
 
 ANightGameMode* ANightGameMode::Get(const UObject* Context)

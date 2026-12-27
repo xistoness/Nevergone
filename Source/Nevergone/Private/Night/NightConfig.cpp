@@ -189,6 +189,13 @@ int32 UNightConfig::GetZombieTotal() const
 	return Total;
 }
 
+const TSoftObjectPtr<UNightConfig>& UNightConfig::DefaultAsset()
+{
+	static const TSoftObjectPtr<UNightConfig> Asset(FSoftObjectPath(TEXT("/Game/Night/Data/DA_Night.DA_Night")));
+
+	return Asset;
+}
+
 UAnimSequence* UNightConfig::Anim(FName Name) const { return FindOrWarn(Anims, Name, TEXT("Anim")); }
 
 USoundBase* UNightConfig::Sound(FName Name) const { return FindOrWarn(Sounds, Name, TEXT("Sound")); }

@@ -1,7 +1,11 @@
 # Everything the night needs that is not in the project: materials, sounds,
 # the survivors' AnimBP and the data asset that ties them to the code.
-# Run make_sounds.py first (normal Python), then: run-py.sh build_assets.py
-import os, unreal
+# Run make_sounds.py (normal Python) and run-py.sh import_assets.py first, then:
+# run-py.sh build_assets.py
+import os, sys, unreal
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), 'Scripts', 'night'))
+from asset_list import ASSETS, mesh_path
 def log(m): unreal.log('[night] ' + str(m))
 EAL = unreal.EditorAssetLibrary
 MEL = unreal.MaterialEditingLibrary
@@ -64,7 +68,6 @@ mats = {
     'Floor': material('M_Floor', grime((.09, .085, .078), (.135, .127, .115), .02, .75)),
     'Wood': material('M_Wood', grime((.12, .072, .04), (.24, .155, .085), .06, .8, stretch=(.6, .6, 3.0))),
     'Metal': material('M_Metal', grime((.09, .075, .062), (.16, .13, .105), .03, .6, .6)),
-    'GunMetal': material('M_GunMetal', grime((.02, .02, .022), (.06, .06, .065), .08, .38, .8)),
     'Dust': material('M_Dust', flat((.25, .23, .2), .9)),
     'Blood': material('M_BloodBit', flat((.13, .004, .003), .25)),
     'Fire': material('M_Fire', flat((1, .5, .1), .5, (28, 11, 2.2)), shading_model=unreal.MaterialShadingModel.MSM_UNLIT),
@@ -125,6 +128,9 @@ anims = {'ZombieRun': need(ZM + 'Run'), 'ZombieRunningCrawl': need(ZM + 'Running
     'Death': need('/Game/AnimStarterPack/Death_1'), 'Struggle': need('/Game/GameAnimsPack/Animations/Anim_Death_Reaction'), 'Hammering': need('/Game/GameAnimsPack/Animations/Anim_CrossJab_Action')}
 meshes = {'Cube': need('/Engine/BasicShapes/Cube'), 'Sphere': need('/Engine/BasicShapes/Sphere'), 'Cylinder': need('/Engine/BasicShapes/Cylinder'),
     'Pistol': need('/Game/UnrealBucket/Library/Weapon/MauserC96Pistol/SM_MauserC96_Pistol'), 'RedBarrel': need('/Game/IndustrialPropsPack/Mesh/SM_LowPoly/SM_GH_IND_OilBarrel_Red_A_Low')}
+# Everything on the list, by its name without SM_.
+for e in ASSETS:
+    for n in e['meshes']: meshes[n] = need(mesh_path(e, n))
 
 # --- The data asset ---
 path = f'{ROOT}/Data/DA_Night'; fresh(path)

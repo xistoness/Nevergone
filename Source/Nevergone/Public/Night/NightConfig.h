@@ -195,6 +195,9 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Assets") TMap<FName, TObjectPtr<UStaticMesh>> Meshes;
 
+	// The night's own data asset.
+	static const TSoftObjectPtr<UNightConfig>& DefaultAsset();
+
 	// Null, with one Warning per name, when the asset is missing.
 	UAnimSequence* Anim(FName Name) const;
 

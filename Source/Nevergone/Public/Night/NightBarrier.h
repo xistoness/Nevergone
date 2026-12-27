@@ -84,9 +84,15 @@ public:
 
 private:
 
+	// The pieces and where each one goes, whole and fallen.
 	void Layout();
 
 	void RefreshBoards();
+
+	// The stakes lean as it weakens and take with them what is nailed on.
+	float GetLean(int32 Stake) const;
+
+	FTransform OnStake(const FTransform& Pose, float Lean) const;
 
 	// Whoever stands where the boards go back up ends outside, not inside them.
 	void PushOut() const;
@@ -99,12 +105,33 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Night") TArray<TObjectPtr<UStaticMeshComponent>> Stakes;
 
+	// What stays on the nails where some of the boards broke off.
+	UPROPERTY(VisibleAnywhere, Category = "Night") TArray<TObjectPtr<UStaticMeshComponent>> Stubs;
+
+	// A sheet of metal over the boards of some posts.
+	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UStaticMeshComponent> Sheet;
+
 	UPROPERTY(Transient) TObjectPtr<const UNightConfig> Config;
 
 	// Where each board sits when whole, and lying on the ground.
 	TArray<FTransform> WholePose;
 
 	TArray<FTransform> FallenPose;
+
+	// Where it is now, with nothing shaking.
+	TArray<FTransform> Pose;
+
+	// The stake each stub is nailed to, or INDEX_NONE when the board leaves none.
+	TArray<int32> StubStake;
+
+	FTransform SheetWhole;
+
+	FTransform SheetFallen;
+
+	// The column of boards that holds the sheet, or INDEX_NONE without one.
+	int32 SheetColumn = INDEX_NONE;
+
+	bool bSheetOn = false;
 
 	float MaxHealth = 100.0f;
 
