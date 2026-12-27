@@ -1,6 +1,6 @@
 # L_Night from nothing: the shelter, its five posts, the perimeter, the yard
 # and the four sides the horde comes from. +X is north, +Y is east, in cm.
-import math, unreal
+import math, random, unreal
 def log(m): unreal.log('[night] ' + str(m))
 EAL = unreal.EditorAssetLibrary
 MAP = '/Game/Night/Maps/L_Night'
@@ -133,9 +133,46 @@ def solid_run(points, lo, hi, make):
     at = lo
     for g in sorted(points): make(at, g - 200); at = g + 200
     make(at, hi)
-def low_x(x): return lambda a, b: (block(x - 15, x + 15, a, b, 0, 140, CONCRETE, 'Perimeter'), block(x - 22, x + 22, a, b, 140, 150, CONCRETE, 'Perimeter'))
-def low_y(y): return lambda a, b: (block(a, b, y - 15, y + 15, 0, 140, CONCRETE, 'Perimeter'), block(a, b, y - 22, y + 22, 140, 150, CONCRETE, 'Perimeter'))
+# What stops bodies, shots and paths is plain blocks nobody sees, behind the broken stretches too.
+def unseen(*box): block(*box, CONCRETE, 'Perimeter').static_mesh_component.set_visibility(False)
+MODULE, HALF, PILLAR = 200, 100, 50
+WALL = '/Game/Night/Props/Perimeter/SM_'
+turns = random.Random(7)
+wall = {'Perimeter_A': [], 'Perimeter_B': [], 'Perimeter_Half': [], 'Perimeter_Post': []}   # mesh: (x, y, yaw) of each
+# The broken modules, by the wall's line and the middle of the module.
+BROKEN = {(PS, -500), (PN, 500), (PE, -300), (PW, 100)}
+def modules(place, line, a, b, yaw, corners):
+    # From a to b along the line; pillars over both ends, a hair out of the last module, or on the corner itself.
+    at, turned = a, turns.random() < .5
+    while b - at >= HALF - 1:
+        size = MODULE if b - at >= MODULE - 1 else HALF; middle = at + size / 2
+        broken = size == MODULE and (line, middle) in BROKEN
+        wall['Perimeter_B' if broken else 'Perimeter_A' if size == MODULE else 'Perimeter_Half'].append(place(middle) + (yaw + (180 if turned else 0),))
+        if broken:
+            x, y = place(middle); inwards = -1 if line > 0 else 1
+            for off, along, spin in ((52, 10, 25), (-50, -30, 200)): mesh(WALL + 'Rubble', (x + inwards * off, y + along, 0) if yaw == 0 else (x + along, y + inwards * off, 0), yaw=spin, folder='Perimeter', solid=False)
+        # Every other one is turned round, so half of them are.
+        at += size; turned = not turned
+    for end, into in ((a, 1), (b, -1)):
+        if end not in corners: wall['Perimeter_Post'].append(place(end + into * (PILLAR / 2 - 1)) + (yaw,))
+def low_x(x): return lambda a, b: (unseen(x - 15, x + 15, a, b, 0, 140), unseen(x - 22, x + 22, a, b, 140, 150), modules(lambda v: (x, v), x, a, b, 0, (PW, PE)))
+def low_y(y): return lambda a, b: (unseen(a, b, y - 15, y + 15, 0, 140), unseen(a, b, y - 22, y + 22, 140, 150), modules(lambda v: (v, y), y, a, b, 90, (PS, PN)))
 solid_run(GAPS['S'], PW, PE, low_x(PS)); solid_run(GAPS['N'], PW, PE, low_x(PN)); solid_run(GAPS['E'], PS, PN, low_y(PE)); solid_run(GAPS['W'], PS, PN, low_y(PW))
+for x in (PS, PN):
+    for y in (PW, PE): wall['Perimeter_Post'].append((x, y, 0))
+subobjects = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)
+def instances(name, places):
+    # One actor with one component that draws them all.
+    a = spawn(unreal.Actor, (0, 0, 0), label=name, folder='Perimeter')
+    p = unreal.AddNewSubobjectParams(); p.set_editor_property('parent_handle', subobjects.k2_gather_subobject_data_for_instance(a)[0]); p.set_editor_property('new_class', unreal.InstancedStaticMeshComponent)
+    handle, why = subobjects.add_new_subobject(p)
+    c = a.get_component_by_class(unreal.InstancedStaticMeshComponent)
+    if not c: raise RuntimeError('no instances for %s: %s' % (name, why))
+    c.set_static_mesh(load(WALL + name)); c.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION); c.set_editor_property('can_ever_affect_navigation', False)
+    for x, y, yaw in places: c.add_instance(unreal.Transform(V(x, y, 0), rot(yaw), V(1, 1, 1)), True)
+    if c.get_instance_count() != len(places): raise RuntimeError('%s has %d of %d' % (name, c.get_instance_count(), len(places)))
+for name, places in wall.items(): instances(name, places)
+log('wall: ' + ', '.join('%s %d' % (n, len(p)) for n, p in wall.items()))
 
 def barrier(name, kind, x, y, yaw, width, height):
     a = spawn(night('Barrier'), (x, y, 130), rot(yaw), name)
@@ -174,18 +211,24 @@ charge('Charge_East', (-1000, 2480, 0), (-330, 930, 2), -90); charge('Charge_Sou
 
 log('Yard: things to look at that leave the w')
 # --- Yard: things to look at that leave the ways open ---
-TANK, PALLET, TYRE, DRUM, ROADB = CARGO + 'WaterTank01', PROP + 'CNT_Pallet_Wood_A', PROP + 'PROP_Tire_Rubber_A', PROP + 'IND_OilBarrel_Metal_A', PROP + 'ENV_Barrier_Road_A'
+# The red drums are the charge's own, so that red means it goes off: these stay the package's.
+YARD = '/Game/Night/Props/Yard/SM_Yard_'
+TANK, PALLET, TYRE, DRUM, ROADB = CARGO + 'WaterTank01', YARD + 'Pallet', YARD + 'Tyre', PROP + 'IND_OilBarrel_Metal_A', WALL + 'RoadBarrier'
 def prop(p, loc, yaw=0, s=1):
     for tail in ('_Low', ''):
         if EAL.does_asset_exist(p + tail): return mesh(p + tail, loc, (s, s, s), yaw, folder='Yard')
     log('no ' + p)
-for a in ((PALLET, (-1700, -620, 12), 15), (PALLET, (-1705, -610, 36), 40), (TYRE, (-1750, 620, 16), 0), (TYRE, (-1745, 625, 48), 30), (DRUM, (1900, 640, 0), 0), (DRUM, (1960, 590, 0), 40), (TANK, (1850, -1750, 0), 20, 1.5), (ROADB, (-300, 1900, 0), 80), (ROADB, (-180, 1880, 0), 95),
-        (DRUM, (-1800, -1900, 0), 0), (PALLET, (300, -1950, 12), 0), (CARGO + 'Tarp01', (300, -1950, 24), 10), (TANK, (-1650, 1850, 0), 0, 1.4)): prop(*a)
+for a in ((PALLET, (-1700, -620, 0), 15), (PALLET, (-1705, -610, 14.4), 40), (TYRE, (-1750, 620, 0), 0), (TYRE, (-1745, 625, 21), 30), (DRUM, (1900, 640, 0), 0), (DRUM, (1960, 590, 0), 40), (TANK, (1850, -1750, 0), 20, 1.5), (ROADB, (-300, 1900, 0), 80), (ROADB, (-180, 1880, 0), 95),
+        (DRUM, (-1800, -1900, 0), 0), (PALLET, (300, -1950, 0), 0), (CARGO + 'Tarp01', (300, -1950, 15), 10), (TANK, (-1650, 1850, 0), 0, 1.4),
+        # Against the wall, between two stretches of boards.
+        (YARD + 'Spool', (-1940, -760, 0), 0), (YARD + 'Crate', (-1928, 740, 0), 0), (YARD + 'Crate_Lid', (-1928, 740, 56), 0), (YARD + 'Crate', (-300, -2142, 0), 4),
+        (YARD + 'Cylinder', (1500, 2158, 0), 0), (YARD + 'Cylinder', (1527, 2156, 0), 70), (YARD + 'Bin', (2145, -620, 0), 0), (YARD + 'Bin_Lid', (2145, -620, 86), 20)): prop(*a)
+for part, loc, yaw in (('Crate_Lid', (-225, -2135, 0), 30), ('Bag', (2140, -545, 0), 0), ('Bag', (2128, -695, 0), 130), ('Bag', (-1935, 640, 0), 60)): mesh(YARD + part, loc, yaw=yaw, folder='Yard', solid=False)
 
 log('Outside: dark shapes for the horde to co')
 # --- Outside: dark shapes for the horde to come between ---
 BIG = '/Game/SD_Art/Industrial_Infrastructure/Assets/'
-import random; rnd = random.Random(4)
+rnd = random.Random(4)
 SIDES = {0: [(-5600, -900), (-5600, 900)], 1: [(5700, -900), (5700, 900)], 2: [(-600, 5700), (800, 5700)], 3: [(-600, -5700), (800, -5700)]}
 def clear(x, y): return all(math.hypot(x - a, y - b) > 700 for s in SIDES.values() for a, b in s) and (abs(x) > 1300 or abs(y) < 100) and (abs(y) > 1300 or abs(x) < 100)
 made = 0
@@ -224,6 +267,7 @@ def cam(name, loc, look, fov=80):
     a = spawn(unreal.CameraActor, loc, rot(math.degrees(math.atan2(d[1], d[0])), math.degrees(math.atan2(d[2], math.hypot(d[0], d[1])))), 'Cam_' + name, 'Cameras')
     a.set_editor_property('tags', ['Shot.' + name]); a.camera_component.set_editor_property('field_of_view', fov); a.camera_component.set_editor_property('constrain_aspect_ratio', False)
 cam('Map_Top', (-3600, -3200, 3600), (0, 0, 0)); cam('Map_Inside', (-620, -900, 230), (300, 500, 90), 90)
+cam('Map_Broken', (-1620, -330, 175), (-2000, -500, 80), 75)
 cam('Map_Post1_Gate', (-420, 60, 190), (-2000, 0, 60)); cam('Map_Post2_Dock', (400, 400, 190), (2200, 500, 60)); cam('Map_Post3_Gun', (90, -640, 200), (0, -2200, 60)); cam('Map_Post4_Window', (-60, 700, 190), (0, 2200, 60)); cam('Map_Post5_Annex', (860, -600, 190), (2200, -700, 60))
 
 w = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()

@@ -77,6 +77,8 @@ glow = MEL.create_material_expression(m, unreal.MaterialExpressionScalarParamete
 hue = MEL.create_material_expression(m, unreal.MaterialExpressionVectorParameter, -700, 700); hue.set_editor_property('parameter_name', 'GlowColour'); hue.set_editor_property('default_value', unreal.LinearColor(1.0, 0.13, 0.015))
 mul = MEL.create_material_expression(m, unreal.MaterialExpressionMultiply, -450, 640)
 MEL.connect_material_expressions(glow, '', mul, 'A'); MEL.connect_material_expressions(hue, '', mul, 'B'); MEL.connect_material_property(mul, '', MP.MP_EMISSIVE_COLOR)
+# The wall's modules are instances.
+m.set_editor_property('used_with_instanced_static_meshes', True)
 MEL.recompile_material(m); EAL.save_loaded_asset(m)
 
 def instance(n, name, textures):
@@ -113,6 +115,17 @@ def options():
 broken = text('MANUAL.md').split('## Em correção')[1].split('\n## ')[0]
 SIZE = re.compile(r'\*\*Tamanho:\*\* ([\d.]+) x ([\d.]+) x ([\d.]+) .*?X (-?[\d.]+) a (-?[\d.]+), Y (-?[\d.]+) a (-?[\d.]+), Z (-?[\d.]+) a (-?[\d.]+)')
 SOCKET = re.compile(r'`(\w+)` \((-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\)')
+def wrap(mesh, shape):
+    # The editor's own collision tools need a window; the shape is written by hand.
+    box = mesh.get_bounding_box(); lo, hi = box.min, box.max
+    middle = unreal.Vector((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2); x, y, z = hi.x - lo.x, hi.y - lo.y, hi.z - lo.z
+    body = next(o for o in (unreal.find_object(mesh, 'BodySetup_%d' % i) for i in range(4)) if o); g = unreal.KAggregateGeom()
+    if shape == 'BOX':
+        s = unreal.KBoxElem(); s.set_editor_properties(dict(center=middle, x=x, y=y, z=z)); g.set_editor_property('box_elems', [s])
+    else:
+        s = unreal.KSphylElem(); r = max(x, y) / 2; s.set_editor_properties(dict(center=middle, radius=r, length=max(0.0, z - 2 * r))); g.set_editor_property('sphyl_elems', [s])
+    body.set_editor_property('agg_geom', g)
+    if len(body.get_editor_property('agg_geom').get_editor_property('box_elems')) + len(body.get_editor_property('agg_geom').get_editor_property('sphyl_elems')) != 1: raise RuntimeError('%s did not take its collision' % mesh.get_name())
 wrong = 0; count = 0
 for e in ASSETS:
     manual = text(e['folder'], 'MANUAL.md'); folder = '%s/%s' % (ROOT, e['textures'])
@@ -123,6 +136,9 @@ for e in ASSETS:
         for slot in range(len(s.static_materials)): s.set_material(slot, shining.get(n, instances[e['textures']]))
         nanite = s.get_editor_property('nanite_settings')
         if not nanite.enabled: nanite.enabled = True; s.set_editor_property('nanite_settings', nanite)
+        # A plain shape where the list asks for one: the files bring none.
+        if n in e.get('solid', {}):
+            wrap(s, e['solid'][n])
         page = manual.split('## SM_%s\n' % n)[1].split('\n## ')[0]
         box = s.get_bounding_box(); has = [box.min.x, box.max.x, box.min.y, box.max.y, box.min.z, box.max.z]
         says = [float(v) for v in SIZE.search(page).groups()[3:]]

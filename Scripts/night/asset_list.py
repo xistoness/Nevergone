@@ -7,6 +7,8 @@
 #             Config->Mesh("Shotgun_Pump")
 #   glow      optional: the meshes that shine, each with the linear colour of
 #             its light and how strong. Each gets its own instance of M_Prop.
+#   solid     optional: the meshes bodies bump into, each with the plain shape
+#             that wraps it (BOX or CAPSULE). The rest have none.
 ASSETS = [
     dict(folder='Environment/Structures/Barricade', textures='Barricade',
          meshes=['Barricade_Board_A', 'Barricade_Board_B', 'Barricade_Board_C', 'Barricade_Board_D',
@@ -27,6 +29,12 @@ ASSETS = [
     dict(folder='Environment/Doors/SteelDoor', textures='Door',
          meshes=['Door_Frame', 'Door_Leaf', 'Door_Roller', 'Door_Bar']),
     dict(folder='Items/Weapons/Crowbar', textures='Crowbar', meshes=['Crowbar']),
+    dict(folder='Environment/Structures/Perimeter', textures='Perimeter',
+         meshes=['Perimeter_A', 'Perimeter_B', 'Perimeter_Half', 'Perimeter_Post', 'RoadBarrier', 'Rubble'],
+         solid={'RoadBarrier': 'BOX'}),
+    dict(folder='Environment/Props/Yard', textures='Yard',
+         meshes=['Yard_Pallet', 'Yard_Tyre', 'Yard_Spool', 'Yard_Cylinder', 'Yard_Crate', 'Yard_Crate_Lid', 'Yard_Bin', 'Yard_Bin_Lid', 'Yard_Bag'],
+         solid={'Yard_Pallet': 'BOX', 'Yard_Tyre': 'BOX', 'Yard_Spool': 'BOX', 'Yard_Cylinder': 'CAPSULE', 'Yard_Crate': 'BOX', 'Yard_Bin': 'BOX'}),
     dict(folder='Environment/Lights', textures='Lights',
          meshes=['Flood_Arm', 'Flood_Head', 'Flood_Lens', 'PostLamp', 'PostLamp_Tubes', 'Pendant', 'Pendant_Bulb'],
          glow={'Flood_Lens': ((1.0, .905, .807), 0.4),       # the floods, a neutral white: build_map.py

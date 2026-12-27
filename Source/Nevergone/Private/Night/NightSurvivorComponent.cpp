@@ -557,7 +557,7 @@ void UNightSurvivorComponent::UpdatePistol(float DeltaTime)
 	}
 
 	// Cancelled or done, it is where it belongs.
-	const bool bChanging = IsReloading() && Carried == ENightWeapon::Pistol;
+	const bool bChanging = IsReloading() && Carried == ENightWeapon::Pistol && !Mode->IsOver();
 
 	const float Out = bChanging ? NightRules::MagazineTravel(1.0f - ReloadLeft / ReloadTime) : 0.0f;
 
