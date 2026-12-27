@@ -125,6 +125,14 @@ bool FNightWaveRulesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("And is home before the next shot"), NightRules::PumpTravel(0.9f), 0.0f);
 	TestEqual(TEXT("And stays there"), NightRules::PumpTravel(50.0f), 0.0f);
 
+	TestEqual(TEXT("The slide starts at home"), NightRules::SlideTravel(0.0f), 0.0f);
+	TestEqual(TEXT("It goes all the way back"), NightRules::SlideTravel(NightRules::SlideBack), 1.0f);
+	TestEqual(TEXT("And is home before the next shot"), NightRules::SlideTravel(0.9f), 0.0f);
+
+	TestEqual(TEXT("The magazine starts in the grip"), NightRules::MagazineTravel(0.0f), 0.0f);
+	TestEqual(TEXT("It is all out half way through"), NightRules::MagazineTravel(0.5f), 1.0f);
+	TestEqual(TEXT("And in again before the reload is done"), NightRules::MagazineTravel(0.95f), 0.0f);
+
 	return true;
 }
 

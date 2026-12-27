@@ -60,6 +60,16 @@ namespace NightRules
 
 	NEVERGONE_API float PumpTravel(float Share);
 
+	// How far back the pistol's slide is, 0 to 1, for a share of the time
+	// between shots: all the way at SlideBack, and home well before the next.
+	inline constexpr float SlideBack = 0.12f;
+
+	NEVERGONE_API float SlideTravel(float Share);
+
+	// How far out of the grip the magazine is, 0 to 1, for a share of the
+	// reload. At 1 it is all out, and nobody sees it.
+	NEVERGONE_API float MagazineTravel(float Share);
+
 	// Heat a shot of the fixed gun adds. Interval is the time since the last
 	// shot. What the gun loses meanwhile is always made up, and Climb scales
 	// only the rest, so that half the climb means twice as long at any frame rate.

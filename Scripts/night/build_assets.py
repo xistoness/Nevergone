@@ -125,8 +125,7 @@ anims = {'ZombieRun': need(ZM + 'Run'), 'ZombieRunningCrawl': need(ZM + 'Running
     'HoldPistol': need(MQ + 'Pistol/Jog/MF_Pistol_Jog_Bwd'), 'AimPistol': need(MQ + 'Pistol/MF_Pistol_Idle_ADS'), 'FirePistol': need(MQ + 'Pistol/MM_Pistol_DryFire'), 'ReloadPistol': need(MQ + 'Pistol/MM_Pistol_Reload'),
     'HoldShotgun': need('/Game/SampleAnimationPack/Animations/Rifle/AS_F_Rifle_Idle_01'), 'AimShotgun': need(MQ + 'Rifle/MF_Rifle_Idle_ADS'), 'FireShotgun': need(MQ + 'Rifle/MM_Rifle_DryFire'), 'ReloadShotgun': need(MQ + 'Rifle/MM_Rifle_Reload'),
     'Death': need('/Game/AnimStarterPack/Death_1'), 'Struggle': need('/Game/GameAnimsPack/Animations/Anim_Death_Reaction'), 'Hammering': need('/Game/GameAnimsPack/Animations/Anim_CrossJab_Action')}
-meshes = {'Cube': need('/Engine/BasicShapes/Cube'), 'Sphere': need('/Engine/BasicShapes/Sphere'), 'Cylinder': need('/Engine/BasicShapes/Cylinder'),
-    'Pistol': need('/Game/UnrealBucket/Library/Weapon/MauserC96Pistol/SM_MauserC96_Pistol')}
+meshes = {'Cube': need('/Engine/BasicShapes/Cube'), 'Sphere': need('/Engine/BasicShapes/Sphere'), 'Cylinder': need('/Engine/BasicShapes/Cylinder')}
 # Everything on the list, by its name without SM_.
 for e in ASSETS:
     for n in e['meshes']: meshes[n] = need(mesh_path(e, n))

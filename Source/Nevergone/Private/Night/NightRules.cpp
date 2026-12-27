@@ -111,6 +111,16 @@ float NightRules::PumpTravel(float Share)
 	return FMath::SmoothStep(0.2f, PumpBack, Share) * (1.0f - FMath::SmoothStep(PumpBack, 0.8f, Share));
 }
 
+float NightRules::SlideTravel(float Share)
+{
+	return FMath::Clamp(Share / SlideBack, 0.0f, 1.0f) * (1.0f - FMath::SmoothStep(0.2f, 0.6f, Share));
+}
+
+float NightRules::MagazineTravel(float Share)
+{
+	return FMath::SmoothStep(0.12f, 0.36f, Share) * (1.0f - FMath::SmoothStep(0.58f, 0.82f, Share));
+}
+
 float NightRules::TurretShotHeat(float HeatPerShot, float CoolPerSecond, float Interval, float Climb)
 {
 	const float Lost = FMath::Min(HeatPerShot, CoolPerSecond * Interval);

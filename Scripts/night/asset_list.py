@@ -13,6 +13,8 @@ ASSETS = [
                  'Barricade_Stub_A', 'Barricade_Stub_B', 'Barricade_Stake', 'Barricade_Sheet']),
     dict(folder='Items/Weapons/Shotgun', textures='Shotgun',
          meshes=['Shotgun', 'Shotgun_Pump', 'Shotgun_Shell']),
+    dict(folder='Items/Weapons/Pistol', textures='Pistol',
+         meshes=['Pistol', 'Pistol_Slide', 'Pistol_Magazine', 'Pistol_Casing']),
     dict(folder='Items/Weapons/Turret', textures='Turret',
          meshes=['Turret_Base', 'Turret_Yoke', 'Turret_Gun', 'Turret_Barrel', 'Turret_Casing']),
     dict(folder='Environment/Structures/StakeTrap', textures='StakeTrap',

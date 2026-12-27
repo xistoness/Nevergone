@@ -12,6 +12,7 @@
 #include "Night/NightSurvivorComponent.h"
 #include "Night/NightZombie.h"
 #include "EngineUtils.h"
+#include "GameFramework/WorldSettings.h"
 
 namespace
 {
@@ -120,7 +121,25 @@ namespace
 		Out.Add(From(TEXT("PistolHold"), 1.5f, Front, Chest, [=]() { Stand(ENightWeapon::Pistol, false); }));
 		Out.Add(From(TEXT("PistolAim"), 1.0f, Front, Chest, [=]() { Stand(ENightWeapon::Pistol, true); }));
 		Out.Add(From(TEXT("PistolAimBack"), 1.0f, Back, Chest, [=]() { Stand(ENightWeapon::Pistol, true); }));
-		Out.Add(From(TEXT("TheOther"), 1.5f, FVector(420.0f, 320.0f, 170.0f), FVector(560.0f, 450.0f, 115.0f), []() {}, 90.0f));
+
+		// One shot and one reload, slowed down to be caught half way.
+		const FVector PistolSide = Chest + FVector(-75.0f, -95.0f, 40.0f);
+		const FVector PistolAt = Chest + FVector(-45.0f, 0.0f, 22.0f);
+
+		Out.Add(From(TEXT("PistolShot"), 0.05f, PistolSide, PistolAt, [Stage]()
+		{
+			Stage.World->GetWorldSettings()->SetTimeDilation(0.05f);
+			Stage.Player().Input_Trigger(true);
+		}, 50.0f));
+
+		Out.Add(From(TEXT("PistolReload"), 0.46f, PistolSide, PistolAt, [Stage]()
+		{
+			Stage.World->GetWorldSettings()->SetTimeDilation(0.2f);
+			Stage.Player().Input_Trigger(false);
+			Stage.Player().Input_Reload();
+		}, 50.0f));
+
+		Out.Add(From(TEXT("TheOther"), 1.5f, FVector(420.0f, 320.0f, 170.0f), FVector(560.0f, 450.0f, 115.0f), [Stage]() { Stage.World->GetWorldSettings()->SetTimeDilation(1.0f); }, 90.0f));
 		Out.Add(From(TEXT("ShotgunHold"), 1.5f, Front, Chest, [=]() { Stand(ENightWeapon::Shotgun, false); }));
 		Out.Add(From(TEXT("ShotgunAim"), 1.0f, Front, Chest, [=]() { Stand(ENightWeapon::Shotgun, true); }));
 		Out.Add(From(TEXT("ShotgunAimBack"), 1.0f, Back, Chest, [=]() { Stand(ENightWeapon::Shotgun, true); }));

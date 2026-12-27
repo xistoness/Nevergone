@@ -31,6 +31,14 @@ namespace
 	// How far the shotgun's pump slides.
 	constexpr float PumpStroke = 6.5f;
 
+	// The same for the pistol's slide.
+	constexpr float SlideStroke = 3.2f;
+
+	// The way the magazine leaves the grip, and how far until it is all out.
+	const FVector MagazineWay(-0.26f, 0.0f, -0.97f);
+
+	constexpr float MagazineStroke = 13.0f;
+
 	const FName HandBone(TEXT("hand_r"));
 }
 
@@ -137,12 +145,14 @@ void UNightSurvivorComponent::BuildWeapons()
 	// Measured on the aiming poses, so that there the barrel looks ahead.
 	PistolRoot->SetRelativeTransform(FTransform(FRotator(5.0f, 168.0f, -3.0f), Palm));
 
-	AddPart(PistolRoot, TEXT("Pistol"), FTransform(FRotator(0.0f, -90.0f, 0.0f), FVector(-4.0f, 0.0f, -2.0f), FVector(0.85f)));
+	// Made for this root, like the shotgun's: the origin is the palm.
+	PistolBody = AddPart(PistolRoot, TEXT("Pistol"), FTransform::Identity);
+	PistolSlide = AddPart(PistolRoot, TEXT("Pistol_Slide"), FTransform::Identity);
+	PistolMagazine = AddPart(PistolRoot, TEXT("Pistol_Magazine"), FTransform::Identity);
 
 	ShotgunRoot = MakeRoot(TEXT("NightShotgun"));
 	ShotgunRoot->SetRelativeTransform(FTransform(FRotator(2.0f, 159.0f, 9.0f), Palm));
 
-	// Made for this root: the origin is the palm.
 	ShotgunBody = AddPart(ShotgunRoot, TEXT("Shotgun"), FTransform::Identity);
 	ShotgunPump = AddPart(ShotgunRoot, TEXT("Shotgun_Pump"), FTransform::Identity);
 
@@ -241,6 +251,7 @@ void UNightSurvivorComponent::Reload()
 	}
 
 	ReloadLeft = Spec.ReloadSeconds / GetProfileSpec().ReloadSpeed;
+	ReloadTime = ReloadLeft;
 
 	if (UNightSurvivorAnimInstance* Anim = GetAnim())
 	{
@@ -386,6 +397,8 @@ void UNightSurvivorComponent::TickComponent(float DeltaTime, ELevelTick TickType
 
 	UpdatePump(DeltaTime);
 
+	UpdatePistol(DeltaTime);
+
 	UpdateGrab(DeltaTime);
 
 	if (CanAct() && !Mode->IsOver())
@@ -474,9 +487,16 @@ bool UNightSurvivorComponent::TryFire()
 
 		bShellInside = true;
 	}
+	else if (Weapon == ENightWeapon::Pistol)
+	{
+		SinceSlide = 0.0f;
+
+		bCaseInside = true;
+	}
 
 	// The flash comes out of the barrel one sees; what is hit does not change.
-	NightEffects::Muzzle(*GetOwner(), *Config, Weapon == ENightWeapon::Shotgun ? ShotgunBody->GetSocketLocation(TEXT("Muzzle")) : GetMuzzle(), AimDirection, Weapon);
+	NightEffects::Muzzle(*GetOwner(), *Config, Weapon == ENightWeapon::Shotgun ? ShotgunBody->GetSocketLocation(TEXT("Muzzle"))
+		: Weapon == ENightWeapon::Pistol ? PistolBody->GetSocketLocation(TEXT("Muzzle")) : GetMuzzle(), AimDirection, Weapon);
 
 	NightAudio::Play(this, Config, Weapon == ENightWeapon::Shotgun ? TEXT("ShotgunFire") : Weapon == ENightWeapon::Turret ? TEXT("TurretFire") : TEXT("PistolFire"),
 		GetMuzzle(), 1.0f, FMath::FRandRange(0.95f, 1.05f), GetOwner());
@@ -517,6 +537,34 @@ void UNightSurvivorComponent::UpdatePump(float DeltaTime)
 
 		NightEffects::Eject(*GetOwner(), *Config, TEXT("Shotgun_Shell"), ShotgunBody->GetSocketTransform(TEXT("Eject")));
 	}
+}
+
+void UNightSurvivorComponent::UpdatePistol(float DeltaTime)
+{
+	SinceSlide += DeltaTime;
+
+	const float Share = SinceSlide * Config->GetWeapon(ENightWeapon::Pistol).ShotsPerSecond;
+
+	PistolSlide->SetRelativeLocation(FVector(-SlideStroke * NightRules::SlideTravel(Share), 0.0f, 0.0f));
+
+	if (bCaseInside && Share >= NightRules::SlideBack)
+	{
+		bCaseInside = false;
+
+		// The socket says where; the case always leaves to the right.
+		NightEffects::Eject(*GetOwner(), *Config, TEXT("Pistol_Casing"), FTransform(
+			FRotationMatrix::MakeFromXZ(PistolRoot->GetRightVector(), PistolRoot->GetUpVector()).ToQuat(), PistolBody->GetSocketLocation(TEXT("Eject"))));
+	}
+
+	// Cancelled or done, it is where it belongs.
+	const bool bChanging = IsReloading() && Carried == ENightWeapon::Pistol;
+
+	const float Out = bChanging ? NightRules::MagazineTravel(1.0f - ReloadLeft / ReloadTime) : 0.0f;
+
+	PistolMagazine->SetRelativeLocation(MagazineWay * MagazineStroke * Out);
+
+	// Hidden by its own flag: the root's visibility says whether the pistol is in the hand.
+	PistolMagazine->SetHiddenInGame(Out >= 1.0f);
 }
 
 void UNightSurvivorComponent::UpdateReload(float DeltaTime)

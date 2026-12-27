@@ -150,6 +150,10 @@ private:
 	// The pump goes back and home between shots, and the shell jumps out.
 	void UpdatePump(float DeltaTime);
 
+	// The same for the pistol's slide and its case, and the magazine out and
+	// in during a reload.
+	void UpdatePistol(float DeltaTime);
+
 	UNightSurvivorAnimInstance* GetAnim() const;
 
 	UPROPERTY(Transient) TObjectPtr<ANightGameMode> Mode;
@@ -165,6 +169,12 @@ private:
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> PistolRoot;
 
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> ShotgunRoot;
+
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> PistolBody;
+
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> PistolSlide;
+
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> PistolMagazine;
 
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ShotgunBody;
 
@@ -201,6 +211,9 @@ private:
 
 	float ReloadLeft = 0.0f;
 
+	// The whole of the reload under way.
+	float ReloadTime = 1.0f;
+
 	float RepairTime = 0.0f;
 
 	float NextHammer = 0.0f;
@@ -215,6 +228,11 @@ private:
 	float SincePump = 1000.0f;
 
 	bool bShellInside = false;
+
+	// And of the pistol alone.
+	float SinceSlide = 1000.0f;
+
+	bool bCaseInside = false;
 
 	// The speed the exploration asked for, before this person's own pace.
 	float BaseSpeed = 0.0f;
