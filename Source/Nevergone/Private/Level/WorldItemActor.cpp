@@ -18,6 +18,7 @@
 
 const FName AWorldItemActor::SaveKey_ItemPath        = FName("ItemPath");
 const FName AWorldItemActor::SaveKey_VisitsRemaining = FName("VisitsRemaining");
+const FName AWorldItemActor::SaveKey_Wear            = FName("Wear");
 
 // ---------------------------------------------------------------------------
 // Construction
@@ -111,7 +112,7 @@ UItemDefinition* AWorldItemActor::GetItemDefinition() const
     return ItemDefinition.Get();
 }
 
-void AWorldItemActor::InitializeAsDroppedItem(UItemDefinition* InItemDef)
+void AWorldItemActor::InitializeAsDroppedItem(UItemDefinition* InItemDef, int32 InWear)
 {
     if (!InItemDef)
     {
@@ -120,6 +121,7 @@ void AWorldItemActor::InitializeAsDroppedItem(UItemDefinition* InItemDef)
     }
 
     VisitsRemaining = InItemDef->DropVisitLifetime;
+    Wear            = InWear;
 
     // Dropped items must persist across loads so SpawnMissingActors can respawn them.
     // This overrides the default false set in the constructor for level-placed items.
@@ -172,7 +174,7 @@ void AWorldItemActor::PickUp(AActor* Interactor)
         return;
     }
 
-    const EInventoryResult Result = Inventory->AddItem(Def, 1);
+    const EInventoryResult Result = Inventory->AddWornItem(Def, 1, { Wear });
     if (Result == EInventoryResult::Success)
     {
         UE_LOG(LogTemp, Log, TEXT("[WorldItemActor] PickUp: '%s' added to inventory. Destroying actor."),
@@ -227,6 +229,16 @@ void AWorldItemActor::WriteSaveData_Implementation(FActorSaveData& OutData) cons
         OutData.CustomDataMap.Add(SaveKey_VisitsRemaining, Payload);
     }
 
+    // --- Wear ---
+    if (Wear > 0)
+    {
+        FSavePayload Payload;
+        FMemoryWriter Writer(Payload.Data, true);
+        int32 TempWear = Wear;
+        Writer << TempWear;
+        OutData.CustomDataMap.Add(SaveKey_Wear, Payload);
+    }
+
     UE_LOG(LogTemp, Log, TEXT("[WorldItemActor] WriteSaveData: '%s' visits=%d."),
         *PathStr, VisitsRemaining);
 }
@@ -250,6 +262,12 @@ void AWorldItemActor::ReadSaveData_Implementation(const FActorSaveData& InData)
         FMemoryReader Reader(VisitsPayload->Data, true);
         FObjectAndNameAsStringProxyArchive Proxy(Reader, false);
         Proxy << VisitsRemaining;
+    }
+
+    if (const FSavePayload* WearPayload = InData.CustomDataMap.Find(SaveKey_Wear))
+    {
+        FMemoryReader Reader(WearPayload->Data, true);
+        Reader << Wear;
     }
 
     // Decrement on restore: each load counts as one visit consumed.

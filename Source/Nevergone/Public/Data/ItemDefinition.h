@@ -163,6 +163,11 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Identity")
     FGameplayTagContainer ItemTags;
 
+    // Item.Safeguard only. Strikes that land before one unit breaks.
+    // Provisional.
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Excursion", meta = (ClampMin = "1"))
+    int32 StrikesToBreak = 3;
+
     // Noise made where this item lands when thrown as a distraction or a
     // scent bait. Tag it Noise.Distraction. The item flies with the mesh of
     // its WorldActorClass; a distraction becomes that pickup again once it

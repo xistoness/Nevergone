@@ -56,5 +56,7 @@ void UExplorationEnemyAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 
 	bIsKnockedDown = BehaviorState == EExplorationEnemyState::KnockedDown;
 
+	bIsStaggered = BehaviorState == EExplorationEnemyState::Staggered;
+
 	bIsEating = Enemy->IsEating();
 }

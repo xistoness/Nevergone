@@ -31,6 +31,8 @@ bool FNevergoneExplorationEnemySignalTest::RunTest(const FString& Parameters)
 	// Every chase screams, getting up after a knockdown included.
 	TestTrue(TEXT("Suspicious -> Chase"), Moment(EState::Suspicious, EState::Chase) == EMoment::Chase);
 	TestTrue(TEXT("Patrol -> Chase (smell)"), Moment(EState::Patrol, EState::Chase) == EMoment::Chase);
+	TestTrue(TEXT("Chase -> Staggered"), Moment(EState::Chase, EState::Staggered) == EMoment::None);
+	TestTrue(TEXT("Staggered -> Chase"), Moment(EState::Staggered, EState::Chase) == EMoment::Chase);
 	TestTrue(TEXT("KnockedDown -> Chase"), Moment(EState::KnockedDown, EState::Chase) == EMoment::Chase);
 
 	// Giving up only after having noticed something.

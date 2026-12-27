@@ -14,6 +14,7 @@ class UNoiseDefinition;
 class UExcursionThrowComponent;
 class UExcursionCommandComponent;
 class UExcursionCoverComponent;
+class UExcursionStrikeComponent;
 
 // ---------------------------------------------------------------------------
 // UExplorationModeComponent
@@ -57,6 +58,7 @@ public:
 	virtual void Input_ThrowReleased() override;
 	virtual void Input_CommandPressed() override;
 	virtual void Input_CommandReleased() override;
+	virtual void Input_StrikePressed() override;
 	virtual void Input_ToolRingPressed() override;
 	virtual void Input_ToolRingReleased() override;
 	virtual void Input_ToolRingPoint(const FVector2D& Delta) override;
@@ -76,6 +78,10 @@ public:
 	// The survivor may start taking cover: no screen has its input, and no
 	// throw aim, tool ring or order aim is in progress.
 	bool AllowsCover() const;
+
+	// Spends stamina at once, on something other than a sprint. Reaching zero
+	// leaves the survivor panting, as running does.
+	void SpendStamina(float Amount);
 
 	// Suspends the survivor's own input while a screen is open (dialogue,
 	// inventory, container, pause menu). Driven by

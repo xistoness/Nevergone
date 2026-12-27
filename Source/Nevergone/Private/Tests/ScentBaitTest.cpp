@@ -77,6 +77,8 @@ bool FNevergoneScentBaitRulesTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Catch ignores the bait"), ScentBaitRules::CanBeBaited(EState::Catch));
 	TestFalse(TEXT("KnockedDown ignores the bait"), ScentBaitRules::CanBeBaited(EState::KnockedDown));
 	TestFalse(TEXT("Dead ignores the bait"), ScentBaitRules::CanBeBaited(EState::Dead));
+	TestFalse(TEXT("Stunned ignores the bait"), ScentBaitRules::CanBeBaited(EState::Staggered));
+	TestFalse(TEXT("Deaf while stunned"), ScentBaitRules::CanReactToNoise(EState::Staggered));
 
 	// Sight on the way, blind while eating.
 	TestTrue(TEXT("Sees on the way to the bait"), ScentBaitRules::CanSee(EState::Baited, false));

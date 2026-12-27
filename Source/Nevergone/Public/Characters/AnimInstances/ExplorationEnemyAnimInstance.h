@@ -69,6 +69,10 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "Behaviour")
 	bool bIsKnockedDown = false;
 
+	// Stunned on its feet by a survivor's strike.
+	UPROPERTY(BlueprintReadOnly, Category = "State")
+	bool bIsStaggered = false;
+
 	// True while the enemy eats a scent bait (the end of Baited, at the
 	// bait). Drives an eating loop where the eat montage does not cover it.
 	UPROPERTY(BlueprintReadOnly, Category = "Behaviour")

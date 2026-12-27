@@ -82,6 +82,11 @@ void UExcursionSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 
 	EntryInventory = CountInventory();
 
+	if (const UInventorySubsystem* Inventory = GetInventory(&InWorld))
+	{
+		EntryWear = Inventory->GetAllWear();
+	}
+
 	if (UExcursionEncounterSubsystem* Encounter = InWorld.GetSubsystem<UExcursionEncounterSubsystem>())
 	{
 		Encounter->OnCaptureResolved.AddUObject(this, &UExcursionSubsystem::HandleCaptureResolved);
@@ -218,6 +223,12 @@ void UExcursionSubsystem::RestartExcursion()
 
 	RemoveItems(Gained);
 	AddItems(Lost);
+
+	// The strikes given too.
+	if (UInventorySubsystem* Inventory = GetInventory(GetWorld()))
+	{
+		Inventory->SetAllWear(EntryWear);
+	}
 
 	const FString LevelName = UGameplayStatics::GetCurrentLevelName(this, true);
 

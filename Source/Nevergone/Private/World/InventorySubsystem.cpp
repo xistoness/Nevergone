@@ -2,6 +2,7 @@
 
 #include "World/InventorySubsystem.h"
 #include "Data/ItemDefinition.h"
+#include "Types/ItemWearRules.h"
 #include "Data/StatusEffectDefinition.h"
 #include "Data/PartyData.h"
 #include "GameInstance/MyGameInstance.h"
@@ -75,6 +76,11 @@ void UInventorySubsystem::FlushToSave()
 
 EInventoryResult UInventorySubsystem::AddItem(UItemDefinition* ItemDef, int32 Quantity)
 {
+    return AddWornItem(ItemDef, Quantity, {});
+}
+
+EInventoryResult UInventorySubsystem::AddWornItem(UItemDefinition* ItemDef, int32 Quantity, const TArray<int32>& Wear)
+{
     if (!ItemDef || Quantity <= 0)
     {
         UE_LOG(LogTemp, Warning, TEXT("[InventorySubsystem] AddItem: Invalid parameters."));
@@ -102,6 +108,7 @@ EInventoryResult UInventorySubsystem::AddItem(UItemDefinition* ItemDef, int32 Qu
 
     // Try to merge into existing stacks first, from the first matching slot.
     int32 Remaining = Quantity;
+    TArray<int32> WearLeft = Wear;
     for (FInventoryEntry& Entry : RuntimeInventory)
     {
         if (Remaining <= 0) break;
@@ -114,6 +121,7 @@ EInventoryResult UInventorySubsystem::AddItem(UItemDefinition* ItemDef, int32 Qu
 
         const int32 Merge = FMath::Min(Space, Remaining);
         Entry.Quantity += Merge;
+        ItemWearRules::Give(Entry.Wear, ItemWearRules::Take(WearLeft, Merge));
         Remaining      -= Merge;
     }
 
@@ -131,6 +139,7 @@ EInventoryResult UInventorySubsystem::AddItem(UItemDefinition* ItemDef, int32 Qu
         NewEntry.Definition        = ItemDef;
         NewEntry.Quantity          = FMath::Min(Remaining, ItemDef->MaxStackSize);
         NewEntry.AcquiredTimestamp = FDateTime::UtcNow();
+        ItemWearRules::Give(NewEntry.Wear, ItemWearRules::Take(WearLeft, NewEntry.Quantity));
         RuntimeInventory.Add(NewEntry);
         Remaining -= NewEntry.Quantity;
     }
@@ -150,6 +159,12 @@ EInventoryResult UInventorySubsystem::AddItem(UItemDefinition* ItemDef, int32 Qu
 
 EInventoryResult UInventorySubsystem::RemoveItem(UItemDefinition* ItemDef, int32 Quantity)
 {
+    TArray<int32> Wear;
+    return TakeItem(ItemDef, Quantity, Wear);
+}
+
+EInventoryResult UInventorySubsystem::TakeItem(UItemDefinition* ItemDef, int32 Quantity, TArray<int32>& OutWear)
+{
     if (!ItemDef || Quantity <= 0) return EInventoryResult::FailedNotFound;
 
     int32 Remaining = Quantity;
@@ -160,6 +175,7 @@ EInventoryResult UInventorySubsystem::RemoveItem(UItemDefinition* ItemDef, int32
 
         const int32 Take = FMath::Min(RuntimeInventory[i].Quantity, Remaining);
         RuntimeInventory[i].Quantity -= Take;
+        ItemWearRules::Give(OutWear, ItemWearRules::Take(RuntimeInventory[i].Wear, Take));
         Remaining -= Take;
 
         if (RuntimeInventory[i].Quantity <= 0)
@@ -181,6 +197,102 @@ EInventoryResult UInventorySubsystem::RemoveItem(UItemDefinition* ItemDef, int32
     RecalculateWeightAndUpdateStatus();
     OnInventoryChanged.Broadcast();
     return EInventoryResult::Success;
+}
+
+// ---------------------------------------------------------------------------
+// Wear
+// ---------------------------------------------------------------------------
+
+int32 UInventorySubsystem::FindMostWornIndex(const FGameplayTag& Tag) const
+{
+    int32 Best = INDEX_NONE;
+    float BestWorn = -1.f;
+
+    for (int32 i = 0; i < RuntimeInventory.Num(); ++i)
+    {
+        const UItemDefinition* Def = RuntimeInventory[i].Definition.LoadSynchronous();
+        if (!Def || !Def->ItemTags.HasTag(Tag)) continue;
+
+        const float Worn = ItemWearRules::GetWornFraction(RuntimeInventory[i].Wear, Def->StrikesToBreak);
+        if (Worn > BestWorn)
+        {
+            Best = i;
+            BestWorn = Worn;
+        }
+    }
+
+    return Best;
+}
+
+UItemDefinition* UInventorySubsystem::FindMostWorn(const FGameplayTag& Tag) const
+{
+    const int32 Index = FindMostWornIndex(Tag);
+    return Index == INDEX_NONE ? nullptr : RuntimeInventory[Index].Definition.LoadSynchronous();
+}
+
+UItemDefinition* UInventorySubsystem::WearMostWorn(const FGameplayTag& Tag, int32& OutStrikesLeft)
+{
+    const int32 Index = FindMostWornIndex(Tag);
+    if (Index == INDEX_NONE) return nullptr;
+
+    UItemDefinition* Def = RuntimeInventory[Index].Definition.LoadSynchronous();
+    if (ItemWearRules::Strike(RuntimeInventory[Index].Wear, Def->StrikesToBreak, OutStrikesLeft))
+    {
+        RemoveUnitAt(Index);
+    }
+    else
+    {
+        OnInventoryChanged.Broadcast();
+    }
+    return Def;
+}
+
+UItemDefinition* UInventorySubsystem::RemoveMostWorn(const FGameplayTag& Tag)
+{
+    const int32 Index = FindMostWornIndex(Tag);
+    if (Index == INDEX_NONE) return nullptr;
+
+    UItemDefinition* Def = RuntimeInventory[Index].Definition.LoadSynchronous();
+    ItemWearRules::Take(RuntimeInventory[Index].Wear, 1);
+    RemoveUnitAt(Index);
+    return Def;
+}
+
+void UInventorySubsystem::RemoveUnitAt(int32 Index)
+{
+    if (--RuntimeInventory[Index].Quantity <= 0)
+    {
+        RuntimeInventory.RemoveAt(Index);
+    }
+    RecalculateWeightAndUpdateStatus();
+    OnInventoryChanged.Broadcast();
+}
+
+TMap<TObjectPtr<UItemDefinition>, TArray<int32>> UInventorySubsystem::GetAllWear() const
+{
+    TMap<TObjectPtr<UItemDefinition>, TArray<int32>> Wear;
+    for (const FInventoryEntry& Entry : RuntimeInventory)
+    {
+        if (!Entry.Wear.IsEmpty())
+        {
+            ItemWearRules::Give(Wear.FindOrAdd(Entry.Definition.LoadSynchronous()), Entry.Wear);
+        }
+    }
+    return Wear;
+}
+
+void UInventorySubsystem::SetAllWear(const TMap<TObjectPtr<UItemDefinition>, TArray<int32>>& Wear)
+{
+    TMap<TObjectPtr<UItemDefinition>, TArray<int32>> Left = Wear;
+    for (FInventoryEntry& Entry : RuntimeInventory)
+    {
+        Entry.Wear.Reset();
+        if (TArray<int32>* Units = Left.Find(Entry.Definition.LoadSynchronous()))
+        {
+            ItemWearRules::Give(Entry.Wear, ItemWearRules::Take(*Units, Entry.Quantity));
+        }
+    }
+    OnInventoryChanged.Broadcast();
 }
 
 // ---------------------------------------------------------------------------
@@ -402,16 +514,17 @@ EInventoryResult UInventorySubsystem::DropItem(UItemDefinition* ItemDef, const F
         return EInventoryResult::FailedKeyItem;
     }
 
-    EInventoryResult RemoveResult = RemoveItem(ItemDef, 1);
+    TArray<int32> Wear;
+    EInventoryResult RemoveResult = TakeItem(ItemDef, 1, Wear);
     if (RemoveResult != EInventoryResult::Success) return RemoveResult;
 
-    SpawnWorldItem(ItemDef, SpawnLocation);
+    SpawnWorldItem(ItemDef, SpawnLocation, FRotator::ZeroRotator, Wear.IsEmpty() ? 0 : Wear[0]);
 
     return EInventoryResult::Success;
 }
 
 AWorldItemActor* UInventorySubsystem::SpawnWorldItem(UItemDefinition* ItemDef, const FVector& Location,
-    const FRotator& Rotation)
+    const FRotator& Rotation, int32 Wear)
 {
     if (!ItemDef) return nullptr;
 
@@ -440,7 +553,7 @@ AWorldItemActor* UInventorySubsystem::SpawnWorldItem(UItemDefinition* ItemDef, c
 
     if (Spawned)
     {
-        Spawned->InitializeAsDroppedItem(ItemDef);
+        Spawned->InitializeAsDroppedItem(ItemDef, Wear);
         UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] SpawnWorldItem: spawned '%s' (%s) at %s."),
             *ItemDef->DisplayName.ToString(), *GetNameSafe(SpawnClass), *Location.ToString());
     }
@@ -749,7 +862,7 @@ bool UInventorySubsystem::CanAcceptItem(const UItemDefinition* ItemDef, int32 Qu
     return Remaining <= 0;
 }
 
-EInventoryResult UInventorySubsystem::ReceiveTransfer(UItemDefinition* ItemDef, int32 Quantity)
+EInventoryResult UInventorySubsystem::ReceiveTransfer(UItemDefinition* ItemDef, int32 Quantity, const TArray<int32>& Wear)
 {
     if (!ItemDef || Quantity <= 0) return EInventoryResult::FailedNotFound;
 
@@ -768,6 +881,7 @@ EInventoryResult UInventorySubsystem::ReceiveTransfer(UItemDefinition* ItemDef, 
     // transferring from a chest can choose to overload, and the Overweight
     // status (applied by RecalculateWeightAndUpdateStatus) provides feedback.
     int32 Remaining       = Quantity;
+    TArray<int32> WearLeft = Wear;
     const int32 MaxStack  = FMath::Max(1, ItemDef->MaxStackSize);
 
     for (FInventoryEntry& Entry : RuntimeInventory)
@@ -778,6 +892,7 @@ EInventoryResult UInventorySubsystem::ReceiveTransfer(UItemDefinition* ItemDef, 
         if (Room <= 0) continue;
         const int32 Take = FMath::Min(Room, Remaining);
         Entry.Quantity += Take;
+        ItemWearRules::Give(Entry.Wear, ItemWearRules::Take(WearLeft, Take));
         Remaining      -= Take;
     }
 
@@ -794,6 +909,7 @@ EInventoryResult UInventorySubsystem::ReceiveTransfer(UItemDefinition* ItemDef, 
         NewEntry.Definition        = ItemDef;
         NewEntry.Quantity          = FMath::Min(Remaining, MaxStack);
         NewEntry.AcquiredTimestamp = FDateTime::UtcNow();
+        ItemWearRules::Give(NewEntry.Wear, ItemWearRules::Take(WearLeft, NewEntry.Quantity));
         RuntimeInventory.Add(NewEntry);
         Remaining -= NewEntry.Quantity;
     }
@@ -807,7 +923,7 @@ EInventoryResult UInventorySubsystem::ReceiveTransfer(UItemDefinition* ItemDef, 
     return EInventoryResult::Success;
 }
 
-EInventoryResult UInventorySubsystem::ProvideTransfer(UItemDefinition* ItemDef, int32 Quantity)
+EInventoryResult UInventorySubsystem::ProvideTransfer(UItemDefinition* ItemDef, int32 Quantity, TArray<int32>& OutWear)
 {
     // Currency interception: gold is not in RuntimeInventory, it's in
     // PartyData::Gold. Decrement that counter directly. SpendGold reports
@@ -820,7 +936,7 @@ EInventoryResult UInventorySubsystem::ProvideTransfer(UItemDefinition* ItemDef, 
     }
 
     // Outgoing transfer reuses the existing weight-aware RemoveItem.
-    return RemoveItem(ItemDef, Quantity);
+    return TakeItem(ItemDef, Quantity, OutWear);
 }
 
 FText UInventorySubsystem::GetSourceDisplayName() const

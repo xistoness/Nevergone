@@ -59,6 +59,9 @@ public:
 	virtual void Input_CommandPressed() = 0;
 	virtual void Input_CommandReleased() = 0;
 
+	// Strikes the enemy in front with the melee item.
+	virtual void Input_StrikePressed() = 0;
+
 	// Held to open the tool ring on the throwables; releasing chooses the
 	// highlighted one. The world keeps running meanwhile.
 	virtual void Input_ToolRingPressed() = 0;

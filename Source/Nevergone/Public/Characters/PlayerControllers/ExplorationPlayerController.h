@@ -125,6 +125,12 @@ public:
 
     void OnThrowStop();
 
+    // Binds the strike and adds its keys. Both come from UCycleAssetSettings:
+    // the controller's Blueprint does not know them.
+    void SetupStrikeInput(class UEnhancedInputComponent& Input);
+
+    void OnStrike();
+
     void OnCommandStart();
 
     void OnCommandStop();
@@ -159,6 +165,12 @@ public:
 
     UPROPERTY(EditDefaultsOnly, Category = "Input|Gameplay", meta = (ToolTip = "Action for ordering the follower. Held to aim, released to give the order."))
     TObjectPtr<UInputAction> CommandInput;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UInputAction> StrikeInput;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UInputMappingContext> StrikeMappingContext;
 
     UPROPERTY(EditDefaultsOnly, Category = "Input|Gameplay", meta = (ToolTip = "Action for the tool ring. Held to open it on the throwables, released to choose the highlighted one."))
     UInputAction* ToolRingInput;

@@ -70,9 +70,13 @@ enum class EExplorationEnemyState : uint8
 	Dead,
 
 	// Smelled a scent bait: walks to it and eats it, blind and deaf while
-	// eating. Last in the list so the values AnimBPs already compare against
-	// do not shift.
+	// eating. After the ones above so the values AnimBPs already compare
+	// against do not shift.
 	Baited,
+
+	// Struck by a survivor: pushed back and stunned on its feet. Last for the
+	// same reason.
+	Staggered,
 };
 
 // ---------------------------------------------------------------------------

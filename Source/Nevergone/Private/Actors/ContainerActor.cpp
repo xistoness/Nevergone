@@ -5,6 +5,7 @@
 #include "Data/ContainerDefinition.h"
 #include "Data/LootTable.h"
 #include "Data/ItemDefinition.h"
+#include "Types/ItemWearRules.h"
 #include "Data/ActorSaveData.h"
 #include "Interfaces/Interactable.h"
 #include "ActorComponents/InteractableComponent.h"
@@ -213,9 +214,9 @@ bool AContainerActor::CanAcceptItem(const UItemDefinition* ItemDef, int32 Quanti
     return Remaining <= 0;
 }
 
-EInventoryResult AContainerActor::ReceiveTransfer(UItemDefinition* ItemDef, int32 Quantity)
+EInventoryResult AContainerActor::ReceiveTransfer(UItemDefinition* ItemDef, int32 Quantity, const TArray<int32>& Wear)
 {
-    const EInventoryResult Result = AddInternal(ItemDef, Quantity);
+    const EInventoryResult Result = AddInternal(ItemDef, Quantity, Wear);
     if (Result == EInventoryResult::Success)
     {
         UE_LOG(LogTemp, Log, TEXT("[ContainerActor] '%s' ReceiveTransfer: '%s' x%d. UsedSlots=%d."),
@@ -228,7 +229,7 @@ EInventoryResult AContainerActor::ReceiveTransfer(UItemDefinition* ItemDef, int3
     return Result;
 }
 
-EInventoryResult AContainerActor::ProvideTransfer(UItemDefinition* ItemDef, int32 Quantity)
+EInventoryResult AContainerActor::ProvideTransfer(UItemDefinition* ItemDef, int32 Quantity, TArray<int32>& OutWear)
 {
     if (!ItemDef || Quantity <= 0) return EInventoryResult::FailedNotFound;
 
@@ -240,6 +241,7 @@ EInventoryResult AContainerActor::ProvideTransfer(UItemDefinition* ItemDef, int3
 
         const int32 Take = FMath::Min(Entry.Quantity, Remaining);
         Entry.Quantity -= Take;
+        ItemWearRules::Give(OutWear, ItemWearRules::Take(Entry.Wear, Take));
         Remaining      -= Take;
 
         if (Entry.Quantity <= 0)
@@ -287,7 +289,7 @@ FText AContainerActor::GetSourceDisplayName() const
     return NSLOCTEXT("Container", "MissingDefinitionFallback", "Container");
 }
 
-EInventoryResult AContainerActor::AddInternal(UItemDefinition* ItemDef, int32 Quantity)
+EInventoryResult AContainerActor::AddInternal(UItemDefinition* ItemDef, int32 Quantity, const TArray<int32>& Wear)
 {
     if (!ItemDef || Quantity <= 0)
     {
@@ -295,6 +297,7 @@ EInventoryResult AContainerActor::AddInternal(UItemDefinition* ItemDef, int32 Qu
     }
 
     int32 Remaining       = Quantity;
+    TArray<int32> WearLeft = Wear;
     const int32 MaxStack  = FMath::Max(1, ItemDef->MaxStackSize);
 
     // Pass 1: top up existing stacks.
@@ -306,6 +309,7 @@ EInventoryResult AContainerActor::AddInternal(UItemDefinition* ItemDef, int32 Qu
 
         const int32 Take = FMath::Min(Room, Remaining);
         Entry.Quantity += Take;
+        ItemWearRules::Give(Entry.Wear, ItemWearRules::Take(WearLeft, Take));
         Remaining      -= Take;
         if (Remaining <= 0) break;
     }
@@ -324,6 +328,7 @@ EInventoryResult AContainerActor::AddInternal(UItemDefinition* ItemDef, int32 Qu
         NewEntry.Definition        = ItemDef;
         NewEntry.Quantity          = FMath::Min(MaxStack, Remaining);
         NewEntry.AcquiredTimestamp = FDateTime::UtcNow();
+        ItemWearRules::Give(NewEntry.Wear, ItemWearRules::Take(WearLeft, NewEntry.Quantity));
         Items.Add(NewEntry);
         Remaining -= NewEntry.Quantity;
     }
@@ -384,6 +389,13 @@ void AContainerActor::WriteSaveData_Implementation(FActorSaveData& OutData) cons
     bool TempLooted = bHasBeenLooted;
     Proxy << TempLooted;
 
+    // After everything else: a save from before wear simply ends above.
+    for (const FInventoryEntry& Entry : Items)
+    {
+        TArray<int32> TempWear = Entry.Wear;
+        Proxy << TempWear;
+    }
+
     FSavePayload Payload;
     Payload.Data = MoveTemp(Bytes);
     OutData.CustomDataMap.Add(SaveKeys::Container, MoveTemp(Payload));
@@ -433,6 +445,12 @@ void AContainerActor::ReadSaveData_Implementation(const FActorSaveData& InData)
     }
 
     Proxy << bHasBeenLooted;
+
+    for (FInventoryEntry& Entry : Items)
+    {
+        if (Reader.AtEnd()) break;
+        Proxy << Entry.Wear;
+    }
 
     UE_LOG(LogTemp, Log, TEXT("[ContainerActor] '%s' ReadSaveData: %d entries, looted=%s."),
         *GetName(), Items.Num(), bHasBeenLooted ? TEXT("true") : TEXT("false"));

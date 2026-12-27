@@ -60,7 +60,7 @@ public:
     // and bPersistAcrossLoads = true so the save system tracks it.
     // Called by InventorySubsystem::DropItem immediately after spawning.
     UFUNCTION(BlueprintCallable, Category = "Item")
-    void InitializeAsDroppedItem(UItemDefinition* InItemDef);
+    void InitializeAsDroppedItem(UItemDefinition* InItemDef, int32 InWear = 0);
 
     // IInteractable
     virtual void Interact_Implementation(AActor* Interactor) override;
@@ -115,6 +115,9 @@ protected:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Item")
     int32 VisitsRemaining = -1;
 
+    // Strikes this unit had taken when it was dropped (ItemWearRules).
+    int32 Wear = 0;
+
     // -----------------------------------------------------------------------
     // Blueprint events
     // -----------------------------------------------------------------------
@@ -138,4 +141,5 @@ private:
 
     static const FName SaveKey_ItemPath;
     static const FName SaveKey_VisitsRemaining;
+    static const FName SaveKey_Wear;
 };

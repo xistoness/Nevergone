@@ -5,7 +5,7 @@
 
 source "$(dirname "${BASH_SOURCE[0]}")/../common.sh"
 
-SCRIPT="$PROJECT_DIR/Scripts/night/$1"
+SCRIPT="$PROJECT_DIR/Scripts/${PY_DIR:-night}/$1"
 LOG="$PROJECT_DIR/Saved/Automation/py-$(basename "$1" .py).log"
 mkdir -p "$(dirname "$LOG")"
 require_exe "$EDITOR_CMD" || exit 1

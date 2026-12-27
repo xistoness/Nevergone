@@ -4,6 +4,7 @@
 #include "ActorComponents/ExplorationModeComponent.h"
 #include "ActorComponents/ExcursionCommandComponent.h"
 #include "ActorComponents/ExcursionCoverComponent.h"
+#include "ActorComponents/ExcursionStrikeComponent.h"
 #include "ActorComponents/ExcursionThrowComponent.h"
 
 #include "Nevergone.h"
@@ -418,6 +419,49 @@ void UExplorationModeComponent::Input_CommandReleased()
 	}
 }
 
+void UExplorationModeComponent::Input_StrikePressed()
+{
+	const ACharacter* Character = GetCharacter();
+
+	UExcursionStrikeComponent* Strike = Character ? Character->FindComponentByClass<UExcursionStrikeComponent>() : nullptr;
+
+	if (!Strike)
+	{
+		return;
+	}
+
+	const UExcursionThrowComponent* Throw = GetThrowComponent();
+
+	const UExcursionCommandComponent* Command = GetCommandComponent();
+
+	const UCharacterMovementComponent* Movement = GetMovement();
+
+	FStrikeSituation Situation;
+	Situation.bInputSuspended = bInputSuspended;
+	Situation.bInCover = IsInCover();
+	Situation.bAiming = (Throw && Throw->IsAiming()) || (Command && Command->IsAiming());
+	Situation.bRingOpen = Throw && Throw->IsRingOpen();
+	Situation.bInAir = Movement && Movement->IsFalling();
+	Situation.Stamina = Stamina;
+
+	Strike->Describe(Situation);
+
+	const EStrikeRefusal Refusal = StrikeRules::GetRefusal(Situation);
+
+	if (Refusal != EStrikeRefusal::None)
+	{
+		UE_LOG(LogNevergone, Verbose,
+			TEXT("[ExplorationModeComponent] %s cannot strike: %s"),
+			*GetNameSafe(GetOwner()), *UEnum::GetValueAsString(Refusal));
+
+		return;
+	}
+
+	SpendStamina(Situation.StaminaCost);
+
+	Strike->Strike();
+}
+
 void UExplorationModeComponent::Input_ToolRingPressed()
 {
 	// The ring ends an aim in progress, the throw's and the command's.
@@ -611,6 +655,20 @@ void UExplorationModeComponent::UpdateStamina(float DeltaTime)
 	}
 
 	Stamina = FMath::Min(MaxStamina, Stamina + StaminaRecoveryPerSecond * DeltaTime);
+}
+
+void UExplorationModeComponent::SpendStamina(float Amount)
+{
+	Stamina = FMath::Max(0.0f, Stamina - Amount);
+
+	RecoveryDelayLeft = StaminaRecoveryDelaySeconds;
+
+	if (Stamina <= 0.0f)
+	{
+		SetSprinting(false);
+
+		StartPanting();
+	}
 }
 
 void UExplorationModeComponent::StartPanting()

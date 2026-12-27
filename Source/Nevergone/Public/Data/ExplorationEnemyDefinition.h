@@ -202,6 +202,12 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Capture", meta = (ClampMin = "0.0", Units = "Seconds"))
 	float KnockdownSeconds = 4.0f;
 
+	// Played when a survivor strikes this type, which stands stunned until the
+	// strike's time is over (UExcursionStrikeComponent). Optional: without it
+	// the enemy just stands there. Its slot must be one the AnimBP plays.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Strike")
+	TObjectPtr<UAnimMontage> StaggerMontage = nullptr;
+
 	// Seconds the enemy spends devouring a follower. The world keeps running
 	// meanwhile.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Capture", meta = (ClampMin = "0.0", Units = "Seconds"))

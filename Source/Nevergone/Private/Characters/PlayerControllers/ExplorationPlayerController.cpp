@@ -19,6 +19,7 @@
 #include "Characters/CharacterBase.h"
 #include "GameInstance/GameContextManager.h"
 #include "Interfaces/ExplorationInputReceiver.h"
+#include "World/CycleAssetSettings.h"
 #include "Party/PartyManagerSubsystem.h"
 #include "Widgets/DialogueWidget.h"
 #include "Widgets/ExplorationPromptWidget.h"
@@ -85,6 +86,8 @@ void AExplorationPlayerController::SetupInputComponent()
         EIC->BindAction(CommandInput, ETriggerEvent::Completed, this, &AExplorationPlayerController::OnCommandStop);
         EIC->BindAction(CommandInput, ETriggerEvent::Canceled, this, &AExplorationPlayerController::OnCommandStop);
     }
+
+    SetupStrikeInput(*EIC);
 
     if (ToolRingInput)
     {
@@ -441,6 +444,35 @@ void AExplorationPlayerController::OnCommandStop()
     if (IExplorationInputReceiver* Actions = GetInputReceiver())
     {
         Actions->Input_CommandReleased();
+    }
+}
+
+void AExplorationPlayerController::SetupStrikeInput(UEnhancedInputComponent& Input)
+{
+    const UCycleAssetSettings* Assets = GetDefault<UCycleAssetSettings>();
+
+    StrikeInput = Assets->StrikeInput.LoadSynchronous();
+    StrikeMappingContext = Assets->StrikeMappingContext.LoadSynchronous();
+
+    if (!StrikeInput || !StrikeMappingContext)
+    {
+        return;
+    }
+
+    Input.BindAction(StrikeInput, ETriggerEvent::Started, this, &AExplorationPlayerController::OnStrike);
+
+    if (UEnhancedInputLocalPlayerSubsystem* Subsystem =
+        ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
+    {
+        Subsystem->AddMappingContext(StrikeMappingContext, 0);
+    }
+}
+
+void AExplorationPlayerController::OnStrike()
+{
+    if (IExplorationInputReceiver* Actions = GetInputReceiver())
+    {
+        Actions->Input_StrikePressed();
     }
 }
 

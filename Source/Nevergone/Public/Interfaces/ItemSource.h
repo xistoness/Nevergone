@@ -68,11 +68,13 @@ public:
     //     items from chests and pays with the Overweight status afterwards).
     //   - AContainerActor only checks slot capacity.
     // Each implementation is responsible for broadcasting its own change event.
-    virtual EInventoryResult ReceiveTransfer(UItemDefinition* ItemDef, int32 Quantity) = 0;
+    // Wear is what ProvideTransfer gave: the worn units among them.
+    virtual EInventoryResult ReceiveTransfer(UItemDefinition* ItemDef, int32 Quantity, const TArray<int32>& Wear) = 0;
 
     // Removes Quantity units of ItemDef as part of an outgoing transfer.
     // Returns Success or FailedNotFound.
-    virtual EInventoryResult ProvideTransfer(UItemDefinition* ItemDef, int32 Quantity) = 0;
+    // OutWear receives the wear of the units that left (ItemWearRules).
+    virtual EInventoryResult ProvideTransfer(UItemDefinition* ItemDef, int32 Quantity, TArray<int32>& OutWear) = 0;
 
     // Display label for the source side of a transfer UI ("Inventory", "Wooden Chest").
     virtual FText GetSourceDisplayName() const = 0;

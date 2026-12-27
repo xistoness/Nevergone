@@ -68,6 +68,9 @@ enum class EExplorationSenseChannel : uint8;
 //               BeginKnockdown, Kill or FinishFeeding.
 //   KnockedDown A bitten survivor pushed the enemy down. It lies for the
 //               type's KnockdownSeconds, then chases that survivor again.
+//   Staggered   Struck by a survivor: pushed back and stunned on its feet,
+//               neither walking nor catching. Then chases whoever struck it,
+//               noticed before or not.
 //   Dead        Killed by a safeguard. Never acts again.
 //
 // While a player capture freezes the world, this controller's time dilation
@@ -91,7 +94,7 @@ enum class EExplorationSenseChannel : uint8;
 // and only runs the new state, once it is out (DoesStateWaitForDoorway).
 // A move that ends inside the doorway it crossed walks on to the link end.
 //
-// No capture without a free line (FindCaptureLineBlock): within
+// No capture without a free line (CaptureLine::FindBlock): within
 // CatchDistance, a closed, latched or locked door between the enemy and its
 // target (ADoor::FindClosedDoorBetween), the solid leaf of an open one
 // (ADoor::FindSolidLeafBetween), or fixed scenery across the line between them
@@ -137,6 +140,18 @@ public:
 
 	// Killed by a safeguard.
 	void Kill();
+
+	// --- Strike, called by UExcursionStrikeComponent ---
+
+	// Pushes the enemy by Push (horizontal, cut short at the end of the
+	// navmesh) and stuns it for Seconds; then it chases Striker. Nothing
+	// happens to one that CanBeStaggered refuses.
+	void Stagger(float Seconds, const FVector& Push, AActor* Striker);
+
+	// False during a capture, on the ground and dead.
+	bool CanBeStaggered() const;
+
+	static bool CanStateBeStaggered(EExplorationEnemyState State);
 
 	// Done devouring a follower. Goes to the last place it sensed the
 	// player, however old, or back to patrol when it never sensed them.
@@ -195,6 +210,7 @@ private:
 	void TickInvestigate(float DeltaTime);
 	void TickChase(float DeltaTime);
 	void TickKnockdown(float DeltaTime);
+	void TickStagger(float DeltaTime);
 	void TickBaited(float DeltaTime);
 
 	// --- Patrol helpers ---
@@ -250,12 +266,6 @@ private:
 
 	// True while the move is paused at the latched KnockDoor.
 	bool IsKnocking() const;
-
-	// The one place the line between the enemy and Target is judged for a
-	// capture: the closed door rule first, then the solid leaves, then a trace
-	// for fixed scenery between the two capsule centres (CaptureRules). OutBlocker is the door
-	// or the scenery actor hit, null for a free line (or BSP).
-	ECaptureLineBlock FindCaptureLineBlock(const AActor* Target, const AActor*& OutBlocker) const;
 
 	void ForgetDoorKnock();
 
@@ -324,6 +334,21 @@ private:
 
 	// Survivor to chase again once back on its feet.
 	TWeakObjectPtr<AActor> KnockdownChaseTarget;
+
+	// How much of Push there is navmesh for.
+	FVector FindStaggerPush(const FVector& Push) const;
+
+	// Seconds left stunned after a strike.
+	float StaggerLeft = 0.0f;
+
+	// What the strike still has to push.
+	FVector StaggerPushLeft = FVector::ZeroVector;
+
+	// Who struck, to chase once recovered.
+	TWeakObjectPtr<AActor> StaggerChaseTarget;
+
+	// Struck halfway through a door: the move goes on when it recovers.
+	bool bMovePausedByStagger = false;
 
 	// Seconds since the survivor was last sensed by any channel while chasing.
 	float TimeSinceLastContact = 0.0f;

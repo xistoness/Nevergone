@@ -366,32 +366,12 @@ bool UExcursionEncounterSubsystem::TryConsumeSafeguard() const
 		return false;
 	}
 
-	UItemDefinition* Safeguard = nullptr;
-
-	for (const FInventoryEntry& Entry : Inventory->GetInventory())
-	{
-		UItemDefinition* Item = Entry.Definition.LoadSynchronous();
-
-		if (Item && Item->ItemTags.HasTag(TAG_Item_Safeguard))
-		{
-			Safeguard = Item;
-
-			break;
-		}
-	}
+	// The most worn one goes: a capture takes the whole item, whatever strikes
+	// it had left.
+	const UItemDefinition* Safeguard = Inventory->RemoveMostWorn(TAG_Item_Safeguard);
 
 	if (!Safeguard)
 	{
-		return false;
-	}
-
-	// Removed outside the loop above: removing reshapes the array it walks.
-	if (Inventory->RemoveItem(Safeguard, 1) != EInventoryResult::Success)
-	{
-		UE_LOG(LogNevergone, Warning,
-			TEXT("[ExcursionEncounterSubsystem] found safeguard %s but could not remove it; rolling instead"),
-			*GetNameSafe(Safeguard));
-
 		return false;
 	}
 

@@ -69,8 +69,8 @@ public:
     virtual int32 GetUsedSlots() const override { return Items.Num(); }
     virtual bool HasItem(const UItemDefinition* ItemDef, int32 Quantity) const override;
     virtual bool CanAcceptItem(const UItemDefinition* ItemDef, int32 Quantity) const override;
-    virtual EInventoryResult ReceiveTransfer(UItemDefinition* ItemDef, int32 Quantity) override;
-    virtual EInventoryResult ProvideTransfer(UItemDefinition* ItemDef, int32 Quantity) override;
+    virtual EInventoryResult ReceiveTransfer(UItemDefinition* ItemDef, int32 Quantity, const TArray<int32>& Wear) override;
+    virtual EInventoryResult ProvideTransfer(UItemDefinition* ItemDef, int32 Quantity, TArray<int32>& OutWear) override;
     virtual FText GetSourceDisplayName() const override;
 
     // -----------------------------------------------------------------------
@@ -146,5 +146,5 @@ private:
     // when one has room. Returns the post-mutation result code without
     // broadcasting OnContentsChanged — callers must broadcast themselves so
     // bulk operations can fire one event for many adds (e.g. EnsureInitialized).
-    EInventoryResult AddInternal(UItemDefinition* ItemDef, int32 Quantity);
+    EInventoryResult AddInternal(UItemDefinition* ItemDef, int32 Quantity, const TArray<int32>& Wear = {});
 };

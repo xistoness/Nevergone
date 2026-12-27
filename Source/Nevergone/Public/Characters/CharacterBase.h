@@ -19,6 +19,7 @@ class UBattleModeComponent;
 class UExcursionThrowComponent;
 class UExcursionCommandComponent;
 class UExcursionCoverComponent;
+class UExcursionStrikeComponent;
 class UUnitStatsComponent;
 class UMyAbilitySystemComponent;
 class UFloatingCombatTextWidget;
@@ -164,6 +165,9 @@ protected:
 	// Taking cover during excursions. Driven by ExplorationMode.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Excursion")
 	TObjectPtr<UExcursionCoverComponent> CoverComponent;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UExcursionStrikeComponent> StrikeComponent;
 	
 	UPROPERTY()
 	UCharacterModeComponent* ActiveMode;

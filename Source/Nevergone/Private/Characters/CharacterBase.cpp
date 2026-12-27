@@ -14,6 +14,7 @@
 #include "ActorComponents/ExplorationModeComponent.h"
 #include "ActorComponents/ExcursionCommandComponent.h"
 #include "ActorComponents/ExcursionCoverComponent.h"
+#include "ActorComponents/ExcursionStrikeComponent.h"
 #include "ActorComponents/ExcursionThrowComponent.h"
 #include "ActorComponents/MyAbilitySystemComponent.h"
 
@@ -49,6 +50,7 @@ ACharacterBase::ACharacterBase()
 	ThrowComponent  = CreateDefaultSubobject<UExcursionThrowComponent>(TEXT("ThrowComponent"));
 	CommandComponent = CreateDefaultSubobject<UExcursionCommandComponent>(TEXT("CommandComponent"));
 	CoverComponent = CreateDefaultSubobject<UExcursionCoverComponent>(TEXT("CoverComponent"));
+	StrikeComponent = CreateDefaultSubobject<UExcursionStrikeComponent>(TEXT("StrikeComponent"));
 	AbilitySystemComponent = CreateDefaultSubobject<UMyAbilitySystemComponent>(TEXT("AbilitySystem"));
 	
 	

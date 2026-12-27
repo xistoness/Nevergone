@@ -127,6 +127,9 @@ public:
 
 	virtual TStatId GetStatId() const override;
 
+	// Caught, or the one catching.
+	bool IsInCapture(const AActor* Actor) const;
+
 protected:
 
 	// Game and PIE only, like the noise subsystem.
@@ -141,8 +144,6 @@ private:
 		const UExplorationEnemyDefinition& Definition);
 
 	void FinishCapture(const FExcursionCaptureSequence& Capture);
-
-	bool IsInCapture(const AActor* Actor) const;
 
 	// Removes one item tagged Item.Safeguard from the party inventory.
 	bool TryConsumeSafeguard() const;

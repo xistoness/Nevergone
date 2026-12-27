@@ -442,6 +442,7 @@ bool FNevergoneDoorwayStopTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Chase starts at once"), Waits(EExplorationEnemyState::Chase));
 	TestFalse(TEXT("Catch starts at once"), Waits(EExplorationEnemyState::Catch));
 	TestFalse(TEXT("Knockdown starts at once"), Waits(EExplorationEnemyState::KnockedDown));
+	TestFalse(TEXT("Stun starts at once"), Waits(EExplorationEnemyState::Staggered));
 	TestFalse(TEXT("Dead starts at once"), Waits(EExplorationEnemyState::Dead));
 
 	// A finished move walks on out of the doorway only when it arrived

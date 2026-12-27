@@ -9,6 +9,7 @@
 #include "Actors/ExcursionScentBait.h"
 #include "Characters/ExcursionSurvivorNPC.h"
 #include "Characters/ExplorationEnemyCharacter.h"
+#include "EngineTools/CaptureLine.h"
 #include "Data/ExplorationEnemyDefinition.h"
 #include "EngineTools/AINavLinks.h"
 #include "EngineTools/CollisionChannels.h"
@@ -34,10 +35,6 @@ namespace ExplorationEnemyAI
 	// is reached.
 	static constexpr float LineBlockedChaseAcceptanceRadius = 10.0f;
 
-	// Hits on the capture line that are not scenery (a closed door's box, a
-	// ragdoll) skipped before the line is taken as free.
-	static constexpr int32 MaxCaptureLineSkippedHits = 8;
-
 	// How close to a scent bait the walk to it ends, beyond the capsule
 	// radius: the enemy stands over it to eat.
 	static constexpr float BaitReachRadius = 40.0f;
@@ -45,6 +42,9 @@ namespace ExplorationEnemyAI
 	// Slack on top of BaitReachRadius and the capsule radius before a walk
 	// that ended counts as not having reached the bait (a partial path).
 	static constexpr float BaitReachTolerance = 60.0f;
+
+	// How fast a strike pushes the enemy back.
+	static constexpr float StaggerPushSpeed = 450.0f;
 }
 
 AExplorationEnemyController::AExplorationEnemyController()
@@ -222,6 +222,20 @@ void AExplorationEnemyController::EnterState(EExplorationEnemyState NewState)
 		StopMovement();
 		break;
 
+	case EExplorationEnemyState::Staggered:
+		// Struck halfway through a door, the body stands there with its move
+		// paused and goes on across when it recovers: a move started from
+		// inside a doorway can begin on either side.
+		if (DoorwayCrossing.IsCrossing(*this))
+		{
+			bMovePausedByStagger = PauseMove(GetCurrentMoveRequestID());
+		}
+		else
+		{
+			StopMovement();
+		}
+		break;
+
 	case EExplorationEnemyState::Dead:
 		DoorwayCrossing.Reset();
 		StopMovement();
@@ -276,6 +290,10 @@ void AExplorationEnemyController::Tick(float DeltaTime)
 
 	case EExplorationEnemyState::KnockedDown:
 		TickKnockdown(DeltaTime);
+		return;
+
+	case EExplorationEnemyState::Staggered:
+		TickStagger(DeltaTime);
 		return;
 
 	default:
@@ -1214,7 +1232,7 @@ void AExplorationEnemyController::TickChase(float DeltaTime)
 	// they stand. It also changes the chase move below.
 	const AActor* LineBlocker = nullptr;
 
-	const ECaptureLineBlock LineBlock = FindCaptureLineBlock(Target, LineBlocker);
+	const ECaptureLineBlock LineBlock = CaptureLine::FindBlock(ControlledEnemy.Get(), Target, LineBlocker);
 
 	const bool bWithinCatchDistance = ControlledEnemy->IsWithinCatchDistance(Target);
 
@@ -1460,83 +1478,6 @@ bool AExplorationEnemyController::IsKnocking() const
 	return Door && Door->CanBeBroken() && Door->IsAgentWaiting(GetPathFollowingComponent());
 }
 
-ECaptureLineBlock AExplorationEnemyController::FindCaptureLineBlock(const AActor* Target, const AActor*& OutBlocker) const
-{
-	OutBlocker = nullptr;
-
-	const UWorld* World = GetWorld();
-
-	if (!World || !ControlledEnemy.IsValid() || !Target)
-	{
-		return ECaptureLineBlock::None;
-	}
-
-	// Capsule centre to capsule centre, about 96 cm off the floor: furniture
-	// lower than that is reached over, walls and door frames are not.
-	const FVector From = ControlledEnemy->GetActorLocation();
-
-	const FVector To = Target->GetActorLocation();
-
-	if (const ADoor* Door = ADoor::FindClosedDoorBetween(World, From, To))
-	{
-		OutBlocker = Door;
-
-		return CaptureRules::ResolveLineBlock(/*bClosedDoorBetween=*/true, /*bSolidLeafBetween=*/false, /*bSceneryBetween=*/false);
-	}
-
-	// The leaf of an open door blocks no channel the trace below could use, so
-	// it is asked by itself.
-	if (const ADoor* Door = ADoor::FindSolidLeafBetween(World, From, To))
-	{
-		OutBlocker = Door;
-
-		return CaptureRules::ResolveLineBlock(/*bClosedDoorBetween=*/false, /*bSolidLeafBetween=*/true, /*bSceneryBetween=*/false);
-	}
-
-	// Never the visibility channel: a swinging leaf blocks it. Noise occlusion
-	// is blocked by walls and ignored by the leaf, knockable props,
-	// characters and ragdolls. Whatever else still stops the trace without
-	// being scenery (a closed door's box, a body with custom collision) is
-	// skipped and the trace repeated.
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(ExplorationCaptureLine), false);
-	Params.AddIgnoredActor(ControlledEnemy.Get());
-	Params.AddIgnoredActor(Target);
-
-	bool bSceneryBetween = false;
-
-	FHitResult Hit;
-
-	for (int32 Skipped = 0; Skipped < ExplorationEnemyAI::MaxCaptureLineSkippedHits; ++Skipped)
-	{
-		if (!World->LineTraceSingleByChannel(Hit, From, To, NevergoneCollision::NoiseOcclusion, Params))
-		{
-			break;
-		}
-
-		const UPrimitiveComponent* HitComponent = Hit.GetComponent();
-
-		if (!HitComponent)
-		{
-			break;
-		}
-
-		const bool bPartOfDoor = Cast<ADoor>(Hit.GetActor()) != nullptr;
-
-		if (CaptureRules::IsSceneryHit(HitComponent->GetCollisionObjectType(), bPartOfDoor))
-		{
-			bSceneryBetween = true;
-
-			OutBlocker = Hit.GetActor();
-
-			break;
-		}
-
-		Params.AddIgnoredComponent(HitComponent);
-	}
-
-	return CaptureRules::ResolveLineBlock(/*bClosedDoorBetween=*/false, /*bSolidLeafBetween=*/false, bSceneryBetween);
-}
-
 void AExplorationEnemyController::ForgetDoorKnock()
 {
 	KnockDoor = nullptr;
@@ -1664,6 +1605,133 @@ void AExplorationEnemyController::TickKnockdown(float DeltaTime)
 	EnterState(EExplorationEnemyState::Patrol);
 }
 
+// ---------------------------------------------------------------------------
+// Strike
+// ---------------------------------------------------------------------------
+
+bool AExplorationEnemyController::CanBeStaggered() const
+{
+	return ControlledEnemy.IsValid() && CanStateBeStaggered(ControlledEnemy->GetBehaviorState());
+}
+
+bool AExplorationEnemyController::CanStateBeStaggered(EExplorationEnemyState State)
+{
+	return State != EExplorationEnemyState::Catch &&
+		State != EExplorationEnemyState::KnockedDown &&
+		State != EExplorationEnemyState::Dead;
+}
+
+void AExplorationEnemyController::Stagger(float Seconds, const FVector& Push, AActor* Striker)
+{
+	if (!CanBeStaggered())
+	{
+		return;
+	}
+
+	// Struck again while stunned, the time starts over.
+	StaggerLeft = Seconds;
+
+	StaggerChaseTarget = Striker;
+
+	EnterState(EExplorationEnemyState::Staggered);
+
+	StaggerPushLeft = bMovePausedByStagger ? FVector::ZeroVector : FindStaggerPush(Push);
+
+	UAnimMontage* Montage = Definition ? Definition->StaggerMontage.Get() : nullptr;
+
+	if (Montage)
+	{
+		ControlledEnemy->PlayAnimMontage(Montage);
+	}
+
+	UE_LOG(LogNevergone, Verbose,
+		TEXT("[ExplorationEnemyController] %s staggered by %s for %.1fs, pushed %.0f cm%s"),
+		*GetNameSafe(ControlledEnemy.Get()), *GetNameSafe(Striker), Seconds, StaggerPushLeft.Size(),
+		bMovePausedByStagger ? TEXT(" (in a doorway)") : TEXT(""));
+}
+
+FVector AExplorationEnemyController::FindStaggerPush(const FVector& Push) const
+{
+	const UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+
+	const FVector Feet = ControlledEnemy->GetNavAgentLocation();
+
+	FNavLocation Start;
+
+	if (!Nav || !Nav->ProjectPointToNavigation(Feet, Start))
+	{
+		return FVector::ZeroVector;
+	}
+
+	// The navmesh ends at walls and at every doorway, open or closed, so a
+	// push kept on it goes through none and leaves nobody inside one.
+	FVector End = Start.Location + Push;
+
+	FVector Edge;
+
+	if (UNavigationSystemV1::NavigationRaycast(GetWorld(), Start.Location, End, Edge))
+	{
+		End = Edge;
+	}
+
+	return FVector(End.X - Feet.X, End.Y - Feet.Y, 0.0f);
+}
+
+void AExplorationEnemyController::TickStagger(float DeltaTime)
+{
+	if (!StaggerPushLeft.IsNearlyZero())
+	{
+		const FVector Step = StaggerPushLeft.GetClampedToMaxSize(ExplorationEnemyAI::StaggerPushSpeed * DeltaTime);
+
+		StaggerPushLeft -= Step;
+
+		FHitResult Hit;
+
+		ControlledEnemy->AddActorWorldOffset(Step, /*bSweep=*/true, &Hit);
+
+		if (Hit.bBlockingHit)
+		{
+			StaggerPushLeft = FVector::ZeroVector;
+		}
+	}
+
+	StaggerLeft -= DeltaTime;
+
+	if (StaggerLeft > 0.0f)
+	{
+		return;
+	}
+
+	StaggerPushLeft = FVector::ZeroVector;
+
+	// Before the next state, which waits for the doorway to be crossed.
+	if (bMovePausedByStagger)
+	{
+		bMovePausedByStagger = false;
+
+		ResumeMove(GetCurrentMoveRequestID());
+	}
+
+	AActor* Target = StaggerChaseTarget.Get();
+
+	StaggerChaseTarget = nullptr;
+
+	if (IsValid(Target) && AExcursionSurvivorNPC::IsSurvivorBody(Target))
+	{
+		UE_LOG(LogNevergone, Verbose,
+			TEXT("[ExplorationEnemyController] %s recovered and chases %s"),
+			*GetNameSafe(ControlledEnemy.Get()), *GetNameSafe(Target));
+
+		ChaseTarget = Target;
+
+		EnterState(EExplorationEnemyState::Chase);
+
+		return;
+	}
+
+	EnterState(EExplorationEnemyState::Patrol);
+}
+
 void AExplorationEnemyController::Kill()
 {
 	UE_LOG(LogNevergone, Log,
@@ -1718,9 +1786,11 @@ void AExplorationEnemyController::HandleSurvivorSensed(AActor* Survivor, const F
 
 	const EExplorationEnemyState CurrentState = ControlledEnemy->GetBehaviorState();
 
-	// Busy with a capture, on the ground, or dead: nothing sensed matters.
+	// Busy with a capture, on the ground, stunned, or dead: nothing sensed
+	// matters.
 	if (CurrentState == EExplorationEnemyState::Catch ||
 		CurrentState == EExplorationEnemyState::KnockedDown ||
+		CurrentState == EExplorationEnemyState::Staggered ||
 		CurrentState == EExplorationEnemyState::Dead)
 	{
 		return;

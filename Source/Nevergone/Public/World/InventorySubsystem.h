@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "GameplayTagContainer.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "Types/ItemTypes.h"
 #include "Data/PartyData.h"
@@ -106,6 +107,28 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Inventory")
     EInventoryResult RemoveItem(UItemDefinition* ItemDef, int32 Quantity = 1);
 
+    // --- Wear (ItemWearRules) ---
+
+    // AddItem and RemoveItem, with the wear of the units that move.
+    EInventoryResult AddWornItem(UItemDefinition* ItemDef, int32 Quantity, const TArray<int32>& Wear);
+    EInventoryResult TakeItem(UItemDefinition* ItemDef, int32 Quantity, TArray<int32>& OutWear);
+
+    // The item with Tag whose most worn unit is the closest to breaking. Null
+    // when there is none.
+    UItemDefinition* FindMostWorn(const FGameplayTag& Tag) const;
+
+    // One more strike on that unit. Returns its item; OutStrikesLeft is zero
+    // when it broke, and it is gone from the inventory.
+    UItemDefinition* WearMostWorn(const FGameplayTag& Tag, int32& OutStrikesLeft);
+
+    // Removes that unit, whatever its wear. Returns its item.
+    UItemDefinition* RemoveMostWorn(const FGameplayTag& Tag);
+
+    // The wear of every unit, per item, and putting it back: for restoring the
+    // inventory as it was.
+    TMap<TObjectPtr<UItemDefinition>, TArray<int32>> GetAllWear() const;
+    void SetAllWear(const TMap<TObjectPtr<UItemDefinition>, TArray<int32>>& Wear);
+
     /**
      * Equips ItemDef from the shared inventory into CharacterID's matching slot.
      * If a different item already occupies the slot it is swapped back to inventory.
@@ -160,7 +183,7 @@ public:
      * distractions coming to rest.
      */
     AWorldItemActor* SpawnWorldItem(UItemDefinition* ItemDef, const FVector& Location,
-        const FRotator& Rotation = FRotator::ZeroRotator);
+        const FRotator& Rotation = FRotator::ZeroRotator, int32 Wear = 0);
 
     // -----------------------------------------------------------------------
     // Weight queries
@@ -267,8 +290,8 @@ public:
     virtual int32 GetUsedSlots() const override { return RuntimeInventory.Num(); }
     virtual bool HasItem(const UItemDefinition* ItemDef, int32 Quantity) const override;
     virtual bool CanAcceptItem(const UItemDefinition* ItemDef, int32 Quantity) const override;
-    virtual EInventoryResult ReceiveTransfer(UItemDefinition* ItemDef, int32 Quantity) override;
-    virtual EInventoryResult ProvideTransfer(UItemDefinition* ItemDef, int32 Quantity) override;
+    virtual EInventoryResult ReceiveTransfer(UItemDefinition* ItemDef, int32 Quantity, const TArray<int32>& Wear) override;
+    virtual EInventoryResult ProvideTransfer(UItemDefinition* ItemDef, int32 Quantity, TArray<int32>& OutWear) override;
     virtual FText GetSourceDisplayName() const override;
 
     // -----------------------------------------------------------------------
@@ -307,6 +330,12 @@ private:
 
     // Recalculates TotalWeight, fires OnWeightChanged, and applies/removes
     // the Overweight status on all active party members if the state changed.
+    // Index of the stack FindMostWorn answers with, or INDEX_NONE.
+    int32 FindMostWornIndex(const FGameplayTag& Tag) const;
+
+    // One unit less in the stack at Index.
+    void RemoveUnitAt(int32 Index);
+
     void RecalculateWeightAndUpdateStatus();
 
     // Applies stat modifiers from ItemDef to the CharacterBase actor matching CharacterID.

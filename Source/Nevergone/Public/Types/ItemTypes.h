@@ -138,6 +138,11 @@ struct FInventoryEntry
     UPROPERTY(SaveGame, BlueprintReadWrite)
     FDateTime AcquiredTimestamp;
 
+    // Strikes taken by each worn unit of the stack, highest first. Units not
+    // listed are new. Kept by ItemWearRules.
+    UPROPERTY(SaveGame)
+    TArray<int32> Wear;
+
     bool IsValid() const { return !Definition.IsNull() && Quantity > 0; }
 };
 

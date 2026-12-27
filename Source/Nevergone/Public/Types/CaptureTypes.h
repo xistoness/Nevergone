@@ -30,7 +30,7 @@ enum class ECaptureLineBlock : uint8
 // fixed scenery between them. The trace for scenery skips every part of a door
 // (a closed one is decided by its state, and the leaf is asked on its own,
 // because it does not block noise occlusion), and so it does knockable props
-// and characters, alive or not. AExplorationEnemyController::FindCaptureLineBlock
+// and characters, alive or not. CaptureLine::FindBlock
 // gathers the three from the world and decides through here.
 // ---------------------------------------------------------------------------
 namespace CaptureRules

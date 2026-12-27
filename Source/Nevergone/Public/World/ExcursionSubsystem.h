@@ -80,6 +80,10 @@ private:
 	UPROPERTY()
 	TMap<TObjectPtr<UItemDefinition>, int32> EntryInventory;
 
+	// Wear of the units carried at entry (ItemWearRules). The items are kept
+	// alive by EntryInventory, which has every one of them.
+	TMap<TObjectPtr<UItemDefinition>, TArray<int32>> EntryWear;
+
 	UPROPERTY()
 	FExcursionResult Result;
 

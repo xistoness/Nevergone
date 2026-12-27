@@ -8,11 +8,12 @@ Para continuar: leia a página da tarefa (Ordem 19.428 no banco Tarefas) e este 
 | M1 Pistola e refletores | feita |
 | M2 Muro e pátio | feita e revisada |
 | M3 Noite: cadência, crescimento, aliados, ordens | feita e revisada |
-| M4 a M11 | a fazer |
+| M4 Golpe | feita; revisão em andamento |
+| M5 a M11 | a fazer |
 
 ## Próximo passo
 
-M4, o golpe.
+M5, o seguidor no cover.
 
 ## Para o Relatório final
 

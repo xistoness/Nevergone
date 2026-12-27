@@ -58,7 +58,8 @@ EInventoryResult UItemContainerSubsystem::TransferItem(
     }
 
     // 3. Remove from source
-    const EInventoryResult RemoveResult = Src->ProvideTransfer(ItemDef, Quantity);
+    TArray<int32> Wear;
+    const EInventoryResult RemoveResult = Src->ProvideTransfer(ItemDef, Quantity, Wear);
     if (RemoveResult != EInventoryResult::Success)
     {
         UE_LOG(LogTemp, Warning, TEXT("[ItemContainerSubsystem] TransferItem: source provide failed (code=%d)."),
@@ -67,13 +68,13 @@ EInventoryResult UItemContainerSubsystem::TransferItem(
     }
 
     // 4. Add to dest, rolling back on failure.
-    const EInventoryResult AddResult = Dst->ReceiveTransfer(ItemDef, Quantity);
+    const EInventoryResult AddResult = Dst->ReceiveTransfer(ItemDef, Quantity, Wear);
     if (AddResult != EInventoryResult::Success)
     {
         UE_LOG(LogTemp, Warning,
             TEXT("[ItemContainerSubsystem] TransferItem: dest receive failed (code=%d) — rolling back."),
             (int32)AddResult);
-        Src->ReceiveTransfer(ItemDef, Quantity);
+        Src->ReceiveTransfer(ItemDef, Quantity, Wear);
         return AddResult;
     }
 
