@@ -159,6 +159,30 @@ bool FNightReachTest::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("The navmesh %s has tiles: %d, over %s"), *GetNameSafe(Mesh), Mesh ? Mesh->GetNavMeshTilesCount() : 0,
 			Mesh ? *Mesh->GetNavMeshBounds().ToString() : TEXT("nothing")), Mesh && Mesh->GetNavMeshTilesCount() > 100);
 
+		// What stands in the yard leaves its hole in it.
+		int32 Holes = 0;
+
+		for (TActorIterator<AStaticMeshActor> It(Stage->World()); It; ++It)
+		{
+			const UStaticMeshComponent* Prop = It->GetStaticMeshComponent();
+
+			const FBox Box = Prop->Bounds.GetBox();
+
+			if (!GetNameSafe(Prop->GetStaticMesh()).StartsWith(TEXT("SM_Yard_")) || !Prop->IsQueryCollisionEnabled() || Box.GetSize().Z < 60.0)
+			{
+				continue;
+			}
+
+			FNavLocation Point;
+
+			TestFalse(FString::Printf(TEXT("Nobody walks through %s"), *GetNameSafe(Prop->GetStaticMesh())),
+				Navigation->ProjectPointToNavigation(FVector(Box.GetCenter().X, Box.GetCenter().Y, 0.0), Point, FVector(5.0, 5.0, 50.0)));
+
+			++Holes;
+		}
+
+		TestTrue(TEXT("Solid props in the yard"), Holes >= 4);
+
 		int32 Pairs = 0;
 
 		for (const ANightArrival* Arrival : Stage->Mode().GetArrivals())
@@ -391,7 +415,7 @@ bool FNightVictoryTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Victory"), Report.Outcome, ENightOutcome::Victory);
 		TestEqual(TEXT("All of them came and died"), Report.Kills(), Report.ZombiesTotal);
 		TestTrue(TEXT("Day"), Stage->Mode().GetDawn() > 0.99f);
-		TestTrue(TEXT("Lulls between the waves"), *Lulls >= Stage->Mode().GetConfig()->Waves.Num() - 1);
+		TestTrue(TEXT("Lulls between the waves"), *Lulls >= Stage->Mode().GetReport().WavesTotal - 1);
 		TestTrue(TEXT("The last ones come one by one"), *MostNearTheEnd <= 4);
 
 		Stage->Player().Input_Confirm();

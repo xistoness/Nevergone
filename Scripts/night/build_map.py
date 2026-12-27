@@ -139,14 +139,14 @@ MODULE, HALF, PILLAR = 200, 100, 50
 WALL = '/Game/Night/Props/Perimeter/SM_'
 turns = random.Random(7)
 wall = {'Perimeter_A': [], 'Perimeter_B': [], 'Perimeter_Half': [], 'Perimeter_Post': []}   # mesh: (x, y, yaw) of each
-# The broken modules, by the wall's line and the middle of the module.
-BROKEN = {(PS, -500), (PN, 500), (PE, -300), (PW, 100)}
+# The broken modules, by the wall's yaw and line (two walls share a line) and the middle of the module.
+BROKEN = {(0, PS, -500), (0, PN, 500), (90, PE, -300), (90, PW, 100)}
 def modules(place, line, a, b, yaw, corners):
     # From a to b along the line; pillars over both ends, a hair out of the last module, or on the corner itself.
     at, turned = a, turns.random() < .5
     while b - at >= HALF - 1:
         size = MODULE if b - at >= MODULE - 1 else HALF; middle = at + size / 2
-        broken = size == MODULE and (line, middle) in BROKEN
+        broken = size == MODULE and (yaw, line, middle) in BROKEN
         wall['Perimeter_B' if broken else 'Perimeter_A' if size == MODULE else 'Perimeter_Half'].append(place(middle) + (yaw + (180 if turned else 0),))
         if broken:
             x, y = place(middle); inwards = -1 if line > 0 else 1
@@ -218,12 +218,12 @@ def prop(p, loc, yaw=0, s=1):
     for tail in ('_Low', ''):
         if EAL.does_asset_exist(p + tail): return mesh(p + tail, loc, (s, s, s), yaw, folder='Yard')
     log('no ' + p)
-for a in ((PALLET, (-1700, -620, 0), 15), (PALLET, (-1705, -610, 14.4), 40), (TYRE, (-1750, 620, 0), 0), (TYRE, (-1745, 625, 21), 30), (DRUM, (1900, 640, 0), 0), (DRUM, (1960, 590, 0), 40), (TANK, (1850, -1750, 0), 20, 1.5), (ROADB, (-300, 1900, 0), 80), (ROADB, (-180, 1880, 0), 95),
+for a in ((PALLET, (-1700, -620, 0), 15), (PALLET, (-1705, -610, 14.4), 40), (TYRE, (-1750, 620, 0), 0), (TYRE, (-1745, 625, 21), 30), (DRUM, (1900, 640, 0), 0), (DRUM, (1960, 590, 0), 40), (TANK, (1850, -1750, 0), 20, 1.5), (ROADB, (-300, 1900, 0), 80), (ROADB, (-85, 1880, 0), 95),
         (DRUM, (-1800, -1900, 0), 0), (PALLET, (300, -1950, 0), 0), (CARGO + 'Tarp01', (300, -1950, 15), 10), (TANK, (-1650, 1850, 0), 0, 1.4),
         # Against the wall, between two stretches of boards.
         (YARD + 'Spool', (-1940, -760, 0), 0), (YARD + 'Crate', (-1928, 740, 0), 0), (YARD + 'Crate_Lid', (-1928, 740, 56), 0), (YARD + 'Crate', (-300, -2142, 0), 4),
         (YARD + 'Cylinder', (1500, 2158, 0), 0), (YARD + 'Cylinder', (1527, 2156, 0), 70), (YARD + 'Bin', (2145, -620, 0), 0), (YARD + 'Bin_Lid', (2145, -620, 86), 20)): prop(*a)
-for part, loc, yaw in (('Crate_Lid', (-225, -2135, 0), 30), ('Bag', (2140, -545, 0), 0), ('Bag', (2128, -695, 0), 130), ('Bag', (-1935, 640, 0), 60)): mesh(YARD + part, loc, yaw=yaw, folder='Yard', solid=False)
+for part, loc, yaw in (('Crate_Lid', (-196, -2126, 0), 30), ('Bag', (2140, -545, 0), 0), ('Bag', (2128, -695, 0), 130), ('Bag', (-1935, 640, 0), 60)): mesh(YARD + part, loc, yaw=yaw, folder='Yard', solid=False)
 
 log('Outside: dark shapes for the horde to co')
 # --- Outside: dark shapes for the horde to come between ---
