@@ -417,7 +417,7 @@ bool UNightSurvivorComponent::TryFire()
 
 	if (Mounted)
 	{
-		if (!Mounted->SpendRound(GetProfileSpec().TurretHeatScale))
+		if (!Mounted->SpendRound(GetProfileSpec().TurretHeatClimb))
 		{
 			ShotIn = 0.2f;
 

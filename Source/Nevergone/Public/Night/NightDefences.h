@@ -122,7 +122,7 @@ public:
 	UNightSurvivorComponent* GetGunner() const { return Gunner; }
 
 	// Takes a round off the belt and heats the gun. False when it cannot fire.
-	bool SpendRound(float HeatScale);
+	bool SpendRound(float HeatClimb);
 
 	int32 GetBelt() const { return Belt; }
 
@@ -172,4 +172,7 @@ private:
 	float Kick = 0.0f;
 
 	bool bOverheated = false;
+
+	// When the last round left, in the world's time.
+	double LastShot = -1.0;
 };

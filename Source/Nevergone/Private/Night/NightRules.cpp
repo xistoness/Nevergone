@@ -111,6 +111,13 @@ float NightRules::PumpTravel(float Share)
 	return FMath::SmoothStep(0.2f, PumpBack, Share) * (1.0f - FMath::SmoothStep(PumpBack, 0.8f, Share));
 }
 
+float NightRules::TurretShotHeat(float HeatPerShot, float CoolPerSecond, float Interval, float Climb)
+{
+	const float Lost = FMath::Min(HeatPerShot, CoolPerSecond * Interval);
+
+	return Lost + (HeatPerShot - Lost) * Climb;
+}
+
 TArray<ENightZombieType> NightRules::BuildWave(const FNightWave& Wave, FRandomStream& Random)
 {
 	TArray<ENightZombieType> Out;

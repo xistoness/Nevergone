@@ -144,7 +144,7 @@ UNightConfig::UNightConfig()
 	Skill.Name = LOCTEXT("NameSkill", "Elias");
 	Skill.Trait = LOCTEXT("TraitSkill", "Skill");
 	Skill.TurretSpreadScale = 0.55f;
-	Skill.TurretHeatScale = 0.6f;
+	Skill.TurretHeatClimb = 0.5f;
 }
 
 const FNightWeaponSpec& UNightConfig::GetWeapon(ENightWeapon Weapon) const

@@ -6,6 +6,7 @@
 #include "Night/NightConfig.h"
 #include "Night/NightEffects.h"
 #include "Night/NightGameMode.h"
+#include "Night/NightRules.h"
 #include "Night/NightSurvivorComponent.h"
 #include "Night/NightZombie.h"
 #include "Nevergone.h"
@@ -388,7 +389,7 @@ void ANightTurret::Dismount()
 	Gunner = nullptr;
 }
 
-bool ANightTurret::SpendRound(float HeatScale)
+bool ANightTurret::SpendRound(float HeatClimb)
 {
 	if (Belt <= 0 || bOverheated)
 	{
@@ -401,7 +402,16 @@ bool ANightTurret::SpendRound(float HeatScale)
 
 	NightEffects::Eject(*this, *Config, TEXT("Turret_Casing"), Gun->GetSocketTransform(TEXT("Eject")));
 
-	Heat += Config->TurretHeatPerShot * HeatScale;
+	// After a pause the time since the last shot says nothing about the cadence.
+	const float Cadence = 1.0f / Config->Turret.ShotsPerSecond;
+
+	const double Now = GetWorld()->GetTimeSeconds();
+
+	const float Since = LastShot < 0.0 || Now - LastShot > Cadence * 2.0f ? Cadence : float(Now - LastShot);
+
+	LastShot = Now;
+
+	Heat += NightRules::TurretShotHeat(Config->TurretHeatPerShot, Config->TurretCoolPerSecond, Since, HeatClimb);
 
 	if (Heat >= 1.0f)
 	{

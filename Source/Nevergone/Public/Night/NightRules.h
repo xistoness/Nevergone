@@ -60,6 +60,11 @@ namespace NightRules
 
 	NEVERGONE_API float PumpTravel(float Share);
 
+	// Heat a shot of the fixed gun adds. Interval is the time since the last
+	// shot. What the gun loses meanwhile is always made up, and Climb scales
+	// only the rest, so that half the climb means twice as long at any frame rate.
+	NEVERGONE_API float TurretShotHeat(float HeatPerShot, float CoolPerSecond, float Interval, float Climb);
+
 	// The order of types of one wave: the special ones spread through it,
 	// never the first to arrive.
 	NEVERGONE_API TArray<ENightZombieType> BuildWave(const FNightWave& Wave, FRandomStream& Random);

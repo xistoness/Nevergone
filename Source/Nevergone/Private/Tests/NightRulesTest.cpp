@@ -124,4 +124,51 @@ bool FNightWaveRulesTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightTurretHeatTest, "Nevergone.Night.Rules.FixedGunHeat", NightRulesFlags)
+
+bool FNightTurretHeatTest::RunTest(const FString& Parameters)
+{
+	const UNightConfig* Config = GetDefault<UNightConfig>();
+
+	// The trigger held down, a shot on the first frame it is allowed.
+	auto SecondsToOverheat = [Config](const FNightProfileSpec& Profile, float FrameRate)
+	{
+		const float Frame = 1.0f / FrameRate;
+		const int32 Every = FMath::CeilToInt(FrameRate / Config->Turret.ShotsPerSecond - 0.001f);
+
+		float Heat = 0.0f;
+
+		for (int32 Index = 0; Index < 100000; ++Index)
+		{
+			Heat = FMath::Max(0.0f, Heat - Config->TurretCoolPerSecond * Frame);
+
+			if (Index % Every == 0)
+			{
+				Heat += NightRules::TurretShotHeat(Config->TurretHeatPerShot, Config->TurretCoolPerSecond, Every * Frame, Profile.TurretHeatClimb);
+			}
+
+			if (Heat >= 1.0f)
+			{
+				return Index * Frame;
+			}
+		}
+
+		return -1.0f;
+	};
+
+	for (const float FrameRate : { 30.0f, 60.0f, 144.0f })
+	{
+		const float Marcus = SecondsToOverheat(Config->Strength, FrameRate);
+		const float Nolan = SecondsToOverheat(Config->Dexterity, FrameRate);
+		const float Elias = SecondsToOverheat(Config->Skill, FrameRate);
+
+		AddInfo(FString::Printf(TEXT("At %.0f fps: Marcus %.1f s, Nolan %.1f s, Elias %.1f s"), FrameRate, Marcus, Nolan, Elias));
+
+		TestTrue(TEXT("It overheats with everybody"), Marcus > 0.0f && Nolan > 0.0f && Elias > 0.0f);
+		TestTrue(TEXT("The skilled one takes about twice as long"), Elias > Marcus * 1.8f && Elias < Marcus * 2.2f && Elias > Nolan * 1.8f);
+	}
+
+	return true;
+}
+
 #endif

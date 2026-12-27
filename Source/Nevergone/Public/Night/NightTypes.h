@@ -202,7 +202,9 @@ struct NEVERGONE_API FNightProfileSpec
 
 	UPROPERTY(EditAnywhere) float TurretSpreadScale = 1.0f;
 
-	UPROPERTY(EditAnywhere) float TurretHeatScale = 1.0f;
+	// Share of the fixed gun's climb towards overheating under fire: at half,
+	// it takes twice as long to get there.
+	UPROPERTY(EditAnywhere) float TurretHeatClimb = 1.0f;
 };
 
 USTRUCT(BlueprintType)

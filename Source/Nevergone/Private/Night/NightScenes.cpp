@@ -193,7 +193,7 @@ namespace
 		const FVector GunFront = Gun + Ahead * 210.0f + Right * 150.0f + FVector(0.0f, 0.0f, 55.0f);
 		const FVector GunBack = Gun - Ahead * 190.0f + Right * 170.0f + FVector(0.0f, 0.0f, 45.0f);
 
-		// Marcus: the one with the skill for it never gets it hot.
+		// Marcus: he gets it hot the soonest.
 		auto TakeGun = [Stage, GunPost, Gun, Ahead]()
 		{
 			ANightTurret* Fixed = Stage.Post(GunPost).Turret;
