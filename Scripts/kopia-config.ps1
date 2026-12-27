@@ -4,6 +4,15 @@ $RepoPath = 'G:\KopiaRepo-Nevergone'
 $LogFile = Join-Path $env:PUBLIC 'kopia-snapshot.log'
 $TaskName = 'Nevergone Kopia Snapshot'
 
+# Folders recorded by every run, as separate Kopia sources in the same repository.
+# Asset Production holds the source art and sits next to the project folder.
+$ProjectPath = Split-Path -Parent $PSScriptRoot
+$AssetPath = Join-Path (Split-Path -Parent $ProjectPath) 'Asset Production'
+$SnapshotSources = @(
+    @{ Path = $ProjectPath; Ignore = @() }
+    @{ Path = $AssetPath; Ignore = @('*.blend1', '*.blend2') }   # Blender backup files
+)
+
 # The drive letter alone proves nothing: another USB device can take G:.
 # A filesystem Kopia repository holds a kopia.repository blob in its root; the filesystem
 # backend stores it with a shard extension (kopia.repository.f), hence the wildcard.

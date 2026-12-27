@@ -1,4 +1,5 @@
-# Snapshot of the whole project folder into the Kopia repository on the external disk.
+# Snapshot of the project folder and the Asset Production folder (see kopia-config.ps1) into the
+# Kopia repository on the external disk. The run succeeds only if every folder is recorded.
 # Run by the scheduled task "Nevergone Kopia Snapshot" (weekly trigger and disk-arrival
 # trigger, elevated, so Kopia uses VSS). Start it with Scripts/kopia-snapshot-manual.ps1.
 # Exits 0 without error (and logs "skipped") when the repository is not reachable.
@@ -25,7 +26,6 @@ try {
         exit 0
     }
 
-    $Project = Split-Path -Parent $PSScriptRoot
     $Kopia = Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\Kopia.KopiaCLI_*" -Recurse -Filter kopia.exe |
         Select-Object -First 1 -ExpandProperty FullName
     if (-not $Kopia) {
@@ -35,10 +35,40 @@ try {
 
     # Kopia writes progress to stderr; do not let PowerShell turn that into errors.
     $ErrorActionPreference = 'Continue'
-    $Output = @(& $Kopia snapshot create $Project 2>&1)
-    $Code = $LASTEXITCODE
-    $Output | Select-Object -Last 4 | ForEach-Object { Write-Log "kopia: $_" }
-    $Vss = if ($Output -match 'creating volume shadow copy') { 'used' } else { 'NOT used' }
+    $Code = 0
+    $Vss = 'used'
+    foreach ($Source in $SnapshotSources) {
+        # One folder failing must not stop the others. Failure lines start with "failed:" because
+        # "error:" is a terminal line for the manual script.
+        $Name = Split-Path -Leaf $Source.Path
+        if (-not (Test-Path -LiteralPath $Source.Path -PathType Container)) {
+            Write-Log "failed: $Name (folder not found: $($Source.Path))"
+            $Code = 1
+            continue
+        }
+        if ($Source.Ignore.Count -gt 0) {
+            # Stored as the folder's policy in the repository; adding an existing rule is a no-op.
+            $IgnoreArgs = $Source.Ignore | ForEach-Object { "--add-ignore=$_" }
+            $Output = @(& $Kopia policy set $Source.Path $IgnoreArgs 2>&1)
+            if ($LASTEXITCODE -ne 0) {
+                $Output | Select-Object -Last 4 | ForEach-Object { Write-Log "kopia[$Name]: $_" }
+                Write-Log "failed: $Name (could not set the ignore rules)"
+                $Code = 1
+                continue
+            }
+        }
+        $Output = @(& $Kopia snapshot create $Source.Path 2>&1)
+        $SourceCode = $LASTEXITCODE
+        $Output | Select-Object -Last 4 | ForEach-Object { Write-Log "kopia[$Name]: $_" }
+        if (-not ($Output -match 'creating volume shadow copy')) { $Vss = 'NOT used' }
+        if ($SourceCode -ne 0) {
+            Write-Log "failed: $Name (kopia exit code $SourceCode)"
+            $Code = 1
+        }
+        else {
+            Write-Log "recorded: $Name"
+        }
+    }
     Write-Log "vss: $Vss"
     Write-Log "finished with exit code $Code"
     exit $Code
