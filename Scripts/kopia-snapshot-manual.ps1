@@ -13,7 +13,12 @@ if (-not (Test-KopiaRepo)) {
 
 # With IgnoreNew, starting a task that is already running does nothing, and the log would
 # belong to the other run (boot or disk-arrival trigger). Refuse instead of misreporting.
-if ((Get-ScheduledTask -TaskName $TaskName).State -eq 'Running') {
+$Task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+if (-not $Task) {
+    Write-Output "FAILED: scheduled task '$TaskName' not found, or not visible to this user. Register it: run Scripts/kopia-register-task.ps1 from an elevated PowerShell."
+    exit 1
+}
+if ($Task.State -eq 'Running') {
     Write-Output "FAILED: task '$TaskName' is already running (disk-arrival or scheduled run). Wait for it and run again."
     exit 1
 }
