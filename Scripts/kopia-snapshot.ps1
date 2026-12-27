@@ -48,7 +48,8 @@ try {
         }
         # Policy per user@host:path in the repository, so it is set on every run: a new Windows user
         # or a moved folder would otherwise silently lose VSS. Setting it again is a no-op.
-        $PolicyArgs = @('--enable-volume-shadow-copy=when-available')
+        # Compression is off by default in Kopia; it only applies to data uploaded from now on.
+        $PolicyArgs = @('--enable-volume-shadow-copy=when-available', '--compression=zstd')
         $PolicyArgs += $Source.Ignore | ForEach-Object { "--add-ignore=$_" }
         $Output = @(& $Kopia policy set $Source.Path $PolicyArgs 2>&1)
         if ($LASTEXITCODE -ne 0) {

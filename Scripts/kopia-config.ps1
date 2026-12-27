@@ -8,8 +8,14 @@ $TaskName = 'Nevergone Kopia Snapshot'
 # Asset Production holds the source art and sits next to the project folder.
 $ProjectPath = Split-Path -Parent $PSScriptRoot
 $AssetPath = Join-Path (Split-Path -Parent $ProjectPath) 'Asset Production'
+# What the engine regenerates is left out at the project root and in each plugin only:
+# a folder with the same name inside Content/ or Source/ is still recorded.
+$ProjectIgnore = @('/.vs/')
+foreach ($Folder in 'Binaries', 'Intermediate', 'DerivedDataCache', 'Saved') {
+    $ProjectIgnore += "/$Folder/", "/Plugins/*/$Folder/"
+}
 $SnapshotSources = @(
-    @{ Path = $ProjectPath; Ignore = @('/.vs/') }
+    @{ Path = $ProjectPath; Ignore = $ProjectIgnore }
     @{ Path = $AssetPath; Ignore = @('*.blend1', '*.blend2') }   # Blender backup files
 )
 
