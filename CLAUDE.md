@@ -128,8 +128,8 @@ Lembre das tarefas manuais dele sem esperar que pergunte:
 ## Limites
 
 - Não editar `Content/`, `Binaries/`, `Intermediate/`, `DerivedDataCache/` e `Saved/` (em `Saved/`, só ler logs; exceção: `Saved/Automation/`, onde os scripts escrevem os relatórios de teste e o `build.log`). `Config/*.ini` só com pedido explícito.
-- `Content/Night/` é a exceção em `Content/`: pode ser criado e alterado, **só por script** (`Scripts/night/`, que precisam recriar tudo do zero). O resto de `Content/` continua proibido: assets existentes podem ser usados e duplicados para `Content/Night/`, nunca alterados nem salvos por cima. `Content/Night/` fica fora do Git, como o resto de `Content/`.
-- **Apagar sem pedir**, sempre dentro da pasta do projeto e quando a tarefa precisar: arquivos já commitados no Git, `Content/Night/`, `Binaries/`, `Intermediate/` e `DerivedDataCache/`.
+- `Content/Night/` e `Content/Cycle/` são as exceções em `Content/`: podem ser criados e alterados, **só por script** (`Scripts/night/` e `Scripts/cycle/`, que precisam recriar tudo do zero). O resto de `Content/` continua proibido: assets existentes podem ser usados e duplicados para essas duas pastas, nunca alterados nem salvos por cima. As duas ficam fora do Git, como o resto de `Content/`.
+- **Apagar sem pedir**, sempre dentro da pasta do projeto e quando a tarefa precisar: arquivos já commitados no Git, `Content/Night/`, `Content/Cycle/`, `Binaries/`, `Intermediate/` e `DerivedDataCache/`.
 - **Apagar só pedindo antes**: o resto de `Content/`, `Saved/`, os demais arquivos fora do Git ou com mudanças sem commit e tudo o que está fora da pasta do projeto, inclusive `Asset Production`.
 - Push comum é livre; reescrever histórico, forçar push ou apagar `main` (local ou remota), só com Briefing que peça e confirmação do Cristopher. Apagar a branch da tarefa depois do merge é parte do fluxo.
 - Não abrir a janela do editor nem cookar o jogo. `UnrealEditor-Cmd.exe` pode rodar Python (pelo `run-py.sh`).
