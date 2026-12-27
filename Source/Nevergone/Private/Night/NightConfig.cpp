@@ -16,20 +16,6 @@
 
 namespace
 {
-	FNightWave Wave(int32 Common, int32 Brute, int32 Leaper, float Interval, float Lull, int32 Sides)
-	{
-		FNightWave Out;
-
-		Out.Common = Common;
-		Out.Brute = Brute;
-		Out.Leaper = Leaper;
-		Out.SpawnInterval = Interval;
-		Out.LullSeconds = Lull;
-		Out.Sides = Sides;
-
-		return Out;
-	}
-
 	template <typename T>
 	T* FindOrWarn(const TMap<FName, TObjectPtr<T>>& Map, FName Name, const TCHAR* What)
 	{
@@ -55,18 +41,6 @@ namespace
 
 UNightConfig::UNightConfig()
 {
-	Waves =
-	{
-		Wave(9, 0, 0, 2.4f, 24.0f, 1),
-		Wave(13, 0, 1, 1.6f, 27.0f, 1),
-		Wave(15, 1, 2, 1.4f, 30.0f, 2),
-		Wave(17, 1, 3, 1.1f, 33.0f, 2),
-		Wave(18, 2, 3, 0.9f, 36.0f, 3),
-		Wave(19, 4, 4, 0.7f, 30.0f, 4),
-		// The last ones, one here and one there, already in the light.
-		Wave(8, 0, 0, 7.0f, 0.0f, 4),
-	};
-
 	Common.Health = 130.0f;
 
 	Brute.Health = 1000.0f;
@@ -175,18 +149,6 @@ const FNightProfileSpec& UNightConfig::GetProfile(ENightProfile Profile) const
 		case ENightProfile::Skill: return Skill;
 		default: return Strength;
 	}
-}
-
-int32 UNightConfig::GetZombieTotal() const
-{
-	int32 Total = 0;
-
-	for (const FNightWave& Each : Waves)
-	{
-		Total += Each.Total();
-	}
-
-	return Total;
 }
 
 const TSoftObjectPtr<UNightConfig>& UNightConfig::DefaultAsset()

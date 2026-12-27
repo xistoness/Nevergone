@@ -6,11 +6,12 @@ Uma linha por escolha, a mais nova em cima. "Config" é `Content/Night/Data/DA_N
 
 | Escolha | Por quê | Onde mudar |
 |---|---|---|
+| A primeira noite tem 48 zumbis em 4 ondas, sem Demolidor; cada noite soma 18 zumbis, mais Demolidores e Saltadores e meio lado atacado a mais | Uma novidade por vez; as noites 1, 3 e 5 duram o que o Briefing pede | Config, `Growth` |
+| Cadência igual em qualquer taxa de quadros, sem compensar o dano: a arma fixa superaquece em 7,8 s com Marcus e Nolan e em 15,5 s com Elias | A cadência configurada passa a ser a real | Config, `ShotsPerSecond`, `TurretHeatPerShot` |
 | O depósito fica de frente para o sul (portão) | O painel dos pés de cabra tem 160 cm e esconde o estoque de quem olha por trás | `Scripts/night/build_map.py` |
 | Quem está encostado na parede de dentro, no caminho da folha da porta, é empurrado para o cômodo (250 cm/s); zumbis não | A folha não pode prender ninguém | `ANightDoor::ClearTheWay` |
 | Com o Elias, o cano sobe metade do que sobe com o Marcus sob fogo contínuo (16 s contra 8 s a 9 tiros/s) | Ele superaquece como todos, só mais tarde | Config, `TurretHeatClimb` |
 | O limite de tempo de `Scripts/test.sh` foi de 600 para 1200 s | A suíte cresceu com os testes da noite | `Scripts/common.sh` |
-| 120 zumbis em 7 ondas; calmarias de 24 a 36 s | O bot vencia em 7 min; assim vence em cerca de 9 | Config, `Waves` |
 | As duas armadilhas ficam coladas nas barricadas do portão sul e da doca | No meio do pátio, quase ninguém pisava nelas | `Scripts/night/build_map.py` |
 | Comum aguenta 4 tiros de pistola no corpo ou 1 na cabeça | Mira passa a valer mais do que cadência | Config, `Common`, `Pistol` |
 | Demolidor sem barricada para quebrar anda de posto em posto e derruba o que for reerguido | Ele ignora gente, então parava encostado em alguém | `ANightZombie::Roam` |

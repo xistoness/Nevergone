@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Runs one accelerated night: no rendering, fixed time step, JSON at the end.
 # Sourced by night-check.sh. Usage: run_night <scenario> <seed> [map] [extra...]
+# NIGHT_NAME names its files (<scenario>-<seed>).
 
 source "$(dirname "${BASH_SOURCE[0]}")/../common.sh"
 NIGHT_DIR="$PROJECT_DIR/Saved/Automation/Night"
 
 run_night() {
   local scenario="$1" seed="$2" map="${3:-/Game/Night/Maps/L_Night}"
-  local json="$NIGHT_DIR/$scenario-$seed.json" log="$NIGHT_DIR/$scenario-$seed.log"
+  local name="${NIGHT_NAME:-$scenario-$seed}"
+  local json="$NIGHT_DIR/$name.json" log="$NIGHT_DIR/$name.log"
   shift $(( $# > 3 ? 3 : $# ))
   mkdir -p "$NIGHT_DIR"
   rm -f "$json" "$log"

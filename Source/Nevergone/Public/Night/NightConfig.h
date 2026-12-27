@@ -33,11 +33,9 @@ public:
 
 	const FNightProfileSpec& GetProfile(ENightProfile Profile) const;
 
-	int32 GetZombieTotal() const;
-
 	// --- Horde ---
 
-	UPROPERTY(EditAnywhere, Category = "Horde") TArray<FNightWave> Waves;
+	UPROPERTY(EditAnywhere, Category = "Horde") FNightGrowth Growth;
 
 	UPROPERTY(EditAnywhere, Category = "Horde") int32 MaxAlive = 25;
 

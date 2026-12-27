@@ -79,30 +79,53 @@ bool FNightWaveRulesTest::RunTest(const FString& Parameters)
 {
 	const UNightConfig* Config = GetDefault<UNightConfig>();
 
-	int32 Total = 0;
-	int32 Peak = 0;
-	int32 PeakAt = 0;
-
 	FRandomStream Random(3);
 
-	for (int32 Index = 0; Index < Config->Waves.Num(); ++Index)
+	int32 Before = 0;
+
+	for (int32 Night = 1; Night <= 8; ++Night)
 	{
-		const FNightWave& Wave = Config->Waves[Index];
+		const TArray<FNightWave> Waves = NightRules::PlanNight(Config->Growth, Night);
 
-		TestEqual(TEXT("A wave has all its zombies"), NightRules::BuildWave(Wave, Random).Num(), Wave.Total());
+		const FString Which = FString::Printf(TEXT("Night %d: "), Night);
 
-		Total += Wave.Total();
+		int32 Total = 0;
+		int32 Brutes = 0;
+		int32 Leapers = 0;
+		int32 Peak = 0;
+		int32 PeakAt = 0;
+		int32 Sides = 0;
 
-		if (Wave.Total() > Peak)
+		for (int32 Index = 0; Index < Waves.Num(); ++Index)
 		{
-			Peak = Wave.Total();
-			PeakAt = Index;
-		}
-	}
+			const FNightWave& Wave = Waves[Index];
 
-	TestTrue(TEXT("Between 90 and 120 zombies"), Total >= 90 && Total <= 120);
-	TestTrue(TEXT("It grows before it thins out"), PeakAt > Config->Waves.Num() / 2);
-	TestTrue(TEXT("The last ones are few"), Config->Waves.Last().Total() < Peak / 2);
+			TestEqual(Which + TEXT("a wave has all its zombies"), NightRules::BuildWave(Wave, Random).Num(), Wave.Total());
+			TestTrue(Which + TEXT("no wave is empty"), Wave.Total() > 0 && Wave.Common >= 0 && Wave.Brute >= 0 && Wave.Leaper >= 0);
+
+			Total += Wave.Total();
+			Brutes += Wave.Brute;
+			Leapers += Wave.Leaper;
+			Sides = FMath::Max(Sides, Wave.Sides);
+
+			if (Wave.Total() > Peak)
+			{
+				Peak = Wave.Total();
+				PeakAt = Index;
+			}
+		}
+
+		AddInfo(FString::Printf(TEXT("%s%d zombies in %d waves, %d brutes, %d leapers, %d sides"), *Which, Total, Waves.Num(), Brutes, Leapers, Sides));
+
+		TestTrue(Which + TEXT("more than the one before"), Total > Before);
+		TestTrue(Which + TEXT("it grows before it thins out"), PeakAt == Waves.Num() - 2);
+		TestTrue(Which + TEXT("the last ones are few"), Waves.Last().Total() < Peak / 2);
+		TestTrue(Which + TEXT("never more than four sides"), Sides >= 1 && Sides <= 4);
+		TestFalse(Which + TEXT("not every kind on the first"), Night == 1 && Brutes > 0 && Leapers > 0);
+		TestTrue(Which + TEXT("every kind from the second on"), Night == 1 || (Brutes > 0 && Leapers > 0));
+
+		Before = Total;
+	}
 
 	TestEqual(TEXT("Dark at the start"), NightRules::DawnAlpha(0.0f), 0.0f);
 	TestEqual(TEXT("Day at the end"), NightRules::DawnAlpha(1.0f), 1.0f);

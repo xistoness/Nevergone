@@ -143,6 +143,79 @@ int32 NightRules::ShellBoxes(int32 Shells)
 	return FMath::DivideAndRoundUp(FMath::Max(0, Shells), 5);
 }
 
+TArray<FNightWave> NightRules::PlanNight(const FNightGrowth& Growth, int32 Night)
+{
+	const float Past = FMath::Max(0, Night - 1);
+
+	const int32 Count = FMath::Max(2, FMath::RoundToInt(Growth.Waves + Growth.WavesANight * Past));
+	const int32 Total = FMath::Max(Count, FMath::RoundToInt(Growth.Zombies + Growth.ZombiesANight * Past));
+
+	const int32 Brutes = FMath::RoundToInt(Total * FMath::Min(Growth.MostShare, Growth.BruteShare + Growth.BruteShareANight * Past));
+	const int32 Leapers = FMath::RoundToInt(Total * FMath::Min(Growth.MostShare, Growth.LeaperShare + Growth.LeaperShareANight * Past));
+
+	const int32 Sides = FMath::Clamp(FMath::FloorToInt(Growth.Sides + Growth.SidesANight * Past), 1, 4);
+
+	const float Worst = FMath::Max(Growth.LeastInterval, Growth.WorstInterval + Growth.WorstIntervalANight * Past);
+
+	TArray<FNightWave> Waves;
+
+	Waves.SetNum(Count);
+
+	// It grows until the one before the last, and thins out there.
+	const int32 Peak = Count - 2;
+
+	// Shares Amount among the waves by weight, none lost to rounding.
+	auto Share = [&](int32 Amount, TFunctionRef<float(int32)> Weight, int32 FNightWave::* Field)
+	{
+		float Whole = 0.0f;
+
+		for (int32 Index = 0; Index <= Peak; ++Index)
+		{
+			Whole += Weight(Index);
+		}
+
+		float Sum = 0.0f;
+
+		int32 Given = 0;
+
+		for (int32 Index = 0; Index <= Peak; ++Index)
+		{
+			Sum += Weight(Index);
+
+			const int32 UpTo = FMath::RoundToInt(Amount * Sum / Whole);
+
+			Waves[Index].*Field = UpTo - Given;
+
+			Given = UpTo;
+		}
+	};
+
+	const int32 Last = FMath::Max(1, FMath::RoundToInt(Total * Growth.LastShare));
+
+	// The special ones are held back for the later waves.
+	Share(Total - Last - Brutes - Leapers, [&](int32 Index) { return 1.0f + float(Index) / FMath::Max(1, Peak); }, &FNightWave::Common);
+	Share(Brutes, [&](int32 Index) { return FMath::Square(float(Index)) + (Peak == 0 ? 1.0f : 0.0f); }, &FNightWave::Brute);
+	Share(Leapers, [&](int32 Index) { return float(Index) + (Peak == 0 ? 1.0f : 0.0f); }, &FNightWave::Leaper);
+
+	for (int32 Index = 0; Index <= Peak; ++Index)
+	{
+		const float Alpha = Peak > 0 ? float(Index) / Peak : 1.0f;
+
+		Waves[Index].SpawnInterval = FMath::Lerp(Growth.Interval, Worst, Alpha);
+		Waves[Index].LullSeconds = FMath::Lerp(Growth.Lull, Growth.WorstLull, Alpha);
+		Waves[Index].Sides = FMath::RoundToInt(FMath::Lerp(1.0f, float(Sides), Alpha));
+	}
+
+	Waves[Count - 1].Common = Last;
+	Waves[Count - 1].Brute = 0;
+	Waves[Count - 1].Leaper = 0;
+	Waves[Count - 1].SpawnInterval = Growth.LastInterval;
+	Waves[Count - 1].LullSeconds = 0.0f;
+	Waves[Count - 1].Sides = Sides;
+
+	return Waves;
+}
+
 TArray<ENightZombieType> NightRules::BuildWave(const FNightWave& Wave, FRandomStream& Random)
 {
 	TArray<ENightZombieType> Out;

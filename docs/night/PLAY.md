@@ -1,8 +1,8 @@
 # Como jogar a noite
 
-Dois cliques em `jogar-noite.bat`, na raiz do projeto. Abre em janela, sem o editor. Na primeira vez pode demorar enquanto o Unreal prepara os materiais.
+Dois cliques em `jogar-noite.bat`, na raiz do projeto. Ele pergunta qual noite (1 a 5; Enter é a primeira). Abre em janela, sem o editor. Na primeira vez pode demorar enquanto o Unreal prepara os materiais.
 
-**Objetivo:** matar todos os zumbis com pelo menos uma pessoa viva. A noite dura uns 9 minutos. Não há contador: o céu clareia conforme eles morrem.
+**Objetivo:** matar todos os zumbis com pelo menos uma pessoa viva. A noite 1 dura uns 5 minutos, a 3 uns 8 e a 5 uns 11. Não há contador: o céu clareia conforme eles morrem.
 
 ## Controles
 
@@ -53,6 +53,6 @@ Quem você não controla defende o próprio posto sozinho. São cinco postos par
 
 ## Para mexer nos números
 
-Quase tudo está em `Content/Night/Data/DA_Night`: ondas, vida, dano, depósito, tempo do agarrão, aliados. Rodar `Scripts/night/build_assets.py` recria esse arquivo e apaga mudanças feitas à mão; o que for para ficar vai em `NightConfig.h/.cpp`.
+Quase tudo está em `Content/Night/Data/DA_Night`: como as noites crescem (`Growth`), vida, dano, depósito, tempo do agarrão, aliados. Rodar `Scripts/night/build_assets.py` recria esse arquivo e apaga mudanças feitas à mão; o que for para ficar vai em `NightConfig.h/.cpp`.
 
-Para conferir depois de mexer: `bash Scripts/night-check.sh`, uns 4 minutos.
+Para conferir depois de mexer: `bash Scripts/night-check.sh`, uns 6 minutos.

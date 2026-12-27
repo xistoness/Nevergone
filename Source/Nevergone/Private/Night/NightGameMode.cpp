@@ -80,6 +80,7 @@ void ANightGameMode::InitGame(const FString& MapName, const FString& Options, FS
 	Report = FNightReport();
 	Report.Scenario = CommandLine.Scenario;
 	Report.Seed = Seed;
+	Report.Night = FMath::Max(1, CommandLine.Night);
 
 	Config = ConfigAsset.LoadSynchronous();
 
@@ -91,6 +92,8 @@ void ANightGameMode::InitGame(const FString& MapName, const FString& Options, FS
 	}
 
 	bAlliesActive = CommandLine.Scenario != TEXT("NoFire");
+
+	Waves = NightRules::PlanNight(Config->Growth, Report.Night);
 }
 
 void ANightGameMode::StartPlay()
@@ -101,8 +104,15 @@ void ANightGameMode::StartPlay()
 
 	SpawnSurvivors();
 
-	Report.WavesTotal = Config->Waves.Num();
-	Report.ZombiesTotal = Config->GetZombieTotal();
+	Report.WavesTotal = Waves.Num();
+	Report.ZombiesTotal = 0;
+
+	for (const FNightWave& Wave : Waves)
+	{
+		Report.ZombiesTotal += Wave.Total();
+	}
+
+	UE_LOG(LogNevergone, Log, TEXT("[NightGameMode] Night %d: %d zombies in %d waves"), Report.Night, Report.ZombiesTotal, Report.WavesTotal);
 
 	WaveTimer = Config->FirstWaveDelay;
 
@@ -349,7 +359,7 @@ void ANightGameMode::UpdateWaves(float DeltaSeconds)
 
 	if (bLull)
 	{
-		if (WaveTimer <= 0.0f && Config->Waves.IsValidIndex(WaveIndex + 1))
+		if (WaveTimer <= 0.0f && Waves.IsValidIndex(WaveIndex + 1))
 		{
 			BeginWave();
 		}
@@ -357,7 +367,7 @@ void ANightGameMode::UpdateWaves(float DeltaSeconds)
 		return;
 	}
 
-	const FNightWave& Wave = Config->Waves[WaveIndex];
+	const FNightWave& Wave = Waves[WaveIndex];
 
 	if (!Queue.IsEmpty())
 	{
@@ -375,7 +385,7 @@ void ANightGameMode::UpdateWaves(float DeltaSeconds)
 
 	SinceQueueEmpty += DeltaSeconds;
 
-	if (Config->Waves.IsValidIndex(WaveIndex + 1)
+	if (Waves.IsValidIndex(WaveIndex + 1)
 		&& (GetAlive() <= Config->StragglersForLull || SinceQueueEmpty > Config->WavePatience))
 	{
 		bLull = true;
@@ -396,7 +406,7 @@ void ANightGameMode::BeginWave()
 
 	Report.WavesStarted = WaveIndex + 1;
 
-	const FNightWave& Wave = Config->Waves[WaveIndex];
+	const FNightWave& Wave = Waves[WaveIndex];
 
 	Queue = NightRules::BuildWave(Wave, Random);
 
@@ -419,7 +429,7 @@ void ANightGameMode::BeginWave()
 	}
 
 	UE_LOG(LogNevergone, Log, TEXT("[NightGameMode] Wave %d of %d: %d zombies from %d sides, at %.0f s"),
-		WaveIndex + 1, Config->Waves.Num(), Queue.Num(), WaveSides.Num(), Report.Seconds);
+		WaveIndex + 1, Waves.Num(), Queue.Num(), WaveSides.Num(), Report.Seconds);
 
 	// The howl comes from where they do.
 	for (const ANightArrival* Arrival : Arrivals)

@@ -87,6 +87,9 @@ public:
 
 	int32 GetWave() const { return WaveIndex; }
 
+	// Which night in the city this is, from 1 on.
+	int32 GetNight() const { return Report.Night; }
+
 	float GetDawn() const;
 
 	// No waves come by themselves: a test puts in what it needs.
@@ -221,6 +224,9 @@ private:
 	TArray<ENightZombieType> Queue;
 
 	TArray<int32> WaveSides;
+
+	// All of tonight's.
+	TArray<FNightWave> Waves;
 
 	int32 WaveIndex = INDEX_NONE;
 

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Plays whole nights by itself, as fast as the CPU goes, and judges them.
 #
-#   Bot     5 seeds: plays with a person's limits. Wins 3 to 5 of them, and a
-#           win takes 8 to 15 minutes of game.
-#   NoFire  3 seeds: nobody shoots. Every one is a defeat.
-#   Idle    3 seeds: the player's hands are off, the allies fight. Lasts longer
-#           than NoFire does.
+#   Bot     plays with a person's limits. 4 seeds of nights 1, 3 and 5, each
+#           with its own share of wins and its own length (judge.py).
+#   NoFire  nobody shoots, night 3. Every one is a defeat.
+#   Idle    the player's hands are off, the allies fight, night 3. Lasts
+#           longer than NoFire does.
 #   All of them: no Error or ensure in the log, no zombie idle for more than
 #   30 s without being moved, and the night always ends.
 #
@@ -21,9 +21,12 @@ rm -rf "$NIGHT_DIR"; mkdir -p "$NIGHT_DIR"
 
 require_exe "$EDITOR_CMD" || { echo "NIGHT CHECK: FAIL (no engine)"; exit 1; }
 
-for night in "Bot 1" "Bot 2" "Bot 3" "Bot 4" "Bot 5" "NoFire 1" "NoFire 2" "NoFire 3" "Idle 1" "Idle 2" "Idle 3"; do
+# <scenario> <night> <seed>, the long ones first.
+for each in "Bot 5 1" "Bot 5 2" "Bot 5 3" "Bot 5 4" "Bot 3 1" "Bot 3 2" "Bot 3 3" "Bot 3 4" "Idle 3 1" "Idle 3 2" "Idle 3 3" \
+  "Bot 1 1" "Bot 1 2" "Bot 1 3" "Bot 1 4" "NoFire 3 1" "NoFire 3 2"; do
   while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do wait -n; done
-  run_night $night &
+  set -- $each
+  NIGHT_NAME="$1-N$2-$3" run_night "$1" "$3" "" -NightNumber="$2" &
 done
 wait
 

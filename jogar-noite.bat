@@ -9,4 +9,6 @@ if not exist "%EDITOR%" (
   pause
   exit /b 1
 )
-start "" "%EDITOR%" "%~dp0Nevergone.uproject" /Game/Night/Maps/L_Night -game -windowed -ResX=1600 -ResY=900 -nosplash -culture=en %*
+set "NIGHT=1"
+set /p "NIGHT=Which night, 1 to 5? [1] "
+start "" "%EDITOR%" "%~dp0Nevergone.uproject" /Game/Night/Maps/L_Night -game -windowed -ResX=1600 -ResY=900 -nosplash -culture=en -NightNumber=%NIGHT% %*

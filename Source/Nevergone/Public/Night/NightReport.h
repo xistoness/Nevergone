@@ -31,6 +31,8 @@ struct NEVERGONE_API FNightReport
 
 	UPROPERTY() int32 Seed = 0;
 
+	UPROPERTY() int32 Night = 1;
+
 	UPROPERTY() ENightOutcome Outcome = ENightOutcome::None;
 
 	// Game time the night lasted.

@@ -228,3 +228,56 @@ struct NEVERGONE_API FNightWave
 
 	int32 Total() const { return Common + Brute + Leaper; }
 };
+
+// How the nights grow the longer a group stays in the same city. What says
+// "a night" is added once for each one after the first.
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FNightGrowth
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere) float Waves = 4.0f;
+
+	UPROPERTY(EditAnywhere) float WavesANight = 0.75f;
+
+	UPROPERTY(EditAnywhere) float Zombies = 48.0f;
+
+	UPROPERTY(EditAnywhere) float ZombiesANight = 18.0f;
+
+	// Share of the zombies that are of each special kind. The first night has
+	// no brutes: people meet one new thing at a time.
+	UPROPERTY(EditAnywhere) float BruteShare = 0.0f;
+
+	UPROPERTY(EditAnywhere) float BruteShareANight = 0.0167f;
+
+	UPROPERTY(EditAnywhere) float LeaperShare = 0.04f;
+
+	UPROPERTY(EditAnywhere) float LeaperShareANight = 0.017f;
+
+	// No kind of special zombie is ever more than this.
+	UPROPERTY(EditAnywhere) float MostShare = 0.2f;
+
+	// Sides attacked at once at the worst of the night.
+	UPROPERTY(EditAnywhere) float Sides = 2.0f;
+
+	UPROPERTY(EditAnywhere) float SidesANight = 0.5f;
+
+	// Between two zombies: when the night begins, and at its worst.
+	UPROPERTY(EditAnywhere, meta = (Units = "s")) float Interval = 2.4f;
+
+	UPROPERTY(EditAnywhere, meta = (Units = "s")) float WorstInterval = 1.5f;
+
+	UPROPERTY(EditAnywhere, meta = (Units = "s")) float WorstIntervalANight = -0.2f;
+
+	UPROPERTY(EditAnywhere, meta = (Units = "s")) float LeastInterval = 0.5f;
+
+	// The lull after the first wave, and after the worst one.
+	UPROPERTY(EditAnywhere, meta = (Units = "s")) float Lull = 20.0f;
+
+	UPROPERTY(EditAnywhere, meta = (Units = "s")) float WorstLull = 30.0f;
+
+	// The last ones come one here and one there, already in the light.
+	UPROPERTY(EditAnywhere) float LastShare = 0.07f;
+
+	UPROPERTY(EditAnywhere, meta = (Units = "s")) float LastInterval = 6.0f;
+};

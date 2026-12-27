@@ -10,6 +10,7 @@
 // What the scripts ask of a night run, read once from the command line:
 //   -NightScenario=Fake|Bot|NoFire|Idle|Allies   who plays (empty: a person)
 //   -NightSeed=N                                 seed of every roll
+//   -NightNumber=N                               which night in the city (1)
 //   -NightReport=<file.json>                     write the result and quit
 //   -NightShots=<folder>                         photograph the level and quit
 //   -NightShotSet=<name>                         which list of photographs
@@ -19,6 +20,9 @@ struct NEVERGONE_API FNightCommandLine
 	FString Scenario;
 
 	int32 Seed = 0;
+
+	// Which night in the city, from 1 on.
+	int32 Night = 1;
 
 	FString ReportPath;
 

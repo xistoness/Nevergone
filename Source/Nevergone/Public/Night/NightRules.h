@@ -102,6 +102,10 @@ namespace NightRules
 	// Boxes of shells on the depot's bench: one for every five, or what is left of five.
 	NEVERGONE_API int32 ShellBoxes(int32 Shells);
 
+	// The waves of the Nth night in a city, from 1 on. Every night is longer
+	// than the one before, with more kinds and more sides at once.
+	NEVERGONE_API TArray<FNightWave> PlanNight(const FNightGrowth& Growth, int32 Night);
+
 	// The order of types of one wave: the special ones spread through it,
 	// never the first to arrive.
 	NEVERGONE_API TArray<ENightZombieType> BuildWave(const FNightWave& Wave, FRandomStream& Random);

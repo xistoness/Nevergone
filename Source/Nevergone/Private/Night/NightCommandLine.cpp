@@ -13,6 +13,7 @@ FNightCommandLine FNightCommandLine::Read()
 
 	FParse::Value(Line, TEXT("NightScenario="), Out.Scenario);
 	FParse::Value(Line, TEXT("NightSeed="), Out.Seed);
+	FParse::Value(Line, TEXT("NightNumber="), Out.Night);
 	FParse::Value(Line, TEXT("NightReport="), Out.ReportPath);
 	FParse::Value(Line, TEXT("NightShots="), Out.ShotFolder);
 	FParse::Value(Line, TEXT("NightShotSet="), Out.ShotSet);
