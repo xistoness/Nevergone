@@ -115,7 +115,8 @@ private:
 
 	void UpdateFight(float DeltaTime);
 
-	ANightZombie* PickTarget() const;
+	// What matters most to it now; with bInSight, among what it can hit.
+	ANightZombie* PickTarget(bool bInSight) const;
 
 	bool CanHit(const ANightZombie& Zombie) const;
 
@@ -151,6 +152,9 @@ private:
 	TWeakObjectPtr<ANightPost> SpotOf;
 
 	float OrderTime = 0.0f;
+
+	// How long the last walk has had nowhere to go through.
+	float NoPath = 0.0f;
 
 	// Since the boards of its post fell.
 	float SinceLost = 0.0f;

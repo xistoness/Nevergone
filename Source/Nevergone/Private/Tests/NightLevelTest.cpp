@@ -805,6 +805,47 @@ bool FNightOrderEndsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightOrderOwnPostTest, "Nevergone.Night.Order.AtItsOwnPost", NightLevelFlags)
+
+bool FNightOrderOwnPostTest::RunTest(const FString& Parameters)
+{
+	TSharedRef<FNightStage> Stage = FNightStage::Open(*this);
+
+	TSharedRef<TArray<ENightOrderEnd>> Ends = MakeShared<TArray<ENightOrderEnd>>();
+
+	const auto Gunner = [Stage]() -> UNightSurvivorComponent&
+	{
+		return Stage->Person(Stage->Person(1).Post->Turret ? 1 : 2);
+	};
+
+	Stage->Until(TEXT("the gunner is at the gun"), 5.0, [Gunner]() { return Gunner().GetMounted() != nullptr; });
+
+	Stage->Do([this, Stage, Ends, Gunner]()
+	{
+		Stage->Mode().OnOrderEnded.AddLambda([Ends](UNightSurvivorComponent*, const FNightOrderTarget&, ENightOrderEnd End) { Ends->Add(End); });
+
+		ANightBarrier* Boards = Gunner().Post->Barrier;
+
+		Boards->TakeHit(20.0f, nullptr);
+
+		TestTrue(TEXT("The gunner takes it"),
+			NightOrders::Give(Stage->Mode(), { ENightOrder::Repair, Boards, Boards->GetActorLocation() }, &Stage->Person(0)) == &Gunner());
+	});
+
+	Stage->Until(TEXT("the gunner lets go of the gun and mends the boards"), 20.0, [Ends]() { return Ends->Num() == 1 && Ends->Last() == ENightOrderEnd::Done; });
+
+	Stage->Do([Stage, Gunner]()
+	{
+		ANightPost& Post = *Gunner().Post;
+
+		NightOrders::Give(Stage->Mode(), { ENightOrder::Move, &Post, Post.GetSignPoint() }, &Stage->Person(0));
+	});
+
+	Stage->Until(TEXT("already there is done at once"), 3.0, [Ends]() { return Ends->Num() == 2 && Ends->Last() == ENightOrderEnd::Done; });
+
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightOrderMoveTest, "Nevergone.Night.Order.MovePost", NightLevelFlags)
 
 bool FNightOrderMoveTest::RunTest(const FString& Parameters)

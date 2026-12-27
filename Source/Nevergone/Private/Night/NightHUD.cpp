@@ -335,11 +335,11 @@ void ANightHUD::DrawPrompt()
 	}
 }
 
-void ANightHUD::Line(float X, float Y, float ToX, float ToY, float Thickness, const FLinearColor& Colour)
+void ANightHUD::Line(float X, float Y, float ToX, float ToY, float Weight, const FLinearColor& Colour)
 {
 	FCanvasLineItem Item(FVector2D(X * Unit, Y * Unit), FVector2D(ToX * Unit, ToY * Unit));
 
-	Item.LineThickness = Thickness * Unit;
+	Item.LineThickness = Weight * Unit;
 	Item.BlendMode = SE_BLEND_Translucent;
 
 	Item.SetColor(Colour);

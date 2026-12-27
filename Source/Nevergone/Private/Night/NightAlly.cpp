@@ -179,6 +179,7 @@ void UNightAllyComponent::TakeOrder(const FNightOrderTarget& InTarget)
 
 	Order = InTarget;
 	OrderTime = 0.0f;
+	NoPath = 0.0f;
 
 	Mover.Reset();
 
@@ -191,6 +192,12 @@ void UNightAllyComponent::TakeOrder(const FNightOrderTarget& InTarget)
 		{
 			if (Other != Person && Other->IsAlive() && Other->Post == Post)
 			{
+				// It was on its way there too: that is over.
+				if (UNightAllyComponent* Brain = Of(Other); Brain && Brain->Order.Kind == ENightOrder::Move)
+				{
+					Brain->EndOrder(ENightOrderEnd::Cancelled);
+				}
+
 				Other->Post = Person->Post;
 			}
 		}
@@ -276,6 +283,12 @@ bool UNightAllyComponent::WalkTo(const FVector& Goal, float Within, bool bHurry)
 	if (Mover.UpdatePath(*Body, Goal, UNightNavFilter_Survivor::StaticClass()))
 	{
 		Direction = Mover.Steer(*Body);
+
+		NoPath = 0.0f;
+	}
+	else
+	{
+		NoPath += GetWorld()->GetDeltaSeconds();
 	}
 
 	if (Direction.IsNearlyZero() && Distance < 250.0f)
@@ -383,8 +396,8 @@ void UNightAllyComponent::UpdatePost(float DeltaTime)
 
 	ANightTurret* Turret = Person->Post->Turret;
 
-	// Behind the gun there is one place to be.
-	if (!Turret)
+	// Behind the gun there is one place to be, while it has something to fire.
+	if (!Turret || Turret->GetBelt() <= 0)
 	{
 		UpdateSpot(DeltaTime);
 
@@ -393,11 +406,11 @@ void UNightAllyComponent::UpdatePost(float DeltaTime)
 		return;
 	}
 
-	if (WalkTo(Turret->GetGunnerPoint(), 55.0f) && !Person->GetMounted() && Turret->GetBelt() > 0 && Person->Post->IsStanding())
+	if (WalkTo(Turret->GetGunnerPoint(), 55.0f) && !Person->GetMounted() && Person->Post->IsStanding())
 	{
 		Person->Interact();
 	}
-	else if (Person->GetMounted() && (Turret->GetBelt() <= 0 || !Person->Post->IsStanding()))
+	else if (Person->GetMounted() && !Person->Post->IsStanding())
 	{
 		Person->Dismount();
 	}
@@ -421,7 +434,8 @@ bool UNightAllyComponent::IsInDanger() const
 		// Boards between the two are enough, but not for who jumps.
 		const bool bLeaper = Zombie->GetType() == ENightZombieType::Leaper;
 
-		if (Distance < Config->AllyDodgeRange * (bLeaper ? 1.5f : 1.0f) && (bLeaper || GetMode()->IsExposed(*Person)))
+		if (Distance < Config->AllyDodgeRange * (bLeaper ? 1.5f : 1.0f)
+			&& ((bLeaper && Zombie->GetState() == ENightZombieState::Leaping) || GetMode()->IsExposed(*Person)))
 		{
 			return true;
 		}
@@ -509,7 +523,8 @@ void UNightAllyComponent::UpdateSpot(float DeltaTime)
 
 	const FNightProfileSpec& Spec = Person->GetProfileSpec();
 
-	const ANightZombie* Threat = Target.Get();
+	// Seen from here or not: not seeing it is the best reason to move.
+	const ANightZombie* Threat = PickTarget(false);
 
 	if (!bDanger && (!Threat || SpotTime < Spec.SpotSeconds))
 	{
@@ -540,6 +555,9 @@ void UNightAllyComponent::UpdateSpot(float DeltaTime)
 	}
 
 	Options.StableSort([](const TPair<float, FVector>& A, const TPair<float, FVector>& B) { return A.Key > B.Key; });
+
+	// Each one tried is a path looked for.
+	Options.SetNum(FMath::Min(Options.Num(), 4));
 
 	for (const TPair<float, FVector>& Option : Options)
 	{
@@ -611,8 +629,9 @@ bool UNightAllyComponent::UpdateOrder(float DeltaTime)
 
 	AActor* Actor = Order.Actor.Get();
 
-	// Nobody hammers on or walks to a lever for ever. A zombie that is gone is dead.
-	if (!Actor || OrderTime > 45.0f)
+	// Nobody hammers on, walks to a lever for ever or stands there with no way
+	// to go. A zombie that is gone is dead.
+	if (!Actor || OrderTime > 45.0f || NoPath > 2.5f)
 	{
 		EndOrder(!Actor && Order.Kind == ENightOrder::Focus ? ENightOrderEnd::Done : ENightOrderEnd::Impossible);
 
@@ -654,6 +673,8 @@ bool UNightAllyComponent::UpdateOrder(float DeltaTime)
 			{
 				SetSprint(false);
 
+				// The hands come off the gun: its own boards are in reach from it.
+				Person->Dismount();
 				Person->SetRepairing(true);
 			}
 
@@ -661,11 +682,16 @@ bool UNightAllyComponent::UpdateOrder(float DeltaTime)
 		}
 
 		case ENightOrder::Move:
-			if (Person->Post && FVector::Dist2D(Person->GetFeet(), Person->Post->GetStandPoint()) < 90.0f)
+			if (Person->Post != Actor)
+			{
+				// Lost on the way: it fell back to another one.
+				EndOrder(ENightOrderEnd::Impossible);
+			}
+			else if (Person->Post->Contains(Person->GetFeet()))
 			{
 				EndOrder(ENightOrderEnd::Done);
 			}
-			else if (!Person->Post || OrderTime > 20.0f)
+			else if (OrderTime > 20.0f)
 			{
 				EndOrder(ENightOrderEnd::Impossible);
 			}
@@ -712,7 +738,7 @@ bool UNightAllyComponent::CanHit(const ANightZombie& Zombie) const
 	return GetMode()->HasLineOfFire(Eye, Zombie.GetChestLocation()) || GetMode()->HasLineOfFire(Eye, Zombie.GetHeadLocation());
 }
 
-ANightZombie* UNightAllyComponent::PickTarget() const
+ANightZombie* UNightAllyComponent::PickTarget(bool bInSight) const
 {
 	const ANightGameMode* Mode = GetMode();
 
@@ -757,7 +783,7 @@ ANightZombie* UNightAllyComponent::PickTarget() const
 			Score -= 2500.0f;
 		}
 
-		if (Score < BestScore && CanHit(*Zombie))
+		if (Score < BestScore && (!bInSight || CanHit(*Zombie)))
 		{
 			Best = Zombie;
 			BestScore = Score;
@@ -787,7 +813,7 @@ void UNightAllyComponent::UpdateFight(float DeltaTime)
 	{
 		ThinkIn = 0.3f;
 
-		ANightZombie* Picked = PickTarget();
+		ANightZombie* Picked = PickTarget(true);
 
 		if (Picked != Target.Get())
 		{
