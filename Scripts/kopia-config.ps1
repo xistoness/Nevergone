@@ -9,7 +9,7 @@ $TaskName = 'Nevergone Kopia Snapshot'
 $ProjectPath = Split-Path -Parent $PSScriptRoot
 $AssetPath = Join-Path (Split-Path -Parent $ProjectPath) 'Asset Production'
 $SnapshotSources = @(
-    @{ Path = $ProjectPath; Ignore = @() }
+    @{ Path = $ProjectPath; Ignore = @('/.vs/') }
     @{ Path = $AssetPath; Ignore = @('*.blend1', '*.blend2') }   # Blender backup files
 )
 

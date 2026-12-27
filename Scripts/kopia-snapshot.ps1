@@ -46,16 +46,16 @@ try {
             $Code = 1
             continue
         }
-        if ($Source.Ignore.Count -gt 0) {
-            # Stored as the folder's policy in the repository; adding an existing rule is a no-op.
-            $IgnoreArgs = $Source.Ignore | ForEach-Object { "--add-ignore=$_" }
-            $Output = @(& $Kopia policy set $Source.Path $IgnoreArgs 2>&1)
-            if ($LASTEXITCODE -ne 0) {
-                $Output | Select-Object -Last 4 | ForEach-Object { Write-Log "kopia[$Name]: $_" }
-                Write-Log "failed: $Name (could not set the ignore rules)"
-                $Code = 1
-                continue
-            }
+        # Policy per user@host:path in the repository, so it is set on every run: a new Windows user
+        # or a moved folder would otherwise silently lose VSS. Setting it again is a no-op.
+        $PolicyArgs = @('--enable-volume-shadow-copy=when-available')
+        $PolicyArgs += $Source.Ignore | ForEach-Object { "--add-ignore=$_" }
+        $Output = @(& $Kopia policy set $Source.Path $PolicyArgs 2>&1)
+        if ($LASTEXITCODE -ne 0) {
+            $Output | Select-Object -Last 4 | ForEach-Object { Write-Log "kopia[$Name]: $_" }
+            Write-Log "failed: $Name (could not set the snapshot policy)"
+            $Code = 1
+            continue
         }
         $Output = @(& $Kopia snapshot create $Source.Path 2>&1)
         $SourceCode = $LASTEXITCODE
