@@ -27,7 +27,7 @@ ASSETS = [
     dict(folder='Items/Weapons/Crowbar', textures='Crowbar', meshes=['Crowbar']),
     dict(folder='Environment/Lights', textures='Lights',
          meshes=['Flood_Arm', 'Flood_Head', 'Flood_Lens', 'PostLamp', 'PostLamp_Tubes', 'Pendant', 'Pendant_Bulb'],
-         glow={'Flood_Lens': ((1.0, .55, .22), 0.4),       # the floods: build_map.py
+         glow={'Flood_Lens': ((1.0, .905, .807), 0.4),       # the floods, a neutral white: build_map.py
                'PostLamp_Tubes': ((1.0, .42, .10), 0.6),    # the posts: ANightPost
                'Pendant_Bulb': ((1.0, .39, .08), 0.8)}),    # the ceiling: build_map.py
 ]

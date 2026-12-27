@@ -107,6 +107,8 @@ for x, y in ((0, -480), (0, 480)):
         channels = unreal.LightingChannels(); channels.set_editor_property('channel0', False); channels.set_editor_property('channel1', True)
         c.set_editor_property('lighting_channels', channels)
 
+# Neutral white, apart from the moon's blue and the shelter's orange. By name: in order, unreal.Color takes blue first.
+FLOOD_WHITE = unreal.Color(r=255, g=244, b=232, a=255)
 # No inverse square: whoever stood under it came out white and the fence stayed dark.
 def flood(foot, yaw, pitch, power=1.5, cone=46, radius=3600):
     # foot: the arm's, on the roof. The head sits on its socket (23, 0, 80), and the light in front of the lens.
@@ -118,7 +120,7 @@ def flood(foot, yaw, pitch, power=1.5, cone=46, radius=3600):
     a = spawn(unreal.SpotLight, loc, rot(yaw, pitch), folder='Lights'); c = a.get_component_by_class(unreal.SpotLightComponent)
     c.set_editor_property('intensity_units', unreal.LightUnits.UNITLESS); c.set_editor_property('use_inverse_squared_falloff', False); c.set_editor_property('light_falloff_exponent', 1.5)
     c.set_mobility(unreal.ComponentMobility.MOVABLE); c.set_editor_property('intensity', power); c.set_editor_property('attenuation_radius', radius)
-    c.set_editor_property('outer_cone_angle', cone); c.set_editor_property('inner_cone_angle', cone * .4); c.set_editor_property('light_color', unreal.Color(170, 215, 255, 255)); c.set_editor_property('cast_shadows', False)
+    c.set_editor_property('outer_cone_angle', cone); c.set_editor_property('inner_cone_angle', cone * .4); c.set_editor_property('light_color', FLOOD_WHITE); c.set_editor_property('cast_shadows', False)
 # One flood over each side, 12 cm in from the roof's edge, lighting out past the fence.
 ROOF, ANNEX_ROOF, IN = HIGH + 14, 274, 40 - 12
 flood((S - IN, 0, ROOF), 180, -17); flood((N + IN, 350, ROOF), 0, -17); flood((0, EA + IN, ROOF), 90, -17); flood((0, W - IN, ROOF), -90, -17); flood((AX + IN, -650, ANNEX_ROOF), 0, -12, 1.1)
