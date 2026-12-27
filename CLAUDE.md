@@ -91,7 +91,7 @@ Preenchidos na sessão de calibração com a forma exata que funcionou no shell:
 - Jogar a noite: `jogar-noite.bat` na raiz (controles em `docs/night/PLAY.md`).
 - Snapshot manual (Kopia, pasta do projeto inteira e a pasta irmã `Asset Production`, sem `*.blend1`/`*.blend2`, para o repositório no disco externo `G:`; só conta como gravado se as duas forem): `powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/kopia-snapshot-manual.ps1`. Inicia a tarefa agendada `Nevergone Kopia Snapshot` (elevada, com VSS), espera o fim e imprime `SNAPSHOT RECORDED` (exit 0), `SKIPPED` (exit 2, repositório inacessível) ou `FAILED` (exit 1). Se pulou por falta do HD, siga em frente: não pare nem peça o HD. A tarefa também roda sozinha quando o HD é conectado e aos domingos às 12:00; log em `C:\Users\Public\kopia-snapshot.log`. Registrar a tarefa de novo exige PowerShell de administrador: `powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/kopia-register-task.ps1`.
 
-Nenhum snapshot do Kopia é obrigatório para concluir tarefa, nem antes de reescrever histórico ou de mexer em campos de data assets, até o Cristopher avisar (por ora o que se mexe são assets free de loja que serão descartados, e os saves também). O Code não roda o snapshot manual por conta própria; o script e o snapshot ao conectar o HD continuam como estão.
+Nenhum snapshot do Kopia é obrigatório para concluir tarefa, nem antes de reescrever histórico ou de mexer em campos de data assets, até o Cristopher avisar (por ora o que se mexe são assets free de loja que serão descartados, e os saves também). Exceção: antes de cada fatia de remoção da limpeza do código herdado, o snapshot é obrigatório. O Code não roda o snapshot manual por conta própria; o script e o snapshot ao conectar o HD continuam como estão.
 
 Rode-os da raiz do projeto, nessa forma exata (é a que está no allow). Os testes rodam em `UnrealEditor-Cmd.exe -game -nullrhi`, sem janela; exit code ≠ 0 em falha. Log completo em `Saved/Automation/<Tests|Smoke>/run.log`. Não use `-nosound`: sem dispositivo de áudio, a música loga `Error`.
 
@@ -128,7 +128,9 @@ Lembre das tarefas manuais dele sem esperar que pergunte:
 
 - Não editar `Content/`, `Binaries/`, `Intermediate/`, `DerivedDataCache/` e `Saved/` (em `Saved/`, só ler logs; exceção: `Saved/Automation/`, onde os scripts escrevem os relatórios de teste e o `build.log`). `Config/*.ini` só com pedido explícito.
 - `Content/Night/` é a exceção em `Content/`: pode ser criado e alterado, **só por script** (`Scripts/night/`, que precisam recriar tudo do zero). O resto de `Content/` continua proibido: assets existentes podem ser usados e duplicados para `Content/Night/`, nunca alterados nem salvos por cima. `Content/Night/` fica fora do Git, como o resto de `Content/`.
-- Não apagar arquivos sem pedir. Push comum é livre; reescrever histórico, forçar push ou apagar `main` (local ou remota), só com Briefing que peça e confirmação do Cristopher. Apagar a branch da tarefa depois do merge é parte do fluxo.
+- **Apagar sem pedir**, sempre dentro da pasta do projeto e quando a tarefa precisar: arquivos já commitados no Git, `Content/Night/`, `Binaries/`, `Intermediate/` e `DerivedDataCache/`.
+- **Apagar só pedindo antes**: o resto de `Content/`, `Saved/`, arquivos fora do Git ou com mudanças sem commit e tudo o que está fora da pasta do projeto, inclusive `Asset Production`.
+- Push comum é livre; reescrever histórico, forçar push ou apagar `main` (local ou remota), só com Briefing que peça e confirmação do Cristopher. Apagar a branch da tarefa depois do merge é parte do fluxo.
 - Não abrir a janela do editor nem cookar o jogo. `UnrealEditor-Cmd.exe` pode rodar Python (pelo `run-py.sh`).
 - O editor do UE fica sempre em inglês (`Language=en` e `Locale=en` no `EditorSettings.ini` global); nenhuma tarefa muda o idioma do editor. No PIE, um `PreferredCulture` diferente de `en` troca o idioma do editor.
 
