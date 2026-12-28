@@ -5,12 +5,8 @@
 
 #include "Tests/SmokeSaveSlot.h"
 
-#include "Actors/Door.h"
-#include "Components/BoxComponent.h"
-#include "Components/MeshComponent.h"
 #include "Components/PrimitiveComponent.h"
-#include "Components/WidgetComponent.h"
-#include "EngineTools/CollisionChannels.h"
+#include "EngineTools/ExcursionContentRules.h"
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
 #include "NavigationSystem.h"
@@ -87,11 +83,9 @@ namespace NevergoneSmokeLevel01
 	};
 
 	// Only what the player sees muffles noise (and blocks a capture, which
-	// shares the channel). Characters, alive or dead, never do. On any other
-	// actor only a mesh may block the noise occlusion channel; the door's
-	// box is the one declared exception, standing for the closed leaf.
-	// Catches a Blueprint or an instance with custom collision on a trigger,
-	// a volume or a widget.
+	// shares the channel): ExcursionContentRules, the same rule the editor's
+	// validators apply to the assets. Here it also meets what only exists
+	// while the level runs.
 	class FCheckNoiseOcclusionCommand : public IAutomationLatentCommand
 	{
 	public:
@@ -119,51 +113,20 @@ namespace NevergoneSmokeLevel01
 			{
 				const AActor* Actor = *It;
 
-				const bool bIsCharacter = Actor->IsA<ACharacter>();
-
-				if (bIsCharacter)
+				if (Actor->IsA<ACharacter>())
 				{
 					++CharactersChecked;
 				}
 
-				const ADoor* Door = Cast<ADoor>(Actor);
-
 				TInlineComponentArray<UPrimitiveComponent*> Primitives(Actor);
 
-				for (UPrimitiveComponent* Primitive : Primitives)
+				for (const UPrimitiveComponent* Primitive : Primitives)
 				{
-					if (!Primitive->IsQueryCollisionEnabled() ||
-						Primitive->GetCollisionResponseToChannel(NevergoneCollision::NoiseOcclusion) != ECR_Block)
+					const FString Fault = ExcursionContentRules::ExplainNoiseOcclusion(*Actor, *Primitive);
+
+					if (!Fault.IsEmpty())
 					{
-						continue;
-					}
-
-					// Without collision geometry there is nothing for a trace
-					// to hit: a screen-space widget, a debug draw component.
-					if (!Primitive->GetBodySetup())
-					{
-						continue;
-					}
-
-					if (bIsCharacter)
-					{
-						Test->AddError(FString::Printf(TEXT("%s.%s (profile %s) blocks NoiseOcclusion: characters must not muffle noise"),
-							*GetNameSafe(Actor), *GetNameSafe(Primitive), *Primitive->GetCollisionProfileName().ToString()));
-
-						continue;
-					}
-
-					// A widget component is a mesh component to the engine,
-					// but nothing the player sees as solid.
-					const bool bIsMesh = Primitive->IsA<UMeshComponent>() && !Primitive->IsA<UWidgetComponent>();
-
-					const bool bIsDoorBox = Door && Primitive == Door->GetCollisionBox();
-
-					if (!bIsMesh && !bIsDoorBox)
-					{
-						Test->AddError(FString::Printf(TEXT("%s.%s (%s, profile %s) blocks NoiseOcclusion: only meshes may muffle noise"),
-							*GetNameSafe(Actor), *GetNameSafe(Primitive), *GetNameSafe(Primitive->GetClass()),
-							*Primitive->GetCollisionProfileName().ToString()));
+						Test->AddError(FString::Printf(TEXT("%s: %s"), *GetNameSafe(Actor), *Fault));
 					}
 				}
 			}

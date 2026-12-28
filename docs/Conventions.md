@@ -5,7 +5,7 @@ Carregado pelo Claude Code em toda sessão. Muda só quando um Briefing pedir.
 ## Estrutura
 
 - Unreal Engine 5.7, C++ nativo + GAS. Nada de lógica em Blueprint: Blueprints só guardam assets e valores.
-- Módulo único `Nevergone`, com `Public/` e `Private/` espelhados.
+- Dois módulos, com `Public/` e `Private/` espelhados: `Nevergone`, com todo o jogo, e `NevergoneEditor`, só com o que existe para o editor (validadores de conteúdo, commandlets). O jogo nunca depende do `NevergoneEditor`.
 - Includes escritos a partir da raiz do módulo (`#include "ActorComponents/X.h"`), nunca `Public/...`.
 
 ## Estilo

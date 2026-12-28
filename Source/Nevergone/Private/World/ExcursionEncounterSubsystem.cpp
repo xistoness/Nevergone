@@ -559,9 +559,18 @@ void UExcursionEncounterSubsystem::BecomeCorpse(ACharacter* Character, UAnimMont
 
 	if (!Mesh->GetPhysicsAsset())
 	{
+		// The animated pose alone would stand the body back up.
+		const bool bHeld = HoldDeathPose(Mesh, DeathMontage);
+
+		if (!bHeld)
+		{
+			Mesh->SetVisibility(false);
+		}
+
 		UE_LOG(LogNevergone, Warning,
-			TEXT("[ExcursionEncounterSubsystem] %s has no physics asset; the body keeps its animated pose instead of falling"),
-			*GetNameSafe(Character));
+			TEXT("[ExcursionEncounterSubsystem] mesh %s of %s has no physics asset to fall with; body %s"),
+			*GetNameSafe(Mesh->GetSkeletalMeshAsset()), *GetNameSafe(Character),
+			bHeld ? TEXT("held in the last frame of its death montage") : TEXT("hidden, with no death pose to hold"));
 
 		return;
 	}

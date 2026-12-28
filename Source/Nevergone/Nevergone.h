@@ -6,7 +6,7 @@
 #include "NativeGameplayTags.h"
 
 /** Main log category used across the project */
-DECLARE_LOG_CATEGORY_EXTERN(LogNevergone, Log, All);
+NEVERGONE_API DECLARE_LOG_CATEGORY_EXTERN(LogNevergone, Log, All);
 
 // ---------------------------------------------------------------------------
 // Native Gameplay Tags

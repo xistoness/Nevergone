@@ -168,7 +168,8 @@ private:
 
 	// Stops the body and hands it to physics as a ragdoll, watched by
 	// WatchRagdolls until it settles. DeathMontage is what the body played
-	// as it died; null when it died without one.
+	// as it died; null when it died without one. A mesh with no physics asset
+	// cannot fall: it is held in its death pose, or hidden without one.
 	void BecomeCorpse(ACharacter* Character, UAnimMontage* DeathMontage);
 
 	// A ragdoll whose physics asset blows up produces NaN transforms, and
