@@ -218,11 +218,46 @@ void ANightPlayerController::OnMove(const FInputActionValue& Value)
 
 void ANightPlayerController::OnLook(const FInputActionValue& Value)
 {
-	const FVector2D Axis = Value.Get<FVector2D>();
+	Look.Read(*this);
+}
 
-	const float Scale = LookSensitivity * (Controlled && Controlled->IsAiming() ? AimSensitivity : 1.0f);
+void ANightPlayerController::PostProcessInput(const float DeltaTime, const bool bGamePaused)
+{
+	Super::PostProcessInput(DeltaTime, bGamePaused);
 
-	Input_Look(Axis.X * Scale, Axis.Y * Scale);
+	if (bGamePaused || IsLookInputIgnored())
+	{
+		Look.Clear();
+
+		return;
+	}
+
+	const FVector2D Wanted = Look.Take(DeltaTime, Controlled && Controlled->IsAiming());
+
+	if (!Wanted.IsZero())
+	{
+		Input_Look(Wanted.X, Wanted.Y);
+	}
+
+	if (const ANightGameMode* Mode = GetMode())
+	{
+		const UNightConfig* Config = Mode->GetConfig();
+
+		FVector2D Kick = Recoil.Take(DeltaTime, Config->RecoilRise, Config->RecoilReturn);
+
+		// Looking almost straight up there is less room for it, and as much less
+		// to come back.
+		const double Room = FMath::Max(0.0, 80.0 - FRotator::NormalizeAxis(GetControlRotation().Pitch + RotationInput.Pitch));
+
+		if (Kick.Y > Room)
+		{
+			Recoil.Forgive(FVector2D(0.0, Kick.Y - Room));
+
+			Kick.Y = Room;
+		}
+
+		Turn(Kick);
+	}
 }
 
 void ANightPlayerController::Input_Move(float Right, float Forward)
@@ -257,8 +292,16 @@ void ANightPlayerController::Input_Look(float Yaw, float Pitch)
 		return;
 	}
 
-	AddYawInput(Yaw);
-	AddPitchInput(Pitch);
+	Recoil.Correct(FVector2D(Yaw, Pitch));
+
+	Turn(FVector2D(Yaw, Pitch));
+}
+
+void ANightPlayerController::Turn(const FVector2D& Degrees)
+{
+	// Not through AddYawInput: the project scales that by the engine's old 2.5.
+	RotationInput.Yaw += Degrees.X;
+	RotationInput.Pitch += Degrees.Y;
 }
 
 void ANightPlayerController::Input_Sprint(bool bHeld)
@@ -522,6 +565,9 @@ void ANightPlayerController::TakeControl(UNightSurvivorComponent* Person, bool b
 	Possess(Body);
 
 	SetControlRotation(View);
+
+	Look.Clear();
+	Recoil.Clear();
 
 	Person->ReleaseCommands();
 

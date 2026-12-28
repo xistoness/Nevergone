@@ -105,12 +105,19 @@ namespace NevergoneCampaignMenu
 				Test->TestEqual(TEXT("On the new campaign"), Menu->GetCursor(), 1);
 				bToggle = Settings->IsCrouchToggle();
 
-				// The settings, by the way: how to crouch is the fifth row.
-				return Next({ Hands.Down, Hands.Use, Hands.Down, Hands.Down, Hands.Down, Hands.Down, Hands.Right });
+				MouseBefore = Settings->GetLookSensitivity(ELookSensitivity::Mouse);
+				Settings->SetLookSensitivity(ELookSensitivity::Mouse, 1.0f);
+
+				// The settings, by the way: the mouse is the fifth row, and how to
+				// crouch the eighth.
+				return Next({ Hands.Down, Hands.Use, Hands.Down, Hands.Down, Hands.Down, Hands.Down, Hands.Right,
+					Hands.Down, Hands.Down, Hands.Down, Hands.Right });
 
 			case 1:
 				Test->TestTrue(TEXT("The settings"), Screen == ECycleScreen::Settings);
 				Test->TestTrue(TEXT("Crouching changed"), Settings->IsCrouchToggle() != bToggle);
+				Test->TestEqual(TEXT("A faster mouse"), Settings->GetLookSensitivity(ELookSensitivity::Mouse), 1.1f, 0.01f);
+				Settings->SetLookSensitivity(ELookSensitivity::Mouse, MouseBefore);
 				return Next({ Hands.Right, Hands.Back });
 
 			case 2:
@@ -238,6 +245,7 @@ namespace NevergoneCampaignMenu
 
 		int32 Step = 0;
 		bool bToggle = false;
+		float MouseBefore = 1.0f;
 		bool bDown = false;
 		double NextAt = 0.0;
 		double Start = FPlatformTime::Seconds();

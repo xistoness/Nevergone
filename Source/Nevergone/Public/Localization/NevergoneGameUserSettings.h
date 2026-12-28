@@ -7,6 +7,17 @@
 #include "GameFramework/GameUserSettings.h"
 #include "NevergoneGameUserSettings.generated.h"
 
+// What the player can set about looking around.
+UENUM(BlueprintType)
+enum class ELookSensitivity : uint8
+{
+	Mouse,
+	Gamepad,
+
+	// Multiplies the other two while aiming.
+	Aim,
+};
+
 /**
  * UNevergoneGameUserSettings
  *
@@ -119,4 +130,31 @@ public:
 	/** Updates the crouch mode and writes GameUserSettings.ini to disk. */
 	UFUNCTION(BlueprintCallable, Category = "Nevergone|Settings|Gameplay")
 	void SetCrouchToggle(bool bNewToggleCrouch);
+
+	// -----------------------------------------------------------------------
+	// Look preferences
+	//
+	// Multipliers over the turn rates of ULookSettings, the same in the night,
+	// the shelter and the excursion. Read every frame, so a change applies at
+	// once.
+	// -----------------------------------------------------------------------
+
+	static constexpr float MinLookSensitivity = 0.1f;
+	static constexpr float MaxLookSensitivity = 3.0f;
+
+	UPROPERTY(Config)
+	float MouseSensitivity = 1.0f;
+
+	UPROPERTY(Config)
+	float GamepadSensitivity = 1.0f;
+
+	UPROPERTY(Config)
+	float AimSensitivity = 0.6f;
+
+	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "Nevergone|Settings|Look")
+	float GetLookSensitivity(ELookSensitivity Which) const;
+
+	/** Updates one of them, within the limits, and writes GameUserSettings.ini to disk. */
+	UFUNCTION(BlueprintCallable, Category = "Nevergone|Settings|Look")
+	void SetLookSensitivity(ELookSensitivity Which, float NewSensitivity);
 };

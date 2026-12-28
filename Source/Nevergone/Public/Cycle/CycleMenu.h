@@ -330,6 +330,8 @@ private:
 
 	void AddVolume(const FText& Label, uint8 Category);
 
+	void AddSensitivity(const FText& Label, uint8 Which);
+
 	void HandleDialogueNode(const struct FDialogueNode& Node);
 	void HandleDialogueEnded();
 

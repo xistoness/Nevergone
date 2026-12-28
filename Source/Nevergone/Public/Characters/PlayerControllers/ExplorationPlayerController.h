@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Characters/PlayerControllers/LookInput.h"
 #include "InputActionValue.h"
 #include "NevergonePlayerController.h"
 #include "Types/ExcursionTypes.h"
@@ -249,8 +250,10 @@ protected:
     /** The possessed pawn's exploration component, whatever the input mode. */
     UExplorationModeComponent* GetExplorationMode() const;
 
-    UPROPERTY(EditAnywhere, Category = "Input|Look")
-    float MouseSensitivity = 0.75f;
+    // Turns the view by what the mouse and the stick gave this frame.
+    virtual void PostProcessInput(const float DeltaTime, const bool bGamePaused) override;
+
+    FLookInput Look;
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Input")
     EExplorationInputMode CurrentInputMode = EExplorationInputMode::Gameplay;

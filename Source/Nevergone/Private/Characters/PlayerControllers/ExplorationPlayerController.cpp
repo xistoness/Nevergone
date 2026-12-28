@@ -390,20 +390,31 @@ void AExplorationPlayerController::HandlePauseClosed()
 
 void AExplorationPlayerController::OnLook(const FInputActionValue& Value)
 {
-    if (CurrentInputMode != EExplorationInputMode::Gameplay) { return; }
+    Look.Read(*this);
+}
+
+void AExplorationPlayerController::PostProcessInput(const float DeltaTime, const bool bGamePaused)
+{
+    Super::PostProcessInput(DeltaTime, bGamePaused);
+
+    const ACharacterBase* Survivor = Cast<ACharacterBase>(GetPawn());
+    const UExcursionCoverComponent* Cover = Survivor ? Survivor->GetCoverComponent() : nullptr;
 
     // Hiding in cover, the player sees what the cover lets him see.
-    if (const ACharacterBase* Survivor = Cast<ACharacterBase>(GetPawn()))
+    if (bGamePaused || IsLookInputIgnored() || CurrentInputMode != EExplorationInputMode::Gameplay || (Cover && Cover->IsLookLocked()))
     {
-        const UExcursionCoverComponent* Cover = Survivor->GetCoverComponent();
-
-        if (Cover && Cover->IsLookLocked()) { return; }
+        Look.Clear();
+        return;
     }
 
-    const FVector2D LookAxis = Value.Get<FVector2D>();
+    const UExcursionThrowComponent* Throw = Survivor ? Survivor->FindComponentByClass<UExcursionThrowComponent>() : nullptr;
+    const UExcursionCommandComponent* Command = Survivor ? Survivor->FindComponentByClass<UExcursionCommandComponent>() : nullptr;
 
-    AddYawInput(LookAxis.X * MouseSensitivity);
-    AddPitchInput(LookAxis.Y * MouseSensitivity);
+    const FVector2D Turn = Look.Take(DeltaTime, (Throw && Throw->IsAiming()) || (Command && Command->IsAiming()));
+
+    // Not through AddYawInput: the project scales that by the engine's old 2.5.
+    RotationInput.Yaw += Turn.X;
+    RotationInput.Pitch += Turn.Y;
 }
 
 IExplorationInputReceiver* AExplorationPlayerController::GetInputReceiver() const

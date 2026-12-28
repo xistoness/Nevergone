@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Characters/PlayerControllers/LookInput.h"
 #include "GameFramework/PlayerController.h"
 #include "Night/NightAlly.h"
 #include "NightPlayerController.generated.h"
@@ -42,11 +43,17 @@ public:
 
 	virtual void PlayerTick(float DeltaTime) override;
 
+	virtual void PostProcessInput(const float DeltaTime, const bool bGamePaused) override;
+
 	// --- Input ---
 
 	void Input_Move(float Right, float Forward);
 
+	// In degrees, to the right and up.
 	void Input_Look(float Yaw, float Pitch);
+
+	// A shot threw the view, in degrees. It comes back by itself.
+	void KickView(float Yaw, float Pitch) { Recoil.Kick(FVector2D(Yaw, Pitch)); }
 
 	void Input_Sprint(bool bHeld);
 
@@ -135,11 +142,11 @@ private:
 
 	UExplorationModeComponent* GetExploration() const;
 
-	// Same as the excursion's controller.
-	UPROPERTY(EditDefaultsOnly, Category = "Night") float LookSensitivity = 0.75f;
+	void Turn(const FVector2D& Degrees);
 
-	// Share of the sensitivity left while aiming.
-	UPROPERTY(EditDefaultsOnly, Category = "Night") float AimSensitivity = 0.6f;
+	FLookInput Look;
+
+	FLookRecoil Recoil;
 
 	UPROPERTY(Transient) TObjectPtr<UInputMappingContext> NightContext;
 	UPROPERTY(Transient) TObjectPtr<UInputMappingContext> PauseContext;

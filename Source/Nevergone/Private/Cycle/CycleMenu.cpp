@@ -571,6 +571,32 @@ void UCycleMenu::AddVolume(const FText& Label, uint8 Category)
 	};
 }
 
+void UCycleMenu::AddSensitivity(const FText& Label, uint8 Which)
+{
+	UNevergoneGameUserSettings* Settings = UNevergoneGameUserSettings::GetNevergoneGameUserSettings();
+
+	if (!Settings)
+	{
+		return;
+	}
+
+	const ELookSensitivity Kind = static_cast<ELookSensitivity>(Which);
+
+	const int32 Tenths = FMath::RoundToInt32(Settings->GetLookSensitivity(Kind) * 10.0f);
+
+	FNumberFormattingOptions Format;
+	Format.SetMinimumFractionalDigits(1);
+	Format.SetMaximumFractionalDigits(1);
+
+	FCycleRow& Row = Add(Label);
+	Row.Value = FText::AsNumber(Tenths / 10.0f, &Format);
+	Row.Turn = [this, Settings, Kind, Tenths](int32 Right)
+	{
+		Settings->SetLookSensitivity(Kind, (Tenths + Right) / 10.0f);
+		Tried(true);
+	};
+}
+
 void UCycleMenu::WriteSettings()
 {
 	Title = LOCTEXT("Settings", "Settings");
@@ -579,6 +605,10 @@ void UCycleMenu::WriteSettings()
 	AddVolume(LOCTEXT("VolumeMusic", "Music"), static_cast<uint8>(ENevergoneAudioCategory::Music));
 	AddVolume(LOCTEXT("VolumeEffects", "Effects"), static_cast<uint8>(ENevergoneAudioCategory::SFX));
 	AddVolume(LOCTEXT("VolumeInterface", "Interface"), static_cast<uint8>(ENevergoneAudioCategory::UI));
+
+	AddSensitivity(LOCTEXT("SensitivityMouse", "Mouse sensitivity"), static_cast<uint8>(ELookSensitivity::Mouse));
+	AddSensitivity(LOCTEXT("SensitivityGamepad", "Controller sensitivity"), static_cast<uint8>(ELookSensitivity::Gamepad));
+	AddSensitivity(LOCTEXT("SensitivityAim", "While aiming"), static_cast<uint8>(ELookSensitivity::Aim));
 
 	if (UNevergoneGameUserSettings* Settings = UNevergoneGameUserSettings::GetNevergoneGameUserSettings())
 	{

@@ -73,8 +73,8 @@ void FCycleScreens::Draw(FInterfacePen& Pen, const UCycleMenu& Menu)
 
 	case ECycleScreen::Settings:
 		Menu.IsInGame() ? Shade() : Pen.Backdrop(TEXT("Menu"));
-		Pen.Text(Menu.GetTitle(), 240.0f, 150.0f, 130.0f, Style.Chalk);
-		DrawList(Pen, Menu, 252.0f, 420.0f, 86.0f, 66.0f, 660.0f);
+		Pen.Text(Menu.GetTitle(), 240.0f, 110.0f, 130.0f, Style.Chalk);
+		DrawList(Pen, Menu, 252.0f, 340.0f, 68.0f, 56.0f, 720.0f);
 		break;
 
 	case ECycleScreen::Pause:

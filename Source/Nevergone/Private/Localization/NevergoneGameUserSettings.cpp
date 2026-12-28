@@ -46,6 +46,37 @@ void UNevergoneGameUserSettings::SetCrouchToggle(bool bNewToggleCrouch)
 	SaveSettings();
 }
 
+float UNevergoneGameUserSettings::GetLookSensitivity(ELookSensitivity Which) const
+{
+	const float Value = Which == ELookSensitivity::Mouse ? MouseSensitivity
+		: Which == ELookSensitivity::Gamepad ? GamepadSensitivity : AimSensitivity;
+
+	// The file can be edited by hand.
+	return FMath::Clamp(Value, MinLookSensitivity, MaxLookSensitivity);
+}
+
+void UNevergoneGameUserSettings::SetLookSensitivity(ELookSensitivity Which, float NewSensitivity)
+{
+	float& Value = Which == ELookSensitivity::Mouse ? MouseSensitivity
+		: Which == ELookSensitivity::Gamepad ? GamepadSensitivity : AimSensitivity;
+
+	const float Clamped = FMath::Clamp(NewSensitivity, MinLookSensitivity, MaxLookSensitivity);
+
+	if (FMath::IsNearlyEqual(Value, Clamped))
+	{
+		// Nothing to persist — avoid an unnecessary disk write.
+		return;
+	}
+
+	Value = Clamped;
+
+	UE_LOG(LogTemp, Log,
+		TEXT("[NevergoneGameUserSettings] Look sensitivity %d set to %.1f — committing to disk"),
+		static_cast<int32>(Which), Clamped);
+
+	SaveSettings();
+}
+
 float UNevergoneGameUserSettings::GetCategoryVolume(ENevergoneAudioCategory Category) const
 {
 	// A switch is used here (instead of a TMap) to keep this method non-allocating

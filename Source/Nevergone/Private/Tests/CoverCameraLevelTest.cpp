@@ -13,13 +13,10 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
-#include "Engine/LocalPlayer.h"
 #include "Engine/StaticMeshActor.h"
-#include "EnhancedInputSubsystems.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
-#include "InputAction.h"
 #include "Types/CoverRules.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -211,7 +208,7 @@ namespace NevergoneCoverCamera
 
 			if (Case.bPushLook && Step != EStep::Place && Step != EStep::Enter)
 			{
-				PushLook(*Test, *Controller);
+				PushLook(*Controller);
 			}
 
 			// Running into the wall with the camera in front: the stick is down.
@@ -278,6 +275,8 @@ namespace NevergoneCoverCamera
 				{
 					Check(*Test, *World, *Survivor, *Controller, *Cover, Case);
 
+					LastYaw = Controller->GetControlRotation().Yaw;
+
 					return Finish(*Cover, Case);
 				}
 
@@ -302,9 +301,15 @@ namespace NevergoneCoverCamera
 
 				Check(*Test, *World, *Survivor, *Controller, *Cover, Case);
 
+				LastYaw = Controller->GetControlRotation().Yaw;
+
 				return Finish(*Cover, Case);
 
 			case EStep::Leave:
+				// From where the view was on leaving: it may come round to zero.
+				LookTurned += FMath::Abs(FRotator::NormalizeAxis(Controller->GetControlRotation().Yaw - LastYaw));
+				LastYaw = Controller->GetControlRotation().Yaw;
+
 				if (!HasWaited(SettleSeconds))
 				{
 					return false;
@@ -318,7 +323,7 @@ namespace NevergoneCoverCamera
 				if (Case.bPushLook)
 				{
 					Test->TestTrue(FString::Printf(TEXT("%s: the look works again after leaving"), Case.Name),
-						FMath::Abs(FRotator::NormalizeAxis(Controller->GetControlRotation().Yaw)) > 5.0);
+						LookTurned > 2.0);
 				}
 
 				return Advance(*Cover);
@@ -335,25 +340,10 @@ namespace NevergoneCoverCamera
 			return Stage + FVector(bLow ? 2000.0 : 0.0, 0.0, 0.0);
 		}
 
-		// The player's own look input, as the mouse or the stick sends it.
-		static void PushLook(FAutomationTestBase& Test, const APlayerController& Controller)
+		// The player's own mouse, a few counts a frame.
+		static void PushLook(APlayerController& Controller)
 		{
-			const FObjectProperty* Property = FindFProperty<FObjectProperty>(Controller.GetClass(), TEXT("LookInput"));
-
-			const UInputAction* Look = Property
-				? Cast<UInputAction>(Property->GetObjectPropertyValue_InContainer(&Controller)) : nullptr;
-
-			UEnhancedInputLocalPlayerSubsystem* Input =
-				ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(Controller.GetLocalPlayer());
-
-			if (!Look || !Input)
-			{
-				Test.AddError(TEXT("No look input to push"));
-
-				return;
-			}
-
-			Input->InjectInputForAction(Look, FInputActionValue(FVector2D(0.2, 0.1)), {}, {});
+			Controller.InputKey(FInputKeyEventArgs(nullptr, FInputDeviceId::CreateFromInternalId(0), EKeys::MouseX, 6.0f, 1.0f / 60.0f, 1, 0u));
 		}
 
 		static float GetEntryAlong(const FCase& Case)
@@ -387,6 +377,8 @@ namespace NevergoneCoverCamera
 			}
 
 			Cover.ExitCover(ECoverExitReason::Forced);
+
+			LookTurned = 0.0;
 
 			Next(EStep::Leave);
 
@@ -562,6 +554,10 @@ namespace NevergoneCoverCamera
 		EStep Step = EStep::Place;
 
 		double StepStart = FPlatformTime::Seconds();
+
+		double LastYaw = 0.0;
+
+		double LookTurned = 0.0;
 
 		double HiddenHeight = 0.0;
 

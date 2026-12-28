@@ -11,6 +11,7 @@
 #include "Night/NightDefences.h"
 #include "Night/NightEffects.h"
 #include "Night/NightGameMode.h"
+#include "Night/NightPlayerController.h"
 #include "Night/NightRules.h"
 #include "Night/NightShelter.h"
 #include "Night/NightZombie.h"
@@ -576,16 +577,11 @@ bool UNightSurvivorComponent::TryFire()
 		Anim->PlayUpper(Config->Anim(bShotgun ? TEXT("FireShotgun") : TEXT("FirePistol")), false, bShotgun ? 1.3f : 1.6f, true);
 	}
 
-	if (APlayerController* Player = Cast<APlayerController>(GetBody()->GetController()))
+	if (ANightPlayerController* Player = Cast<ANightPlayerController>(GetBody()->GetController()))
 	{
 		const float Kick = Spec.Recoil * GetProfileSpec().RecoilScale;
 
-		FRotator View = Player->GetControlRotation();
-
-		View.Pitch = FMath::ClampAngle(View.Pitch + Kick, -80.0f, 80.0f);
-		View.Yaw += FMath::FRandRange(-0.35f, 0.35f) * Kick;
-
-		Player->SetControlRotation(View);
+		Player->KickView(FMath::FRandRange(-0.35f, 0.35f) * Kick, Kick);
 	}
 
 	return true;

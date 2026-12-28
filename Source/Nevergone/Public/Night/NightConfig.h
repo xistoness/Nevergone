@@ -196,6 +196,11 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Weapons") FNightWeaponSpec Turret;
 
+	// The view is thrown up over this long, and is back a few times this after.
+	UPROPERTY(EditAnywhere, Category = "Weapons", meta = (Units = "s")) float RecoilRise = 0.05f;
+
+	UPROPERTY(EditAnywhere, Category = "Weapons", meta = (Units = "s")) float RecoilReturn = 0.12f;
+
 	UPROPERTY(EditAnywhere, Category = "Weapons") int32 TurretBelt = 180;
 
 	// Heat per shot and lost per second; at 1 the gun stops until it cools.
