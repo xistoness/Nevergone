@@ -285,7 +285,7 @@ void UNightBotComponent::Command()
 				return Brain->GetOrder() == ENightOrder::Repair;
 			});
 
-			if (!bAsked && Mode->IsLull())
+			if (!bAsked)
 			{
 				Order(ENightOrder::Repair, Barrier, Barrier->GetActorLocation());
 

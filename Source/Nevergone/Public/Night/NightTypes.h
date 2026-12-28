@@ -241,8 +241,8 @@ struct NEVERGONE_API FNightWave
 
 	UPROPERTY(EditAnywhere, meta = (Units = "s")) float SpawnInterval = 3.0f;
 
-	// The lull after this wave.
-	UPROPERTY(EditAnywhere, meta = (Units = "s")) float LullSeconds = 8.0f;
+	// From its last zombie to the next wave.
+	UPROPERTY(EditAnywhere, meta = (Units = "s")) float LullSeconds = 0.0f;
 
 	// How many sides it comes from at once.
 	UPROPERTY(EditAnywhere) int32 Sides = 1;
@@ -293,10 +293,11 @@ struct NEVERGONE_API FNightGrowth
 
 	UPROPERTY(EditAnywhere, meta = (Units = "s")) float LeastInterval = 0.5f;
 
-	// The lull after the first wave, and after the worst one.
-	UPROPERTY(EditAnywhere, meta = (Units = "s")) float Lull = 20.0f;
+	// A breather after the first wave, and after the worst one. None: a wave
+	// begins as soon as the one before is all out.
+	UPROPERTY(EditAnywhere, meta = (Units = "s")) float Lull = 0.0f;
 
-	UPROPERTY(EditAnywhere, meta = (Units = "s")) float WorstLull = 30.0f;
+	UPROPERTY(EditAnywhere, meta = (Units = "s")) float WorstLull = 0.0f;
 
 	// The last ones come one here and one there, already in the light.
 	UPROPERTY(EditAnywhere) float LastShare = 0.07f;

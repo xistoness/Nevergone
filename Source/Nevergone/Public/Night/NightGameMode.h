@@ -89,7 +89,11 @@ public:
 	void RepositionStuck(ANightZombie& Zombie);
 
 	// A lull between waves, or before the first.
+	// Before the first wave, and in whatever breather there is between two.
 	bool IsLull() const { return bLull; }
+
+	// Zombies of this wave still to come.
+	int32 GetWaiting() const { return Queue.Num(); }
 
 	int32 GetWave() const { return WaveIndex; }
 
@@ -296,8 +300,6 @@ private:
 	float WaveTimer = 0.0f;
 
 	// Since the last zombie of the wave arrived.
-	float SinceQueueEmpty = 0.0f;
-
 	// Real seconds since the night was over, before the program quits.
 	float QuitIn = -1.0f;
 

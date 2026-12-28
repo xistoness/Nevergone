@@ -41,12 +41,6 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Horde", meta = (Units = "s")) float FirstWaveDelay = 20.0f;
 
-	// A wave is over when this many of its zombies are left.
-	UPROPERTY(EditAnywhere, Category = "Horde") int32 StragglersForLull = 2;
-
-	// The next wave comes anyway this long after the last one of this arrived.
-	UPROPERTY(EditAnywhere, Category = "Horde", meta = (Units = "s")) float WavePatience = 70.0f;
-
 	UPROPERTY(EditAnywhere, Category = "Horde") FNightZombieSpec Common;
 
 	UPROPERTY(EditAnywhere, Category = "Horde") FNightZombieSpec Brute;

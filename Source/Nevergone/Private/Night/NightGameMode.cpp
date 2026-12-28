@@ -471,19 +471,15 @@ void ANightGameMode::UpdateWaves(float DeltaSeconds)
 			SpawnNext();
 		}
 
-		SinceQueueEmpty = 0.0f;
-
 		return;
 	}
 
-	SinceQueueEmpty += DeltaSeconds;
-
-	if (Waves.IsValidIndex(WaveIndex + 1)
-		&& (GetAlive() <= Config->StragglersForLull || SinceQueueEmpty > Config->WavePatience))
+	if (Waves.IsValidIndex(WaveIndex + 1))
 	{
+		// On top of the time between two zombies, which goes on as it was.
 		bLull = true;
 
-		WaveTimer = Wave.LullSeconds;
+		WaveTimer += Wave.LullSeconds;
 	}
 }
 
@@ -516,8 +512,6 @@ void ANightGameMode::BeginWave()
 	bLull = false;
 
 	WaveTimer = 0.0f;
-
-	SinceQueueEmpty = 0.0f;
 
 	Report.WavesStarted = WaveIndex + 1;
 

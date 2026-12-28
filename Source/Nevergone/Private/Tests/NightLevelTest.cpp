@@ -375,13 +375,11 @@ bool FNightVictoryTest::RunTest(const FString& Parameters)
 	TSharedRef<FNightStage> Stage = FNightStage::Open(*this, true);
 
 	TSharedRef<float> Dawn = MakeShared<float>(0.0f);
-	TSharedRef<int32> Lulls = MakeShared<int32>(0);
-	TSharedRef<bool> bWasLull = MakeShared<bool>(true);
 	TSharedRef<int32> MostNearTheEnd = MakeShared<int32>(0);
 
 	Stage->Speed(8.0f);
 
-	Stage->Until(TEXT("every zombie is dead and it is day"), 600.0, [this, Stage, Dawn, Lulls, bWasLull, MostNearTheEnd]()
+	Stage->Until(TEXT("every zombie is dead and it is day"), 600.0, [this, Stage, Dawn, MostNearTheEnd]()
 	{
 		ANightGameMode& Mode = Stage->Mode();
 
@@ -391,9 +389,6 @@ bool FNightVictoryTest::RunTest(const FString& Parameters)
 		}
 
 		*Dawn = Mode.GetDawn();
-
-		*Lulls += Mode.IsLull() && !*bWasLull ? 1 : 0;
-		*bWasLull = Mode.IsLull();
 
 		if (Mode.GetReport().Kills() > 0.95f * Mode.GetReport().ZombiesTotal)
 		{
@@ -411,14 +406,14 @@ bool FNightVictoryTest::RunTest(const FString& Parameters)
 		return Mode.IsOver();
 	});
 
-	Stage->Do([this, Stage, Dawn, Lulls, MostNearTheEnd]()
+	Stage->Do([this, Stage, Dawn, MostNearTheEnd]()
 	{
 		const FNightReport& Report = Stage->Mode().GetReport();
 
 		TestEqual(TEXT("Victory"), Report.Outcome, ENightOutcome::Victory);
 		TestEqual(TEXT("All of them came and died"), Report.Kills(), Report.ZombiesTotal);
 		TestTrue(TEXT("Day"), Stage->Mode().GetDawn() > 0.99f);
-		TestTrue(TEXT("Lulls between the waves"), *Lulls >= Stage->Mode().GetReport().WavesTotal - 1);
+		TestEqual(TEXT("Every wave"), Report.WavesStarted, Report.WavesTotal);
 		TestTrue(TEXT("The last ones come one by one"), *MostNearTheEnd <= 4);
 
 	});
@@ -430,6 +425,35 @@ bool FNightVictoryTest::RunTest(const FString& Parameters)
 	Stage->Until(TEXT("another night starts"), 30.0, [Stage]()
 	{
 		return Stage->FindMode() && !Stage->Mode().IsOver() && Stage->Mode().GetSurvivors().Num() == 3 && Stage->Mode().GetReport().Kills() == 0;
+	});
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightNoPauseTest, "Nevergone.Night.Level.NoPauseBetweenWaves", NightLevelFlags)
+
+bool FNightNoPauseTest::RunTest(const FString& Parameters)
+{
+	TSharedRef<FNightStage> Stage = FNightStage::Open(*this, true);
+
+	Stage->Do([Stage]() { Stage->Mode().SetAlliesActive(false); });
+	Stage->Speed(4.0f);
+
+	Stage->Until(TEXT("the first wave comes"), 30.0, [Stage]() { return Stage->Mode().GetReport().WavesStarted == 1; });
+	Stage->Do([this, Stage]() { TestTrue(TEXT("After a while to get ready"), Stage->Mode().GetReport().Seconds >= Stage->Mode().GetConfig()->FirstWaveDelay); });
+
+	Stage->Until(TEXT("all of it is out"), 90.0, [Stage]() { return Stage->Mode().GetWaiting() == 0; });
+	Stage->Do([Stage]()
+	{
+		Stage->Number = Stage->Mode().GetReport().Seconds;
+		Stage->Count = Stage->Mode().GetAlive();
+	});
+
+	Stage->Until(TEXT("the second one comes"), 6.0, [Stage]() { return Stage->Mode().GetReport().WavesStarted == 2; });
+	Stage->Do([this, Stage]()
+	{
+		TestTrue(TEXT("Nobody waits for the first to be dead"), Stage->Count > 5 && Stage->Mode().GetAlive() >= Stage->Count);
+		TestTrue(TEXT("Nor for longer than between two zombies"), Stage->Mode().GetReport().Seconds - Stage->Number < 1.4f * Stage->Mode().GetConfig()->Growth.Interval + 0.5f);
 	});
 
 	return true;
