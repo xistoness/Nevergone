@@ -55,6 +55,14 @@ float UCycleMenu::GetAge() const
 	return float(FApp::GetCurrentTime() - OpenedAt);
 }
 
+void UCycleMenu::Close()
+{
+	// The pause may have come over a conversation.
+	const bool bTalking = Screen == ECycleScreen::Pause && Dialogue && Dialogue->IsDialogueActive();
+
+	Open(bTalking ? ECycleScreen::Talk : ECycleScreen::None);
+}
+
 void UCycleMenu::Open(ECycleScreen InScreen)
 {
 	const bool bNew = Screen != InScreen;
@@ -273,8 +281,7 @@ void UCycleMenu::Press(ECycleButton Button)
 
 		if (There && Button == ECycleButton::First)
 		{
-			Held = There->Id;
-			Tried(Cycle->SetTask(There->Id, ECycleTask::Rest));
+			PickUp(There->Id);
 		}
 		else if (There && Button == ECycleButton::Second)
 		{
@@ -830,6 +837,14 @@ const FCycleSurvivor* UCycleMenu::FindSurvivor(int32 Id) const
 	return Id != 0 ? Cycle->GetState().Find(Id) : nullptr;
 }
 
+void UCycleMenu::PickUp(int32 Survivor)
+{
+	Held = Survivor;
+	HeldMine = Cycle->GetState().Controlled == Survivor ? Survivor : 0;
+
+	Tried(Cycle->SetTask(Survivor, ECycleTask::Rest));
+}
+
 void UCycleMenu::OpenMap(int32 Survivor)
 {
 	const FCycleSurvivor* Who = FindSurvivor(Survivor);
@@ -837,6 +852,7 @@ void UCycleMenu::OpenMap(int32 Survivor)
 
 	UnderCursor = Cursor;
 	Held = bOut ? 0 : Survivor;
+	HeldMine = 0;
 
 	Open(ECycleScreen::Map);
 
@@ -878,12 +894,19 @@ void UCycleMenu::WriteMap()
 
 				// Whoever was going there comes back to the hand.
 				Held = Before ? Before->Id : 0;
-				Tried(Cycle->Send(Going, Id));
+				const bool bSent = Cycle->Send(Going, Id);
+
+				if (bSent && Going == HeldMine && Cycle->GetState().Controlled == 0)
+				{
+					Cycle->Control(Going);
+				}
+
+				HeldMine = 0;
+				Tried(bSent);
 			}
 			else if (Before)
 			{
-				Held = Before->Id;
-				Tried(Cycle->SetTask(Before->Id, ECycleTask::Rest));
+				PickUp(Before->Id);
 			}
 			else
 			{

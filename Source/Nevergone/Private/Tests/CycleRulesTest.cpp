@@ -86,9 +86,9 @@ bool FCycleMorningTest::RunTest(const FString&)
 	TestTrue(TEXT("One leaves"), CycleRules::Send(State, A, TEXT("School"), Numbers));
 	TestTrue(TEXT("And is who the player goes as"), State.FindLeaver() == State.Find(A));
 	TestTrue(TEXT("Another goes there instead"), CycleRules::Send(State, B, TEXT("School"), Numbers));
-	TestTrue(TEXT("The first is back"), State.Find(A)->Task == ECycleTask::Rest && !State.FindLeaver());
-	TestFalse(TEXT("The player goes as nobody who stays"), CycleRules::Control(State, A, Numbers));
-	TestTrue(TEXT("But as the other"), CycleRules::Control(State, B, Numbers) && State.FindLeaver() == State.Find(B));
+	TestTrue(TEXT("The first is back"), State.Find(A)->Task == ECycleTask::Rest);
+	TestTrue(TEXT("And the player goes as the other"), State.FindLeaver() == State.Find(B));
+	TestFalse(TEXT("Never as somebody who stays"), CycleRules::Control(State, A, Numbers));
 	TestFalse(TEXT("No vehicle yet"), CycleRules::SetTask(State, A, ECycleTask::Vehicle, Numbers));
 
 	TestTrue(TEXT("Packs a safeguard"), CycleRules::Pack(State, CycleItems::Safeguard, Numbers));
@@ -441,9 +441,16 @@ bool FCycleBackpackTest::RunTest(const FString&)
 	TestEqual(TEXT("One more"), Fill(), Numbers.BackpackLimit + 1);
 
 	CycleRules::Send(State, Weak, TEXT("School"), Numbers);
-	CycleRules::Control(State, Weak, Numbers);
 	TestEqual(TEXT("A weaker one leaves it behind"), CycleRules::CountPacked(State), Numbers.BackpackLimit);
 	TestEqual(TEXT("In the depot"), State.Stock.Get(Bottle), 20 - Numbers.BackpackLimit);
+
+	// What protects somebody comes before whatever fills the backpack.
+	const int32 Safe = State.Group[2].Id;
+	CycleRules::ToggleSafeguard(State, Safe, Numbers);
+	CycleRules::Send(State, Safe, TEXT("Market"), Numbers);
+	CycleRules::Control(State, Safe, Numbers);
+	TestEqual(TEXT("Their safeguard is in it"), State.Backpack.Get(CycleItems::Safeguard), 1);
+	TestTrue(TEXT("And it is not too full"), CycleRules::CountPacked(State) <= CycleRules::GetBackpackLimit(State, Numbers));
 
 	return true;
 }
@@ -611,6 +618,31 @@ bool FCycleOutingsTest::RunTest(const FString&)
 	CycleRules::StartDay(Last, Numbers);
 
 	TestTrue(TEXT("The campaign is over"), Last.Phase == ECyclePhase::Over);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCycleMendTest, "Nevergone.Cycle.Rules.OutWithNoPlace", CycleFlags)
+
+bool FCycleMendTest::RunTest(const FString&)
+{
+	const FCycleNumbers Numbers;
+
+	// Saved before there were places, and saved with one that is no more.
+	for (const bool bOld : { true, false })
+	{
+		FCycleState State = CycleRules::NewCampaign(Numbers, 3);
+		CycleRules::Send(State, State.Group[0].Id, TEXT("School"), Numbers);
+		CycleRules::StartDay(State, Numbers);
+
+		State.Group[0].Place = bOld ? NAME_None : FName(TEXT("Castle"));
+		State.Controlled = bOld ? 0 : State.Controlled;
+
+		TestTrue(TEXT("Mended"), CycleRules::Mend(State, Numbers));
+		TestTrue(TEXT("Somebody is out, somewhere"), State.FindLeaver() && CycleRules::FindPlace(State.FindLeaver()->Place, Numbers));
+		TestTrue(TEXT("And can come back"), CycleRules::ApplyExcursion(State, FCycleExcursionResult(), Numbers));
+		TestFalse(TEXT("Nothing left to mend"), CycleRules::Mend(State, Numbers));
+	}
 
 	return true;
 }

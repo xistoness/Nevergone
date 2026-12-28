@@ -93,7 +93,8 @@ Preenchidos na sessão de calibração com a forma exata que funcionou no shell:
 - Recriar os assets da noite, nesta ordem: `python Scripts/night/make_sounds.py` (Python normal, com numpy), `bash Scripts/night/run-py.sh import_assets.py`, `bash Scripts/night/run-py.sh build_assets.py`, `bash Scripts/night/run-py.sh build_map.py`. Mudou um asset ou a lista em `asset_list.py`: rode o segundo e o terceiro. Mudou `NightConfig`: o terceiro. Mudou o cenário: o quarto. O terceiro apaga mudanças feitas à mão no `DA_Night`.
 - Validação de conteúdo: `bash Scripts/validate.sh` (sem janela, não salva nada; os mesmos validadores rodam no editor ao salvar um asset; módulo `Source/NevergoneEditor/`).
 - Ciclo de ponta a ponta: `bash Scripts/cycle-check.sh` (cinco campanhas do robô, com as noites jogadas; as excursões são simuladas).
-- Screenshots do abrigo: `bash Scripts/cycle-shot.sh Morning|Dusk|Dawn`.
+- Screenshots das telas, do abrigo e do prédio com contêineres: `bash Scripts/cycle-shot.sh Morning|Dusk|Dawn|Out`.
+- Recriar os assets de `Content/Interface/`: `python Scripts/interface/make_textures.py`, `bash Scripts/interface/run-py.sh build_assets.py` (lê `../Asset Production/Interface`).
 - Jogar um dia completo: `jogar-dia.bat` na raiz (controles em `docs/cycle/PLAY.md`).
 - Recriar os assets de `Content/Cycle/`, depois dos da noite: `python Scripts/cycle/make_sounds.py`, `bash Scripts/cycle/run-py.sh build_assets.py`.
 - Jogar a noite: `jogar-noite.bat` na raiz (controles em `docs/night/PLAY.md`).

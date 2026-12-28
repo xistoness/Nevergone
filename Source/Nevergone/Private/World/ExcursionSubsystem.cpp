@@ -317,22 +317,53 @@ void UExcursionSubsystem::RemoveItems(const TArray<FExcursionItemCount>& Items) 
 		return;
 	}
 
-	// Whatever goes may be in a quick slot.
-	ForEachQuickSlot(*Inventory, [&](const FGuid& Member, int32 Slot, const UItemDefinition* Item)
+	const auto CountLoose = [Inventory](const UItemDefinition* Item)
 	{
-		if (Items.ContainsByPredicate([Item](const FExcursionItemCount& Count) { return Count.Item == Item; }))
+		int32 Loose = 0;
+
+		for (const FInventoryEntry& Entry : Inventory->GetInventory())
 		{
-			Inventory->UnequipConsumable(Member, Slot);
+			Loose += Entry.Definition.LoadSynchronous() == Item ? Entry.Quantity : 0;
 		}
-	});
+
+		return Loose;
+	};
 
 	for (const FExcursionItemCount& Count : Items)
 	{
-		if (Inventory->RemoveItem(Count.Item, Count.Quantity) != EInventoryResult::Success)
+		const int32 Loose = FMath::Min(Count.Quantity, CountLoose(Count.Item));
+
+		int32 Left = Count.Quantity - Loose;
+
+		if (Loose > 0 && Inventory->RemoveItem(Count.Item, Loose) != EInventoryResult::Success)
+		{
+			Left += Loose;
+		}
+
+		// A quick slot is emptied only for what the inventory did not have.
+		ForEachQuickSlot(*Inventory, [&](const FGuid& Member, int32 Slot, const UItemDefinition* Item)
+		{
+			if (Left > 0 && Item == Count.Item)
+			{
+				const int32 Before = CountLoose(Item);
+
+				Inventory->UnequipConsumable(Member, Slot);
+
+				// Too heavy to go back in is gone already.
+				if (CountLoose(Item) > Before)
+				{
+					Inventory->RemoveItem(Count.Item, 1);
+				}
+
+				--Left;
+			}
+		});
+
+		if (Left > 0)
 		{
 			UE_LOG(LogNevergone, Warning,
 				TEXT("[ExcursionSubsystem] could not remove %s x%d from the inventory"),
-				*GetNameSafe(Count.Item.Get()), Count.Quantity);
+				*GetNameSafe(Count.Item.Get()), Left);
 		}
 	}
 }

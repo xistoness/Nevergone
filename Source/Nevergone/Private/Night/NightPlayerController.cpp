@@ -124,6 +124,7 @@ void ANightPlayerController::SetupInputComponent()
 	{
 		Input->BindActionValueLambda(Action, ETriggerEvent::Started, [this, Function](const FInputActionValue&) { (this->*Function)(true); });
 		Input->BindActionValueLambda(Action, ETriggerEvent::Completed, [this, Function](const FInputActionValue&) { (this->*Function)(false); });
+		Input->BindActionValueLambda(Action, ETriggerEvent::Canceled, [this, Function](const FInputActionValue&) { (this->*Function)(false); });
 	};
 
 	Held(CommonControls::Find(TEXT("IA_Sprint")), &ANightPlayerController::Input_Sprint);
@@ -168,22 +169,21 @@ void ANightPlayerController::BeginPlay()
 
 	if (UCycleMenu* Menu = Host->GetMenu())
 	{
-		const auto Tell = [Menu](const TCHAR* Keyboard, const TCHAR* Gamepad, const FText& Does)
-		{
-			Menu->Controls.Add({ FText::AsCultureInvariant(Keyboard), FText::AsCultureInvariant(Gamepad), Does });
-		};
+		const auto Tell = [Menu](const FText& Keyboard, const FText& Gamepad, const FText& Does) { Menu->Controls.Add({ Keyboard, Gamepad, Does }); };
+		const auto Hold = [](const FText& Key) { return FText::Format(NSLOCTEXT("Night", "HoldKey", "Hold {0}"), Key); };
 
-		Tell(TEXT("Mouse"), TEXT("RT  LT"), NSLOCTEXT("Night", "HelpShoot", "Shoot, aim"));
-		Tell(TEXT("R"), TEXT("B"), NSLOCTEXT("Night", "HelpReload", "Reload"));
-		Tell(TEXT("Q"), TEXT("Y"), NSLOCTEXT("Night", "HelpSwap", "Change weapon"));
-		Tell(TEXT("Tab  1-6"), TEXT("RB  D-pad"), NSLOCTEXT("Night", "HelpSwitch", "Change survivor"));
-		Tell(TEXT("E"), TEXT("X"), NSLOCTEXT("Night", "HelpUse", "Use"));
-		Tell(TEXT("Hold E"), TEXT("Hold X"), NSLOCTEXT("Night", "HelpRepair", "Repair"));
-		Tell(TEXT("Hold C"), TEXT("Hold LB"), NSLOCTEXT("Night", "HelpOrder", "Order"));
-		Tell(TEXT("Shift"), TEXT("L3"), NSLOCTEXT("Night", "HelpRun", "Run"));
-		Tell(TEXT("Ctrl"), TEXT("R3"), NSLOCTEXT("Night", "HelpCrouch", "Crouch"));
-		Tell(TEXT("Space"), TEXT("A"), NSLOCTEXT("Night", "HelpJump", "Jump"));
+		Tell(NSLOCTEXT("Night", "KeyMouse", "Mouse"), INVTEXT("RT  LT"), NSLOCTEXT("Night", "HelpShoot", "Shoot, aim"));
+		Tell(INVTEXT("R"), INVTEXT("B"), NSLOCTEXT("Night", "HelpReload", "Reload"));
+		Tell(INVTEXT("Q"), INVTEXT("Y"), NSLOCTEXT("Night", "HelpSwap", "Change weapon"));
+		Tell(INVTEXT("Tab  1-6"), INVTEXT("RB  D-pad"), NSLOCTEXT("Night", "HelpSwitch", "Change survivor"));
+		Tell(INVTEXT("E"), INVTEXT("X"), NSLOCTEXT("Night", "HelpUse", "Use"));
+		Tell(Hold(INVTEXT("E")), Hold(INVTEXT("X")), NSLOCTEXT("Night", "HelpRepair", "Repair"));
+		Tell(Hold(INVTEXT("C")), Hold(INVTEXT("LB")), NSLOCTEXT("Night", "HelpOrder", "Order"));
+		Tell(INVTEXT("Shift"), INVTEXT("L3"), NSLOCTEXT("Night", "HelpRun", "Run"));
+		Tell(INVTEXT("Ctrl"), INVTEXT("R3"), NSLOCTEXT("Night", "HelpCrouch", "Crouch"));
+		Tell(NSLOCTEXT("Night", "KeySpace", "Space"), INVTEXT("A"), NSLOCTEXT("Night", "HelpJump", "Jump"));
 
+		Menu->OnScreen.AddUObject(this, &ANightPlayerController::LetGo);
 		Menu->OnNight.BindWeakLambda(this, [this]() { GetMode()->RestartNight(); });
 	}
 
@@ -271,7 +271,7 @@ void ANightPlayerController::Input_Sprint(bool bHeld)
 
 void ANightPlayerController::Input_Crouch(bool bHeld)
 {
-	if (UExplorationModeComponent* Exploration = GetExploration(); Exploration && CanPlay())
+	if (UExplorationModeComponent* Exploration = GetExploration(); Exploration && (!bHeld || CanPlay()))
 	{
 		bHeld ? Exploration->Input_CrouchPressed() : Exploration->Input_CrouchReleased();
 	}
@@ -314,6 +314,25 @@ void ANightPlayerController::Input_Swap()
 	if (CanPlay())
 	{
 		Controlled->SwapWeapon();
+	}
+}
+
+void ANightPlayerController::LetGo(ECycleScreen Screen)
+{
+	if (Screen == ECycleScreen::None)
+	{
+		return;
+	}
+
+	InteractHeld = -1.0f;
+	bOrdering = false;
+
+	Input_Sprint(false);
+	Input_Crouch(false);
+
+	if (Controlled)
+	{
+		Controlled->ReleaseCommands();
 	}
 }
 
@@ -438,8 +457,6 @@ void ANightPlayerController::Input_Pause()
 {
 	if (GetMode() && !GetMode()->IsOver() && !Host->IsOpen())
 	{
-		Input_Sprint(false);
-
 		Host->GetMenu()->Open(ECycleScreen::Pause);
 	}
 }

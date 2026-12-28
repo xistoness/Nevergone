@@ -16,7 +16,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
-#include "GameFramework/Pawn.h"
+#include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
 #include "NavigationSystem.h"
 #include "NavMesh/RecastNavMesh.h"
@@ -25,7 +25,7 @@
 namespace
 {
 	// How far from the way in the building goes, along its corridors.
-	constexpr double Reach = 6000.0;
+	constexpr double BuildingReach = 6000.0;
 
 	// The crate: half of its depth, and of its height.
 	constexpr double CrateDepth = 34.0;
@@ -158,10 +158,20 @@ void UCyclePlaceSubsystem::Fill(const FCyclePlace& Place, const ARecastNavMesh& 
 	FRandomStream Random(HashCombineFast(FCrc::StrCrc32(*Place.Id.ToString()), GetTypeHash(Day)));
 
 	TArray<NavNodeRef> Floor;
-	Paths.GetPolysWithinPathingDistance(Start, Reach, Floor);
+	Paths.GetPolysWithinPathingDistance(Start, BuildingReach, Floor);
 
 	PutContainers(Place, Paths, Floor, Start, Random);
 	PutZombies(Place, Paths, Floor, Start, Random);
+
+	// The navmesh is static and knows nothing of the crates: whoever follows a path
+	// along that wall brushes past one, and does not get stuck on it.
+	for (TActorIterator<ACharacter> Each(GetWorld()); Each; ++Each)
+	{
+		for (TActorIterator<AContainerActor> Crate(GetWorld()); Crate && !Each->IsPlayerControlled(); ++Crate)
+		{
+			Each->GetCapsuleComponent()->IgnoreActorWhenMoving(*Crate, true);
+		}
+	}
 
 	bReady = true;
 }

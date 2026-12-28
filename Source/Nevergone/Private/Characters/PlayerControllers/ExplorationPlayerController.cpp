@@ -1309,10 +1309,10 @@ void AExplorationPlayerController::BeginPlay()
             { INVTEXT("R"), INVTEXT("LB"), NSLOCTEXT("Excursion", "HelpThrow", "Throw") },
             { INVTEXT("Tab"), INVTEXT("RB"), NSLOCTEXT("Excursion", "HelpRing", "Choose what to throw") },
             { INVTEXT("C"), INVTEXT("LT"), NSLOCTEXT("Excursion", "HelpCommand", "Call or stop who follows") },
-            { INVTEXT("I"), INVTEXT("Back"), NSLOCTEXT("Excursion", "HelpInventory", "Backpack") },
+            { INVTEXT("I"), NSLOCTEXT("Night", "KeyBack", "Back"), NSLOCTEXT("Excursion", "HelpInventory", "Backpack") },
             { INVTEXT("Shift"), INVTEXT("L3"), NSLOCTEXT("Night", "HelpRun", "Run") },
             { INVTEXT("Ctrl"), INVTEXT("R3"), NSLOCTEXT("Night", "HelpCrouch", "Crouch") },
-            { INVTEXT("Space"), INVTEXT("A"), NSLOCTEXT("Night", "HelpJump", "Jump") },
+            { NSLOCTEXT("Night", "KeySpace", "Space"), INVTEXT("A"), NSLOCTEXT("Night", "HelpJump", "Jump") },
         };
     }
 }

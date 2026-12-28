@@ -24,6 +24,15 @@ UMenuHostComponent::UMenuHostComponent()
 	PrimaryComponentTick.bTickEvenWhenPaused = true;
 }
 
+void UMenuHostComponent::BeginPlay()
+{
+	Super::BeginPlay();
+
+	const UCycleSubsystem* Cycle = UCycleSubsystem::Get(this);
+
+	bGamepad = Cycle && Cycle->bUsingGamepad;
+}
+
 APlayerController* UMenuHostComponent::GetPlayer() const
 {
 	return Cast<APlayerController>(GetOwner());
@@ -78,6 +87,7 @@ void UMenuHostComponent::HandleScreen(ECycleScreen Screen)
 		if (Sheet)
 		{
 			Sheet->OnInterfacePaint.BindUObject(this, &UMenuHostComponent::Paint);
+			Sheet->bGamepad = bGamepad;
 		}
 	}
 
@@ -135,6 +145,11 @@ void UMenuHostComponent::NoteDevice(const FInputKeyEventArgs& Params)
 	if (Params.Event == IE_Pressed || FMath::Abs(Params.AmountDepressed) > 0.4f)
 	{
 		bGamepad = Params.Key.IsGamepadKey();
+
+		if (UCycleSubsystem* Cycle = UCycleSubsystem::Get(this))
+		{
+			Cycle->bUsingGamepad = bGamepad;
+		}
 	}
 
 	if (Sheet)
@@ -154,7 +169,22 @@ bool UMenuHostComponent::HandleKey(const FInputKeyEventArgs& Params)
 {
 	if (!IsOpen())
 	{
+		if (Params.Key == Taken && Params.Event == IE_Repeat)
+		{
+			return true;
+		}
+
+		if (Params.Key == Taken)
+		{
+			Taken = FKey();
+		}
+
 		return false;
+	}
+
+	if (Params.Event == IE_Pressed)
+	{
+		Taken = Params.Key;
 	}
 
 	if (Params.Event != IE_Pressed && Params.Event != IE_Repeat)
@@ -184,6 +214,10 @@ bool UMenuHostComponent::HandleKey(const FInputKeyEventArgs& Params)
 		if (Menu->GetScreen() == ECycleScreen::Pause)
 		{
 			Menu->Close();
+		}
+		else if (Menu->GetScreen() == ECycleScreen::Talk)
+		{
+			Menu->Open(ECycleScreen::Pause);
 		}
 	}
 	else if (Key == EKeys::LeftMouseButton)

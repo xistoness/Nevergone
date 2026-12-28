@@ -18,8 +18,8 @@ enum class EInterfaceAlign : uint8
 // A button and what it does here.
 struct FInterfaceKey
 {
-	const TCHAR* Keyboard;
-	const TCHAR* Gamepad;
+	FText Keyboard;
+	FText Gamepad;
 
 	FText Does;
 };

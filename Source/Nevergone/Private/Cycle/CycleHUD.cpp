@@ -47,7 +47,7 @@ void ACycleHUD::Paint(FInterfacePen& Pen)
 
 	if (Use.Kind != ECycleUse::None && Use.bAllowed)
 	{
-		DrawPrompt(Pen, { TEXT("E"), TEXT("X"), Use.Text });
+		DrawPrompt(Pen, { INVTEXT("E"), INVTEXT("X"), Use.Text });
 	}
 	else if (Use.Kind != ECycleUse::None)
 	{

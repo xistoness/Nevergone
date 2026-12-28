@@ -30,6 +30,9 @@ class NEVERGONE_API UCycleSubsystem : public UGameInstanceSubsystem
 
 public:
 
+	// What the player last touched, from one level to the next.
+	bool bUsingGamepad = false;
+
 	static UCycleSubsystem* Get(const UObject* Context);
 
 	// --- Campaign ---

@@ -6,6 +6,7 @@ Uma linha por escolha, a mais nova em cima. "Config" é `Content/Night/Data/DA_N
 
 | Escolha | Por quê | Onde mudar |
 |---|---|---|
+| Sem material para o conserto, o aviso mostra só os números, em vermelho, sem a tecla | A noite não tem mensagens de texto | `ANightHUD::DrawPrompts` |
 | O HUD não mostra fôlego nem safeguard: só nome, arma e munição. O safeguard aparece no aviso do depósito e no preparo | É o que a Interface 4 pede ao pé da letra | `ANightHUD::DrawPerson` |
 | O grito de quem é agarrado se ouve a até 87 m, mais longe que os tiros, e nunca é cortado quando há sons demais | Precisa se destacar dos outros | `Scripts/night/build_assets.py`, `SA_NightCry` |
 | As teclas comuns (andar, correr, agachar, pular, usar, pausar) são as da excursão, nos três modos. A ordem fica no LB à noite e no LT na excursão, porque à noite o LT mira | Um botão só não pode mirar e dar ordem ao mesmo tempo | `CommonControls`; `ANightPlayerController::BuildActions` |

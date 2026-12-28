@@ -8,6 +8,7 @@
 #include "NightPlayerController.generated.h"
 
 class ANightGameMode;
+enum class ECycleScreen : uint8;
 class UExplorationModeComponent;
 class UInputAction;
 class UInputMappingContext;
@@ -50,6 +51,9 @@ public:
 	void Input_Sprint(bool bHeld);
 
 	void Input_Crouch(bool bHeld);
+
+	// A screen opened: whatever was held is let go of, for the release never comes.
+	void LetGo(ECycleScreen Screen);
 
 	void Input_Jump(bool bHeld);
 

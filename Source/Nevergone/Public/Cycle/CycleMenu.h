@@ -183,7 +183,7 @@ public:
 	void Setup(UCycleSubsystem* InCycle, const UCycleConfig* InConfig);
 
 	void Open(ECycleScreen Screen);
-	void Close() { Open(ECycleScreen::None); }
+	void Close();
 
 	// The conversation of somebody in the shelter, as they are today.
 	void Talk(int32 Survivor);
@@ -353,6 +353,11 @@ private:
 	int32 Subject = 0;
 
 	int32 Held = 0;
+
+	// Taken from a place where the player was going as them: still so in another.
+	int32 HeldMine = 0;
+
+	void PickUp(int32 Survivor);
 
 	// The campaign about to be deleted, asked once more.
 	int32 Asked = INDEX_NONE;

@@ -117,7 +117,7 @@ void FInterfacePen::Picture(FName Name, float X, float Y, float Width, float Hei
 
 void FInterfacePen::Backdrop(FName Name)
 {
-	Box(-Origin.X, -Origin.Y, Wide, Tall, FLinearColor::Black);
+	Box(-Origin.X, -Origin.Y, Wide, Tall, Style.Behind);
 	Over();
 	Picture(Name, 0.0f, 0.0f, 1920.0f, 1080.0f);
 	Over();
@@ -244,12 +244,12 @@ void FInterfacePen::Highlight(float X, float Y, float Width, float Height, const
 
 float FInterfacePen::Key(const FInterfaceKey& Key, float X, float Y, float Size)
 {
-	const FText Name = FText::AsCultureInvariant(bGamepad ? Key.Gamepad : Key.Keyboard);
+	const FText Name = bGamepad ? Key.Gamepad : Key.Keyboard;
 
 	const float Height = Size * 1.45f;
 	const float Width = MeasureKey(Key, Size) - Size * 0.42f - Measure(Key.Does, Size, EInterfaceFont::Print);
 
-	const FSlateRoundedBoxBrush Ring(FLinearColor(0.0f, 0.0f, 0.0f, 0.25f), Height * 0.5f * Unit, Style.SaidFaint, FMath::Max(1.0f, 1.8f * Unit));
+	const FSlateRoundedBoxBrush Ring(Style.KeyFill, Height * 0.5f * Unit, Style.SaidFaint, FMath::Max(1.0f, 1.8f * Unit));
 
 	FSlateDrawElement::MakeBox(Out, Layer, Place(X, Y, Width, Height, 0.0f), &Ring, ESlateDrawEffect::None, Ring.TintColor.GetSpecifiedColor());
 	Over();
@@ -262,7 +262,7 @@ float FInterfacePen::Key(const FInterfaceKey& Key, float X, float Y, float Size)
 
 float FInterfacePen::MeasureKey(const FInterfaceKey& Key, float Size) const
 {
-	const float Letters = Measure(FText::AsCultureInvariant(bGamepad ? Key.Gamepad : Key.Keyboard), Size * 0.78f, EInterfaceFont::Print);
+	const float Letters = Measure(bGamepad ? Key.Gamepad : Key.Keyboard, Size * 0.78f, EInterfaceFont::Print);
 
 	// The ring is round around one letter, and longer around more.
 	return FMath::Max(Size * 1.45f, Letters + Size * 0.75f) + Size * 0.42f + Measure(Key.Does, Size, EInterfaceFont::Print);

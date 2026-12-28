@@ -4,6 +4,8 @@ O que o Cristopher poderia querer diferente. As mais novas em cima. As da noite 
 
 | Escolha | Por quê | Onde mudar |
 |---|---|---|
+| Quem anda sozinho (zumbi, seguidor) passa raspando pelos caixotes em vez de bater neles; só o jogador é barrado | A malha de navegação do `Level_01` é fixa e não conhece os caixotes: sem isso, eles travariam ali | `UCyclePlaceSubsystem::Try` |
+| A tela de resultado lá fora não diz se há vaga para o resgatado; o abrigo diz | Depende de quem mais voltou, e a tela entregaria uma morte antes da hora | `CycleExcursionLink::Describe` |
 | O primeiro que você manda para fora já fica como o controlado; mandar só gente sozinha pede tirar a marca | É o caso comum, e assim o quadro de antes continua com um passo só | `CycleRules::Send` |
 | Quem volta sozinho mordido traz o que achou; quem morre não traz nada | A mordida já é o preço | `CycleRules::GoAlone` |
 | Quem sai sozinho não usa o safeguard; se morrer, ele volta ao depósito | A excursão automática não gasta itens | `CycleRules`, `EndOutings` |

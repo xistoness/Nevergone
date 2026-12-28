@@ -609,10 +609,10 @@ void FCycleScreens::DrawHints(FInterfacePen& Pen, const UCycleMenu& Menu)
 
 	for (const FCycleHint& Hint : Menu.GetHints())
 	{
-		const TCHAR* Keyboard = Hint.Button == ECycleButton::Use ? TEXT("Enter") : Hint.Button == ECycleButton::Back ? TEXT("Esc")
-			: Hint.Button == ECycleButton::First ? TEXT("Q") : TEXT("F");
-		const TCHAR* Gamepad = Hint.Button == ECycleButton::Use ? TEXT("A") : Hint.Button == ECycleButton::Back ? TEXT("B")
-			: Hint.Button == ECycleButton::First ? TEXT("X") : TEXT("Y");
+		const FText Keyboard = Hint.Button == ECycleButton::Use ? NSLOCTEXT("Cycle", "KeyEnter", "Enter") : Hint.Button == ECycleButton::Back ? NSLOCTEXT("Cycle", "KeyEsc", "Esc")
+			: Hint.Button == ECycleButton::First ? INVTEXT("Q") : INVTEXT("F");
+		const FText Gamepad = Hint.Button == ECycleButton::Use ? INVTEXT("A") : Hint.Button == ECycleButton::Back ? INVTEXT("B")
+			: Hint.Button == ECycleButton::First ? INVTEXT("X") : INVTEXT("Y");
 
 		const float Next = Pen.Key({ Keyboard, Gamepad, Hint.Does }, X, 1020.0f, 27.0f);
 

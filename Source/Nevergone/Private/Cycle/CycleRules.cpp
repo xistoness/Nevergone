@@ -205,9 +205,13 @@ namespace
 		{
 		}
 
-		// What protects them goes along, where everybody can see it.
-		if (FCycleSurvivor* Now = State.Find(Survivor); Now && Now->bSafeguard && CycleRules::CountPacked(State) < CycleRules::GetBackpackLimit(State, Numbers))
+		// What protects them goes along, where everybody can see it, before anything else.
+		if (FCycleSurvivor* Now = State.Find(Survivor); Now && Now->bSafeguard)
 		{
+			while (CycleRules::CountPacked(State) >= CycleRules::GetBackpackLimit(State, Numbers) && CycleRules::Unpack(State, State.Backpack.Items.Last().Id))
+			{
+			}
+
 			State.Backpack.Add(CycleItems::Safeguard, 1, Now->SafeguardWear);
 
 			Now->bSafeguard = false;
@@ -372,17 +376,22 @@ bool CycleRules::Send(FCycleState& State, int32 Survivor, FName Place, const FCy
 		return false;
 	}
 
-	const bool bFirst = !State.Group.ContainsByPredicate([](const FCycleSurvivor& Each) { return Each.Task == ECycleTask::Leave; });
+	bool bDrive = false;
 
 	if (const FCycleSurvivor* There = State.FindAt(Place); There && There != Who)
 	{
+		// The player goes there all the same, as whoever goes instead.
+		bDrive = There->Id == State.Controlled;
+
 		SetTask(State, There->Id, ECycleTask::Rest, Numbers);
 	}
+
+	bDrive |= !State.Group.ContainsByPredicate([](const FCycleSurvivor& Each) { return Each.Task == ECycleTask::Leave; });
 
 	Who->Task = ECycleTask::Leave;
 	Who->Place = Place;
 
-	if (bFirst)
+	if (bDrive)
 	{
 		Drive(State, Survivor, Numbers);
 	}
@@ -870,8 +879,8 @@ bool CycleRules::Mend(FCycleState& State, const FCycleNumbers& Numbers)
 
 		bMended = true;
 
-		// There was only one, and the player went as them.
-		if (State.Phase == ECyclePhase::Excursion && State.Controlled == 0 && !Numbers.City.IsEmpty())
+		// The player is out as them: there was only one, or the place is no more.
+		if (State.Phase == ECyclePhase::Excursion && (State.Controlled == 0 || State.Controlled == Each.Id) && !Numbers.City.IsEmpty())
 		{
 			Each.Place = Numbers.City[0].Id;
 			State.Controlled = Each.Id;

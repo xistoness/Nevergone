@@ -39,7 +39,9 @@ public:
 
 	bool IsOpen() const;
 
-	// True when a screen is open, and kept the key.
+	virtual void BeginPlay() override;
+
+	// True when a screen is open, or just closed, and kept the key.
 	bool HandleKey(const FInputKeyEventArgs& Params);
 
 	// The prompts name the keys of the device last touched.
@@ -75,4 +77,8 @@ private:
 	FVector2D LastMouse = FVector2D::ZeroVector;
 
 	bool bGamepad = false;
+
+	// The last key a screen took. While it is held it repeats, also after the
+	// screen closed, and the game would take that for a press.
+	FKey Taken;
 };

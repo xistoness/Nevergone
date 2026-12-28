@@ -43,7 +43,7 @@ void ACyclePlayerController::BeginPlay()
 		{ INVTEXT("Tab  1-6"), INVTEXT("RB  D-pad"), NSLOCTEXT("Night", "HelpSwitch", "Change survivor") },
 		{ INVTEXT("Shift"), INVTEXT("L3"), NSLOCTEXT("Night", "HelpRun", "Run") },
 		{ INVTEXT("Ctrl"), INVTEXT("R3"), NSLOCTEXT("Night", "HelpCrouch", "Crouch") },
-		{ INVTEXT("Space"), INVTEXT("A"), NSLOCTEXT("Night", "HelpJump", "Jump") },
+		{ NSLOCTEXT("Night", "KeySpace", "Space"), INVTEXT("A"), NSLOCTEXT("Night", "HelpJump", "Jump") },
 	};
 
 	GetMenu()->Open(Mode->GetFirstScreen());

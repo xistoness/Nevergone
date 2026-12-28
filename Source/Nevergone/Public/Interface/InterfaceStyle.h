@@ -91,6 +91,10 @@ public:
 	// Behind writing over the world, so that it reads against anything.
 	UPROPERTY(EditAnywhere, Category = "Colours") FLinearColor Shadow;
 
+	// Behind the pictures, on a screen wider than they are, and inside the ring of a key.
+	UPROPERTY(EditAnywhere, Category = "Colours") FLinearColor Behind = FLinearColor::Black;
+	UPROPERTY(EditAnywhere, Category = "Colours") FLinearColor KeyFill = FLinearColor(0.0f, 0.0f, 0.0f, 0.25f);
+
 	// Seconds the chalk takes to strike somebody out.
 	UPROPERTY(EditAnywhere, Category = "Chalk") float StrikeSeconds = 0.55f;
 

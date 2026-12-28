@@ -16,8 +16,6 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 
-#define LOCTEXT_NAMESPACE "Cycle"
-
 namespace
 {
 	UCycleSubsystem* FindCampaign(const UObject* Context)
@@ -149,13 +147,10 @@ FExcursionResult CycleExcursionLink::Describe(const UObject* Context, const FExc
 	Told.SurvivorName = FText::AsCultureInvariant(Who->Name);
 	Told.RescuedSurvivors.Reset();
 
-	int32 Free = Cycle->GetNumbers().GroupLimit - Cycle->GetState().Group.Num();
-
+	// Whether there is room is told at home: it depends on who else came back.
 	for (const FCycleRescued& Each : ReadRescued(Cycle->GetState(), Result))
 	{
-		const FText Name = FText::AsCultureInvariant(Each.Name);
-
-		Told.RescuedSurvivors.Add(Free-- > 0 ? Name : FText::Format(LOCTEXT("RescuedNoRoom", "{0} (no room)"), Name));
+		Told.RescuedSurvivors.Add(FText::AsCultureInvariant(Each.Name));
 	}
 
 	return Told;
@@ -226,5 +221,3 @@ bool CycleExcursionLink::GoHome(const UObject* Context)
 
 	return true;
 }
-
-#undef LOCTEXT_NAMESPACE

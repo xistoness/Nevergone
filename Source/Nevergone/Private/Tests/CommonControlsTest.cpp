@@ -73,6 +73,13 @@ namespace NevergoneControls
 				return false;
 			}
 
+			// Kept down after the screen closed, it repeats: nothing opens again.
+			if (!bJump && !bPauses && bDone && Now - At < 0.6)
+			{
+				Send(*Player, Key, IE_Repeat);
+				return false;
+			}
+
 			Test->TestTrue(FString::Printf(TEXT("%s: %s %s"), *Map, *Key.ToString(), bJump ? TEXT("jumps") : bPauses ? TEXT("pauses") : TEXT("resumes")), bDone);
 
 			Send(*Player, Key, IE_Released);

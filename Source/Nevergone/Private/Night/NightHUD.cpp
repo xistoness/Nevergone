@@ -160,7 +160,7 @@ void ANightHUD::DrawPrompts(FInterfacePen& Pen) const
 
 	float Down = 0.0f;
 
-	const auto Offer = [&Pen, &Down](const TCHAR* Keyboard, const TCHAR* Gamepad, const FText& Does)
+	const auto Offer = [&Pen, &Down](const FText& Keyboard, const FText& Gamepad, const FText& Does)
 	{
 		DrawPrompt(Pen, { Keyboard, Gamepad, Does }, Down);
 
@@ -169,36 +169,41 @@ void ANightHUD::DrawPrompts(FInterfacePen& Pen) const
 
 	if (Person->GetMounted())
 	{
-		Offer(TEXT("E"), TEXT("X"), LOCTEXT("LeaveGun", "Leave"));
+		Offer(INVTEXT("E"), INVTEXT("X"), LOCTEXT("LeaveGun", "Leave"));
 
 		return;
 	}
 
 	if (Mode->FindTurretInReach(Person->GetFeet()))
 	{
-		Offer(TEXT("E"), TEXT("X"), LOCTEXT("TakeGun", "Use"));
+		Offer(INVTEXT("E"), INVTEXT("X"), LOCTEXT("TakeGun", "Use"));
 	}
 	else if (Mode->FindDetonatorInReach(Person->GetFeet()))
 	{
-		Offer(TEXT("E"), TEXT("X"), LOCTEXT("Detonate", "Set off"));
+		Offer(INVTEXT("E"), INVTEXT("X"), LOCTEXT("Detonate", "Set off"));
 	}
 	else if (Mode->CanTakeSafeguard(*Person))
 	{
-		Offer(TEXT("E"), TEXT("X"), FText::Format(LOCTEXT("TakeSafeguard", "Take a safeguard ({0})"), FText::AsNumber(Mode->GetSafeguards())));
+		Offer(INVTEXT("E"), INVTEXT("X"), FText::Format(LOCTEXT("TakeSafeguard", "Take a safeguard ({0})"), FText::AsNumber(Mode->GetSafeguards())));
 	}
 
 	if (const ANightBarrier* Barrier = Person->FindRepairable())
 	{
 		const int32 Cost = Barrier->GetRepairMaterial();
 
+		const FText Does = FText::Format(Barrier->IsStanding() ? LOCTEXT("HoldRepair", "Repair ({0} of {1})") : LOCTEXT("HoldRaise", "Rebuild ({0} of {1})"),
+			FText::AsNumber(Cost), FText::AsNumber(Mode->GetMaterial()));
+
 		if (Mode->GetMaterial() >= Cost)
 		{
-			Offer(TEXT("Hold E"), TEXT("Hold X"), FText::Format(Barrier->IsStanding() ? LOCTEXT("HoldRepair", "Repair ({0} of {1})") : LOCTEXT("HoldRaise", "Rebuild ({0} of {1})"),
-				FText::AsNumber(Cost), FText::AsNumber(Mode->GetMaterial())));
+			const FText Hold = NSLOCTEXT("Night", "HoldKey", "Hold {0}");
+
+			Offer(FText::Format(Hold, INVTEXT("E")), FText::Format(Hold, INVTEXT("X")), Does);
 		}
 		else
 		{
-			Pen.Text(LOCTEXT("NoMaterial", "No material"), Pen.Wide * 0.5f, Pen.Tall * 0.69f + Down, 28.0f, Pen.Style.Alarm, EInterfaceAlign::Centre, EInterfaceFont::Print);
+			// No key does it: the numbers alone say why.
+			Pen.Text(Does, Pen.Wide * 0.5f, Pen.Tall * 0.69f + Down, 28.0f, Pen.Style.Alarm, EInterfaceAlign::Centre, EInterfaceFont::Print);
 		}
 	}
 }
