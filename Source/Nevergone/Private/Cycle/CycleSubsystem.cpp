@@ -150,7 +150,7 @@ void UCycleSubsystem::Save()
 
 bool UCycleSubsystem::SetTask(int32 Survivor, ECycleTask Task)
 {
-	return Report(bActive && CycleRules::SetTask(State, Survivor, Task));
+	return Report(bActive && CycleRules::SetTask(State, Survivor, Task, GetNumbers()));
 }
 
 bool UCycleSubsystem::Pack(FName Item)
@@ -176,6 +176,11 @@ bool UCycleSubsystem::Unmount(FName Point, int32 FullUses)
 bool UCycleSubsystem::ToggleShotgun(int32 Survivor)
 {
 	return Report(bActive && CycleRules::ToggleShotgun(State, Survivor));
+}
+
+bool UCycleSubsystem::ToggleSafeguard(int32 Survivor)
+{
+	return Report(bActive && CycleRules::ToggleSafeguard(State, Survivor, GetNumbers()));
 }
 
 bool UCycleSubsystem::SetPost(int32 Survivor, FName Post)

@@ -83,10 +83,13 @@ void ANightZombie::Setup(ANightGameMode* InMode, ENightZombieType InType, FRando
 	ThinkIn = Random.FRandRange(0.0f, 0.25f);
 	Anchor = GetActorLocation();
 
-	// Paths are made for a body this wide: a wider one hangs on every corner.
+	// Paths are made for a body this wide, and the way into a post is 248 cm
+	// high: a bigger one hangs on every corner and never fits under the lintel.
+	// What the shots and the eyes meet is still as big as the spec says.
 	constexpr float WidestOnPath = 42.0f;
+	constexpr float TallestOnPath = 110.0f;
 
-	GetCapsuleComponent()->SetCapsuleSize(FMath::Min(Spec.Radius, WidestOnPath), Spec.HalfHeight);
+	GetCapsuleComponent()->SetCapsuleSize(FMath::Min(Spec.Radius, WidestOnPath), FMath::Min(Spec.HalfHeight, TallestOnPath));
 
 	USkeletalMeshComponent* Body = GetMesh();
 
@@ -100,7 +103,7 @@ void ANightZombie::Setup(ANightGameMode* InMode, ENightZombieType InType, FRando
 	{
 		Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 	}
-	Body->SetRelativeLocation(FVector(0.0f, 0.0f, -Spec.HalfHeight + 3.0f));
+	Body->SetRelativeLocation(FVector(0.0f, 0.0f, -GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 3.0f));
 
 	const FName Skin = Type == ENightZombieType::Brute ? FName(TEXT("BruteSkin")) : Type == ENightZombieType::Leaper ? FName(TEXT("LeaperSkin")) : FName();
 
@@ -146,7 +149,7 @@ FVector ANightZombie::GetHeadLocation() const
 
 FVector ANightZombie::GetChestLocation() const
 {
-	return GetFeet() + FVector(0.0f, 0.0f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() * 1.25f);
+	return GetFeet() + FVector(0.0f, 0.0f, GetSpec().HalfHeight * 1.25f);
 }
 
 bool ANightZombie::TraceShot(const FVector& Origin, const FVector& Direction, float Length, float& OutDistance, bool& bOutHead) const
@@ -167,9 +170,9 @@ bool ANightZombie::TraceShot(const FVector& Origin, const FVector& Direction, fl
 	}
 
 	const float Radius = GetSpec().Radius * 0.85f;
-	const float Half = FMath::Max(1.0f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - Radius);
+	const float Half = FMath::Max(1.0f, GetSpec().HalfHeight - Radius);
 
-	const FVector Centre = GetActorLocation();
+	const FVector Centre = GetFeet() + FVector(0.0f, 0.0f, GetSpec().HalfHeight);
 
 	return NightRules::RayHitsCapsule(Origin, Direction, Length, Centre - FVector(0.0f, 0.0f, Half), Centre + FVector(0.0f, 0.0f, Half * 0.9f), Radius, OutDistance);
 }
@@ -183,7 +186,7 @@ void ANightZombie::TakeShot(float Damage, const FVector& Direction, bool bHead, 
 
 	NightEffects::Blood(*this, *Config, Where, Direction, bHead);
 
-	if (GetSpec().bStaggers && Push > 0.0f && State != ENightZombieState::Leaping && State != ENightZombieState::Grabbing)
+	if (GetSpec().bStaggers && Push > 0.0f && State != ENightZombieState::Leaping && State != ENightZombieState::Crouching && State != ENightZombieState::Grabbing)
 	{
 		GetCharacterMovement()->Velocity += Direction.GetSafeNormal2D() * Push * 4.0f;
 
@@ -214,6 +217,58 @@ void ANightZombie::Slow(float Scale, float Seconds)
 {
 	SlowScale = Scale;
 	SlowLeft = Seconds;
+}
+
+void ANightZombie::Notice(UNightSurvivorComponent* By)
+{
+	// Only while it is after people, and never twice in a row.
+	if (Type != ENightZombieType::Brute || !IsAlive() || !TargetPerson.IsValid() || DrawnLeft > 0.0f || !By || !By->CanAct()
+		|| By == TargetPerson || FVector::Dist2D(By->GetFeet(), GetFeet()) > Config->BruteNoticeRange)
+	{
+		return;
+	}
+
+	// Off somebody on the ground at once; a blow at anybody else falls first.
+	const bool bSpares = State == ENightZombieState::Winding && TargetPerson->IsDown();
+
+	Drawn = By;
+	DrawnLeft = Config->BruteNoticeSeconds;
+	ThinkIn = 0.0f;
+
+	if (bSpares)
+	{
+		SetState(ENightZombieState::Moving);
+	}
+
+	UE_LOG(LogNevergone, Log, TEXT("[NightZombie] %s turns to %s"), *GetNameSafe(this), *GetNameSafe(By->GetOwner()));
+}
+
+void ANightZombie::Daze(const FVector& Direction)
+{
+	if (Type != ENightZombieType::Brute || !IsAlive())
+	{
+		return;
+	}
+
+	SetTargetBarrier(nullptr);
+
+	TargetPerson = nullptr;
+	Drawn = nullptr;
+	DrawnLeft = 0.0f;
+
+	Mover.Reset();
+
+	StaggerLeft = Config->BruteDazedSeconds;
+
+	SetState(ENightZombieState::Staggered);
+
+	LaunchCharacter(Direction.GetSafeNormal2D() * 850.0f + FVector(0.0f, 0.0f, 260.0f), true, true);
+}
+
+bool ANightZombie::IsBlowOver(const FVector& Point, float Margin) const
+{
+	return State == ENightZombieState::Winding
+		&& NightRules::IsUnderBlow(GetFeet(), GetActorForwardVector(), Point, Config->BlowReach + Margin, Config->BlowHalfArc + Margin * 0.3f);
 }
 
 void ANightZombie::Die(const FVector& Direction, FName Cause)
@@ -264,10 +319,19 @@ void ANightZombie::SetState(ENightZombieState NewState)
 		return;
 	}
 
+	const ENightZombieState Old = State;
+
 	State = NewState;
 	StateTime = 0.0f;
 	Idle = 0.0f;
 	Anchor = GetActorLocation();
+
+	// The light of a crouch goes out with it.
+	if (Old == ENightZombieState::Crouching)
+	{
+		GetMesh()->SetRelativeRotation(FRotator(0.0f, -90.0f, 0.0f));
+		NightEffects::Glare(*this, 0.0f);
+	}
 
 	UNightZombieAnimInstance* Anim = GetAnim();
 
@@ -288,6 +352,15 @@ void ANightZombie::SetState(ENightZombieState NewState)
 			Anim->Play(Config->Anim(TEXT("ZombieAttack")), true, 2.57f / GetSpec().AttackInterval, true);
 			// The first blow lands as the arm comes down.
 			NextHit = GetSpec().AttackInterval * 0.45f;
+			break;
+
+		case ENightZombieState::Crouching:
+			Anim->Play(Config->Anim(TEXT("ZombieRunningCrawl")), true, 0.0f);
+			break;
+
+		case ENightZombieState::Winding:
+			// Its arms come down as the warning ends.
+			Anim->Play(Config->Anim(TEXT("ZombieAttack")), false, 1.16f / Config->BlowWarning, true);
 			break;
 
 		case ENightZombieState::Leaping:
@@ -317,6 +390,8 @@ void ANightZombie::Think()
 
 	const ENightZone Zone = Mode->GetShelter()->GetZone(Feet);
 
+	UNightSurvivorComponent* Before = TargetPerson.Get();
+
 	// Somebody within reach of its hands comes before any barrier.
 	TargetPerson = nullptr;
 
@@ -324,10 +399,15 @@ void ANightZombie::Think()
 	{
 		TargetPerson = Mode->FindPrey(*this, Config->ChaseRange);
 
+		// Inside behind boards that stand, a Leaper has no use for them.
+		if (!TargetPerson.IsValid() && Type == ENightZombieType::Leaper && Zone == ENightZone::Interior)
+		{
+			TargetPerson = Mode->FindNearestLiving(Feet, nullptr);
+		}
+
 		if (TargetPerson.IsValid())
 		{
-			TargetBarrier = nullptr;
-
+			SetTargetBarrier(nullptr);
 			return;
 		}
 	}
@@ -355,47 +435,79 @@ void ANightZombie::Think()
 
 	ANightBarrier* Picked = Index != INDEX_NONE ? Barriers[Index].Get() : nullptr;
 
-	if (Picked != TargetBarrier)
+	SetTargetBarrier(Picked);
+
+	if (Picked)
 	{
-		if (ANightBarrier* Old = TargetBarrier.Get())
-		{
-			--Old->Attackers;
-		}
-
-		TargetBarrier = Picked;
-
-		if (Picked)
-		{
-			Slot = Picked->Attackers++;
-		}
-	}
-
-	// No barrier left. The Brute has no use for people: it tramples from post
-	// to post, and breaks whatever they raise again.
-	if (!Picked && Type == ENightZombieType::Brute)
-	{
-		Roam();
-
 		return;
 	}
 
-	// The others: whoever is alive, wherever they are.
-	if (!Picked)
+	// No barrier left: whoever is alive, wherever they are. A Brute does not
+	// change its mind at every step.
+	if (Type != ENightZombieType::Brute)
 	{
 		TargetPerson = Mode->FindNearestLiving(Feet, nullptr);
+		return;
+	}
+
+	TargetPerson = Before;
+	TargetPerson = PickVictim();
+
+	if (TargetPerson.IsValid() && TargetPerson != Before)
+	{
+		UE_LOG(LogNevergone, Log, TEXT("[NightZombie] %s goes for %s"), *GetNameSafe(this), *GetNameSafe(TargetPerson->GetOwner()));
 	}
 }
 
-void ANightZombie::Roam()
+void ANightZombie::SetTargetBarrier(ANightBarrier* Barrier)
 {
-	const TArray<TObjectPtr<ANightBarrier>>& Posts = Mode->GetPostBarriers();
-
-	if (!Roaming.IsValid() || FVector::Dist2D(Roaming->GetInnerPoint(), GetFeet()) < 250.0f)
+	if (Barrier == TargetBarrier)
 	{
-		Roaming = Posts.IsEmpty() ? nullptr : Posts[Mode->GetRandom().RandHelper(Posts.Num())].Get();
+		return;
 	}
 
-	TargetBarrier = Roaming;
+	if (ANightBarrier* Old = TargetBarrier.Get())
+	{
+		--Old->Attackers;
+	}
+
+	TargetBarrier = Barrier;
+
+	if (Barrier)
+	{
+		Slot = Barrier->Attackers++;
+	}
+}
+
+UNightSurvivorComponent* ANightZombie::PickVictim() const
+{
+	if (DrawnLeft > 0.0f && Drawn.IsValid() && Drawn->IsAlive())
+	{
+		return Drawn.Get();
+	}
+
+	UNightSurvivorComponent* Best = nullptr;
+
+	float BestDistance = UE_BIG_NUMBER;
+
+	for (UNightSurvivorComponent* Person : Mode->GetSurvivors())
+	{
+		if (!Person->IsAlive() || Person->IsGrabbed())
+		{
+			continue;
+		}
+
+		// It stays with the one it was after, unless another is much nearer.
+		const float Distance = FVector::Dist2D(Person->GetFeet(), GetFeet()) * (Person == TargetPerson ? 0.6f : 1.0f);
+
+		if (Distance < BestDistance)
+		{
+			Best = Person;
+			BestDistance = Distance;
+		}
+	}
+
+	return Best;
 }
 
 bool ANightZombie::GetGoal(FVector& OutGoal) const
@@ -433,6 +545,7 @@ void ANightZombie::Tick(float DeltaSeconds)
 	StateTime += DeltaSeconds;
 
 	SlowLeft = FMath::Max(0.0f, SlowLeft - DeltaSeconds);
+	DrawnLeft = FMath::Max(0.0f, DrawnLeft - DeltaSeconds);
 
 	GetCharacterMovement()->MaxWalkSpeed = Speed * (SlowLeft > 0.0f ? SlowScale : 1.0f);
 
@@ -440,8 +553,37 @@ void ANightZombie::Tick(float DeltaSeconds)
 
 	switch (State)
 	{
+		case ENightZombieState::Crouching:
+			TickCrouch(DeltaSeconds);
+			return;
+
 		case ENightZombieState::Leaping:
 			TickLeap(DeltaSeconds);
+			return;
+
+		case ENightZombieState::Winding:
+			// It follows them only at first: what comes down is where it was
+			// already looking, and a few steps are enough to be out of it.
+			if (const UNightSurvivorComponent* Victim = TargetPerson.Get(); Victim && StateTime < Config->BlowWarning * 0.35f)
+			{
+				const FRotator To(0.0f, (Victim->GetFeet() - GetFeet()).Rotation().Yaw, 0.0f);
+
+				SetActorRotation(FMath::RInterpTo(GetActorRotation(), To, DeltaSeconds, 8.0f));
+			}
+
+			if (StateTime >= Config->BlowWarning)
+			{
+				Strike();
+			}
+
+			return;
+
+		case ENightZombieState::Recovering:
+			if (StateTime >= Config->BlowRecovery)
+			{
+				SetState(ENightZombieState::Moving);
+			}
+
 			return;
 
 		case ENightZombieState::Grabbing:
@@ -478,7 +620,7 @@ void ANightZombie::Tick(float DeltaSeconds)
 		Think();
 	}
 
-	if (TryGrab())
+	if (GetSpec().bGrabs ? TryGrab() : TryWindUp())
 	{
 		return;
 	}
@@ -514,12 +656,18 @@ void ANightZombie::Move(float DeltaSeconds)
 
 		const float Distance = Barrier->DistanceTo(Feet);
 
-		if (Type == ENightZombieType::Leaper && Barrier->Kind == ENightBarrierKind::Perimeter)
-		{
-			if (Distance < 260.0f)
-			{
-				BeginLeap(*Barrier);
+		// Over the outer line anywhere, and over the boards of whoever is there.
+		const bool bPerimeter = Barrier->Kind == ENightBarrierKind::Perimeter;
 
+		if (Type == ENightZombieType::Leaper && (bPerimeter || (Barrier->Post && Mode->FindOccupant(*Barrier->Post))))
+		{
+			if (Distance < (bPerimeter ? 260.0f : Config->PostLeapDistance))
+			{
+				SetState(ENightZombieState::Crouching);
+
+				GetCharacterMovement()->StopMovementImmediately();
+
+				NightAudio::Play(this, Config, TEXT("LeaperScream"), GetActorLocation(), 1.4f, 1.2f, this);
 				return;
 			}
 		}
@@ -619,35 +767,65 @@ void ANightZombie::AttackBarrier(float DeltaSeconds)
 	}
 }
 
+void ANightZombie::TickCrouch(float DeltaSeconds)
+{
+	const ANightBarrier* Over = TargetBarrier.Get();
+
+	if (!Over || !Over->IsStanding() || Mode->IsOver())
+	{
+		SetState(ENightZombieState::Moving);
+		return;
+	}
+
+	const float Share = FMath::Min(1.0f, StateTime / Config->LeapWarning);
+
+	// Rears up shaking, its eyes brighter all the time.
+	SetActorRotation(FMath::RInterpTo(GetActorRotation(), FRotator(0.0f, (-Over->GetActorForwardVector()).Rotation().Yaw, 0.0f), DeltaSeconds, 10.0f));
+
+	GetMesh()->SetRelativeRotation(FRotator(0.0f, -90.0f, 0.0f) + FRotator(0.0f, FMath::Sin(StateTime * 55.0f) * 5.0f * Share, -24.0f * Share));
+
+	NightEffects::Glare(*this, Share);
+
+	if (Share >= 1.0f)
+	{
+		BeginLeap(*Over);
+	}
+}
+
 void ANightZombie::BeginLeap(const ANightBarrier& Over)
 {
 	LeapFrom = GetActorLocation();
 
-	// Straight across from where it is, a couple of metres inside.
-	const FVector Along = Over.GetActorRightVector();
+	LeapPrey = Over.Kind == ENightBarrierKind::Post && Over.Post ? Mode->FindOccupant(*Over.Post) : nullptr;
 
-	const FVector Local = LeapFrom - Over.GetActorLocation();
-
-	const float Side = FMath::Clamp(float(Local | Along), -Over.Width * 0.5f + 50.0f, Over.Width * 0.5f - 50.0f);
-
-	LeapTo = Over.GetActorLocation() + Along * Side - Over.GetActorForwardVector() * 280.0f;
-
-	LeapTo.Z = LeapFrom.Z;
-
-	if (ANightBarrier* Barrier = TargetBarrier.Get())
+	if (Over.Kind == ENightBarrierKind::Post)
 	{
-		--Barrier->Attackers;
+		// On whoever is behind the boards, or just past them.
+		const FVector Feet = LeapPrey.IsValid() ? LeapPrey->GetFeet() + Over.GetActorForwardVector() * 60.0f : Over.GetInnerPoint();
 
-		TargetBarrier = nullptr;
+		LeapTo = FVector(Feet.X, Feet.Y, (LeapPrey.IsValid() ? Feet.Z : GetFeet().Z + 2.0f) + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 1.0f);
+		LeapTop = Config->PostLeapHeight;
 	}
+	else
+	{
+		// Straight across from where it is, a couple of metres inside.
+		const FVector Along = Over.GetActorRightVector();
+		const FVector Local = LeapFrom - Over.GetActorLocation();
+
+		const float Side = FMath::Clamp(float(Local | Along), -Over.Width * 0.5f + 50.0f, Over.Width * 0.5f - 50.0f);
+
+		LeapTo = Over.GetActorLocation() + Along * Side - Over.GetActorForwardVector() * 280.0f;
+		LeapTo.Z = LeapFrom.Z;
+		LeapTop = Config->LeapHeight;
+	}
+
+	SetTargetBarrier(nullptr);
 
 	Mover.Reset();
 
 	GetCharacterMovement()->SetMovementMode(MOVE_Flying);
 
 	SetState(ENightZombieState::Leaping);
-
-	NightAudio::Play(this, Config, TEXT("LeaperScream"), LeapFrom, 1.2f, 1.0f, this);
 }
 
 void ANightZombie::TickLeap(float DeltaSeconds)
@@ -656,7 +834,7 @@ void ANightZombie::TickLeap(float DeltaSeconds)
 
 	FVector Location = FMath::Lerp(LeapFrom, LeapTo, Alpha);
 
-	Location.Z += FMath::Sin(Alpha * UE_PI) * Config->LeapHeight;
+	Location.Z += FMath::Sin(Alpha * UE_PI) * LeapTop;
 
 	SetActorLocationAndRotation(Location, FRotator(FMath::Lerp(25.0f, -25.0f, Alpha), (LeapTo - LeapFrom).Rotation().Yaw, 0.0f));
 
@@ -670,7 +848,50 @@ void ANightZombie::TickLeap(float DeltaSeconds)
 		SetState(ENightZombieState::Moving);
 
 		ThinkIn = 0.0f;
+
+		// Straight into its hands, unless they stepped away in time.
+		if (UNightSurvivorComponent* Prey = LeapPrey.Get(); Prey && FVector::Dist2D(Prey->GetFeet(), GetFeet()) < Config->GrabReach * 1.2f)
+		{
+			Grab(*Prey);
+		}
+
+		LeapPrey = nullptr;
 	}
+}
+
+bool ANightZombie::TryWindUp()
+{
+	const UNightSurvivorComponent* Person = TargetPerson.Get();
+
+	if (!Person || State != ENightZombieState::Moving || FVector::Dist2D(Person->GetFeet(), GetFeet()) > Config->BlowReach * 0.75f
+		|| !Mode->HasLineOfFire(GetChestLocation(), Person->GetFeet() + FVector(0.0f, 0.0f, 60.0f)))
+	{
+		return false;
+	}
+
+	GetCharacterMovement()->StopMovementImmediately();
+
+	SetState(ENightZombieState::Winding);
+
+	NightAudio::Play(this, Config, TEXT("BruteVoice"), GetHeadLocation(), 1.8f, 0.8f, this);
+
+	return true;
+}
+
+void ANightZombie::Strike()
+{
+	NightAudio::Play(this, Config, TEXT("BruteHit"), GetFeet() + GetActorForwardVector() * 120.0f, 1.4f, 0.9f, this);
+
+	for (UNightSurvivorComponent* Person : TArray<TObjectPtr<UNightSurvivorComponent>>(Mode->GetSurvivors()))
+	{
+		if (Person->IsAlive() && IsBlowOver(Person->GetFeet())
+			&& Mode->HasLineOfFire(GetChestLocation(), Person->GetFeet() + FVector(0.0f, 0.0f, 60.0f)))
+		{
+			Person->TakeBlow(*this);
+		}
+	}
+
+	SetState(ENightZombieState::Recovering);
 }
 
 bool ANightZombie::TryGrab()
@@ -727,12 +948,7 @@ void ANightZombie::ReleaseGrab(ENightGrabEnd End)
 
 void ANightZombie::Relocate(const FVector& Where)
 {
-	if (ANightBarrier* Barrier = TargetBarrier.Get())
-	{
-		--Barrier->Attackers;
-
-		TargetBarrier = nullptr;
-	}
+	SetTargetBarrier(nullptr);
 
 	Mover.Reset();
 

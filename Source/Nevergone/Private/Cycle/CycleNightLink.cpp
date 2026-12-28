@@ -47,7 +47,9 @@ FNightPerson CycleNightLink::MakePerson(const FCycleSurvivor& Survivor, const FC
 	Spec.TurretHeatClimb = Scale(&FNightProfileSpec::TurretHeatClimb, Night.Skill, Survivor.Skill);
 
 	Person.Post = Survivor.Post;
+	Person.bPatrol = Survivor.bPatrol;
 	Person.bShotgun = Survivor.bShotgun;
+	Person.bSafeguard = Survivor.bSafeguard;
 	Person.bBitten = Survivor.bInfected;
 	Person.bTurns = CycleRules::TurnsTonight(Survivor);
 
@@ -102,6 +104,11 @@ FCycleNightResult CycleNightLink::ReadResult(const ANightGameMode& Mode)
 		}
 
 		const UNightSurvivorComponent& Person = **Found;
+
+		if (Person.HasSafeguard())
+		{
+			Result.Safeguarded.Add(Before.Id);
+		}
 
 		if (Person.HasTurned())
 		{

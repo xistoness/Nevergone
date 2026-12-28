@@ -64,6 +64,12 @@ struct NEVERGONE_API FNightReport
 
 	UPROPERTY() int32 Deaths = 0;
 
+	// People a Brute knocked down.
+	UPROPERTY() int32 Downs = 0;
+
+	// Times somebody on patrol changed posts.
+	UPROPERTY() int32 PatrolMoves = 0;
+
 	UPROPERTY() int32 ShellsLeft = 0;
 
 	UPROPERTY() int32 MaterialLeft = 0;

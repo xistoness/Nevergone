@@ -303,3 +303,35 @@ void NightEffects::DressBrute(ACharacter& Body, const UNightConfig& Config)
 	Add(TEXT("mixamorig_LeftArm"), FTransform(FRotator(12.0f, 0.0f, 0.0f), FVector(0.0f, 6.0f, 0.0f), FVector(0.42f, 0.42f, 0.36f)));
 	Add(TEXT("mixamorig_RightArm"), FTransform(FRotator(-10.0f, 0.0f, 0.0f), FVector(0.0f, 6.0f, 0.0f), FVector(0.46f, 0.4f, 0.34f)));
 }
+
+void NightEffects::Glare(ACharacter& Body, float Share)
+{
+	if (!FApp::CanEverRender())
+	{
+		return;
+	}
+
+	static const FName Tag(TEXT("NightGlare"));
+
+	UPointLightComponent* Light = Cast<UPointLightComponent>(Body.FindComponentByTag(UPointLightComponent::StaticClass(), Tag));
+
+	if (!Light)
+	{
+		if (Share <= 0.0f)
+		{
+			return;
+		}
+
+		Light = NewObject<UPointLightComponent>(&Body);
+		Light->ComponentTags.Add(Tag);
+		Light->SetupAttachment(Body.GetRootComponent());
+		Light->SetRelativeLocation(FVector(60.0f, 0.0f, 25.0f));
+		Light->SetIntensityUnits(ELightUnits::Candelas);
+		Light->SetLightColor(FLinearColor(1.0f, 0.08f, 0.02f));
+		Light->SetAttenuationRadius(420.0f);
+		Light->SetCastShadows(false);
+		Light->RegisterComponent();
+	}
+
+	Light->SetIntensity(60.0f * Share * Share);
+}

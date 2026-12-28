@@ -105,7 +105,8 @@ namespace NevergoneCycleLevel
 				// Before its screen is read: who quits there loses nothing.
 				Test->TestTrue(TEXT("Already in the campaign"), Cycle->GetState().Phase == ECyclePhase::Preparation);
 				Test->TestEqual(TEXT("What was found is in the depot"), Cycle->GetState().Stock.Get(Looted.Id), Before.Get(Looted.Id) + Looted.Count);
-				Test->TestEqual(TEXT("The safeguard is home, from the quick slot too"), Cycle->GetState().Stock.Get(CycleItems::Safeguard), Cycle->GetNumbers().StartSafeguards);
+				Test->TestTrue(TEXT("The safeguard is home, from the quick slot too"), Cycle->GetState().Group[0].bSafeguard
+					&& Cycle->GetState().Stock.Get(CycleItems::Safeguard) == Cycle->GetNumbers().StartSafeguards - 1);
 
 				TArray<UUserWidget*> Screens;
 				UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World, Screens, UExcursionResultWidget::StaticClass(), false);

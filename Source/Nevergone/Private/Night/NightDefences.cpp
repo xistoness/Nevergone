@@ -455,7 +455,10 @@ void ANightExplosive::Explode()
 		// Whole in the first half of the radius, a third at the edge.
 		const float Share = FMath::GetMappedRangeValueClamped(FVector2f(0.5f, 1.0f), FVector2f(1.0f, 0.33f), Distance / Config->ExplosiveRadius);
 
-		Zombie->TakeRawDamage(Config->ExplosiveDamage * Share, TEXT("Explosive"), Zombie->GetActorLocation() - Centre);
+		const FVector Away = Zombie->GetActorLocation() - Centre;
+
+		Zombie->TakeRawDamage(Config->ExplosiveDamage * Share, TEXT("Explosive"), Away);
+		Zombie->Daze(Away);
 	}
 
 	UE_LOG(LogNevergone, Log, TEXT("[NightExplosive] %s went off on %d zombies"), *GetNameSafe(this), Hit);

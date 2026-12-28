@@ -59,7 +59,7 @@ UNightConfig::UNightConfig()
 	Brute.VoicePitch = 0.6f;
 
 	Leaper.Health = 70.0f;
-	Leaper.Speed = 560.0f;
+	Leaper.Speed = 650.0f;
 	Leaper.BarrierDamage = 14.0f;
 	Leaper.AttackInterval = 1.0f;
 	Leaper.MeshScale = FVector(0.95f, 0.85f, 1.0f);

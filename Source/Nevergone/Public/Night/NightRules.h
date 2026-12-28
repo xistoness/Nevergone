@@ -87,7 +87,15 @@ namespace NightRules
 	NEVERGONE_API bool IsExposed(ENightZone Zone, bool bAtPost, bool bPostStanding, bool bAnyPostStanding);
 
 	// How a grab ends when its window closes with the attacker alive.
-	NEVERGONE_API ENightGrabEnd UnansweredGrab(bool bAlreadyBitten, float Roll, float DeathChance);
+	NEVERGONE_API ENightGrabEnd UnansweredGrab(float Roll, float DeathChance);
+
+	// The post somebody on patrol goes to, by how hard each is pressed. Stays
+	// at Current until Least seconds are over and another is Margin times worse,
+	// so that two alike never pull back and forth. INDEX_NONE with no posts.
+	NEVERGONE_API int32 PickPatrol(TConstArrayView<float> Pressure, int32 Current, float Seconds, float Least, float Margin);
+
+	// Whether feet at Point are under a blow from From towards Facing.
+	NEVERGONE_API bool IsUnderBlow(const FVector& From, const FVector& Facing, const FVector& Point, float Reach, float HalfArc);
 
 	// How light the sky is, 0 to 1, for a share of the horde dead. Night holds
 	// for the first half and the sun is out for the last ones.

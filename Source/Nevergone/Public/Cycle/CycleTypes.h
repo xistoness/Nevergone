@@ -134,8 +134,16 @@ struct NEVERGONE_API FCycleSurvivor
 	// Carries one of the shotguns tonight.
 	UPROPERTY(SaveGame) bool bShotgun = false;
 
-	// Where this person stands tonight. None: wherever is free.
+	// Wears a safeguard, taken from the depot, and what it had been through.
+	UPROPERTY(SaveGame) bool bSafeguard = false;
+	UPROPERTY(SaveGame) TArray<int32> SafeguardWear;
+
+	// Where this person stands tonight. None while nobody chose: the shelter
+	// gives them a post that is free.
 	UPROPERTY(SaveGame) FName Post;
+
+	// No post: goes where the pressure is.
+	UPROPERTY(SaveGame) bool bPatrol = false;
 
 	UPROPERTY(SaveGame) ECycleTask Task = ECycleTask::Rest;
 
@@ -317,7 +325,9 @@ struct NEVERGONE_API FCycleNightResult
 
 	UPROPERTY() int32 ShellsLeft = 0;
 	UPROPERTY() int32 MaterialLeft = 0;
+	// In the depot, and by id the people who still wear one.
 	UPROPERTY() int32 SafeguardsLeft = 0;
+	UPROPERTY() TArray<int32> Safeguarded;
 
 	// Every barrier of the level.
 	UPROPERTY() TArray<FCycleBarrier> Barriers;

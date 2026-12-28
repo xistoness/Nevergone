@@ -191,7 +191,7 @@ void ANightPlayerController::BeginPlay()
 		return;
 	}
 
-	Mode->OnGrabbed.AddUObject(this, &ANightPlayerController::HandleGrabbed);
+	Mode->OnHelpless.AddUObject(this, &ANightPlayerController::HandleHelpless);
 	Mode->OnOrderEnded.AddUObject(this, &ANightPlayerController::HandleOrderEnded);
 
 	if (Mode->GetCommandLine().Scenario == TEXT("Bot") && Mode->GetSetup().bWaves)
@@ -525,14 +525,15 @@ void ANightPlayerController::TakeControl(UNightSurvivorComponent* Person, bool b
 	UE_LOG(LogNevergone, Log, TEXT("[NightPlayerController] Controls %s"), *GetNameSafe(Body));
 }
 
-void ANightPlayerController::HandleGrabbed(UNightSurvivorComponent* Person)
+void ANightPlayerController::HandleHelpless(UNightSurvivorComponent* Person)
 {
 	if (Person != Controlled)
 	{
 		return;
 	}
 
-	// Nobody plays the one being held. With no one else able, the view stays.
+	// Nobody plays the one being held, on the ground or turning. With no one
+	// else able, the view stays.
 	if (UNightSurvivorComponent* Next = GetMode()->FindNearestLiving(Person->GetFeet(), Person, true))
 	{
 		TakeControl(Next);

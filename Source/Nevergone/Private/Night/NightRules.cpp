@@ -98,9 +98,39 @@ bool NightRules::IsExposed(ENightZone Zone, bool bAtPost, bool bPostStanding, bo
 	return bAtPost ? !bPostStanding : !bAnyPostStanding;
 }
 
-ENightGrabEnd NightRules::UnansweredGrab(bool bAlreadyBitten, float Roll, float DeathChance)
+ENightGrabEnd NightRules::UnansweredGrab(float Roll, float DeathChance)
 {
-	return bAlreadyBitten || Roll < DeathChance ? ENightGrabEnd::Killed : ENightGrabEnd::Bitten;
+	return Roll < DeathChance ? ENightGrabEnd::Killed : ENightGrabEnd::Bitten;
+}
+
+int32 NightRules::PickPatrol(TConstArrayView<float> Pressure, int32 Current, float Seconds, float Least, float Margin)
+{
+	int32 Best = INDEX_NONE;
+
+	for (int32 Index = 0; Index < Pressure.Num(); ++Index)
+	{
+		if (Best == INDEX_NONE || Pressure[Index] > Pressure[Best])
+		{
+			Best = Index;
+		}
+	}
+
+	if (!Pressure.IsValidIndex(Current))
+	{
+		return Best;
+	}
+
+	// The one unit keeps a first straggler from calling anybody away.
+	return Seconds >= Least && Pressure[Best] > Pressure[Current] * Margin + 1.0f ? Best : Current;
+}
+
+bool NightRules::IsUnderBlow(const FVector& From, const FVector& Facing, const FVector& Point, float Reach, float HalfArc)
+{
+	const FVector To = (Point - From) * FVector(1.0f, 1.0f, 0.0f);
+
+	// On top of it there is no being beside it.
+	return To.Size() <= Reach && FMath::Abs(Point.Z - From.Z) < 120.0f
+		&& (To.Size() < 45.0f || (To.GetSafeNormal() | Facing.GetSafeNormal2D()) >= FMath::Cos(FMath::DegreesToRadians(HalfArc)));
 }
 
 float NightRules::DawnAlpha(float KilledShare)

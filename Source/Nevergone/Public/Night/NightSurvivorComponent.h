@@ -57,8 +57,8 @@ public:
 
 	void SetRepairing(bool bHeld) { bWantsRepair = bHeld; }
 
-	// Takes or leaves the fixed gun, or fires a detonator. False when there is
-	// nothing here to use.
+	// Takes or leaves the fixed gun, fires a detonator or puts on a safeguard
+	// from the depot. False when there is nothing here to use.
 	bool Interact();
 
 	void Dismount();
@@ -75,6 +75,12 @@ public:
 
 	bool IsGrabbed() const { return Grabber != nullptr; }
 
+	// A Brute's blow: down with it, or dead when already there. No safeguard
+	// helps against one.
+	void TakeBlow(const ANightZombie& From);
+
+	bool IsDown() const { return DownLeft > 0.0f && !bDead; }
+
 	ANightZombie* GetGrabber() const { return Grabber; }
 
 	float GetGrabLeft() const { return GrabLeft; }
@@ -85,7 +91,8 @@ public:
 
 	bool IsBitten() const { return bBitten; }
 
-	bool CanAct() const { return !bDead && !IsGrabbed(); }
+	// Up, free and still a person: only then can anybody drive this body.
+	bool CanAct() const { return !bDead && !IsGrabbed() && !IsDown() && !IsTurning(); }
 
 	int32 GetId() const { return Who.Id; }
 
@@ -97,12 +104,19 @@ public:
 	bool HasShotgun() const { return Who.bShotgun; }
 	void SetShotgun(bool bHas);
 
+	bool HasSafeguard() const { return Who.bSafeguard; }
+	void SetSafeguard(bool bHas) { Who.bSafeguard = bHas; }
+
+	// Holds no post of their own.
+	bool IsOnPatrol() const { return Who.bPatrol; }
+	void SetPatrol(bool bOn) { Who.bPatrol = bOn; }
+
 	// By day: nothing in the hands and nothing to shoot with.
 	void SetHandsEmpty(bool bEmpty) { bHandsEmpty = bEmpty; }
 
 	bool IsDueToTurn() const { return Who.bTurns; }
 
-	// Showing it already.
+	// Showing it already: no longer in control of themself.
 	bool IsTurning() const { return TurnTime > 0.0f && !bDead; }
 
 	// True when it is over and the one on the ground is no longer a person.
@@ -162,6 +176,8 @@ private:
 	void UpdateRepair(float DeltaTime);
 
 	void UpdateGrab(float DeltaTime);
+
+	void UpdateDown(float DeltaTime);
 
 	void UpdateBody(float DeltaTime);
 
@@ -250,6 +266,9 @@ private:
 	float NextHammer = 0.0f;
 
 	float GrabLeft = 0.0f;
+
+	// Until they get up.
+	float DownLeft = 0.0f;
 
 	float ImmuneLeft = 0.0f;
 

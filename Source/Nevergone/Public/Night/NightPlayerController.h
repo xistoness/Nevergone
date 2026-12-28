@@ -115,7 +115,7 @@ private:
 
 	void BuildActions();
 
-	void HandleGrabbed(UNightSurvivorComponent* Person);
+	void HandleHelpless(UNightSurvivorComponent* Person);
 
 	void HandleOrderEnded(UNightSurvivorComponent* Person, const FNightOrderTarget& Order, ENightOrderEnd End);
 

@@ -21,6 +21,15 @@ namespace
 		Result.SafeguardsLeft = State.Stock.Get(CycleItems::Safeguard);
 		Result.Barriers = State.Barriers;
 		Result.Mounted = State.Mounted;
+
+		for (const FCycleSurvivor& Each : State.Group)
+		{
+			if (Each.bSafeguard)
+			{
+				Result.Safeguarded.Add(Each.Id);
+			}
+		}
+
 		return Result;
 	}
 
@@ -72,10 +81,10 @@ bool FCycleMorningTest::RunTest(const FString&)
 
 	const int32 A = State.Group[0].Id, B = State.Group[1].Id;
 
-	TestTrue(TEXT("One leaves"), CycleRules::SetTask(State, A, ECycleTask::Leave));
-	TestTrue(TEXT("Another leaves instead"), CycleRules::SetTask(State, B, ECycleTask::Leave));
+	TestTrue(TEXT("One leaves"), CycleRules::SetTask(State, A, ECycleTask::Leave, Numbers));
+	TestTrue(TEXT("Another leaves instead"), CycleRules::SetTask(State, B, ECycleTask::Leave, Numbers));
 	TestTrue(TEXT("The first is back"), State.Find(A)->Task == ECycleTask::Rest);
-	TestFalse(TEXT("No vehicle yet"), CycleRules::SetTask(State, A, ECycleTask::Vehicle));
+	TestFalse(TEXT("No vehicle yet"), CycleRules::SetTask(State, A, ECycleTask::Vehicle, Numbers));
 
 	TestTrue(TEXT("Packs a safeguard"), CycleRules::Pack(State, CycleItems::Safeguard, Numbers));
 	TestFalse(TEXT("Never the food"), CycleRules::Pack(State, CycleItems::Food, Numbers));
@@ -87,14 +96,14 @@ bool FCycleMorningTest::RunTest(const FString&)
 	TestEqual(TEXT("The backpack has a limit"), CycleRules::CountPacked(State), Numbers.BackpackLimit);
 
 	FCycleState Alone = State;
-	CycleRules::SetTask(Alone, B, ECycleTask::Rest);
+	CycleRules::SetTask(Alone, B, ECycleTask::Rest, Numbers);
 	CycleRules::StartDay(Alone, Numbers);
 	TestTrue(TEXT("Nobody leaves: straight to the preparation"), Alone.Phase == ECyclePhase::Preparation);
 	TestEqual(TEXT("And the backpack is emptied"), Alone.Stock.Get(TEXT("Bottle")), 20);
 
 	CycleRules::StartDay(State, Numbers);
 	TestTrue(TEXT("Somebody leaves"), State.Phase == ECyclePhase::Excursion);
-	TestFalse(TEXT("No tasks change now"), CycleRules::SetTask(State, A, ECycleTask::Heal));
+	TestFalse(TEXT("No tasks change now"), CycleRules::SetTask(State, A, ECycleTask::Heal, Numbers));
 
 	return true;
 }
@@ -110,7 +119,7 @@ bool FCycleTasksTest::RunTest(const FString&)
 		FCycleState State = CycleRules::NewCampaign(Numbers);
 		State.Group[0].Strength = Strength;
 		State.Barriers = { { TEXT("Wall"), false, 0.0f }, { TEXT("Post"), true, 0.5f } };
-		CycleRules::SetTask(State, State.Group[0].Id, ECycleTask::Repair);
+		CycleRules::SetTask(State, State.Group[0].Id, ECycleTask::Repair, Numbers);
 		CycleRules::StartDay(State, Numbers);
 		return State;
 	};
@@ -128,7 +137,7 @@ bool FCycleTasksTest::RunTest(const FString&)
 		State.Stock.Take(CycleItems::Medicine, 99);
 		State.Stock.Add(CycleItems::Medicine, Doses);
 		CycleRules::Bite(State.Group[1], Numbers);
-		CycleRules::SetTask(State, State.Group[0].Id, ECycleTask::Heal);
+		CycleRules::SetTask(State, State.Group[0].Id, ECycleTask::Heal, Numbers);
 		CycleRules::StartDay(State, Numbers);
 		return State;
 	};
@@ -138,7 +147,7 @@ bool FCycleTasksTest::RunTest(const FString&)
 	TestTrue(TEXT("No medicine"), WasTold(HealWith(4, 0), ECycleNote::NoMedicine));
 
 	FCycleState State = CycleRules::NewCampaign(Numbers);
-	CycleRules::SetTask(State, State.Group[2].Id, ECycleTask::Research);
+	CycleRules::SetTask(State, State.Group[2].Id, ECycleTask::Research, Numbers);
 	CycleRules::StartDay(State, Numbers);
 	TestEqual(TEXT("Research by Intelligence"), State.Research, State.Group[2].Intelligence * Numbers.ResearchPerIntelligence);
 	TestTrue(TEXT("The board is clear again"), State.Group[2].Task == ECycleTask::Rest);
@@ -155,7 +164,7 @@ bool FCycleExcursionTest::RunTest(const FString&)
 	const auto Out = [&Numbers]()
 	{
 		FCycleState State = CycleRules::NewCampaign(Numbers);
-		CycleRules::SetTask(State, State.Group[0].Id, ECycleTask::Leave);
+		CycleRules::SetTask(State, State.Group[0].Id, ECycleTask::Leave, Numbers);
 		CycleRules::Pack(State, CycleItems::Safeguard, Numbers);
 		CycleRules::StartDay(State, Numbers);
 		return State;
@@ -169,7 +178,7 @@ bool FCycleExcursionTest::RunTest(const FString&)
 	FCycleState Home = Out();
 	TestTrue(TEXT("Comes home"), CycleRules::ApplyExcursion(Home, Result, Numbers));
 	TestEqual(TEXT("With the food"), Home.Stock.Get(CycleItems::Food), Numbers.StartFood + 3);
-	TestEqual(TEXT("And what was not used"), Home.Stock.Get(CycleItems::Safeguard), Numbers.StartSafeguards);
+	TestTrue(TEXT("Still wearing what was not used"), Home.Group[0].bSafeguard && Home.Stock.Get(CycleItems::Safeguard) == Numbers.StartSafeguards - 1);
 	TestEqual(TEXT("Somebody joined"), Home.Group.Num(), 4);
 	TestFalse(TEXT("With an id of their own"), Home.Group[3].Id == Home.Group[0].Id);
 	TestTrue(TEXT("To the preparation"), Home.Phase == ECyclePhase::Preparation);
@@ -230,6 +239,61 @@ bool FCyclePreparationTest::RunTest(const FString&)
 	CycleRules::SetPost(State, Nolan, TEXT("Dock"));
 	CycleRules::SetPost(State, Marcus, TEXT("Dock"));
 	TestTrue(TEXT("They trade places"), State.Find(Nolan)->Post == TEXT("Gate") && State.Find(Marcus)->Post == TEXT("Dock"));
+
+	CycleRules::SetPost(State, Elias, NAME_None);
+	TestTrue(TEXT("No post: on patrol"), State.Find(Elias)->bPatrol);
+
+	CycleRules::SetPost(State, Elias, TEXT("Dock"));
+	TestTrue(TEXT("And they trade that too"), State.Find(Marcus)->bPatrol && State.Find(Marcus)->Post.IsNone() && !State.Find(Elias)->bPatrol);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCycleSafeguardTest, "Nevergone.Cycle.Rules.SafeguardPerPerson", CycleFlags)
+
+bool FCycleSafeguardTest::RunTest(const FString&)
+{
+	FCycleNumbers Numbers;
+	Numbers.StartSafeguards = 2;
+
+	FCycleState State = CycleRules::NewCampaign(Numbers);
+	const int32 A = State.Group[0].Id, B = State.Group[1].Id, C = State.Group[2].Id;
+
+	const auto Depot = [&State]() { return State.Stock.Get(CycleItems::Safeguard); };
+
+	TestTrue(TEXT("Put on at the board"), CycleRules::ToggleSafeguard(State, A, Numbers) && State.Find(A)->bSafeguard);
+	TestEqual(TEXT("Out of the depot"), Depot(), 1);
+
+	CycleRules::SetTask(State, A, ECycleTask::Leave, Numbers);
+
+	TestTrue(TEXT("Going out, it is in the backpack"), !State.Find(A)->bSafeguard && State.Backpack.Get(CycleItems::Safeguard) == 1 && CycleRules::HasSafeguard(State, *State.Find(A)));
+	TestTrue(TEXT("And can be left"), CycleRules::ToggleSafeguard(State, A, Numbers) && Depot() == 2);
+
+	CycleRules::SetTask(State, A, ECycleTask::Rest, Numbers);
+	CycleRules::StartDay(State, Numbers);
+
+	CycleRules::ToggleSafeguard(State, A, Numbers);
+	CycleRules::ToggleSafeguard(State, B, Numbers);
+
+	TestFalse(TEXT("No third one"), CycleRules::ToggleSafeguard(State, C, Numbers));
+
+	CycleRules::StartNight(State);
+
+	TestFalse(TEXT("Not from a menu at night"), CycleRules::ToggleSafeguard(State, A, Numbers));
+
+	// A breaks theirs, B dies wearing it.
+	FCycleNightResult Night = QuietNight(State);
+	Night.Safeguarded = { B };
+	Night.Dead = { B };
+
+	CycleRules::ApplyNight(State, Night, Numbers);
+
+	TestFalse(TEXT("Broken"), State.Find(A)->bSafeguard);
+	TestEqual(TEXT("The other is back in the depot"), Depot(), 1);
+
+	const FCycleLine* Spent = State.Lines.FindByPredicate([](const FCycleLine& Line) { return Line.Note == ECycleNote::Spent && Line.Other == CycleItems::Safeguard.ToString(); });
+
+	TestTrue(TEXT("One spent"), Spent && FMath::RoundToInt32(Spent->Amount) == 1);
 
 	return true;
 }
@@ -317,8 +381,8 @@ bool FCycleSaveTest::RunTest(const FString&)
 
 	State.Stock.Add(TEXT("/Game/Some/Pan.Pan"), 2, { 1 });
 	CycleRules::Bite(State.Group[1], Numbers);
-	CycleRules::SetTask(State, State.Group[0].Id, ECycleTask::Leave);
-	CycleRules::SetTask(State, State.Group[2].Id, ECycleTask::Research);
+	CycleRules::SetTask(State, State.Group[0].Id, ECycleTask::Leave, Numbers);
+	CycleRules::SetTask(State, State.Group[2].Id, ECycleTask::Research, Numbers);
 	CycleRules::Pack(State, TEXT("/Game/Some/Pan.Pan"), Numbers);
 	CycleRules::StartDay(State, Numbers);
 	Check(State, TEXT("Excursion"));

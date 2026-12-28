@@ -474,15 +474,16 @@ bool FNightStuckTest::RunTest(const FString& Parameters)
 
 namespace
 {
-	// A zombie holding a person who has no safeguard to use.
-	void Hold(FNightStage& Stage, int32 Index, int32 Safeguards = 0)
+	// A zombie holding a person, with a safeguard on or none.
+	void Hold(FNightStage& Stage, int32 Index, bool bSafeguard = false)
 	{
 		Stage.Mode().SetAlliesActive(false);
-		Stage.Mode().SetDepot(40, 12, Safeguards);
 
 		UNightSurvivorComponent& Person = Stage.Person(Index);
 
 		Stage.Zombie = Stage.Mode().SpawnZombie(ENightZombieType::Common, Person.GetFeet() - Person.GetBody()->GetActorForwardVector() * 85.0f);
+
+		Person.SetSafeguard(bSafeguard);
 
 		Stage.Zombie->Grab(Person);
 	}
@@ -496,11 +497,36 @@ bool FNightGrabSafeguardTest::RunTest(const FString& Parameters)
 
 	Stage->Do([this, Stage]()
 	{
-		Hold(*Stage, 1, 1);
+		Stage->Mode().SetDepot(40, 12, 1);
+
+		Hold(*Stage, 1, true);
 
 		TestFalse(TEXT("The safeguard frees them at once"), Stage->Person(1).IsGrabbed());
 		TestTrue(TEXT("Unharmed"), Stage->Person(1).IsAlive() && !Stage->Person(1).IsBitten());
-		TestEqual(TEXT("It is spent"), Stage->Mode().GetSafeguards(), 0);
+		TestFalse(TEXT("It is spent"), Stage->Person(1).HasSafeguard());
+		TestEqual(TEXT("The depot's is not"), Stage->Mode().GetSafeguards(), 1);
+
+		Stage->Zombie->TakeRawDamage(100000.0f, TEXT("Test"));
+	});
+	Stage->Wait(4.0);
+
+	// The one in the depot saves nobody by itself.
+	Stage->Do([this, Stage]()
+	{
+		Hold(*Stage, 1);
+
+		TestTrue(TEXT("Without one on, held"), Stage->Person(1).IsGrabbed());
+		TestEqual(TEXT("Still in the depot"), Stage->Mode().GetSafeguards(), 1);
+
+		// Whoever walks up to it takes it.
+		UNightSurvivorComponent& Other = Stage->Person(0);
+
+		Other.SetSafeguard(false);
+		Other.GetBody()->SetActorLocation(FVector(-120.0f, 0.0f, 92.0f));
+
+		TestTrue(TEXT("Picked up"), Other.Interact() && Other.HasSafeguard());
+		TestEqual(TEXT("Out of the depot"), Stage->Mode().GetSafeguards(), 0);
+		TestFalse(TEXT("One each, and no more there"), Other.Interact());
 	});
 
 	return true;
@@ -547,7 +573,7 @@ bool FNightGrabRescueTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightGrabBiteTest, "Nevergone.Night.Grab.BiteThenDeath", NightLevelFlags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightGrabBiteTest, "Nevergone.Night.Grab.BiteTwice", NightLevelFlags)
 
 bool FNightGrabBiteTest::RunTest(const FString& Parameters)
 {
@@ -578,14 +604,29 @@ bool FNightGrabBiteTest::RunTest(const FString& Parameters)
 		Stage->Number = Stage->World()->GetTimeSeconds();
 	});
 
-	Stage->Until(TEXT("the second bite kills"), 4.0, [Stage]() { return !Stage->Person(1).IsAlive(); });
+	Stage->Until(TEXT("the second grab ends"), 4.0, [Stage]() { return !Stage->Person(1).IsGrabbed(); });
 
 	Stage->Do([this, Stage]()
 	{
 		const float Window = Stage->World()->GetTimeSeconds() - Stage->Number;
 
 		TestTrue(FString::Printf(TEXT("There were %.1f s to help"), Window), Window > 1.5f);
+
+		Stage->Zombie->TakeRawDamage(100000.0f, TEXT("Test"));
+	});
+	Stage->Wait(4.0);
+	Stage->Do([this, Stage]()
+	{
 		TestFalse(TEXT("The night goes on"), Stage->Mode().IsOver());
+
+		// A second bite is a bite: only the draw kills.
+		if (Stage->Person(1).IsAlive())
+		{
+			TestTrue(TEXT("Bitten twice and still in the fight"), Stage->Person(1).IsBitten() && Stage->Person(1).CanAct());
+
+			Hold(*Stage, 1);
+			Stage->Person(1).EndGrab(ENightGrabEnd::Killed);
+		}
 
 		Stage->Player().Input_Survivor(1);
 
@@ -629,17 +670,15 @@ bool FNightGrabLastTest::RunTest(const FString& Parameters)
 		Stage->Zombie->TakeRawDamage(100000.0f, TEXT("Test"));
 	});
 
-	// Survived the first one: the next is the last.
 	Stage->Wait(4.0);
-
 	Stage->Do([Stage]()
 	{
 		if (Stage->Person(0).IsAlive())
 		{
 			Hold(*Stage, 0);
+			Stage->Person(0).EndGrab(ENightGrabEnd::Killed);
 		}
 	});
-
 	Stage->Until(TEXT("the night is lost"), 5.0, [Stage]() { return Stage->Mode().IsOver(); });
 
 	Stage->Do([this, Stage]()
@@ -938,6 +977,214 @@ bool FNightBruteTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// One before each post, with every barricade gone: all of them get in.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightBruteEntersTest, "Nevergone.Night.Types.BruteGetsInside", NightLevelFlags)
+
+bool FNightBruteEntersTest::RunTest(const FString& Parameters)
+{
+	TSharedRef<FNightStage> Stage = FNightStage::Open(*this);
+
+	Stage->Do([Stage]()
+	{
+		Stage->Mode().SetAlliesActive(false);
+
+		for (ANightBarrier* Barrier : TArray<TObjectPtr<ANightBarrier>>(Stage->Mode().GetPostBarriers()))
+		{
+			Barrier->TakeHit(100000.0f, nullptr);
+		}
+
+		for (int32 Index = 0; Index < 3; ++Index)
+		{
+			// In the middle: nobody to stop for at the openings.
+			Stage->Person(Index).GetBody()->SetActorLocation(FVector(-250.0f, -150.0f + Index * 150.0f, 92.0f));
+		}
+
+		for (int32 Index = 0; Index < Stage->Mode().GetPosts().Num(); ++Index)
+		{
+			Stage->Mode().SpawnZombie(ENightZombieType::Brute, Stage->Before(Stage->Post(Index), 5.0f));
+		}
+	});
+	Stage->Wait(11.0);
+	Stage->Do([this, Stage]()
+	{
+		TestEqual(TEXT("Nobody was moved"), Stage->Mode().GetReport().Repositioned, 0);
+
+		for (const ANightZombie* Zombie : Stage->Mode().GetZombies())
+		{
+			TestTrue(FString::Printf(TEXT("%s is inside, not at %s"), *Zombie->GetName(), *Zombie->GetFeet().ToCompactString()),
+				Stage->Mode().GetShelter()->GetZone(Zombie->GetFeet()) == ENightZone::Interior);
+		}
+	});
+
+	return true;
+}
+
+namespace
+{
+	void BreakPosts(FNightStage& Stage)
+	{
+		for (ANightBarrier* Barrier : TArray<TObjectPtr<ANightBarrier>>(Stage.Mode().GetPostBarriers()))
+		{
+			Barrier->TakeHit(100000.0f, nullptr);
+		}
+	}
+
+	// Nothing left to break, somebody alone and a Brute in front of them.
+	void FaceBrute(FNightStage& Stage, int32 Index)
+	{
+		Stage.Mode().SetAlliesActive(false);
+
+		BreakPosts(Stage);
+
+		for (int32 Other = 0; Other < 3; ++Other)
+		{
+			Stage.Person(Other).GetBody()->SetActorLocation(Other == Index ? FVector(-250.0f, 150.0f, 92.0f) : FVector(450.0f, -500.0f + Other * 120.0f, 92.0f));
+		}
+
+		Stage.Zombie = Stage.Mode().SpawnZombie(ENightZombieType::Brute, FVector(-250.0f, 550.0f, 0.0f));
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightBlowTest, "Nevergone.Night.Types.BruteStrikesPeople", NightLevelFlags)
+
+bool FNightBlowTest::RunTest(const FString& Parameters)
+{
+	TSharedRef<FNightStage> Stage = FNightStage::Open(*this);
+
+	Stage->Do([Stage]()
+	{
+		FaceBrute(*Stage, 0);
+
+		Stage->Person(0).SetSafeguard(true);
+	});
+	Stage->Until(TEXT("it raises its arms"), 12.0, [Stage]()
+	{
+		Stage->Number = Stage->World()->GetTimeSeconds();
+
+		return Stage->Zombie->GetState() == ENightZombieState::Winding;
+	});
+	Stage->Until(TEXT("it knocks them down"), 3.0, [Stage]() { return Stage->Person(0).IsDown(); });
+	Stage->Do([this, Stage]()
+	{
+		const float Warned = Stage->World()->GetTimeSeconds() - Stage->Number;
+
+		TestTrue(FString::Printf(TEXT("After %.1f s to walk away"), Warned), Warned > 1.0f);
+		TestTrue(TEXT("Alive, and nobody can drive them"), Stage->Person(0).IsAlive() && !Stage->Person(0).CanAct());
+		TestTrue(TEXT("The safeguard does nothing"), Stage->Person(0).HasSafeguard());
+		TestTrue(TEXT("Control went to another"), Stage->Player().GetControlled() != &Stage->Person(0));
+	});
+	Stage->Until(TEXT("the next blow kills"), 5.0, [Stage]() { return !Stage->Person(0).IsAlive(); });
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightBlowHelpTest, "Nevergone.Night.Types.BruteIsDrawnAway", NightLevelFlags)
+
+bool FNightBlowHelpTest::RunTest(const FString& Parameters)
+{
+	TSharedRef<FNightStage> Stage = FNightStage::Open(*this);
+
+	Stage->Do([Stage]() { FaceBrute(*Stage, 0); });
+	Stage->Until(TEXT("it knocks them down"), 15.0, [Stage]() { return Stage->Person(0).IsDown(); });
+	Stage->Do([this, Stage]()
+	{
+		Stage->Zombie->Notice(&Stage->Person(1));
+	});
+	Stage->Until(TEXT("it leaves them for who shot it"), 2.0, [Stage]() { return Stage->Zombie->GetTargetPerson() == &Stage->Person(1); });
+	Stage->Until(TEXT("they get up"), 4.0, [Stage]() { return Stage->Person(0).CanAct(); });
+	Stage->Do([this, Stage]()
+	{
+		TestEqual(TEXT("One fall"), Stage->Mode().GetReport().Downs, 1);
+
+		const float Health = Stage->Zombie->GetHealth();
+		const FVector From = Stage->Zombie->GetFeet();
+
+		Stage->Zombie->Daze(FVector::ForwardVector);
+
+		TestTrue(TEXT("A charge leaves it lost, not dead"), Stage->Zombie->GetState() == ENightZombieState::Staggered && Stage->Zombie->GetHealth() == Health);
+		TestTrue(TEXT("After nobody"), Stage->Zombie->GetTargetPerson() == nullptr);
+
+		Stage->Number = From.X;
+	});
+	Stage->Wait(1.0);
+	Stage->Do([this, Stage]()
+	{
+		TestTrue(TEXT("And thrown back"), Stage->Zombie->GetFeet().X > Stage->Number + 100.0f);
+	});
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightBlowDodgeTest, "Nevergone.Night.Types.AlliesStepOutOfTheBlow", NightLevelFlags)
+
+bool FNightBlowDodgeTest::RunTest(const FString& Parameters)
+{
+	TSharedRef<FNightStage> Stage = FNightStage::Open(*this);
+
+	Stage->Do([Stage]()
+	{
+		FaceBrute(*Stage, 1);
+
+		// Already upon them: they are not to kill it on its way.
+		Stage->Zombie->SetActorLocation(Stage->Person(1).GetBody()->GetActorLocation() + FVector(0.0f, 210.0f, 20.0f));
+
+		Stage->Mode().SetAlliesActive(true);
+
+		UNightAllyComponent::Of(&Stage->Person(2))->SetComponentTickEnabled(false);
+
+		Stage->Number = 0.0f;
+	});
+
+	// Four blows raised at somebody the AI drives.
+	Stage->Until(TEXT("it strikes at them again and again"), 40.0, [Stage]()
+	{
+		const bool bWinding = Stage->Zombie->GetState() == ENightZombieState::Winding;
+
+		Stage->Count += bWinding && Stage->Number == 0.0f ? 1 : 0;
+		Stage->Number = bWinding ? 1.0f : 0.0f;
+
+		return Stage->Count >= 4 || !Stage->Zombie->IsAlive();
+	});
+	Stage->Do([this, Stage]()
+	{
+		TestTrue(TEXT("It did strike"), Stage->Count > 0);
+		TestEqual(TEXT("Nobody was hit"), Stage->Mode().GetReport().Downs, 0);
+	});
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightPatrolTest, "Nevergone.Night.Level.PatrolGoesWhereItIsWorst", NightLevelFlags)
+
+bool FNightPatrolTest::RunTest(const FString& Parameters)
+{
+	TSharedRef<FNightStage> Stage = FNightStage::Open(*this);
+
+	Stage->Do([Stage]()
+	{
+		Stage->Person(1).Post = nullptr;
+		Stage->Person(1).SetPatrol(true);
+
+		for (int32 Index = 0; Index < 2; ++Index)
+		{
+			Stage->Mode().SpawnZombie(ENightZombieType::Brute, Stage->Before(Stage->Post(2), 7.0f, Index - 0.5f));
+		}
+	});
+	Stage->Until(TEXT("it goes to the post under attack"), 25.0, [Stage]()
+	{
+		return FVector::Dist2D(Stage->Person(1).GetFeet(), Stage->Post(2).GetStandPoint()) < 300.0f;
+	});
+	Stage->Wait(3.0);
+	Stage->Do([this, Stage]()
+	{
+		TestTrue(TEXT("And stays there"), FVector::Dist2D(Stage->Person(1).GetFeet(), Stage->Post(2).GetStandPoint()) < 350.0f);
+		TestTrue(TEXT("Owning no post"), Stage->Person(1).Post == nullptr && Stage->Person(1).IsOnPatrol());
+		TestFalse(TEXT("And mending nothing"), Stage->Person(1).IsRepairing());
+	});
+
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightLeaperTest, "Nevergone.Night.Types.LeaperJumpsThePerimeter", NightLevelFlags)
 
 bool FNightLeaperTest::RunTest(const FString& Parameters)
@@ -947,6 +1194,11 @@ bool FNightLeaperTest::RunTest(const FString& Parameters)
 	Stage->Do([Stage]()
 	{
 		Stage->Mode().SetAlliesActive(false);
+
+		for (int32 Index = 0; Index < 3; ++Index)
+		{
+			Stage->Person(Index).SetSafeguard(false);
+		}
 
 		Stage->Zombie = Stage->Mode().SpawnZombie(ENightZombieType::Leaper, Stage->Before(Stage->Post(0), 22.0f));
 	});
@@ -961,11 +1213,26 @@ bool FNightLeaperTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("With the perimeter whole"), Stage->Mode().GetReport().PerimeterLost, 0);
 	});
 
-	Stage->Until(TEXT("it hits a post that has somebody"), 15.0, [Stage]()
+	Stage->Until(TEXT("it crouches before the boards of somebody"), 15.0, [Stage]()
 	{
 		const ANightBarrier* Boards = Stage->Zombie->GetTargetBarrier();
 
-		return Boards && Boards->Kind == ENightBarrierKind::Post && Boards->GetHealthShare() < 1.0f && Stage->Mode().FindOccupant(*Boards->Post);
+		Stage->Number = Stage->World()->GetTimeSeconds();
+
+		return Stage->Zombie->GetState() == ENightZombieState::Crouching && Boards && Boards->Post && Stage->Mode().FindOccupant(*Boards->Post);
+	});
+	Stage->Until(TEXT("it jumps"), 3.0, [Stage]() { return Stage->Zombie->GetState() == ENightZombieState::Leaping; });
+	Stage->Do([this, Stage]()
+	{
+		const float Warned = Stage->World()->GetTimeSeconds() - Stage->Number;
+
+		TestTrue(FString::Printf(TEXT("After %.1f s to shoot it"), Warned), Warned > 0.7f);
+	});
+	Stage->Until(TEXT("and has them, the boards whole"), 2.0, [Stage]()
+	{
+		const UNightSurvivorComponent* Held = Stage->Zombie->GetTargetPerson();
+
+		return Held && Held->IsGrabbed() && Held->Post && Held->Post->Barrier->GetHealthShare() >= 1.0f;
 	});
 
 	return true;

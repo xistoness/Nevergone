@@ -271,7 +271,8 @@ struct NEVERGONE_API FNightGrowth
 
 	UPROPERTY(EditAnywhere) float LeaperShare = 0.04f;
 
-	UPROPERTY(EditAnywhere) float LeaperShareANight = 0.017f;
+	// Slower than the brutes: no barricade stops one, so each weighs more.
+	UPROPERTY(EditAnywhere) float LeaperShareANight = 0.009f;
 
 	// No kind of special zombie is ever more than this.
 	UPROPERTY(EditAnywhere) float MostShare = 0.2f;
@@ -318,9 +319,14 @@ struct NEVERGONE_API FNightPerson
 	// The name of the post's actor. None takes the first free one.
 	UPROPERTY() FName Post;
 
+	// Holds no post: goes wherever the pressure is.
+	UPROPERTY() bool bPatrol = false;
+
 	UPROPERTY() bool bShotgun = true;
 
-	// One more bite kills.
+	// Wears a safeguard, which breaks on the first grab.
+	UPROPERTY() bool bSafeguard = false;
+
 	UPROPERTY() bool bBitten = false;
 
 	// Will not last the night: becomes one of them, among the others.

@@ -71,6 +71,8 @@ public:
 	bool Mount(FName Point, ECycleMount Kind, int32 Uses);
 	bool Unmount(FName Point, int32 FullUses);
 	bool ToggleShotgun(int32 Survivor);
+	// In the morning too.
+	bool ToggleSafeguard(int32 Survivor);
 	bool SetPost(int32 Survivor, FName Post);
 	bool StartNight();
 

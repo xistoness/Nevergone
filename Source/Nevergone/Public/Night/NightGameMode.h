@@ -11,6 +11,7 @@
 
 class ANightArrival;
 class ANightBarrier;
+class ANightDepot;
 class ANightExplosive;
 class ANightPost;
 class ANightShelter;
@@ -115,12 +116,19 @@ public:
 	// Whether that zombie could get its hands on them.
 	bool IsExposed(const UNightSurvivorComponent& Person, const ANightZombie& To) const;
 
+	// Whether a Brute's blow is about to fall there, and where to step to.
+	bool FindWayOut(const UNightSurvivorComponent& Person, FVector& OutGoal) const;
+
+	// How hard each post is pressed right now, in the order of GetPosts.
+	TArray<float> GetPressure() const;
+
 	// The nearest exposed person this zombie can walk to within Range.
 	UNightSurvivorComponent* FindPrey(const ANightZombie& Zombie, float Range) const;
 
 	UNightSurvivorComponent* FindNearestLiving(const FVector& Point, const UNightSurvivorComponent* Except, bool bAbleOnly = false) const;
 
-	void NotifyGrabbed(UNightSurvivorComponent* Person);
+	// Held, knocked down or turning: they need help, and nobody can drive them.
+	void NotifyHelpless(UNightSurvivorComponent* Person);
 
 	void NotifyGrabEnded(UNightSurvivorComponent* Person, ENightGrabEnd End);
 
@@ -144,12 +152,15 @@ public:
 
 	bool UseSafeguard();
 
+	// Beside the depot, with one left there and none on.
+	bool CanTakeSafeguard(const UNightSurvivorComponent& Person) const;
+
 	void SetDepot(int32 InShells, int32 InMaterial, int32 InSafeguards);
 
 	// --- Shots and defences ---
 
 	// One pellet through the world. Returns how many bodies it hit.
-	int32 FireRay(const FVector& Origin, const FVector& Direction, const FVector& Muzzle, ENightWeapon Weapon, bool bTracer);
+	int32 FireRay(const FVector& Origin, const FVector& Direction, const FVector& Muzzle, ENightWeapon Weapon, bool bTracer, UNightSurvivorComponent* By = nullptr);
 
 	// Whether nothing solid stands between two points.
 	bool HasLineOfFire(const FVector& From, const FVector& To) const;
@@ -170,7 +181,7 @@ public:
 
 	const FNightCommandLine& GetCommandLine() const { return CommandLine; }
 
-	FOnNightPerson OnGrabbed;
+	FOnNightPerson OnHelpless;
 
 	FOnNightPerson OnPersonDied;
 
@@ -227,6 +238,11 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<ANightTurret>> Turrets;
 
 	UPROPERTY(Transient) TArray<TObjectPtr<ANightTrap>> Traps;
+
+	UPROPERTY(Transient) TObjectPtr<ANightDepot> Depot;
+
+	// Share of the horde dead at which whoever is due begins to turn.
+	float TurnAtShare = 1.0f;
 
 	UPROPERTY(Transient) TArray<TObjectPtr<ANightZombie>> Zombies;
 

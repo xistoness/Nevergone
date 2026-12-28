@@ -89,4 +89,7 @@ namespace NightEffects
 
 	// Scrap plates over a brute, so that its outline is not a common's.
 	void DressBrute(ACharacter& Body, const UNightConfig& Config);
+
+	// A red light at the head of a Leaper about to jump. 0 puts it out.
+	void Glare(ACharacter& Body, float Share);
 }

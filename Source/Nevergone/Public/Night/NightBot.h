@@ -9,6 +9,7 @@
 
 class ANightGameMode;
 class ANightPlayerController;
+class ANightPost;
 class ANightZombie;
 class UNightSurvivorComponent;
 
@@ -57,6 +58,14 @@ private:
 	ANightGameMode* GetMode() const;
 
 	TWeakObjectPtr<ANightZombie> Target;
+
+	// Where it fights from while the one it plays is on patrol.
+	TWeakObjectPtr<ANightPost> Ground;
+
+	// Out from under a Brute's blow.
+	FVector Escape = FVector::ZeroVector;
+
+	float EscapeLeft = 0.0f;
 
 	FNightMover Mover;
 

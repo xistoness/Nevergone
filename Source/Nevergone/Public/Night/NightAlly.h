@@ -63,7 +63,9 @@ namespace NightOrders
 //
 // The mind of whoever the player is not controlling. Without orders it holds
 // its post: moves between spots behind the boards, shoots what threatens it,
-// steps away from what could grab it, and falls back when the post is lost.
+// steps away from what could grab it or strike it, and falls back when the post
+// is lost. On patrol it goes from post to post instead. It never repairs, nor
+// fetches a safeguard, by itself.
 // ---------------------------------------------------------------------------
 UCLASS()
 class NEVERGONE_API UNightAllyComponent : public UActorComponent
@@ -110,6 +112,16 @@ private:
 
 	void UpdatePost(float DeltaTime);
 
+	// With no post of its own: to wherever the pressure is, or to whoever
+	// needs a clear shot at what holds them.
+	void UpdatePatrol(float DeltaTime);
+
+	// Out from under a Brute's blow. True while that is all it does.
+	bool UpdateEscape(float DeltaTime);
+
+	// The post whose ground it fights from: its own, or the one it patrols.
+	ANightPost* GetGround() const;
+
 	// The order's own work. True while it keeps the hands or the feet busy.
 	bool UpdateOrder(float DeltaTime);
 
@@ -142,6 +154,20 @@ private:
 	bool bDanger = false;
 
 	bool bWalking = false;
+
+	// Where it steps to, and how long until it looks for another way.
+	FVector Escape = FVector::ZeroVector;
+
+	float EscapeIn = 0.0f;
+
+	bool bEscaping = false;
+
+	TWeakObjectPtr<ANightPost> Patrolled;
+
+	// How long it has been at the post it patrols, and until it looks again.
+	float PatrolTime = 0.0f;
+
+	float PatrolIn = 0.0f;
 
 	float Away = 0.0f;
 

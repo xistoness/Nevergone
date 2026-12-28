@@ -244,6 +244,11 @@ void UCycleBotSubsystem::PlayPreparation(UCycleSubsystem& Cycle, ACycleShelterGa
 		{
 			Cycle.ToggleShotgun(Each.Id);
 		}
+
+		if (!Each.bSafeguard)
+		{
+			Cycle.ToggleSafeguard(Each.Id);
+		}
 	}
 
 	Cycle.StartNight();

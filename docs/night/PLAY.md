@@ -37,10 +37,11 @@ Quem você não controla defende o próprio posto sozinho. São cinco postos par
 - **Pistola:** munição infinita. Um tiro na cabeça mata o zumbi comum; no corpo, são quatro.
 - **Escopeta:** os cartuchos vêm de um depósito que os três dividem.
 - **Barricadas:** as tábuas mostram o dano. Reparar gasta material, e quem repara não atira. Trecho destruído do perímetro não volta; barricada de posto volta, mais devagar e mais cara.
-- **Agarrão:** acontece no posto caído ou fora do abrigo. Os 2 primeiros são desfeitos por safeguards. Depois disso, a pessoa grita e você tem 2 segundos para matar o zumbi que a segura. Se for quem você controla, o controle passa na hora para o mais próximo. Sem resgate, ela é mordida ou morre; a segunda mordida mata.
+- **Agarrão:** acontece no posto caído ou fora do abrigo. Quem está com um safeguard se solta e o safeguard quebra; ao lado do depósito, `E` (X) pega outro, se houver. Sem ele, a pessoa grita e você tem 2 segundos para matar o zumbi que a segura. Se for quem você controla, o controle passa na hora para o mais próximo. Sem resgate, ela é mordida ou morre; quem já está infectado morre mais.
 - **Ordens:** aponte para um zumbi (atirar nele), uma barricada gasta (reparar), a lâmpada de um posto (ir para lá) ou uma carga (detonar). Vai quem estiver mais perto do alvo. Enquanto você segura, o alvo fica marcado com a ordem e o nome de quem vai. Depois, um losango fica no alvo até a ordem acabar: visto verde (feita), traço (cancelada) ou X vermelho (impossível), cada um com o seu som. Sem ordem, cada aliado se move dentro do próprio posto para achar linha de tiro e fugir de agarrão.
-- **Demolidor:** enorme, lento, ignora gente e derruba barricadas. Pede escopeta, arma fixa ou explosivo.
-- **Saltador:** corre agachado, pula o perímetro e vai direto a um posto.
+- **Demolidor:** enorme, lento, derruba barricadas. Enquanto houver barricada de posto, ignora gente. Depois vem atrás das pessoas: ergue os braços por 1,2 s e bate, e dá para sair andando. Quem é acertado fica no chão por 3 s, e outro golpe ali mata. Para ajudar: matar, explodir uma carga perto ou atirar nele para que ele venha até você. Pede escopeta, arma fixa ou explosivo.
+- **Saltador:** corre agachado e rápido, pula o perímetro e também a barricada do posto, direto em quem está nele. Antes de cada pulo para, grita e treme por quase 1 s, com uma luz vermelha: é a hora de atirar.
+- **Patrulha:** quem não tem posto anda até onde a pressão é maior, atira e socorre. Não conserta sem ordem.
 - **Defesas:** estacas em frente ao portão sul e à doca; uma arma fixa a oeste, com 180 tiros; duas cargas no pátio, a leste e ao sul, com o detonador dentro do abrigo.
 
 ## O que observar

@@ -23,9 +23,17 @@ enum class ENightZombieState : uint8
 	// Tearing at a barrier.
 	Attacking,
 
+	// A Leaper about to jump, in everybody's sight.
+	Crouching,
+
 	Leaping,
 
 	Grabbing,
+
+	// A Brute with its arms up, and what comes after the blow.
+	Winding,
+
+	Recovering,
 
 	// Thrown back for a moment.
 	Staggered,
@@ -62,6 +70,16 @@ public:
 	void TakeRawDamage(float Damage, FName Cause, const FVector& Direction = FVector::ZeroVector);
 
 	void Slow(float Scale, float Seconds);
+
+	// Shot by somebody: a Brute after people may turn to them.
+	void Notice(UNightSurvivorComponent* By);
+
+	// Thrown off by a charge that did not kill it. Only a Brute is this heavy.
+	void Daze(const FVector& Direction);
+
+	// Whether that point is under the blow this Brute is raising now. Margin
+	// widens it.
+	bool IsBlowOver(const FVector& Point, float Margin = 0.0f) const;
 
 	// Takes hold of somebody within reach. False when they cannot be held now.
 	bool Grab(UNightSurvivorComponent& Person);
@@ -102,11 +120,23 @@ private:
 
 	void Think();
 
-	void Roam();
+	// The nearest person for a Brute with nothing left to break.
+	UNightSurvivorComponent* PickVictim() const;
+
+	// Keeps the attackers' count of both barriers right.
+	void SetTargetBarrier(ANightBarrier* Barrier);
+
+	// Raises its arms at somebody close enough, and brings them down on
+	// whoever is still there.
+	bool TryWindUp();
+
+	void Strike();
 
 	void Move(float DeltaSeconds);
 
 	void AttackBarrier(float DeltaSeconds);
+
+	void TickCrouch(float DeltaSeconds);
 
 	void BeginLeap(const ANightBarrier& Over);
 
@@ -138,10 +168,17 @@ private:
 	TWeakObjectPtr<UNightSurvivorComponent> TargetPerson;
 
 	// Place in the line at the target barrier.
-	// Where a Brute with nothing left to break is going.
-	TWeakObjectPtr<ANightBarrier> Roaming;
-
 	int32 Slot = 0;
+
+	// Who drew a Brute, and for how much longer.
+	TWeakObjectPtr<UNightSurvivorComponent> Drawn;
+
+	float DrawnLeft = 0.0f;
+
+	// Whoever a leap is meant for, and how high it goes.
+	TWeakObjectPtr<UNightSurvivorComponent> LeapPrey;
+
+	float LeapTop = 0.0f;
 
 	FNightMover Mover;
 

@@ -199,10 +199,12 @@ void UNightAllyComponent::TakeOrder(const FNightOrderTarget& InTarget)
 				}
 
 				Other->Post = Person->Post;
+				Other->SetPatrol(Person->Post == nullptr);
 			}
 		}
 
 		Person->Post = Post;
+		Person->SetPatrol(Post == nullptr);
 	}
 
 	UE_LOG(LogNevergone, Log, TEXT("[NightAllyComponent] %s takes order %s on %s"), *GetNameSafe(GetOwner()),
@@ -232,7 +234,8 @@ void UNightAllyComponent::SettleAt()
 {
 	ANightPost* Here = GetMode()->FindPostAt(Person->GetFeet());
 
-	if (!Here || Here == Person->Post)
+	// Whoever patrols goes on patrolling from there.
+	if (!Here || Here == Person->Post || Person->IsOnPatrol())
 	{
 		return;
 	}
@@ -335,9 +338,15 @@ void UNightAllyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 
 	bWalking = false;
 
-	const bool bBusy = UpdateOrder(DeltaTime);
+	bEscaping = UpdateEscape(DeltaTime);
 
-	if (!bBusy)
+	const bool bBusy = bEscaping || UpdateOrder(DeltaTime);
+
+	if (!bBusy && Person->IsOnPatrol())
+	{
+		UpdatePatrol(DeltaTime);
+	}
+	else if (!bBusy)
 	{
 		UpdatePost(DeltaTime);
 	}
@@ -416,6 +425,81 @@ void UNightAllyComponent::UpdatePost(float DeltaTime)
 	}
 }
 
+ANightPost* UNightAllyComponent::GetGround() const
+{
+	return Person->IsOnPatrol() ? Patrolled.Get() : Person->Post.Get();
+}
+
+bool UNightAllyComponent::UpdateEscape(float DeltaTime)
+{
+	EscapeIn -= DeltaTime;
+
+	if (EscapeIn > 0.0f)
+	{
+		// On the way out already.
+		return bEscaping && !WalkTo(Escape, 40.0f, true);
+	}
+
+	if (!GetMode()->FindWayOut(*Person, Escape))
+	{
+		return false;
+	}
+
+	EscapeIn = 0.7f;
+
+	Person->SetRepairing(false);
+
+	Mover.Reset();
+	WalkTo(Escape, 40.0f, true);
+
+	return true;
+}
+
+void UNightAllyComponent::UpdatePatrol(float DeltaTime)
+{
+	const ANightGameMode* Mode = GetMode();
+	const UNightConfig* Config = Person->GetConfig();
+
+	// Somebody needs help and there is no shot from here: towards them.
+	for (const UNightSurvivorComponent* Other : Mode->GetSurvivors())
+	{
+		const ANightZombie* Holder = Other != Person ? Other->GetGrabber() : nullptr;
+
+		if (Holder && !Mode->HasLineOfFire(Person->GetEye(), Holder->GetChestLocation()))
+		{
+			WalkTo(Other->GetFeet(), 200.0f, true);
+			return;
+		}
+	}
+
+	PatrolTime += DeltaTime;
+	PatrolIn -= DeltaTime;
+
+	if (PatrolIn <= 0.0f || !Patrolled.IsValid())
+	{
+		PatrolIn = 0.5f;
+
+		const int32 Current = Mode->GetPosts().IndexOfByKey(Patrolled.Get());
+		const int32 Best = NightRules::PickPatrol(Mode->GetPressure(), Current, PatrolTime, Config->PatrolSeconds, Config->PatrolMargin);
+
+		if (Mode->GetPosts().IsValidIndex(Best) && Best != Current)
+		{
+			Patrolled = Mode->GetPosts()[Best];
+			PatrolTime = 0.0f;
+
+			GetMode()->GetReport().PatrolMoves++;
+
+			UE_LOG(LogNevergone, Log, TEXT("[NightAllyComponent] %s patrols to %s"), *GetNameSafe(GetOwner()), *GetNameSafe(Patrolled.Get()));
+		}
+	}
+
+	if (ANightPost* Ground = Patrolled.Get())
+	{
+		UpdateSpot(DeltaTime);
+		WalkTo(Ground->GetStandPoint() + Ground->GetActorQuat().RotateVector(Spot), 40.0f, bDanger);
+	}
+}
+
 bool UNightAllyComponent::IsInDanger() const
 {
 	const UNightConfig* Config = Person->GetConfig();
@@ -435,7 +519,7 @@ bool UNightAllyComponent::IsInDanger() const
 		const bool bLeaper = Zombie->GetType() == ENightZombieType::Leaper;
 
 		if (Distance < Config->AllyDodgeRange * (bLeaper ? 1.5f : 1.0f)
-			&& ((bLeaper && Zombie->GetState() == ENightZombieState::Leaping) || GetMode()->IsExposed(*Person, *Zombie)))
+			&& ((bLeaper && (Zombie->GetState() == ENightZombieState::Leaping || Zombie->GetState() == ENightZombieState::Crouching)) || GetMode()->IsExposed(*Person, *Zombie)))
 		{
 			return true;
 		}
@@ -482,7 +566,7 @@ FNightSpot UNightAllyComponent::Look(const FVector& Feet, const ANightZombie* Th
 
 	for (const ANightZombie* Zombie : GetMode()->GetZombies())
 	{
-		if (Zombie->IsAlive() && Zombie->GetType() != ENightZombieType::Brute)
+		if (Zombie->IsAlive() && (Zombie->GetType() != ENightZombieType::Brute || Zombie->GetTargetPerson()))
 		{
 			Out.Threat = FMath::Min(Out.Threat, FVector::Dist2D(Zombie->GetFeet(), Feet));
 		}
@@ -493,12 +577,14 @@ FNightSpot UNightAllyComponent::Look(const FVector& Feet, const ANightZombie* Th
 
 void UNightAllyComponent::UpdateSpot(float DeltaTime)
 {
-	ANightPost& Post = *Person->Post;
+	ANightPost& Post = *GetGround();
 
 	if (SpotOf != &Post)
 	{
 		SpotOf = &Post;
-		Spot = FVector::ZeroVector;
+
+		// Whoever patrols leaves the middle to the one whose post it is.
+		Spot = Person->IsOnPatrol() ? FVector(-60.0f, 110.0f, 0.0f) : FVector::ZeroVector;
 		SpotTime = 0.0f;
 	}
 
@@ -590,7 +676,7 @@ void UNightAllyComponent::Watch(float DeltaTime)
 {
 	FNightReport& Report = GetMode()->GetReport();
 
-	const bool bAway = Order.Kind == ENightOrder::None && Person->Post && !Person->Post->Contains(Person->GetFeet());
+	const bool bAway = Order.Kind == ENightOrder::None && !bEscaping && !Person->IsOnPatrol() && Person->Post && !Person->Post->Contains(Person->GetFeet());
 
 	Away = bAway ? Away + DeltaTime : 0.0f;
 
@@ -766,6 +852,11 @@ ANightZombie* UNightAllyComponent::PickTarget(bool bInSight) const
 		{
 			Score -= 20000.0f;
 		}
+		// And so does a Brute over somebody on the ground: a shot may draw it.
+		else if (Zombie->GetTargetPerson() && Zombie->GetTargetPerson()->IsDown() && Distance < Config->BruteNoticeRange)
+		{
+			Score -= 15000.0f;
+		}
 		else if (Order.Kind == ENightOrder::Focus && Order.Actor == Zombie)
 		{
 			Score -= 10000.0f;
@@ -774,11 +865,16 @@ ANightZombie* UNightAllyComponent::PickTarget(bool bInSight) const
 		{
 			continue;
 		}
+		// A Leaper before anything else: about to jump, or already in here.
+		else if (Zombie->GetType() == ENightZombieType::Leaper)
+		{
+			Score -= Zombie->GetTargetPerson() || Zombie->GetState() != ENightZombieState::Moving ? 7000.0f : 5000.0f;
+		}
 		else if (Zombie->GetTargetPerson() == Person)
 		{
 			Score -= 4000.0f;
 		}
-		else if (Person->Post && Zombie->GetTargetBarrier() && Zombie->GetTargetBarrier() == Person->Post->Barrier)
+		else if (const ANightPost* Ground = GetGround(); Ground && Zombie->GetTargetBarrier() && Zombie->GetTargetBarrier() == Ground->Barrier)
 		{
 			Score -= 2500.0f;
 		}
@@ -831,7 +927,7 @@ void UNightAllyComponent::UpdateFight(float DeltaTime)
 	if (!Zombie)
 	{
 		// Looks out of its post, and tops up while it can.
-		const FVector Out = Person->Post ? Person->Post->GetActorForwardVector() : Body->GetActorForwardVector();
+		const FVector Out = GetGround() ? GetGround()->GetActorForwardVector() : Body->GetActorForwardVector();
 
 		Person->SetAimRay(Person->GetEye(), Out);
 

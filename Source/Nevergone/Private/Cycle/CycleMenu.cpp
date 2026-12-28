@@ -239,9 +239,11 @@ void UCycleMenu::WriteBoard()
 
 		FCycleRow& Row = Add(FText::FromString(Each.Name));
 		Row.Value = TaskName(Each.Task);
-		Row.Detail = FText::Format(LOCTEXT("Attributes", "Strength {0}   Dexterity {1}   Intelligence {2}   Skill {3}   {4}"),
+		Row.Use = [this, Id]() { Tried(Cycle->ToggleSafeguard(Id)); };
+		Row.Detail = FText::Format(LOCTEXT("Attributes", "Strength {0}   Dexterity {1}   Intelligence {2}   Skill {3}   {4}   {5}"),
 			FText::AsNumber(Each.Strength), FText::AsNumber(Each.Dexterity), FText::AsNumber(Each.Intelligence), FText::AsNumber(Each.Skill),
-			DescribeHealth(Each));
+			DescribeHealth(Each), CycleRules::HasSafeguard(State, Each) ? LOCTEXT("WithSafeguard", "Safeguard") : FText::GetEmpty());
+
 		Row.bAlarm = Each.bInfected || Each.Hunger > 0;
 		Row.Column = Column;
 		Row.Pick = [this, Id](int32 To) { Tried(Cycle->SetTask(Id, static_cast<ECycleTask>(To))); };
@@ -340,7 +342,10 @@ void UCycleMenu::TurnPost(int32 Survivor, int32 Right)
 	PostNames.GenerateKeyArray(Posts);
 	Posts.Sort(FNameLexicalLess());
 
-	if (Who && !Posts.IsEmpty())
+	// The last choice: no post, on patrol.
+	Posts.Add(NAME_None);
+
+	if (Who)
 	{
 		const int32 At = Posts.IndexOfByKey(Who->Post);
 
@@ -384,8 +389,14 @@ void UCycleMenu::WritePerson()
 		Weapon.Detail = FText::Format(LOCTEXT("FreeShotguns", "Shotguns free: {0}"), FText::AsNumber(CycleRules::CountFreeShotguns(State)));
 		Weapon.Turn = [this](int32) { Tried(Cycle->ToggleShotgun(Subject)); };
 
+		FCycleRow& Safeguard = Add(LOCTEXT("SafeguardRow", "Safeguard"), [this]() { Tried(Cycle->ToggleSafeguard(Subject)); });
+
+		Safeguard.Value = CycleRules::HasSafeguard(State, *Who) ? LOCTEXT("SafeguardOn", "Equipped") : LOCTEXT("SafeguardOff", "None");
+		Safeguard.Detail = FText::Format(LOCTEXT("FreeSafeguards", "In the depot: {0}"), FText::AsNumber(State.Stock.Get(CycleItems::Safeguard)));
+		Safeguard.Turn = [this](int32) { Tried(Cycle->ToggleSafeguard(Subject)); };
+
 		FCycleRow& Post = Add(LOCTEXT("PostRow", "Post"));
-		Post.Value = PostNames.Contains(Who->Post) ? PostNames[Who->Post] : LOCTEXT("AnyPost", "Wherever is free");
+		Post.Value = PostNames.Contains(Who->Post) ? PostNames[Who->Post] : LOCTEXT("Patrol", "Patrol");
 		Post.Turn = [this](int32 Right) { TurnPost(Subject, Right); };
 	}
 
@@ -406,7 +417,7 @@ void UCycleMenu::WriteStartNight()
 			bBeforeNight = true;
 			Open(ECycleScreen::Person, Id);
 		});
-		Row.Value = FText::Format(INVTEXT("{0}, {1}"), PostNames.Contains(Each.Post) ? PostNames[Each.Post] : LOCTEXT("AnyPost", "Wherever is free"),
+		Row.Value = FText::Format(INVTEXT("{0}, {1}"), PostNames.Contains(Each.Post) ? PostNames[Each.Post] : LOCTEXT("Patrol", "Patrol"),
 			Each.bShotgun ? LOCTEXT("BothGuns", "Pistol and shotgun") : LOCTEXT("OnlyPistol", "Pistol"));
 		Row.Detail = DescribeHealth(Each);
 		Row.bAlarm = CycleRules::TurnsTonight(Each);

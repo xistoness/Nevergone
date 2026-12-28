@@ -62,13 +62,46 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightGrabRulesTest, "Nevergone.Night.Rules.Gra
 
 bool FNightGrabRulesTest::RunTest(const FString& Parameters)
 {
-	TestEqual(TEXT("Unlucky"), NightRules::UnansweredGrab(false, 0.1f, 0.3f), ENightGrabEnd::Killed);
-	TestEqual(TEXT("Bitten"), NightRules::UnansweredGrab(false, 0.9f, 0.3f), ENightGrabEnd::Bitten);
-	TestEqual(TEXT("The second bite kills"), NightRules::UnansweredGrab(true, 0.9f, 0.3f), ENightGrabEnd::Killed);
+	TestEqual(TEXT("Unlucky"), NightRules::UnansweredGrab(0.1f, 0.3f), ENightGrabEnd::Killed);
+	TestEqual(TEXT("Bitten"), NightRules::UnansweredGrab(0.9f, 0.3f), ENightGrabEnd::Bitten);
 
 	TestFalse(TEXT("Behind standing boards nobody is exposed"), NightRules::IsExposed(ENightZone::Interior, true, true, true));
 	TestTrue(TEXT("Behind fallen boards they are"), NightRules::IsExposed(ENightZone::Interior, true, false, true));
 	TestTrue(TEXT("Outside they are"), NightRules::IsExposed(ENightZone::Yard, false, true, true));
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightPatrolRulesTest, "Nevergone.Night.Rules.PatrolAndBlow", NightRulesFlags)
+
+bool FNightPatrolRulesTest::RunTest(const FString& Parameters)
+{
+	const auto Pick = [](TArray<float> Pressure, int32 Current, float Seconds) { return NightRules::PickPatrol(Pressure, Current, Seconds, 6.0f, 1.6f); };
+
+	TestEqual(TEXT("Starts where it is worst"), Pick({ 1.0f, 5.0f, 2.0f }, INDEX_NONE, 0.0f), 1);
+	TestEqual(TEXT("Not before its time"), Pick({ 1.0f, 9.0f }, 0, 3.0f), 0);
+	TestEqual(TEXT("Then where it is worse"), Pick({ 1.0f, 9.0f }, 0, 7.0f), 1);
+	TestEqual(TEXT("No posts, nowhere"), Pick({}, INDEX_NONE, 0.0f), INDEX_NONE);
+
+	// Two alike, each a little worse in its turn: it stays at the first.
+	int32 At = 0, Moves = 0;
+
+	for (int32 Second = 0; Second < 60; ++Second)
+	{
+		const int32 To = Pick({ 6.0f + (Second % 2) * 2.0f, 6.0f + (Second % 3) * 1.5f }, At, 7.0f);
+
+		Moves += To != At ? 1 : 0;
+		At = To;
+	}
+
+	TestEqual(TEXT("Never back and forth between two alike"), Moves, 0);
+
+	const auto Under = [](const FVector& Point) { return NightRules::IsUnderBlow(FVector::ZeroVector, FVector::ForwardVector, Point, 200.0f, 55.0f); };
+
+	TestTrue(TEXT("In front of it"), Under(FVector(150.0f, 30.0f, 0.0f)));
+	TestFalse(TEXT("Out of reach"), Under(FVector(240.0f, 0.0f, 0.0f)));
+	TestFalse(TEXT("Beside it"), Under(FVector(10.0f, 150.0f, 0.0f)));
+	TestFalse(TEXT("Behind it"), Under(FVector(-100.0f, 0.0f, 0.0f)));
 
 	return true;
 }

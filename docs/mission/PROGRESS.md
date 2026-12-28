@@ -4,7 +4,7 @@ Branch `task/19.431-mission-two`. Briefing: https://app.notion.com/p/4446b268999
 Este arquivo sai do repositório no último commit da missão.
 
 - [x] N0 Preparação
-- [ ] N1 Noite
+- [x] N1 Noite (Demolidor, Saltador, safeguard por pessoa, patrulha; night-check e cycle-check passam)
 - [ ] N2 Infecção, Resistência, excursão
 - [ ] N3 Avaliação (docs/cycle/UNIFICATION.md)
 - [ ] N4 Controle único
@@ -13,4 +13,6 @@ Este arquivo sai do repositório no último commit da missão.
 - [ ] N7 Estilo
 - [ ] N8 Lista da limpeza
 
-Próximo passo: N1.
+Próximo passo: N2.
+
+Falha conhecida, anterior à missão: `Nevergone.Cycle.Level.ThereAndBack`. O único baú do `Level_01` foi apagado no editor em 28/12 às 10:37. Resolver no N6, com baús criados por código.

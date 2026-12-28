@@ -66,6 +66,34 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Horde", meta = (Units = "cm")) float LeapHeight = 240.0f;
 
+	// How high it goes over the boards of a post, under the lintel.
+	UPROPERTY(EditAnywhere, Category = "Horde", meta = (Units = "cm")) float PostLeapHeight = 95.0f;
+
+	// How long it crouches, in everybody's sight, before it jumps.
+	UPROPERTY(EditAnywhere, Category = "Horde", meta = (Units = "s")) float LeapWarning = 0.9f;
+
+	// From the boards of a post, where it crouches.
+	UPROPERTY(EditAnywhere, Category = "Horde", meta = (Units = "cm")) float PostLeapDistance = 330.0f;
+
+	// A Brute's blow at a person: how long it raises its arms, how far they
+	// reach, and half the angle they sweep.
+	UPROPERTY(EditAnywhere, Category = "Horde", meta = (Units = "s")) float BlowWarning = 1.2f;
+
+	UPROPERTY(EditAnywhere, Category = "Horde", meta = (Units = "s")) float BlowRecovery = 1.2f;
+
+	UPROPERTY(EditAnywhere, Category = "Horde", meta = (Units = "cm")) float BlowReach = 200.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Horde", meta = (Units = "deg")) float BlowHalfArc = 55.0f;
+
+	// Whoever shoots a Brute from this close draws it, and it minds nobody else
+	// for as long as this.
+	UPROPERTY(EditAnywhere, Category = "Horde", meta = (Units = "cm")) float BruteNoticeRange = 1200.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Horde", meta = (Units = "s")) float BruteNoticeSeconds = 4.0f;
+
+	// How long a charge that did not kill it leaves a Brute lost.
+	UPROPERTY(EditAnywhere, Category = "Horde", meta = (Units = "s")) float BruteDazedSeconds = 3.0f;
+
 	UPROPERTY(EditAnywhere, Category = "Horde", meta = (Units = "s")) float CorpseSeconds = 14.0f;
 
 	// --- Shelter ---
@@ -81,7 +109,8 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Shelter") int32 StartShells = 40;
 
-	UPROPERTY(EditAnywhere, Category = "Shelter") int32 StartSafeguards = 2;
+	// Of the night by itself: one each, and the rest in the depot.
+	UPROPERTY(EditAnywhere, Category = "Shelter") int32 StartSafeguards = 4;
 
 	// One unit of material gives back this share of a barrier's health.
 	UPROPERTY(EditAnywhere, Category = "Shelter") float RepairFraction = 0.34f;
@@ -111,6 +140,13 @@ public:
 	// Chance that an unanswered grab kills instead of biting.
 	UPROPERTY(EditAnywhere, Category = "People") float GrabDeathChance = 0.35f;
 
+	// The same, for somebody already infected.
+	UPROPERTY(EditAnywhere, Category = "People") float GrabDeathChanceInfected = 0.6f;
+
+	// How long a Brute's blow leaves somebody on the ground. Another one there
+	// kills.
+	UPROPERTY(EditAnywhere, Category = "People", meta = (Units = "s")) float DownSeconds = 3.0f;
+
 	// Nobody can be grabbed again this soon after getting loose.
 	UPROPERTY(EditAnywhere, Category = "People", meta = (Units = "s")) float GrabImmunity = 3.0f;
 
@@ -125,11 +161,19 @@ public:
 	// Share of the pistol's rate an ally keeps up.
 	UPROPERTY(EditAnywhere, Category = "People") float AllyFireRate = 0.36f;
 
-	// Somebody whose infection runs out tonight turns past this share of the
-	// horde, after this long of showing it.
-	UPROPERTY(EditAnywhere, Category = "People") float TurnAtKilledShare = 0.4f;
+	// Somebody whose infection runs out tonight turns at any moment between
+	// these shares of the horde dead, and this long after the first sign.
+	UPROPERTY(EditAnywhere, Category = "People") float TurnEarliestShare = 0.1f;
 
-	UPROPERTY(EditAnywhere, Category = "People", meta = (Units = "s")) float TurnWarning = 14.0f;
+	UPROPERTY(EditAnywhere, Category = "People") float TurnLatestShare = 0.9f;
+
+	UPROPERTY(EditAnywhere, Category = "People", meta = (Units = "s")) float TurnWarning = 5.0f;
+
+	// Somebody on patrol stays at least this long where they went, and only
+	// leaves for a post pressed this many times harder.
+	UPROPERTY(EditAnywhere, Category = "People", meta = (Units = "s")) float PatrolSeconds = 6.0f;
+
+	UPROPERTY(EditAnywhere, Category = "People") float PatrolMargin = 1.6f;
 
 	// A zombie that could take hold of an ally this close makes it step away.
 	UPROPERTY(EditAnywhere, Category = "People", meta = (Units = "cm")) float AllyDodgeRange = 260.0f;

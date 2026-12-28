@@ -237,13 +237,29 @@ void UNightSurvivorComponent::SetShotgun(bool bHas)
 
 bool UNightSurvivorComponent::UpdateTurning(float DeltaTime)
 {
+	const bool bFirstSign = TurnTime <= 0.0f;
+
 	TurnTime += DeltaTime;
+
+	if (bFirstSign)
+	{
+		UE_LOG(LogNevergone, Log, TEXT("[NightSurvivorComponent] %s begins to turn"), *GetNameSafe(GetOwner()));
+
+		Dismount();
+		CancelReload();
+		ReleaseCommands();
+
+		GetBody()->GetCharacterMovement()->StopMovementImmediately();
+
+		// Out of the player's hands, as in a grab.
+		Mode->NotifyHelpless(this);
+	}
 	NextGroan -= DeltaTime;
 
 	if (NextGroan <= 0.0f)
 	{
 		// Closer together as it goes.
-		NextGroan = FMath::Lerp(3.5f, 1.2f, FMath::Clamp(TurnTime / Config->TurnWarning, 0.0f, 1.0f));
+		NextGroan = FMath::Lerp(1.6f, 0.7f, FMath::Clamp(TurnTime / Config->TurnWarning, 0.0f, 1.0f));
 
 		NightAudio::Play(this, Config, TEXT("ZombieVoice"), GetEye(), 1.2f, 1.25f, GetOwner());
 	}
@@ -326,6 +342,16 @@ bool UNightSurvivorComponent::Interact()
 	if (ANightExplosive* Charge = Mode->FindDetonatorInReach(GetFeet()))
 	{
 		return Charge->Trigger();
+	}
+
+	if (Mode->CanTakeSafeguard(*this))
+	{
+		Mode->UseSafeguard();
+
+		SetSafeguard(true);
+
+		NightAudio::Play(this, Config, TEXT("WeaponSwap"), GetFeet(), 0.7f, 0.8f, GetOwner());
+		return true;
 	}
 
 	return false;
@@ -434,6 +460,7 @@ void UNightSurvivorComponent::TickComponent(float DeltaTime, ELevelTick TickType
 	UpdatePistol(DeltaTime);
 
 	UpdateGrab(DeltaTime);
+	UpdateDown(DeltaTime);
 
 	if (CanAct() && !Mode->IsOver())
 	{
@@ -513,7 +540,7 @@ bool UNightSurvivorComponent::TryFire()
 
 		const FVector Direction = Mode->GetRandom().VRandCone(Shifted, FMath::DegreesToRadians(Spread));
 
-		Mode->FireRay(AimOrigin, Direction, GetMuzzle(), Weapon, Pellet == 0);
+		Mode->FireRay(AimOrigin, Direction, GetMuzzle(), Weapon, Pellet == 0, this);
 	}
 
 	if (Weapon == ENightWeapon::Shotgun)
@@ -702,8 +729,10 @@ bool UNightSurvivorComponent::TryBeginGrab(ANightZombie* Zombie)
 
 	UE_LOG(LogNevergone, Log, TEXT("[NightSurvivorComponent] %s grabbed by %s"), *GetNameSafe(GetOwner()), *GetNameSafe(Zombie));
 
-	if (Mode->UseSafeguard())
+	if (Who.bSafeguard)
 	{
+		Who.bSafeguard = false;
+
 		NightAudio::Play(this, Config, TEXT("SafeguardBreak"), GetEye(), 1.3f, 1.0f, GetOwner());
 
 		EndGrab(ENightGrabEnd::Safeguard);
@@ -717,7 +746,7 @@ bool UNightSurvivorComponent::TryBeginGrab(ANightZombie* Zombie)
 	NightAudio::Play(this, Config, TEXT("VictimScream"), GetEye(), 2.0f, 1.0f, GetOwner());
 	NightAudio::Play(this, Config, TEXT("GrabSnarl"), GetEye(), 1.2f, 1.0f, Zombie);
 
-	Mode->NotifyGrabbed(this);
+	Mode->NotifyHelpless(this);
 
 	return true;
 }
@@ -736,7 +765,7 @@ void UNightSurvivorComponent::UpdateGrab(float DeltaTime)
 		return;
 	}
 
-	EndGrab(NightRules::UnansweredGrab(bBitten, Mode->GetRandom().FRand(), Config->GrabDeathChance));
+	EndGrab(NightRules::UnansweredGrab(Mode->GetRandom().FRand(), bBitten ? Config->GrabDeathChanceInfected : Config->GrabDeathChance));
 }
 
 void UNightSurvivorComponent::EndGrab(ENightGrabEnd End)
@@ -791,6 +820,64 @@ void UNightSurvivorComponent::EndGrab(ENightGrabEnd End)
 	Mode->NotifyGrabEnded(this, End);
 }
 
+void UNightSurvivorComponent::TakeBlow(const ANightZombie& From)
+{
+	// Whoever is held is under somebody else already.
+	if (bDead || IsGrabbed())
+	{
+		return;
+	}
+
+	const bool bWasDown = IsDown();
+
+	UE_LOG(LogNevergone, Log, TEXT("[NightSurvivorComponent] %s %s %s"), *GetNameSafe(GetOwner()), bWasDown ? TEXT("killed on the ground by") : TEXT("knocked down by"),
+		*GetNameSafe(&From));
+
+	NightAudio::Play(this, Config, TEXT("Bite"), GetEye(), 1.5f, 0.6f, GetOwner());
+
+	if (bWasDown)
+	{
+		DownLeft = 0.0f;
+
+		Die();
+
+		Mode->NotifyGrabEnded(this, ENightGrabEnd::Killed);
+		return;
+	}
+
+	Dismount();
+	CancelReload();
+	ReleaseCommands();
+
+	DownLeft = Config->DownSeconds;
+
+	Mode->GetReport().Downs++;
+
+	GetBody()->GetCharacterMovement()->StopMovementImmediately();
+	GetBody()->GetCharacterMovement()->DisableMovement();
+
+	NightAudio::Play(this, Config, TEXT("VictimScream"), GetEye(), 2.0f, 0.9f, GetOwner());
+
+	Mode->NotifyHelpless(this);
+}
+
+void UNightSurvivorComponent::UpdateDown(float DeltaTime)
+{
+	if (!IsDown())
+	{
+		return;
+	}
+
+	DownLeft -= DeltaTime;
+
+	if (DownLeft <= 0.0f)
+	{
+		DownLeft = 0.0f;
+
+		GetBody()->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+	}
+}
+
 void UNightSurvivorComponent::Die()
 {
 	bDead = true;
@@ -843,7 +930,7 @@ void UNightSurvivorComponent::UpdateBody(float DeltaTime)
 
 	const bool bPlayer = Body->IsPlayerControlled();
 
-	const bool bArmed = !IsRepairing() && !IsGrabbed();
+	const bool bArmed = !IsRepairing() && !IsGrabbed() && !IsDown() && !IsTurning();
 
 	// The body turns with the view while the weapon is up.
 	const bool bFacing = bPlayer && CanAct() && (bAiming || SinceShot < 1.2f || IsReloading() || Mounted);
@@ -868,7 +955,7 @@ void UNightSurvivorComponent::UpdateBody(float DeltaTime)
 
 	// One torch follows the view of whoever is controlled; the others light
 	// what they aim at only as far as their own hands.
-	Torch->SetVisibility(!IsGrabbed() && Mode->GetDawn() < 0.75f);
+	Torch->SetVisibility(!IsGrabbed() && !IsDown() && Mode->GetDawn() < 0.75f);
 	Torch->SetIntensity(bPlayer ? 1.0f : 0.4f);
 	Torch->SetWorldLocationAndRotation(GetEye() + Body->GetActorForwardVector() * 25.0f, AimDirection.Rotation());
 
@@ -879,10 +966,16 @@ void UNightSurvivorComponent::UpdateBody(float DeltaTime)
 		return;
 	}
 
-	if (IsGrabbed())
+	if (IsGrabbed() || IsTurning())
 	{
 		Anim->PlayFull(Config->Anim(TEXT("Struggle")), true, 1.6f);
+		return;
+	}
 
+	if (IsDown())
+	{
+		Anim->SetUpper(false);
+		Anim->PlayFull(Config->Anim(TEXT("Death")), false, 1.6f);
 		return;
 	}
 

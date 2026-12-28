@@ -147,6 +147,33 @@ namespace
 		State.Phase = ECyclePhase::Preparation;
 	}
 
+	// Back to the depot, from whoever wore it.
+	void TakeOff(FCycleState& State, FCycleSurvivor& Who)
+	{
+		if (Who.bSafeguard)
+		{
+			State.Stock.Add(CycleItems::Safeguard, 1, Who.SafeguardWear);
+
+			Who.bSafeguard = false;
+			Who.SafeguardWear.Reset();
+		}
+	}
+
+	bool PutOn(FCycleState& State, FCycleSurvivor& Who)
+	{
+		const FCycleItem Taken = Who.bSafeguard ? FCycleItem() : State.Stock.Take(CycleItems::Safeguard, 1);
+
+		if (Taken.Count == 0)
+		{
+			return false;
+		}
+
+		Who.bSafeguard = true;
+		Who.SafeguardWear = Taken.Wear;
+
+		return true;
+	}
+
 	void EndCampaignIfAlone(FCycleState& State)
 	{
 		if (State.Group.IsEmpty())
@@ -214,7 +241,7 @@ bool CycleRules::IsTaskOpen(ECycleTask Task)
 	return Task != ECycleTask::Vehicle;
 }
 
-bool CycleRules::SetTask(FCycleState& State, int32 Survivor, ECycleTask Task)
+bool CycleRules::SetTask(FCycleState& State, int32 Survivor, ECycleTask Task, const FCycleNumbers& Numbers)
 {
 	FCycleSurvivor* Who = State.Find(Survivor);
 
@@ -235,6 +262,15 @@ bool CycleRules::SetTask(FCycleState& State, int32 Survivor, ECycleTask Task)
 	}
 
 	Who->Task = Task;
+
+	// What protects them goes along, where everybody can see it.
+	if (Task == ECycleTask::Leave && Who->bSafeguard && CountPacked(State) < Numbers.BackpackLimit)
+	{
+		State.Backpack.Add(CycleItems::Safeguard, 1, Who->SafeguardWear);
+
+		Who->bSafeguard = false;
+		Who->SafeguardWear.Reset();
+	}
 
 	return true;
 }
@@ -371,6 +407,8 @@ bool CycleRules::ApplyExcursion(FCycleState& State, const FCycleExcursionResult&
 
 	if (bDied)
 	{
+		TakeOff(State, *State.Find(Id));
+
 		State.Group.RemoveAll([Id](const FCycleSurvivor& Each) { return Each.Id == Id; });
 
 		Tell(State, ECycleNote::DiedOutside, Name);
@@ -380,6 +418,12 @@ bool CycleRules::ApplyExcursion(FCycleState& State, const FCycleExcursionResult&
 		Tell(State, Result.bBitten ? ECycleNote::BittenOutside : ECycleNote::Returned, Name);
 
 		State.Stock.AddAll(Result.Brought);
+
+		// What protected them out there stays on them.
+		if (Result.Brought.Get(CycleItems::Safeguard) > 0)
+		{
+			PutOn(State, *State.Find(Id));
+		}
 
 		for (const FCycleItem& Item : Result.Brought.Items)
 		{
@@ -495,6 +539,34 @@ bool CycleRules::ToggleShotgun(FCycleState& State, int32 Survivor)
 	return true;
 }
 
+bool CycleRules::HasSafeguard(const FCycleState& State, const FCycleSurvivor& Survivor)
+{
+	return Survivor.bSafeguard || (Survivor.Task == ECycleTask::Leave && State.Phase == ECyclePhase::Morning && State.Backpack.Get(CycleItems::Safeguard) > 0);
+}
+
+bool CycleRules::ToggleSafeguard(FCycleState& State, int32 Survivor, const FCycleNumbers& Numbers)
+{
+	FCycleSurvivor* Who = State.Find(Survivor);
+
+	if (!Who || (State.Phase != ECyclePhase::Morning && State.Phase != ECyclePhase::Preparation))
+	{
+		return false;
+	}
+
+	if (Who->bSafeguard)
+	{
+		TakeOff(State, *Who);
+		return true;
+	}
+
+	if (State.Phase == ECyclePhase::Morning && Who->Task == ECycleTask::Leave)
+	{
+		return HasSafeguard(State, *Who) ? Unpack(State, CycleItems::Safeguard) : Pack(State, CycleItems::Safeguard, Numbers);
+	}
+
+	return PutOn(State, *Who);
+}
+
 bool CycleRules::SetPost(FCycleState& State, int32 Survivor, FName Post)
 {
 	FCycleSurvivor* Who = State.Find(Survivor);
@@ -509,10 +581,12 @@ bool CycleRules::SetPost(FCycleState& State, int32 Survivor, FName Post)
 		if (Each.Id != Survivor && !Post.IsNone() && Each.Post == Post)
 		{
 			Each.Post = Who->Post;
+			Each.bPatrol = Who->bPatrol;
 		}
 	}
 
 	Who->Post = Post;
+	Who->bPatrol = Post.IsNone();
 
 	return true;
 }
@@ -587,11 +661,41 @@ bool CycleRules::ApplyNight(FCycleState& State, const FCycleNightResult& Result,
 
 	State.Lines.Reset();
 
+	// Safeguards broken tonight, whoever wore them and wherever they came from.
+	const auto CountSafeguards = [&State]()
+	{
+		int32 Count = State.Stock.Get(CycleItems::Safeguard);
+
+		for (const FCycleSurvivor& Each : State.Group)
+		{
+			Count += Each.bSafeguard ? 1 : 0;
+		}
+
+		return Count;
+	};
+
+	const int32 SafeguardsBefore = CountSafeguards();
+
+	State.Stock.Take(CycleItems::Safeguard, State.Stock.Get(CycleItems::Safeguard) - Result.SafeguardsLeft);
+
+	for (FCycleSurvivor& Each : State.Group)
+	{
+		Each.bSafeguard = Result.Safeguarded.Contains(Each.Id);
+
+		if (!Each.bSafeguard)
+		{
+			Each.SafeguardWear.Reset();
+		}
+	}
+
+	const int32 SafeguardsBroken = SafeguardsBefore - CountSafeguards();
+
 	const auto Lose = [&State](int32 Id, ECycleNote Note)
 	{
-		if (const FCycleSurvivor* Who = State.Find(Id))
+		if (FCycleSurvivor* Who = State.Find(Id))
 		{
 			Tell(State, Note, Who->Name);
+			TakeOff(State, *Who);
 
 			State.Group.RemoveAll([Id](const FCycleSurvivor& Each) { return Each.Id == Id; });
 		}
@@ -651,7 +755,11 @@ bool CycleRules::ApplyNight(FCycleState& State, const FCycleNightResult& Result,
 
 	Leave(CycleItems::Shells, Result.ShellsLeft);
 	Leave(CycleItems::Material, Result.MaterialLeft);
-	Leave(CycleItems::Safeguard, Result.SafeguardsLeft);
+
+	if (SafeguardsBroken > 0)
+	{
+		Tell(State, ECycleNote::Spent, FString(), SafeguardsBroken, CycleItems::Safeguard.ToString());
+	}
 
 	State.Barriers = Result.Barriers;
 	State.Mounted = Result.Mounted;

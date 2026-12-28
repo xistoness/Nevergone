@@ -83,7 +83,7 @@ void UNightBotComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 
 	const UNightSurvivorComponent* Person = GetPerson();
 
-	ANightPost* Post = Person->Post;
+	ANightPost* Post = Person->IsOnPatrol() ? Ground.Get() : Person->Post.Get();
 
 	SinceLost = Post && !Post->IsStanding() ? SinceLost + DeltaTime : 0.0f;
 
@@ -106,10 +106,29 @@ void UNightBotComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 			}
 		}
 
-		GetPerson()->Post = Post;
+		if (Person->IsOnPatrol())
+		{
+			Ground = Post;
+		}
+		else
+		{
+			GetPerson()->Post = Post;
+		}
 	}
 
-	if (Post && FVector::Dist2D(Person->GetFeet(), Post->GetStandPoint()) > 80.0f)
+	// A person sees those arms go up, and is a moment late, too.
+	EscapeLeft -= DeltaTime;
+
+	if (EscapeLeft <= -0.4f && Mode->FindWayOut(*Person, Escape))
+	{
+		EscapeLeft = 0.8f;
+	}
+
+	if (EscapeLeft > 0.0f)
+	{
+		WalkTo(Escape);
+	}
+	else if (Post && FVector::Dist2D(Person->GetFeet(), Post->GetStandPoint()) > 80.0f)
 	{
 		WalkTo(Post->GetStandPoint());
 	}
@@ -331,6 +350,14 @@ ANightZombie* UNightBotComponent::PickTarget() const
 		else if (Score > SeeRange)
 		{
 			continue;
+		}
+		else if (Zombie->GetTargetPerson() && Zombie->GetTargetPerson()->IsDown())
+		{
+			Score -= 15000.0f;
+		}
+		else if (Zombie->GetState() == ENightZombieState::Crouching)
+		{
+			Score -= 6000.0f;
 		}
 		else if (Zombie->GetTargetPerson() == Person)
 		{

@@ -108,7 +108,7 @@ namespace CycleRules
 	NEVERGONE_API bool IsTaskOpen(ECycleTask Task);
 
 	// Only one person leaves: sending another brings the first back to rest.
-	NEVERGONE_API bool SetTask(FCycleState& State, int32 Survivor, ECycleTask Task);
+	NEVERGONE_API bool SetTask(FCycleState& State, int32 Survivor, ECycleTask Task, const FCycleNumbers& Numbers);
 
 	// Moves one unit between the depot and the backpack of whoever leaves.
 	// Material, shells, medicine and food stay: they are for the shelter.
@@ -142,7 +142,12 @@ namespace CycleRules
 	NEVERGONE_API bool ToggleShotgun(FCycleState& State, int32 Survivor);
 	NEVERGONE_API int32 CountFreeShotguns(const FCycleState& State);
 
-	// Whoever was at that post goes where this person was.
+	// Puts a safeguard of the depot on this person or takes it back, at the
+	// board or before the night. Whoever is going out has it in the backpack.
+	NEVERGONE_API bool ToggleSafeguard(FCycleState& State, int32 Survivor, const FCycleNumbers& Numbers);
+	NEVERGONE_API bool HasSafeguard(const FCycleState& State, const FCycleSurvivor& Survivor);
+
+	// Whoever was at that post goes where this person was. None: on patrol.
 	NEVERGONE_API bool SetPost(FCycleState& State, int32 Survivor, FName Post);
 
 	NEVERGONE_API bool StartNight(FCycleState& State);

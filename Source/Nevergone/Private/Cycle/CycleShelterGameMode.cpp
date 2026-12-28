@@ -127,10 +127,7 @@ void ACycleShelterGameMode::StartPlay()
 		// The posts the night would give them, for the screens to show.
 		for (const UNightSurvivorComponent* Person : GetSurvivors())
 		{
-			if (Person->Post)
-			{
-				Cycle->SetPost(Person->GetId(), Person->Post->GetFName());
-			}
+			Cycle->SetPost(Person->GetId(), Person->Post ? Person->Post->GetFName() : NAME_None);
 		}
 	}
 
@@ -172,6 +169,8 @@ void ACycleShelterGameMode::Refresh()
 		}
 
 		Person->SetShotgun(Each.bShotgun);
+		Person->SetSafeguard(Each.bSafeguard);
+		Person->SetPatrol(Each.bPatrol);
 		Person->Post = nullptr;
 
 		for (ANightPost* Post : GetPosts())

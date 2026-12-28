@@ -4,6 +4,8 @@ O que o Cristopher poderia querer diferente. As mais novas em cima. As da noite 
 
 | Escolha | Por quê | Onde mudar |
 |---|---|---|
+| O safeguard de quem vai sair passa do corpo para a mochila e ocupa um espaço dela; se voltar inteiro, volta vestido | Lá fora ele é um item da mochila, e assim ninguém precisa vestir de novo todo dia | `CycleRules::SetTask` e `ApplyExcursion` |
+| O safeguard inteiro de quem morre à noite volta ao depósito | Os cartuchos da escopeta já voltavam | `CycleRules::ApplyNight` |
 | Quem leva a segunda mordida na excursão não volta, e os resgatados que vinham junto se perdem | É a regra da morte lá fora: nada volta. A tela de resultado já diz isso | `CycleExcursionLink::Describe` e `CycleRules::ApplyExcursion` |
 | O resultado da excursão e o da noite são salvos quando a parte acaba, não quando a tela é confirmada | Fechar o jogo na tela de resultado desfaria uma morte | `CycleExcursionLink::Finish` e `ACycleNightGameMode::HandBack` |
 | Na excursão da campanha, a pausa não abre Save nem Load | São os slots do jogo antigo; carregar um deles misturaria os dois | `UPauseMenuWidget::IsPanelOpen` |
