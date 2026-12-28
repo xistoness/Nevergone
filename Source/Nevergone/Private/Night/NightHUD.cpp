@@ -120,7 +120,7 @@ void ANightHUD::DrawPerson(FInterfacePen& Pen) const
 
 	const int32 Loaded = Turret ? Turret->GetBelt() : Person->GetLoaded();
 
-	Write(Weapon, Right, Bottom - 82.0f, 40.0f, Style.ChalkFaint, EInterfaceAlign::Right);
+	Write(Weapon, Right, Bottom - 84.0f, 48.0f, Style.Chalk, EInterfaceAlign::Right);
 
 	// What is left in the depot, where it runs out.
 	float Edge = Right;

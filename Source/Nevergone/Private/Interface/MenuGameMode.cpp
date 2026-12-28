@@ -8,5 +8,4 @@ AMenuGameMode::AMenuGameMode()
 {
 	PlayerControllerClass = AMenuController::StaticClass();
 	DefaultPawnClass = nullptr;
-	HUDClass = nullptr;
 }
