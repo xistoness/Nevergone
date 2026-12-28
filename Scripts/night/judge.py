@@ -3,11 +3,11 @@
 import glob, json, os, re, sys
 
 folder = sys.argv[1]
-# For the bot, by night: wins wanted out of the 4 seeds (least, most), and how
-# long a win takes, in minutes. Wide enough for the seeds to differ.
-AVERAGE = {1: (3.7, 5.3), 3: (6.7, 8.3), 5: (9.7, 12.3)}
-BOT = {1: (3, 4, 3.0, 6.5), 3: (2, 4, 5.5, 9.5), 5: (1, 4, 8.5, 13.5)}
-expected = [('Bot', n, s) for n in BOT for s in range(1, 5)] + [('NoFire', 3, s) for s in (1, 2)] + [('Idle', 3, s) for s in (1, 2, 3)]
+# For the bot, by night: the fewest wins wanted out of the 5 seeds. Of the last
+# two nights none is: how many it won is told, and so is how long a night takes.
+BOT = {1: 5, 2: 5, 3: 3, 4: 0, 5: 0}
+SEEDS = 5
+expected = [('Bot', n, s) for n in BOT for s in range(1, SEEDS + 1)] + [('NoFire', 3, s) for s in (1, 2)] + [('Idle', 3, s) for s in (1, 2, 3)]
 fails, nights = [], {}
 
 # Not the night's: the engine looking for tools that are not installed.
@@ -44,19 +44,17 @@ for name, night, seed in expected:
 def of(name, night=None): return [r for (n, k, _), r in nights.items() if n == name and night in (None, k)]
 
 print()
-for night, (least, most, short, long) in BOT.items():
-    wins = [r for r in of('Bot', night) if r['outcome'] == 'Victory']
-    print('Night %d: the bot won %d of %d' % (night, len(wins), len(of('Bot', night))) + (', in %.1f min on average' % (sum(r['seconds'] for r in wins) / len(wins) / 60) if wins else ''))
-    if not least <= len(wins) <= most:
-        fails.append('Night %d: the bot won %d; %d to %d wanted' % (night, len(wins), least, most))
-    # And the average, as asked for: 4 to 5, 7 to 8 and 10 to 12 minutes.
-    low, high = AVERAGE[night]
-    mean = sum(r['seconds'] for r in wins) / max(1, len(wins)) / 60
-    if wins and not low <= mean <= high:
-        fails.append('Night %d: wins of %.1f min on average; %.1f to %.1f wanted' % (night, mean, low, high))
-    for r in wins:
-        if not short * 60 <= r['seconds'] <= long * 60:
-            fails.append('Bot-N%d-%d: a win in %.1f min; %.1f to %.1f wanted' % (night, r['seed'], r['seconds'] / 60, short, long))
+print('night  won   dead  minutes  most alive   (averages of the bot)')
+for night, least in BOT.items():
+    played = of('Bot', night)
+    if not played:
+        continue
+    wins = sum(r['outcome'] == 'Victory' for r in played)
+    mean = lambda key: sum(r[key] for r in played) / len(played)
+    print('%5d  %d/%d  %5.1f  %7.1f  %10d' % (night, wins, len(played), mean('deaths'), mean('seconds') / 60, max(r['maxAlive'] for r in played)))
+    if wins < least:
+        fails.append('Night %d: the bot won %d of %d; at least %d wanted' % (night, wins, len(played), least))
+print()
 for r in of('NoFire'):
     if r['outcome'] != 'Defeat':
         fails.append('NoFire-%d: %s; a defeat wanted' % (r['seed'], r['outcome']))

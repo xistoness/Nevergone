@@ -2,7 +2,7 @@
 import json, os, re, sys
 
 EXPECTED = ['Story-1', 'Random-1', 'Random-2', 'Random-3', 'Random-4']
-folder, faults = sys.argv[1], []
+folder, faults, reached = sys.argv[1], [], 0
 
 
 def fault(name, what):
@@ -47,6 +47,18 @@ for name in EXPECTED:
             fault(name, f"{out['group']} in the shelter and {night['people']} in the night")
         if (2, 'Excursion') in by:
             fault(name, 'somebody went out on the day nobody goes')
+
+    # The first two nights are light. A defeat from the third on is an end like
+    # any other.
+    for e in days:
+        if e['played'] == 'Night' and not e['bwon'] and e['day'] < 3:
+            fault(name, f"lost the night of day {e['day']}")
+    reached += any(e['day'] >= 4 for e in days)
+
+# Or the later days, their saves and their excursions would go untried.
+print(f'\n{reached} of {len(EXPECTED)} campaigns reached day 4')
+if reached < 3:
+    fault('Campaigns', f'{reached} reached day 4; at least 3 wanted')
 
 print()
 for f in faults:

@@ -8,6 +8,9 @@
 #
 # Every morning somebody else goes out alone, and it is told at dusk.
 #
+# Losing a night from the third day on is a valid end. Three of the five have to
+# reach day 4.
+#
 # After every part of the day the campaign is closed and opened again, and has
 # to come back the same. Ends with CYCLE CHECK: PASS or CYCLE CHECK: FAIL. JSON
 # and logs of each campaign in Saved/Automation/Cycle.
