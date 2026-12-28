@@ -87,12 +87,12 @@ Preenchidos na sessão de calibração com a forma exata que funcionou no shell:
 - Testes: `bash Scripts/test.sh` (todos os `Nevergone.*`, smoke e noite incluídos; ~5 min, rode em segundo plano. Os testes da noite precisam de `Content/Night/`, que está fora do Git: num clone novo, recrie os assets antes)
 - Smoke test: `bash Scripts/smoke.sh` (só `Nevergone.Smoke.*`: boot + menu + Level_01, e Level_01 direto)
 - Testes da noite: `bash Scripts/night-test.sh [filtro]` (só `Nevergone.Night.*`).
-- Noite de ponta a ponta: `bash Scripts/night-check.sh` (17 noites aceleradas, de número 1, 3 e 5, sem renderização; ~6 min; JSON e logs em `Saved/Automation/Night/`).
+- Noite de ponta a ponta: `bash Scripts/night-check.sh` (30 noites aceleradas, sem renderização; ~2 min; o robô joga cinco de cada, da 1 à 5: vence todas da 1 e da 2 e pelo menos três da 3, e a 4 e a 5 só são relatadas; JSON e logs em `Saved/Automation/Night/`).
 - Screenshots sem janela: `bash Scripts/shot.sh [mapa] [prefixo]` (câmeras com tag `Shot.<nome>`, PNG em `Saved/Automation/Shots/`). Cenas prontas: `bash Scripts/shot.sh /Game/Night/Maps/L_Night Scene_Siege` (ou `_Grab`, `_Types`, `_Defences`, `_Pose`, `_Props`, `_Lights`); `Scene_Night` pede também `-NightScenario=Bot -benchmark -fps=30`.
 - Tempo por quadro: `bash Scripts/night-perf.sh [nome] [seed]` (uma noite do bot renderizada a 1080p, sem janela; rode sozinho e compare só números da mesma máquina; JSON em `Saved/Automation/Perf/`).
 - Recriar os assets da noite, nesta ordem: `python Scripts/night/make_sounds.py` (Python normal, com numpy), `bash Scripts/night/run-py.sh import_assets.py`, `bash Scripts/night/run-py.sh build_assets.py`, `bash Scripts/night/run-py.sh build_map.py`. Mudou um asset ou a lista em `asset_list.py`: rode o segundo e o terceiro. Mudou `NightConfig`: o terceiro. Mudou o cenário: o quarto. O terceiro apaga mudanças feitas à mão no `DA_Night`.
 - Validação de conteúdo: `bash Scripts/validate.sh` (sem janela, não salva nada; os mesmos validadores rodam no editor ao salvar um asset; módulo `Source/NevergoneEditor/`).
-- Ciclo de ponta a ponta: `bash Scripts/cycle-check.sh` (cinco campanhas do robô, com as noites jogadas; as excursões são simuladas).
+- Ciclo de ponta a ponta: `bash Scripts/cycle-check.sh` (cinco campanhas do robô, com as noites jogadas; as excursões são simuladas; perder uma noite do dia 3 em diante é um fim válido, e pelo menos três campanhas precisam chegar ao dia 4).
 - Screenshots das telas, do abrigo e do prédio com contêineres: `bash Scripts/cycle-shot.sh Morning|Dusk|Dawn|Out`.
 - Recriar os assets de `Content/Interface/`: `python Scripts/interface/make_textures.py`, `bash Scripts/interface/run-py.sh build_assets.py` (lê `../Asset Production/Interface`).
 - Jogar um dia completo: `jogar-dia.bat` na raiz (controles em `docs/cycle/PLAY.md`).
