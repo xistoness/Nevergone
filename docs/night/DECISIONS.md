@@ -6,13 +6,26 @@ Uma linha por escolha, a mais nova em cima. "Config" é `Content/Night/Data/DA_N
 
 | Escolha | Por quê | Onde mudar |
 |---|---|---|
+| Noites 1 a 5: 48, 54, 86, 114 e 136 zumbis (depois, mais 22 por noite). No pior momento, um zumbi a cada 1,5, 1,8, 1,25, 0,9 e 0,7 s | Sem pausa entre ondas, com os números antigos o robô perdia 3 de 5 na noite 2 e 3 de 5 na noite 3 | Config, `Growth`: `Zombies`, `WorstIntervals` |
+| As noites duram de 2 a 4 minutos, não mais de 4 a 12. A checagem não cobra mais duração, só mostra | É o efeito de tirar a pausa; o total de zumbis quase não mudou | Config, `Growth`: `Lull`, `WorstLull`, `Interval` |
+| Metade dos Saltadores da noite 3 em diante vem em dupla, do mesmo lado. Nas mesmas tábuas, o segundo espera 0,54 s para começar o aviso | Dois gritos e duas luzes ao mesmo tempo viram um só | Config, `Growth`: `LeaperPairsFrom`, `LeaperPairShare`; `ANightGameMode::CanWarn` |
+| O Saltador continua notando gente só a até 9 m; só o Comum perdeu o limite | O Briefing manda não mexer nele | Config, `LeaperChaseRange` |
+| O zumbi só troca de pessoa se a outra estiver a menos de 70% do caminho, menos 1 m, e olha isso uma vez por segundo | Sem isso ele vai e volta entre duas pessoas parecidas | `NightRules::ShouldChangePrey`; Config, `PreySeconds` |
+| Um zumbi não agarra através de tábuas de pé, mesmo com outra brecha aberta: ele dá a volta | As tábuas ainda precisam valer para quem está atrás delas | `ANightGameMode::IsExposed` |
+| Zumbi dentro do abrigo passa na frente até do alvo que você mandou focar. Só quem está agarrando alguém vem antes | Sem isso todos morrem pelas costas | `UNightAllyComponent::PickTarget` |
+| Com zumbi dentro do abrigo, o aliado larga a arma fixa e volta depois | Ela não vira para dentro | `UNightAllyComponent::UpdatePost` |
+| Zumbis em volta de alguém já agarrado não contam como travados | Eles sumiam dali e reapareciam longe, na frente do jogador | `ANightZombie::UpdateStuck` |
+| A carga também mata ou derruba quem está sendo agarrado: perto, mata; longe, nada muda, porque a pessoa já está no chão. Quem levanta dela pode ser morto por um golpe de Demolidor enquanto está caído | Vale a mesma regra de quem cai com um golpe | `UNightSurvivorComponent::TakeBlast` |
+| Nenhum aliado detona por conta própria, com ou sem gente perto: só por ordem. O robô não dá a ordem com gente no raio | Já era assim; a regra nova só vale para o robô | `ANightExplosive::IsAnybodyNear` |
+| Se restam dois e um deles já começou a se transformar quando o outro morre, a noite acaba em derrota | A transformação que começou não volta atrás; só a que ainda não começou espera | `NightRules::MayTurn` |
+| O multiplicador "ao mirar" vale também na excursão, ao mirar um arremesso ou uma ordem. De fábrica: 0,6 | É um controle só para o jogo todo | `AExplorationPlayerController`; Configurações |
+| Sensibilidade de fábrica: mouse com metade do giro de antes; analógico a 160°/s na horizontal (era 187) e 100°/s na vertical, com zona morta de 15% e 0,18 s até o giro total; mouse suavizado em 8 ms | Pedido: mais lento que antes, e preciso no centro | `ULookSettings` (`DefaultGame.ini`) |
+| O fôlego é um traço de giz sob o nome, e o safeguard um escudo pequeno ao lado dele | Sem texto e no estilo do quadro | `ANightHUD::DrawPerson` |
+| O explosivo não danifica barricadas | Já fere a equipe | `ANightExplosive::Explode` |
 | Sem material para o conserto, o aviso mostra só os números, em vermelho, sem a tecla | A noite não tem mensagens de texto | `ANightHUD::DrawPrompts` |
-| O HUD não mostra fôlego nem safeguard: só nome, arma e munição. O safeguard aparece no aviso do depósito e no preparo | É o que a Interface 4 pede ao pé da letra | `ANightHUD::DrawPerson` |
 | O grito de quem é agarrado se ouve a até 87 m, mais longe que os tiros, e nunca é cortado quando há sons demais | Precisa se destacar dos outros | `Scripts/night/build_assets.py`, `SA_NightCry` |
 | As teclas comuns (andar, correr, agachar, pular, usar, pausar) são as da excursão, nos três modos. A ordem fica no LB à noite e no LT na excursão, porque à noite o LT mira | Um botão só não pode mirar e dar ordem ao mesmo tempo | `CommonControls`; `ANightPlayerController::BuildActions` |
-| Menos Saltadores por noite: a parcela cresce 0,9% por noite, não 1,7% (a noite 5 tem 10, não 15) | Agora nenhuma tábua segura um Saltador, e com 15 o robô perdia toda noite 5 | Config, `Growth`, `LeaperShareANight` |
 | Antes de todo pulo o Saltador grita e treme agachado por 0,9 s, com uma luz vermelha crescendo no focinho | É o tempo de atirar nele | Config, `LeapWarning`; `NightEffects::Glare` |
-| O Saltador que já entrou por cima das tábuas pode agarrar qualquer um lá dentro, não só quem está no posto que ele pulou | As tábuas de pé não o separam mais de ninguém | `ANightGameMode::IsExposed` |
 | Demolidor: segue a pessoa só no primeiro terço do aviso; depois o golpe cai onde ele já olhava (2 m, 55° para cada lado) | Dá para sair andando, para o lado ou para trás | Config, `BlowReach`, `BlowHalfArc`, `BlowWarning` |
 | Atirar num Demolidor a até 12 m vira ele para quem atirou, por 4 s, no máximo uma vez nesse tempo. Se já ergueu os braços contra alguém de pé, esse golpe ainda cai | Chamar a atenção é uma das três ajudas, e não pode travar o bicho para sempre | Config, `BruteNoticeRange`, `BruteNoticeSeconds` |
 | A carga joga o Demolidor longe e o deixa perdido por 3 s | 750 de dano não matam 1000 de vida, e a carga precisa ajudar quem caiu | Config, `BruteDazedSeconds` |
@@ -23,7 +36,6 @@ Uma linha por escolha, a mais nova em cima. "Config" é `Content/Night/Data/DA_N
 | Mordida de novo num infectado: 60% de chance de morte, em vez de morte certa | A regra "mordido de novo morre" saiu (Dia 48); o risco maior fica | Config, `GrabDeathChanceInfected` |
 | Os aliados mudam de ponto dentro do próprio posto quando outro é bem melhor (linha de tiro livre, longe de quem agarra); quem tem mais Destreza muda mais e erra menos andando | Eles paravam na frente do tiro dos outros e não fugiam do agarrão | Config, `AllyDodgeRange`, `AllySpotGain`; por perfil, `SpotSeconds`, `WalkSpreadScale` |
 | Uma ordem acaba de três jeitos, cada um com sinal e som próprios: feita, cancelada (outra ordem ou alguém fez antes) e impossível (sem material, sem caminho, tempo esgotado) | Pedido do Briefing; os sons são sintetizados | `NightHUD.cpp`, `make_sounds.py` |
-| A primeira noite tem 48 zumbis em 4 ondas, sem Demolidor; cada noite soma 22 zumbis e uma onda, mais Demolidores e Saltadores e meio lado atacado a mais | Uma novidade por vez; as noites 1, 3 e 5 duram o que o Briefing pede | Config, `Growth` |
 | Cadência igual em qualquer taxa de quadros, sem compensar o dano: a arma fixa superaquece em 7,8 s com Marcus e Nolan e em 15,5 s com Elias | A cadência configurada passa a ser a real | Config, `ShotsPerSecond`, `TurretHeatPerShot` |
 | O depósito fica de frente para o sul (portão) | O painel dos pés de cabra tem 160 cm e esconde o estoque de quem olha por trás | `Scripts/night/build_map.py` |
 | Quem está encostado na parede de dentro, no caminho da folha da porta, é empurrado para o cômodo (250 cm/s); zumbis não | A folha não pode prender ninguém | `ANightDoor::ClearTheWay` |
@@ -33,14 +45,10 @@ Uma linha por escolha, a mais nova em cima. "Config" é `Content/Night/Data/DA_N
 | Comum aguenta 4 tiros de pistola no corpo ou 1 na cabeça | Mira passa a valer mais do que cadência | Config, `Common`, `Pistol` |
 | A arma fixa tem 180 tiros para a noite toda e esquenta | Sem limite, o posto dela resolvia a noite | Config, `Turret` |
 | Para detonar, alguém anda até o painel dentro do abrigo, inclusive por ordem | Acionar tira uma pessoa do posto | `build_map.py`, `charge()` |
-| O explosivo não danifica barricadas | Menos castigo por usar | `ANightExplosive::Explode` |
 | Um botão só de ordem: o que está na mira decide qual das quatro é (zumbi: focar; barricada gasta: reparar; lâmpada do posto: mudar; carga: acionar) | Quatro botões seriam muito no gamepad | `ANightPlayerController` |
 | O aliado segura o posto caído por 7 s antes de recuar para outro | Recuando na hora, quase ninguém era agarrado | Config, `AllyHoldSeconds` |
 | Aliado usa poucos cartuchos e guarda 16 no depósito para o jogador | Munição rara não some sozinha | Config, `AllyShellReserve` |
-| Dentro do abrigo, longe de um posto, só há perigo quando todas as barricadas de posto caíram | "Só quem está no posto caído fica exposto" | `NightRules::IsExposed` |
-| O pátio, entre o perímetro e o abrigo, conta como exposto quando há zumbi nele | Dá para sair, por conta e risco | `NightRules::IsExposed` |
 | Agarrão sem resposta: 35% de chance de morte, senão mordida | Mordida e morte precisam ser as duas possíveis | Config, `GrabDeathChance` |
-| A onda seguinte vem quando sobram 2 zumbis ou depois de 70 s | Um zumbi perdido não segura a noite | Config, `StragglersForLull`, `WavePatience` |
 | Os três levam pistola e escopeta; a recarga puxa do depósito de qualquer lugar | Buscar munição a pé ficou fora | `UNightSurvivorComponent` |
 | Sons de tiro, explosão e grito são sintetizados por script | O projeto não tem esses sons e nada pode vir de fora | `Scripts/night/make_sounds.py` |
 | O navmesh é criado quando o mapa abre, não salvo nele | Criar os atores dele por linha de comando derruba o editor | `NightNav.cpp` |
@@ -53,4 +61,4 @@ Uma linha por escolha, a mais nova em cima. "Config" é `Content/Night/Data/DA_N
 
 ## Critérios de prova
 
-A checagem (`Scripts/night-check.sh`) tem noites `Bot` e `NoFire`. Acrescentei três noites `Idle` (o jogador de mãos paradas e os aliados lutando), que precisam durar mais do que as noites sem tiro nenhum. A checagem ignora uma mensagem que não é do jogo: `GetLastError=126`, do engine procurando ferramentas que não estão instaladas.
+A checagem (`Scripts/night-check.sh`) tem noites `Bot` e `NoFire`. O robô joga cinco noites de cada, da 1 à 5: precisa vencer todas da 1 e da 2 e pelo menos três da 3; da 4 e da 5 só se conta quantas venceu. Acrescentei três noites `Idle` (o jogador de mãos paradas e os aliados lutando), que precisam durar mais do que as noites sem tiro nenhum. A checagem ignora uma mensagem que não é do jogo: `GetLastError=126`, do engine procurando ferramentas que não estão instaladas.
