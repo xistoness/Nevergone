@@ -32,9 +32,11 @@ void FLookInput::Read(const APlayerController& Player)
 {
 	if (const UPlayerInput* Input = Player.PlayerInput)
 	{
+		// The engine's viewport hands over the right stick upside down: up is
+		// negative, unlike the mouse.
 		const FVector Pushed = Input->GetRawVectorKeyValue(EKeys::Gamepad_Right2D);
 
-		Add(FVector2D(Input->GetRawVectorKeyValue(EKeys::MouseX).X, Input->GetRawVectorKeyValue(EKeys::MouseY).X), FVector2D(Pushed.X, Pushed.Y));
+		Add(FVector2D(Input->GetRawVectorKeyValue(EKeys::MouseX).X, Input->GetRawVectorKeyValue(EKeys::MouseY).X), FVector2D(Pushed.X, -Pushed.Y));
 	}
 }
 

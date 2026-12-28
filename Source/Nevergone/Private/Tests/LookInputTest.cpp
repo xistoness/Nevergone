@@ -9,12 +9,14 @@
 #include "Cycle/CyclePlayerController.h"
 #include "Cycle/CycleShelterGameMode.h"
 #include "Cycle/CycleSubsystem.h"
+#include "Engine/GameViewportClient.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Interface/MenuHostComponent.h"
 #include "Localization/NevergoneGameUserSettings.h"
 #include "Night/NightPlayerController.h"
 #include "Night/NightSurvivorComponent.h"
+#include "Slate/SceneViewport.h"
 #include "Cycle/CycleMenu.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -200,22 +202,25 @@ namespace NevergoneLook
 				Round = 0;
 			}
 
-			if (Round == 4)
+			if (Round == 6)
 			{
 				Test->TestTrue(Mode + TEXT(": the mouse turns the view"), Turned[0] > 1.0);
 				Test->TestEqual(Mode + TEXT(": twice as much with twice the sensitivity"), Turned[1] / Turned[0], 2.0, 0.1);
 				Test->TestTrue(Mode + TEXT(": the stick turns the view"), Turned[2] > 1.0);
 				Test->TestTrue(Mode + TEXT(": more with its own sensitivity"), Turned[3] / Turned[2] > 1.4);
+				Test->TestTrue(Mode + TEXT(": the stick pushed up looks up"), Turned[4] > 1.0);
+				Test->TestTrue(Mode + TEXT(": the mouse pushed up looks up"), Turned[5] > 1.0);
 				return Finish(*Settings);
 			}
 
-			const bool bMouse = Round < 2;
+			const bool bMouse = Round < 2 || Round == 5;
+			const bool bPitch = Round >= 4;
 
 			if (Step == 0)
 			{
 				Settings->SetLookSensitivity(ELookSensitivity::Mouse, Round == 1 ? 2.0f : 1.0f);
 				Settings->SetLookSensitivity(ELookSensitivity::Gamepad, Round == 3 ? 2.0f : 1.0f);
-				Before = Player->GetControlRotation().Yaw;
+				Before = GetAngle(*Player, bPitch);
 				At = World->GetTimeSeconds();
 			}
 
@@ -223,21 +228,24 @@ namespace NevergoneLook
 
 			if (bMouse && Step <= 5)
 			{
-				Send(*Player, EKeys::MouseX, 40.0f, 1);
+				Send(*Player, bPitch ? EKeys::MouseY : EKeys::MouseX, 40.0f, 1);
 			}
 			else if (!bMouse && World->GetTimeSeconds() - At < 0.4)
 			{
-				Send(*Player, EKeys::Gamepad_RightX, 0.9f, 1);
+				Push(*World, *Player, bPitch, 0.9f);
 			}
 			else if (!bMouse && !bReleased)
 			{
-				Send(*Player, EKeys::Gamepad_RightX, 0.0f, 1);
+				Push(*World, *Player, bPitch, 0.0f);
 				bReleased = true;
 				At = World->GetTimeSeconds() - 0.4;
 			}
 			else if (World->GetTimeSeconds() - At > 0.6)
 			{
-				Turned[Round++] = FMath::Abs(FMath::FindDeltaAngleDegrees(Before, Player->GetControlRotation().Yaw));
+				const double Turn = FMath::FindDeltaAngleDegrees(Before, GetAngle(*Player, bPitch));
+
+				// Which way matters for looking up.
+				Turned[Round++] = bPitch ? Turn : FMath::Abs(Turn);
 				Step = 0;
 				bReleased = false;
 			}
@@ -250,6 +258,27 @@ namespace NevergoneLook
 		static void Send(APlayerController& Player, const FKey& Key, float Value, int32 Samples)
 		{
 			Player.InputKey(FInputKeyEventArgs(nullptr, FInputDeviceId::CreateFromInternalId(0), Key, Value, 1.0f / 60.0f, Samples, 0u));
+		}
+
+		static double GetAngle(const APlayerController& Player, bool bPitch)
+		{
+			return bPitch ? Player.GetControlRotation().Pitch : Player.GetControlRotation().Yaw;
+		}
+
+		// Up goes in where the pad itself comes in, because the engine's viewport
+		// turns that axis over on the way to the player.
+		static void Push(const UWorld& World, APlayerController& Player, bool bUp, float Value)
+		{
+			FSceneViewport* Viewport = World.GetGameViewport() ? World.GetGameViewport()->GetGameViewport() : nullptr;
+
+			if (!bUp)
+			{
+				Send(Player, EKeys::Gamepad_RightX, Value, 1);
+			}
+			else if (Viewport)
+			{
+				Viewport->OnAnalogValueChanged(FGeometry(), FAnalogInputEvent(EKeys::Gamepad_RightY, FModifierKeysState(), 0, false, 0, 0, Value));
+			}
 		}
 
 		bool Finish(UNevergoneGameUserSettings& Settings)
@@ -273,7 +302,7 @@ namespace NevergoneLook
 		bool bReleased = false;
 
 		FLookPreferences Kept;
-		double Turned[4] = {};
+		double Turned[6] = {};
 		double Before = 0.0;
 		double At = 0.0;
 		int32 Round = -1;
