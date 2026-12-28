@@ -114,7 +114,7 @@ void ANightHUD::DrawPerson(FInterfacePen& Pen) const
 
 	Write(Name, 82.0f, Bottom, 84.0f, Person->IsBitten() ? Style.Alarm : Style.Chalk, EInterfaceAlign::Left);
 
-	const auto Draw = [&Pen, &Style](TArray<FVector2D> Points, float Thickness, float Share)
+	const auto Draw = [&Pen, &Style](TArray<FVector2D> Points, float Chalked, float Share)
 	{
 		TArray<FVector2D> Under = Points;
 
@@ -123,9 +123,9 @@ void ANightHUD::DrawPerson(FInterfacePen& Pen) const
 			Point += FVector2D(3.0f, 3.0f);
 		}
 
-		Pen.Stroke(Under, Thickness, Style.Shadow, Share);
+		Pen.Stroke(Under, Chalked, Style.Shadow, Share);
 		Pen.Over();
-		Pen.Stroke(Points, Thickness, Style.Chalk, Share);
+		Pen.Stroke(Points, Chalked, Style.Chalk, Share);
 	};
 
 	// The safeguard they wear: a small shield, gone when it breaks.

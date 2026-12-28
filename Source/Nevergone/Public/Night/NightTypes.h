@@ -274,9 +274,11 @@ struct NEVERGONE_API FNightGrowth
 
 	UPROPERTY(EditAnywhere) float WavesANight = 1.0f;
 
-	UPROPERTY(EditAnywhere) float Zombies = 48.0f;
+	// Night by night, and so many more for each one past the end of the list.
+	// The second is still a light one: the pressure tightens from the third on.
+	UPROPERTY(EditAnywhere) TArray<int32> Zombies = { 48, 54, 86, 114, 136 };
 
-	UPROPERTY(EditAnywhere) float ZombiesANight = 22.0f;
+	UPROPERTY(EditAnywhere) int32 ZombiesANight = 22;
 
 	// Share of the zombies that are of each special kind. The first night has
 	// no brutes: people meet one new thing at a time.
@@ -284,7 +286,7 @@ struct NEVERGONE_API FNightGrowth
 
 	UPROPERTY(EditAnywhere) float BruteShareANight = 0.0167f;
 
-	// Night by night: past the end of the list, the last one.
+	// Night by night, as every list here: past its end, the last one.
 	UPROPERTY(EditAnywhere) TArray<float> LeaperShares = { 0.04f, 0.05f, 0.10f, 0.13f, 0.16f };
 
 	// From this night on some of the leapers come two at a time, in the middle
@@ -304,11 +306,7 @@ struct NEVERGONE_API FNightGrowth
 	// Between two zombies: when the night begins, and at its worst.
 	UPROPERTY(EditAnywhere, meta = (Units = "s")) float Interval = 2.4f;
 
-	UPROPERTY(EditAnywhere, meta = (Units = "s")) float WorstInterval = 1.5f;
-
-	UPROPERTY(EditAnywhere, meta = (Units = "s")) float WorstIntervalANight = -0.2f;
-
-	UPROPERTY(EditAnywhere, meta = (Units = "s")) float LeastInterval = 0.5f;
+	UPROPERTY(EditAnywhere) TArray<float> WorstIntervals = { 1.5f, 1.8f, 1.25f, 0.9f, 0.7f, 0.5f };
 
 	// A breather after the first wave, and after the worst one. None: a wave
 	// begins as soon as the one before is all out.

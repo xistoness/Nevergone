@@ -28,6 +28,9 @@ namespace
 	constexpr float NoticeSeconds = 2.0f;
 
 	constexpr float SeeRange = 2600.0f;
+
+	// Nobody is sent to nail boards with a zombie this close to them.
+	constexpr float ClearRange = 1100.0f;
 }
 
 UNightBotComponent::UNightBotComponent()
@@ -275,7 +278,9 @@ void UNightBotComponent::Command()
 	{
 		ANightBarrier* Barrier = Post->Barrier;
 
-		if (Barrier && Barrier->CanBeRepaired() && Barrier->GetHealthShare() < 0.6f && Barrier->Attackers == 0
+		const auto IsUpon = [Barrier](const ANightZombie* Zombie) { return Zombie->IsAlive() && Barrier->DistanceTo(Zombie->GetFeet()) < ClearRange; };
+
+		if (Barrier && Barrier->CanBeRepaired() && Barrier->GetHealthShare() < 0.6f && !Mode->IsInvaded() && !Mode->GetZombies().ContainsByPredicate(IsUpon)
 			&& Mode->GetMaterial() >= Barrier->GetRepairMaterial() && Barrier != GetPerson()->FindRepairable())
 		{
 			const bool bAsked = Mode->GetSurvivors().ContainsByPredicate([&](const UNightSurvivorComponent* Each)

@@ -995,8 +995,12 @@ void ANightZombie::Relocate(const FVector& Where)
 
 void ANightZombie::UpdateStuck(float DeltaSeconds)
 {
-	// Hitting something is not being stuck.
-	if (State != ENightZombieState::Moving || FVector::DistSquared2D(GetActorLocation(), Anchor) > FMath::Square(ProgressDistance))
+	// Around somebody another one holds, it is there already.
+	const UNightSurvivorComponent* Prey = TargetPerson.Get();
+	const bool bWaits = Prey && Prey->IsGrabbed() && FVector::DistSquared2D(Prey->GetFeet(), GetFeet()) < FMath::Square(300.0f);
+
+	// Nor is hitting something being stuck.
+	if (bWaits || State != ENightZombieState::Moving || FVector::DistSquared2D(GetActorLocation(), Anchor) > FMath::Square(ProgressDistance))
 	{
 		Anchor = GetActorLocation();
 		Idle = 0.0f;

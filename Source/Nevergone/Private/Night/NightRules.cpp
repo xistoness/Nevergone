@@ -200,20 +200,29 @@ bool NightRules::ShouldChangeSpot(float Here, float There, float Seconds, float 
 	return bDanger ? There > Here + 5.0f : Seconds >= Least && There > Here + Gain;
 }
 
+namespace
+{
+	// What a list says of a night: the last one, past its end.
+	float OfNight(const TArray<float>& List, int32 Night, float Otherwise)
+	{
+		return List.IsEmpty() ? Otherwise : List[FMath::Clamp(Night - 1, 0, List.Num() - 1)];
+	}
+}
+
 TArray<FNightWave> NightRules::PlanNight(const FNightGrowth& Growth, int32 Night)
 {
 	const float Past = FMath::Max(0, Night - 1);
 
 	const int32 Count = FMath::Max(2, FMath::RoundToInt(Growth.Waves + Growth.WavesANight * Past));
-	const int32 Total = FMath::Max(Count, FMath::RoundToInt(Growth.Zombies + Growth.ZombiesANight * Past));
+	const int32 Listed = Growth.Zombies.Num();
+	const int32 Total = FMath::Max(Count, (Listed > 0 ? Growth.Zombies[FMath::Clamp(Night - 1, 0, Listed - 1)] : 0) + FMath::Max(0, Night - Listed) * Growth.ZombiesANight);
 
 	const int32 Brutes = FMath::RoundToInt(Total * FMath::Min(Growth.MostShare, Growth.BruteShare + Growth.BruteShareANight * Past));
-	const float LeaperShare = Growth.LeaperShares.IsEmpty() ? 0.0f : Growth.LeaperShares[FMath::Clamp(Night - 1, 0, Growth.LeaperShares.Num() - 1)];
-	const int32 Leapers = FMath::RoundToInt(Total * FMath::Min(Growth.MostShare, LeaperShare));
+	const int32 Leapers = FMath::RoundToInt(Total * FMath::Min(Growth.MostShare, OfNight(Growth.LeaperShares, Night, 0.0f)));
 
 	const int32 Sides = FMath::Clamp(FMath::FloorToInt(Growth.Sides + Growth.SidesANight * Past), 1, 4);
 
-	const float Worst = FMath::Max(Growth.LeastInterval, Growth.WorstInterval + Growth.WorstIntervalANight * Past);
+	const float Worst = OfNight(Growth.WorstIntervals, Night, Growth.Interval);
 
 	TArray<FNightWave> Waves;
 
