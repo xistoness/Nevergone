@@ -25,8 +25,11 @@ namespace CycleExcursionLink
 	// Leaves the inventory with what was packed, and nothing else.
 	NEVERGONE_API void FillInventory(UInventorySubsystem& Inventory, const FCycleStock& Backpack);
 
-	// The body the player drives gets the strength of whoever left.
+	// The body the player drives gets the attributes of whoever left.
 	NEVERGONE_API void ApplySurvivor(ACharacterBase& Body);
+
+	// Whoever is out went out infected.
+	NEVERGONE_API bool IsInfected(const UObject* Context);
 
 	// What containers roll, or null outside a campaign.
 	NEVERGONE_API ULootTable* FindLoot(const UObject* Context);

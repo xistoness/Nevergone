@@ -221,8 +221,9 @@ void ANightZombie::Slow(float Scale, float Seconds)
 
 void ANightZombie::Notice(UNightSurvivorComponent* By)
 {
-	// Only while it is after people, and never twice in a row.
-	if (Type != ENightZombieType::Brute || !IsAlive() || !TargetPerson.IsValid() || DrawnLeft > 0.0f || !By || !By->CanAct()
+	// Only while it is after people, and never twice in a row, unless to save
+	// somebody on the ground.
+	if (Type != ENightZombieType::Brute || !IsAlive() || !TargetPerson.IsValid() || (DrawnLeft > 0.0f && !TargetPerson->IsDown()) || !By || !By->CanAct()
 		|| By == TargetPerson || FVector::Dist2D(By->GetFeet(), GetFeet()) > Config->BruteNoticeRange)
 	{
 		return;
@@ -481,7 +482,7 @@ void ANightZombie::SetTargetBarrier(ANightBarrier* Barrier)
 
 UNightSurvivorComponent* ANightZombie::PickVictim() const
 {
-	if (DrawnLeft > 0.0f && Drawn.IsValid() && Drawn->IsAlive())
+	if (DrawnLeft > 0.0f && Drawn.IsValid() && Drawn->IsAlive() && !Drawn->IsGrabbed())
 	{
 		return Drawn.Get();
 	}
@@ -625,6 +626,13 @@ void ANightZombie::Tick(float DeltaSeconds)
 		return;
 	}
 
+	// Somebody came to the empty post a Leaper was tearing at: it jumps now.
+	if (const ANightBarrier* Boards = TargetBarrier.Get(); State == ENightZombieState::Attacking && Type == ENightZombieType::Leaper
+		&& Boards && Boards->Post && Boards->IsStanding() && Mode->FindOccupant(*Boards->Post))
+	{
+		SetState(ENightZombieState::Moving);
+	}
+
 	if (State == ENightZombieState::Attacking)
 	{
 		AttackBarrier(DeltaSeconds);
@@ -661,7 +669,13 @@ void ANightZombie::Move(float DeltaSeconds)
 
 		if (Type == ENightZombieType::Leaper && (bPerimeter || (Barrier->Post && Mode->FindOccupant(*Barrier->Post))))
 		{
-			if (Distance < (bPerimeter ? 260.0f : Config->PostLeapDistance))
+			// Straight at the opening, never along the wall beside it.
+			const FVector Local = GetFeet() - Barrier->GetActorLocation();
+
+			const bool bFacing = bPerimeter || ((Local | Barrier->GetActorForwardVector()) > 0.0
+				&& FMath::Abs(Local | Barrier->GetActorRightVector()) < Barrier->Width * 0.5f - 30.0f);
+
+			if (bFacing && Distance < (bPerimeter ? 260.0f : Config->PostLeapDistance))
 			{
 				SetState(ENightZombieState::Crouching);
 

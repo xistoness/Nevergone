@@ -121,7 +121,7 @@ public:
 
 	static FText TaskName(ECycleTask Task);
 
-	// "Infected: 2 days left. Hungry for 1 day."
+	// "Infected. Without food for 1 day." Never how long an infection has left.
 	FText DescribeHealth(const FCycleSurvivor& Survivor) const;
 
 	// What the post's actor is called on screen. Set by the shelter.

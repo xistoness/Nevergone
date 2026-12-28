@@ -479,7 +479,11 @@ void UNightAllyComponent::UpdatePatrol(float DeltaTime)
 	{
 		PatrolIn = 0.5f;
 
-		const int32 Current = Mode->GetPosts().IndexOfByKey(Patrolled.Get());
+		// Boards on the ground are nobody's to hold while others stand.
+		const bool bLost = Patrolled.IsValid() && !Patrolled->IsStanding()
+			&& Mode->GetPosts().ContainsByPredicate([](const ANightPost* Post) { return Post->IsStanding(); });
+
+		const int32 Current = bLost ? INDEX_NONE : Mode->GetPosts().IndexOfByKey(Patrolled.Get());
 		const int32 Best = NightRules::PickPatrol(Mode->GetPressure(), Current, PatrolTime, Config->PatrolSeconds, Config->PatrolMargin);
 
 		if (Mode->GetPosts().IsValidIndex(Best) && Best != Current)
@@ -584,7 +588,10 @@ void UNightAllyComponent::UpdateSpot(float DeltaTime)
 		SpotOf = &Post;
 
 		// Whoever patrols leaves the middle to the one whose post it is.
-		Spot = Person->IsOnPatrol() ? FVector(-60.0f, 110.0f, 0.0f) : FVector::ZeroVector;
+		// Two of them there take a side each.
+		const int32 Place = GetMode()->GetSurvivors().IndexOfByKey(Person);
+
+		Spot = Person->IsOnPatrol() ? FVector(-60.0f - 60.0f * (Place / 2), Place % 2 ? 110.0f : -110.0f, 0.0f) : FVector::ZeroVector;
 		SpotTime = 0.0f;
 	}
 

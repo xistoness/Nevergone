@@ -79,6 +79,9 @@ public:
 	// throw aim, tool ring or order aim is in progress.
 	bool AllowsCover() const;
 
+	// What a full bar is worth to this survivor. Fills it.
+	void SetMaxStamina(float Amount);
+
 	// Spends stamina at once, on something other than a sprint. Reaching zero
 	// leaves the survivor panting, as running does.
 	void SpendStamina(float Amount);

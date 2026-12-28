@@ -121,11 +121,16 @@ struct NEVERGONE_API FCycleSurvivor
 	UPROPERTY(SaveGame) int32 Dexterity = 2;
 	UPROPERTY(SaveGame) int32 Intelligence = 2;
 	UPROPERTY(SaveGame) int32 Skill = 2;
+	UPROPERTY(SaveGame) int32 Resistance = 2;
 
 	UPROPERTY(SaveGame) bool bInfected = false;
 
-	// Days before the infection wins. It wins in the night that starts with
-	// one or less. Medicine adds to it.
+	// The day of the bite. 0 when well.
+	UPROPERTY(SaveGame) int32 BittenOn = 0;
+
+	// Days before the infection wins, drawn at the bite. It wins in the night
+	// that starts with one or less. Medicine adds to it. No screen may show it,
+	// nor anything it can be told from.
 	UPROPERTY(SaveGame) float DaysLeft = 0.0f;
 
 	// Days in a row without food.
@@ -214,7 +219,6 @@ enum class ECycleNote : uint8
 	WentHungry,
 	Starved,
 	FoodLeft,
-	InfectionLeft,
 };
 
 USTRUCT(BlueprintType)
@@ -248,6 +252,10 @@ struct NEVERGONE_API FCycleState
 	UPROPERTY(SaveGame) TArray<FCycleSurvivor> Group;
 
 	UPROPERTY(SaveGame) int32 NextId = 1;
+
+	// Where the next draw of the campaign comes from. Saved, so that loading
+	// never draws again.
+	UPROPERTY(SaveGame) int32 Luck = 0;
 
 	// Everybody who has ever been in the group.
 	UPROPERTY(SaveGame) TArray<FString> NamesUsed;
@@ -296,6 +304,7 @@ struct NEVERGONE_API FCycleRescued
 	UPROPERTY() int32 Dexterity = 2;
 	UPROPERTY() int32 Intelligence = 2;
 	UPROPERTY() int32 Skill = 2;
+	UPROPERTY() int32 Resistance = 2;
 };
 
 USTRUCT()
@@ -328,6 +337,8 @@ struct NEVERGONE_API FCycleNightResult
 	// In the depot, and by id the people who still wear one.
 	UPROPERTY() int32 SafeguardsLeft = 0;
 	UPROPERTY() TArray<int32> Safeguarded;
+	// And of those, whose came out of the depot tonight.
+	UPROPERTY() TArray<int32> Replaced;
 
 	// Every barrier of the level.
 	UPROPERTY() TArray<FCycleBarrier> Barriers;

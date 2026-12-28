@@ -65,12 +65,13 @@ namespace
 
 	void Heal(FCycleState& State, const FCycleSurvivor& Who, const FCycleNumbers& Numbers, TSet<int32>& Treated)
 	{
-		// Whoever is nearest to the end, once a day each.
+		// Whoever was bitten first, once a day each. Not whoever is nearest to
+		// the end: the choice would tell.
 		FCycleSurvivor* Patient = nullptr;
 
 		for (FCycleSurvivor& Each : State.Group)
 		{
-			if (Each.bInfected && !Treated.Contains(Each.Id) && (!Patient || Each.DaysLeft < Patient->DaysLeft))
+			if (Each.bInfected && !Treated.Contains(Each.Id) && (!Patient || Each.BittenOn < Patient->BittenOn))
 			{
 				Patient = &Each;
 			}
@@ -93,7 +94,7 @@ namespace
 		Patient->DaysLeft += Days;
 		Treated.Add(Patient->Id);
 
-		Tell(State, ECycleNote::Treated, Who.Name, Days, Patient->Name);
+		Tell(State, ECycleNote::Treated, Who.Name, 0.0f, Patient->Name);
 	}
 
 	// Everybody who stayed does what the board says, and is free again.
@@ -185,7 +186,7 @@ namespace
 
 FCycleNumbers::FCycleNumbers()
 {
-	const auto Starter = [this](const TCHAR* Name, int32 Look, int32 Strength, int32 Dexterity, int32 Intelligence, int32 Skill, bool bShotgun)
+	const auto Starter = [this](const TCHAR* Name, int32 Look, int32 Strength, int32 Dexterity, int32 Intelligence, int32 Skill, int32 Resistance, bool bShotgun)
 	{
 		FCycleStarter& New = Starters.AddDefaulted_GetRef();
 		New.Name = Name;
@@ -194,17 +195,20 @@ FCycleNumbers::FCycleNumbers()
 		New.Dexterity = Dexterity;
 		New.Intelligence = Intelligence;
 		New.Skill = Skill;
+		New.Resistance = Resistance;
 		New.bShotgun = bShotgun;
 	};
 
-	Starter(TEXT("Marcus"), 0, 4, 2, 2, 2, true);
-	Starter(TEXT("Nolan"), 1, 2, 4, 2, 2, true);
-	Starter(TEXT("Elias"), 2, 2, 2, 3, 4, false);
+	Starter(TEXT("Marcus"), 0, 4, 2, 2, 2, 3, true);
+	Starter(TEXT("Nolan"), 1, 2, 4, 2, 2, 2, true);
+	Starter(TEXT("Elias"), 2, 2, 2, 3, 4, 2, false);
 }
 
-FCycleState CycleRules::NewCampaign(const FCycleNumbers& Numbers)
+FCycleState CycleRules::NewCampaign(const FCycleNumbers& Numbers, int32 Luck)
 {
 	FCycleState State;
+
+	State.Luck = Luck;
 
 	for (const FCycleStarter& Starter : Numbers.Starters)
 	{
@@ -216,6 +220,7 @@ FCycleState CycleRules::NewCampaign(const FCycleNumbers& Numbers)
 		New.Dexterity = Starter.Dexterity;
 		New.Intelligence = Starter.Intelligence;
 		New.Skill = Starter.Skill;
+		New.Resistance = Starter.Resistance;
 		New.bShotgun = Starter.bShotgun;
 
 		State.NamesUsed.Add(New.Name);
@@ -250,21 +255,30 @@ bool CycleRules::SetTask(FCycleState& State, int32 Survivor, ECycleTask Task, co
 		return false;
 	}
 
-	if (Task == ECycleTask::Leave)
+	for (FCycleSurvivor& Each : State.Group)
 	{
-		for (FCycleSurvivor& Each : State.Group)
+		if (Each.Task == ECycleTask::Leave && (Task == ECycleTask::Leave) != (Each.Id == Survivor))
 		{
-			if (Each.Task == ECycleTask::Leave)
+			Each.Task = ECycleTask::Rest;
+
+			// Staying after all: what protects them goes back on.
+			if (const FCycleItem Packed = Each.bSafeguard ? FCycleItem() : State.Backpack.Take(CycleItems::Safeguard, 1); Packed.Count > 0)
 			{
-				Each.Task = ECycleTask::Rest;
+				Each.bSafeguard = true;
+				Each.SafeguardWear = Packed.Wear;
 			}
 		}
 	}
 
 	Who->Task = Task;
 
+	// A weaker back leaves behind what does not fit.
+	while (CountPacked(State) > GetBackpackLimit(State, Numbers) && Unpack(State, State.Backpack.Items.Last().Id))
+	{
+	}
+
 	// What protects them goes along, where everybody can see it.
-	if (Task == ECycleTask::Leave && Who->bSafeguard && CountPacked(State) < Numbers.BackpackLimit)
+	if (Task == ECycleTask::Leave && Who->bSafeguard && CountPacked(State) < GetBackpackLimit(State, Numbers))
 	{
 		State.Backpack.Add(CycleItems::Safeguard, 1, Who->SafeguardWear);
 
@@ -292,9 +306,16 @@ int32 CycleRules::CountPacked(const FCycleState& State)
 	return Count;
 }
 
+int32 CycleRules::GetBackpackLimit(const FCycleState& State, const FCycleNumbers& Numbers)
+{
+	const FCycleSurvivor* Who = State.FindLeaver();
+
+	return Numbers.BackpackLimit + (Who && Who->Strength >= Numbers.BackpackStrength ? 1 : 0);
+}
+
 bool CycleRules::Pack(FCycleState& State, FName Item, const FCycleNumbers& Numbers)
 {
-	if (State.Phase != ECyclePhase::Morning || !CanPack(Item) || CountPacked(State) >= Numbers.BackpackLimit)
+	if (State.Phase != ECyclePhase::Morning || !CanPack(Item) || CountPacked(State) >= GetBackpackLimit(State, Numbers))
 	{
 		return false;
 	}
@@ -374,12 +395,12 @@ TArray<FCycleRescued> CycleRules::MakeRescued(const FCycleState& State, const TA
 		// Good at one thing and fair at another, as the first three are.
 		FRandomStream Random(FCrc::StrCrc32(*New.Name));
 
-		int32* const Attributes[] = { &New.Strength, &New.Dexterity, &New.Intelligence, &New.Skill };
+		int32* const Attributes[] = { &New.Strength, &New.Dexterity, &New.Intelligence, &New.Skill, &New.Resistance };
 
-		const int32 First = Random.RandRange(0, 3);
+		const int32 First = Random.RandRange(0, 4);
 
 		*Attributes[First] += 2;
-		*Attributes[(First + Random.RandRange(1, 3)) % 4] += Random.RandRange(0, 1);
+		*Attributes[(First + Random.RandRange(1, 4)) % 5] += Random.RandRange(0, 1);
 	}
 
 	return Rescued;
@@ -402,10 +423,12 @@ bool CycleRules::ApplyExcursion(FCycleState& State, const FCycleExcursionResult&
 	const FCycleStock Taken = State.Backpack;
 	State.Backpack = FCycleStock();
 
-	// A second bite kills on the way home.
-	const bool bDied = Result.bDied || (Result.bBitten && !Bite(*State.Find(Id), Numbers));
+	if (!Result.bDied && Result.bBitten)
+	{
+		Bite(State, Id, Numbers);
+	}
 
-	if (bDied)
+	if (Result.bDied)
 	{
 		TakeOff(State, *State.Find(Id));
 
@@ -452,6 +475,7 @@ bool CycleRules::ApplyExcursion(FCycleState& State, const FCycleExcursionResult&
 			New.Dexterity = FMath::Clamp(Each.Dexterity, 1, 5);
 			New.Intelligence = FMath::Clamp(Each.Intelligence, 1, 5);
 			New.Skill = FMath::Clamp(Each.Skill, 1, 5);
+			New.Resistance = FMath::Clamp(Each.Resistance, 1, 5);
 
 			// Did not have a turn at the board.
 			New.Task = ECycleTask::Leave;
@@ -617,10 +641,8 @@ namespace
 {
 	float GetShareLeft(const FCycleSurvivor& Survivor, const FCycleNumbers& Numbers, float InfectionLoss, float HungerLoss)
 	{
-		// Medicine gives days back, and the strength they had.
-		const float DaysIll = Survivor.bInfected ? FMath::Max(1.0f, Numbers.InfectionDays - Survivor.DaysLeft + 1.0f) : 0.0f;
 
-		return FMath::Max(Numbers.LeastPace, 1.0f - DaysIll * InfectionLoss - Survivor.Hunger * HungerLoss);
+		return FMath::Max(Numbers.LeastPace, 1.0f - (Survivor.bInfected ? InfectionLoss : 0.0f) - Survivor.Hunger * HungerLoss);
 	}
 }
 
@@ -634,17 +656,42 @@ float CycleRules::GetHandling(const FCycleSurvivor& Survivor, const FCycleNumber
 	return GetShareLeft(Survivor, Numbers, Numbers.InfectionReloadLoss, Numbers.HungerReloadLoss);
 }
 
-bool CycleRules::Bite(FCycleSurvivor& Survivor, const FCycleNumbers& Numbers)
+float CycleRules::Draw(FCycleState& State)
 {
-	if (Survivor.bInfected)
+	FRandomStream Random(State.Luck);
+
+	const float Drawn = Random.FRand();
+
+	State.Luck = Random.GetCurrentSeed();
+
+	return Drawn;
+}
+
+void CycleRules::Bite(FCycleState& State, int32 Survivor, const FCycleNumbers& Numbers)
+{
+	FCycleSurvivor* Who = State.Find(Survivor);
+
+	if (!Who || Who->bInfected)
 	{
-		return false;
+		return;
 	}
 
-	Survivor.bInfected = true;
-	Survivor.DaysLeft = Numbers.InfectionDays;
+	const int32 Kinds = FMath::Max(0, Numbers.InfectionDaysMost - Numbers.InfectionDaysLeast) + 1;
 
-	return true;
+	Who->bInfected = true;
+	Who->BittenOn = State.Day;
+	Who->DaysLeft = Numbers.InfectionDaysLeast + FMath::Min(Kinds - 1, FMath::FloorToInt32(Draw(State) * Kinds))
+		+ Who->Resistance / FMath::Max(1, Numbers.InfectionResistance);
+}
+
+float CycleRules::GetStamina(int32 Resistance, const FCycleNumbers& Numbers)
+{
+	return Numbers.Stamina + Resistance * Numbers.StaminaPerResistance;
+}
+
+int32 CycleRules::GetStarvationDays(const FCycleSurvivor& Survivor, const FCycleNumbers& Numbers)
+{
+	return Numbers.StarvationDays + Survivor.Resistance / FMath::Max(1, Numbers.StarvationResistance);
 }
 
 float CycleRules::ScaleByAttribute(int32 Attribute, float AtFour)
@@ -676,15 +723,23 @@ bool CycleRules::ApplyNight(FCycleState& State, const FCycleNightResult& Result,
 
 	const int32 SafeguardsBefore = CountSafeguards();
 
-	State.Stock.Take(CycleItems::Safeguard, State.Stock.Get(CycleItems::Safeguard) - Result.SafeguardsLeft);
+	TArray<int32> TakenWear = State.Stock.Take(CycleItems::Safeguard, State.Stock.Get(CycleItems::Safeguard) - Result.SafeguardsLeft).Wear;
 
 	for (FCycleSurvivor& Each : State.Group)
 	{
+		const bool bSame = Each.bSafeguard && !Result.Replaced.Contains(Each.Id);
+
 		Each.bSafeguard = Result.Safeguarded.Contains(Each.Id);
 
-		if (!Each.bSafeguard)
+		// One out of the depot comes as worn as it was there.
+		if (!Each.bSafeguard || !bSame)
 		{
 			Each.SafeguardWear.Reset();
+
+			if (Each.bSafeguard && !TakenWear.IsEmpty())
+			{
+				Each.SafeguardWear.Add(TakenWear.Pop());
+			}
 		}
 	}
 
@@ -723,16 +778,11 @@ bool CycleRules::ApplyNight(FCycleState& State, const FCycleNightResult& Result,
 
 	for (const int32 Id : Result.Bitten)
 	{
-		if (FCycleSurvivor* Who = State.Find(Id))
+		if (const FCycleSurvivor* Who = State.Find(Id))
 		{
-			if (Bite(*Who, Numbers))
-			{
-				Tell(State, ECycleNote::BittenTonight, Who->Name);
-			}
-			else
-			{
-				Lose(Id, ECycleNote::DiedTonight);
-			}
+			Tell(State, ECycleNote::BittenTonight, Who->Name);
+
+			Bite(State, Id, Numbers);
 		}
 	}
 
@@ -803,7 +853,7 @@ bool CycleRules::ApplyNight(FCycleState& State, const FCycleNightResult& Result,
 
 		++Who->Hunger;
 
-		if (Who->Hunger >= Numbers.StarvationDays)
+		if (Who->Hunger >= GetStarvationDays(*Who, Numbers))
 		{
 			Lose(Id, ECycleNote::Starved);
 		}
@@ -823,13 +873,6 @@ bool CycleRules::ApplyNight(FCycleState& State, const FCycleNightResult& Result,
 		Tell(State, ECycleNote::FoodLeft, FString(), State.Stock.Get(CycleItems::Food), FString::FromInt(State.Group.Num() * Numbers.FoodPerPerson));
 	}
 
-	for (const FCycleSurvivor& Each : State.Group)
-	{
-		if (Each.bInfected)
-		{
-			Tell(State, ECycleNote::InfectionLeft, Each.Name, Each.DaysLeft);
-		}
-	}
 
 	++State.Day;
 	State.Phase = ECyclePhase::Morning;

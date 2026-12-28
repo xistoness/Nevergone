@@ -24,8 +24,10 @@ Dois cliques em `jogar-dia.bat`, na raiz do projeto. Abre em janela, sem o edito
 
 ## O que saber
 
-- **Infecção:** três dias. A cada dia a pessoa anda e recarrega pior. Na última noite ela se transforma dentro do abrigo; antes disso cambaleia e geme. Uma segunda mordida mata: na hora, à noite; no caminho de volta, na excursão, e quem vinha junto se perde.
-- **Comida:** uma por pessoa, a cada amanhecer. Sem ela, a pessoa fica mais lenta; quatro dias seguidos matam.
+- **Infecção:** o prazo é sorteado na mordida, entre 2 e 4 dias, mais um a cada 3 pontos de Resistência, e nenhuma tela o mostra. Cada remédio adia um dia. A pessoa anda e recarrega um pouco pior, sempre igual. Numa noite, sem aviso antes, ela cambaleia e em 5 segundos ataca; o controle passa na hora para outro. Outra mordida só aumenta a chance de morrer na captura.
+- **Resistência:** adia a infecção, dá fôlego (100 mais 5 por ponto, de dia e à noite) e um dia a mais sem comida a cada 3 pontos.
+- **Mochila:** 4 lugares, ou 5 para quem tem Força 4 ou mais.
+- **Comida:** uma por pessoa, a cada amanhecer. Sem ela, a pessoa fica mais lenta; quatro dias seguidos matam, ou mais para quem tem Resistência.
 - **Grupo:** até seis. Quem sair do prédio seguindo você entra no grupo, se houver vaga.
 - **Morte na excursão:** a pessoa se perde com tudo o que levava.
 - **Material:** o mesmo do reparo monta estacas (3) e cargas (4), e a noite também gasta para consertar.

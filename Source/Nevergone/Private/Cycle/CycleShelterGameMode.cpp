@@ -127,7 +127,11 @@ void ACycleShelterGameMode::StartPlay()
 		// The posts the night would give them, for the screens to show.
 		for (const UNightSurvivorComponent* Person : GetSurvivors())
 		{
-			Cycle->SetPost(Person->GetId(), Person->Post ? Person->Post->GetFName() : NAME_None);
+			// With no room they patrol tonight, and may have one tomorrow.
+			if (Person->Post)
+			{
+				Cycle->SetPost(Person->GetId(), Person->Post->GetFName());
+			}
 		}
 	}
 
@@ -170,7 +174,6 @@ void ACycleShelterGameMode::Refresh()
 
 		Person->SetShotgun(Each.bShotgun);
 		Person->SetSafeguard(Each.bSafeguard);
-		Person->SetPatrol(Each.bPatrol);
 		Person->Post = nullptr;
 
 		for (ANightPost* Post : GetPosts())
@@ -180,6 +183,8 @@ void ACycleShelterGameMode::Refresh()
 				Person->Post = Post;
 			}
 		}
+
+		Person->SetPatrol(!Person->Post);
 	}
 }
 

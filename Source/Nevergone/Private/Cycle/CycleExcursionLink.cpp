@@ -2,6 +2,7 @@
 
 #include "Cycle/CycleExcursionLink.h"
 
+#include "ActorComponents/ExplorationModeComponent.h"
 #include "ActorComponents/UnitStatsComponent.h"
 #include "Characters/CharacterBase.h"
 #include "Cycle/CycleConfig.h"
@@ -110,8 +111,22 @@ void CycleExcursionLink::ApplySurvivor(ACharacterBase& Body)
 	Stats->Attributes.Dexterity = Scale(Who->Dexterity);
 	Stats->Attributes.Knowledge = Scale(Who->Intelligence);
 	Stats->Attributes.Technique = Scale(Who->Skill);
+	Stats->Attributes.Constitution = Scale(Who->Resistance);
+
+	if (UExplorationModeComponent* Exploration = Body.FindComponentByClass<UExplorationModeComponent>())
+	{
+		Exploration->SetMaxStamina(CycleRules::GetStamina(Who->Resistance, Cycle->GetNumbers()));
+	}
 
 	UE_LOG(LogNevergone, Log, TEXT("[CycleExcursionLink] %s goes out as %s, Strength %d"), *Who->Name, *GetNameSafe(&Body), Stats->Attributes.Strength);
+}
+
+bool CycleExcursionLink::IsInfected(const UObject* Context)
+{
+	const UCycleSubsystem* Cycle = FindCampaign(Context);
+	const FCycleSurvivor* Who = Cycle ? Cycle->GetState().FindLeaver() : nullptr;
+
+	return Who && Who->bInfected;
 }
 
 ULootTable* CycleExcursionLink::FindLoot(const UObject* Context)
@@ -133,15 +148,6 @@ FExcursionResult CycleExcursionLink::Describe(const UObject* Context, const FExc
 
 	Told.SurvivorName = FText::AsCultureInvariant(Who->Name);
 	Told.RescuedSurvivors.Reset();
-
-	// The second bite kills on the way home, with nobody to lead the others.
-	if (Result.Condition == EExcursionSurvivorCondition::Infected && Who->bInfected)
-	{
-		Told.EndReason = EExcursionEndReason::SurvivorKilled;
-		Told.Condition = EExcursionSurvivorCondition::Dead;
-
-		return Told;
-	}
 
 	int32 Free = Cycle->GetNumbers().GroupLimit - Cycle->GetState().Group.Num();
 

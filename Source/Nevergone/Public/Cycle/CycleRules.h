@@ -18,6 +18,7 @@ struct NEVERGONE_API FCycleStarter
 	UPROPERTY(EditAnywhere) int32 Dexterity = 2;
 	UPROPERTY(EditAnywhere) int32 Intelligence = 2;
 	UPROPERTY(EditAnywhere) int32 Skill = 2;
+	UPROPERTY(EditAnywhere) int32 Resistance = 2;
 	UPROPERTY(EditAnywhere) bool bShotgun = false;
 };
 
@@ -39,8 +40,10 @@ struct NEVERGONE_API FCycleNumbers
 	UPROPERTY(EditAnywhere, Category = "Stock") int32 StartSafeguards = 2;
 	UPROPERTY(EditAnywhere, Category = "Stock") int32 StartShotguns = 2;
 
-	// Things somebody going out can take from the depot.
+	// Things somebody going out can take from the depot, and the Strength that
+	// carries one more.
 	UPROPERTY(EditAnywhere, Category = "Stock") int32 BackpackLimit = 4;
+	UPROPERTY(EditAnywhere, Category = "Stock") int32 BackpackStrength = 4;
 
 	// Units of material one person can put into the barriers in a day, before
 	// Strength.
@@ -72,17 +75,26 @@ struct NEVERGONE_API FCycleNumbers
 	// plays by itself.
 	UPROPERTY(EditAnywhere, Category = "Excursion") int32 UsualContainers = 6;
 
-	UPROPERTY(EditAnywhere, Category = "Infection") float InfectionDays = 3.0f;
+	// The days a bite gives, both included, and the Resistance worth one more.
+	UPROPERTY(EditAnywhere, Category = "Infection") int32 InfectionDaysLeast = 2;
+	UPROPERTY(EditAnywhere, Category = "Infection") int32 InfectionDaysMost = 4;
+	UPROPERTY(EditAnywhere, Category = "Infection") int32 InfectionResistance = 3;
 
-	// Speed and reload lost for each day the infection has run, counting the
-	// first.
-	UPROPERTY(EditAnywhere, Category = "Infection") float InfectionMoveLoss = 0.1f;
-	UPROPERTY(EditAnywhere, Category = "Infection") float InfectionReloadLoss = 0.15f;
+	// Speed and reload lost while infected. Always the same: a loss that grew
+	// would tell how long is left.
+	UPROPERTY(EditAnywhere, Category = "Infection") float InfectionMoveLoss = 0.15f;
+	UPROPERTY(EditAnywhere, Category = "Infection") float InfectionReloadLoss = 0.2f;
+
+	// Stamina, by day and by night: with no Resistance, and for each point.
+	UPROPERTY(EditAnywhere, Category = "Resistance") float Stamina = 100.0f;
+	UPROPERTY(EditAnywhere, Category = "Resistance") float StaminaPerResistance = 5.0f;
 
 	UPROPERTY(EditAnywhere, Category = "Food") int32 FoodPerPerson = 1;
 
 	// Days in a row without food that kill.
 	UPROPERTY(EditAnywhere, Category = "Food") int32 StarvationDays = 4;
+	// The Resistance worth one more of them.
+	UPROPERTY(EditAnywhere, Category = "Food") int32 StarvationResistance = 3;
 
 	UPROPERTY(EditAnywhere, Category = "Food") float HungerMoveLoss = 0.06f;
 	UPROPERTY(EditAnywhere, Category = "Food") float HungerReloadLoss = 0.1f;
@@ -100,7 +112,7 @@ struct NEVERGONE_API FCycleNumbers
 // ---------------------------------------------------------------------------
 namespace CycleRules
 {
-	NEVERGONE_API FCycleState NewCampaign(const FCycleNumbers& Numbers);
+	NEVERGONE_API FCycleState NewCampaign(const FCycleNumbers& Numbers, int32 Luck = 0);
 
 	// --- Morning ---
 
@@ -114,6 +126,8 @@ namespace CycleRules
 	// Material, shells, medicine and food stay: they are for the shelter.
 	NEVERGONE_API bool CanPack(FName Item);
 	NEVERGONE_API int32 CountPacked(const FCycleState& State);
+	// What fits, for whoever leaves.
+	NEVERGONE_API int32 GetBackpackLimit(const FCycleState& State, const FCycleNumbers& Numbers);
 	NEVERGONE_API bool Pack(FCycleState& State, FName Item, const FCycleNumbers& Numbers);
 	NEVERGONE_API bool Unpack(FCycleState& State, FName Item);
 
@@ -171,6 +185,14 @@ namespace CycleRules
 	// on both sides.
 	NEVERGONE_API float ScaleByAttribute(int32 Attribute, float AtFour);
 
-	// Bitten once: infected. Bitten again: dead. Returns false when it killed.
-	NEVERGONE_API bool Bite(FCycleSurvivor& Survivor, const FCycleNumbers& Numbers);
+	// Infects, and draws how long there is. Nothing on somebody infected already.
+	NEVERGONE_API void Bite(FCycleState& State, int32 Survivor, const FCycleNumbers& Numbers);
+
+	NEVERGONE_API float GetStamina(int32 Resistance, const FCycleNumbers& Numbers);
+
+	// Days in a row without food that kill this person.
+	NEVERGONE_API int32 GetStarvationDays(const FCycleSurvivor& Survivor, const FCycleNumbers& Numbers);
+
+	// The next draw, from 0 to 1.
+	NEVERGONE_API float Draw(FCycleState& State);
 }

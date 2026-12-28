@@ -106,6 +106,8 @@ public:
 
 	bool HasSafeguard() const { return Who.bSafeguard; }
 	void SetSafeguard(bool bHas) { Who.bSafeguard = bHas; }
+	// The last one put on came out of the depot during the night.
+	bool TookSafeguard() const { return bTookSafeguard; }
 
 	// Holds no post of their own.
 	bool IsOnPatrol() const { return Who.bPatrol; }
@@ -266,6 +268,8 @@ private:
 	float NextHammer = 0.0f;
 
 	float GrabLeft = 0.0f;
+
+	bool bTookSafeguard = false;
 
 	// Until they get up.
 	float DownLeft = 0.0f;

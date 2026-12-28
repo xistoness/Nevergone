@@ -636,6 +636,49 @@ bool FNightGrabBiteTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightTurningTest, "Nevergone.Night.Grab.TurningTakesControlAway", NightLevelFlags)
+
+bool FNightTurningTest::RunTest(const FString& Parameters)
+{
+	TSharedRef<FNightStage> Stage = FNightStage::Open(*this);
+
+	Stage->Do([this, Stage]()
+	{
+		TestTrue(TEXT("Until the first sign they are the player's"), Stage->Player().GetControlled() == &Stage->Person(0) && Stage->Person(0).CanAct());
+
+		Stage->Person(0).UpdateTurning(0.05f);
+
+		TestTrue(TEXT("Turning"), Stage->Person(0).IsTurning() && !Stage->Person(0).CanAct());
+		TestTrue(TEXT("Control goes to another at once"), Stage->Player().GetControlled() != &Stage->Person(0));
+
+		Stage->Player().Input_Survivor(0);
+		TestTrue(TEXT("And cannot come back"), Stage->Player().GetControlled() != &Stage->Person(0));
+
+		TestFalse(TEXT("Not over in two seconds"), Stage->Person(0).UpdateTurning(2.0f));
+		TestTrue(TEXT("Over in five"), Stage->Person(0).UpdateTurning(3.0f));
+
+		// The last one turning is a defeat, and nobody waits for it to end.
+		for (const int32 Index : { 1, 2 })
+		{
+			Hold(*Stage, Index);
+
+			if (Index == 1)
+			{
+				Stage->Person(Index).EndGrab(ENightGrabEnd::Killed);
+			}
+			else
+			{
+				Stage->Person(Index).EndGrab(ENightGrabEnd::Rescued);
+			}
+		}
+
+		Stage->Person(2).UpdateTurning(0.05f);
+	});
+	Stage->Until(TEXT("the night is lost"), 1.0, [Stage]() { return Stage->Mode().IsOver(); });
+
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightGrabLastTest, "Nevergone.Night.Grab.LastAliveAndDefeat", NightLevelFlags)
 
 bool FNightGrabLastTest::RunTest(const FString& Parameters)

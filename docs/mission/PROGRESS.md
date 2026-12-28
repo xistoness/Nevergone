@@ -5,7 +5,7 @@ Este arquivo sai do repositório no último commit da missão.
 
 - [x] N0 Preparação
 - [x] N1 Noite (Demolidor, Saltador, safeguard por pessoa, patrulha; night-check e cycle-check passam)
-- [ ] N2 Infecção, Resistência, excursão
+- [x] N2 Infecção, Resistência, excursão
 - [ ] N3 Avaliação (docs/cycle/UNIFICATION.md)
 - [ ] N4 Controle único
 - [ ] N5 Menus, diálogo, campanhas
@@ -13,6 +13,6 @@ Este arquivo sai do repositório no último commit da missão.
 - [ ] N7 Estilo
 - [ ] N8 Lista da limpeza
 
-Próximo passo: N2.
+Próximo passo: N3.
 
 Falha conhecida, anterior à missão: `Nevergone.Cycle.Level.ThereAndBack`. O único baú do `Level_01` foi apagado no editor em 28/12 às 10:37. Resolver no N6, com baús criados por código.

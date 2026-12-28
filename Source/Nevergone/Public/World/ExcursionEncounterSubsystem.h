@@ -87,7 +87,7 @@ struct FExcursionRagdoll
 // Death chance, in percent:
 //   BaseDeathChance (enemy type)
 //   - Strength x DeathChanceReductionPerStrength
-//   + earlier bites this excursion x DeathChanceBonusPerPriorBite
+//   + earlier bites, the infection somebody came with included, x DeathChanceBonusPerPriorBite
 // clamped to 0-100. The two constants live in UExcursionEncounterSettings.
 //
 // Outcomes are broadcast through OnCaptureResolved. The subsystem lives and

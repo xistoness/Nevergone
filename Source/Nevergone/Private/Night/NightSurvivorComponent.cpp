@@ -73,6 +73,11 @@ void UNightSurvivorComponent::Setup(ANightGameMode* InMode, const FNightPerson& 
 
 	Exploration = Body->FindComponentByClass<UExplorationModeComponent>();
 
+	if (Exploration)
+	{
+		Exploration->SetMaxStamina(GetProfileSpec().Stamina);
+	}
+
 	Body->EnableExplorationMode();
 
 	UCharacterMovementComponent* Movement = Body->GetCharacterMovement();
@@ -349,6 +354,7 @@ bool UNightSurvivorComponent::Interact()
 		Mode->UseSafeguard();
 
 		SetSafeguard(true);
+		bTookSafeguard = true;
 
 		NightAudio::Play(this, Config, TEXT("WeaponSwap"), GetFeet(), 0.7f, 0.8f, GetOwner());
 		return true;

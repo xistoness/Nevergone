@@ -979,13 +979,15 @@ ANightExplosive* ANightGameMode::FindDetonatorInReach(const FVector& Feet) const
 
 void ANightGameMode::CheckEnd()
 {
-	const bool bAnyAlive = Survivors.ContainsByPredicate([](const UNightSurvivorComponent* Person) { return Person->IsAlive(); });
+	// Whoever is turning is lost already, and has yet to be put down.
+	const bool bAnyAlive = Survivors.ContainsByPredicate([](const UNightSurvivorComponent* Person) { return Person->IsAlive() && !Person->IsTurning(); });
+	const bool bAnyTurning = Survivors.ContainsByPredicate([](const UNightSurvivorComponent* Person) { return Person->IsTurning(); });
 
 	if (!Survivors.IsEmpty() && !bAnyAlive)
 	{
 		EndNight(ENightOutcome::Defeat);
 	}
-	else if (bWaves && Report.Kills() >= Report.ZombiesTotal)
+	else if (bWaves && !bAnyTurning && Report.Kills() >= Report.ZombiesTotal)
 	{
 		EndNight(ENightOutcome::Victory);
 	}

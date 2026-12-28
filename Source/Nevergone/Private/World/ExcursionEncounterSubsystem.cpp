@@ -10,6 +10,7 @@
 #include "Characters/ExplorationEnemyCharacter.h"
 #include "Characters/PlayerControllers/ExplorationEnemyController.h"
 #include "Characters/PlayerControllers/ExplorationPlayerController.h"
+#include "Cycle/CycleExcursionLink.h"
 #include "Data/ExplorationEnemyDefinition.h"
 #include "Data/ItemDefinition.h"
 #include "World/ExcursionEncounterSettings.h"
@@ -389,7 +390,8 @@ float UExcursionEncounterSubsystem::ComputeDeathChance(const UExplorationEnemyDe
 
 	const int32 Strength = GetStrength(Survivor);
 
-	const int32 PriorBites = BitesBySurvivor.FindRef(Survivor);
+	// Whoever came in infected had one already.
+	const int32 PriorBites = BitesBySurvivor.FindRef(Survivor) + (CycleExcursionLink::IsInfected(this) ? 1 : 0);
 
 	const float Chance = CalculateDeathChance(Definition.BaseDeathChance, Strength, PriorBites,
 		Settings->DeathChanceReductionPerStrength, Settings->DeathChanceBonusPerPriorBite);

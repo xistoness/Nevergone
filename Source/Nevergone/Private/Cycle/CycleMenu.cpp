@@ -240,8 +240,8 @@ void UCycleMenu::WriteBoard()
 		FCycleRow& Row = Add(FText::FromString(Each.Name));
 		Row.Value = TaskName(Each.Task);
 		Row.Use = [this, Id]() { Tried(Cycle->ToggleSafeguard(Id)); };
-		Row.Detail = FText::Format(LOCTEXT("Attributes", "Strength {0}   Dexterity {1}   Intelligence {2}   Skill {3}   {4}   {5}"),
-			FText::AsNumber(Each.Strength), FText::AsNumber(Each.Dexterity), FText::AsNumber(Each.Intelligence), FText::AsNumber(Each.Skill),
+		Row.Detail = FText::Format(LOCTEXT("Attributes", "Strength {0}   Dexterity {1}   Intelligence {2}   Skill {3}   Resistance {4}   {5}   {6}"),
+			FText::AsNumber(Each.Strength), FText::AsNumber(Each.Dexterity), FText::AsNumber(Each.Intelligence), FText::AsNumber(Each.Skill), FText::AsNumber(Each.Resistance),
 			DescribeHealth(Each), CycleRules::HasSafeguard(State, Each) ? LOCTEXT("WithSafeguard", "Safeguard") : FText::GetEmpty());
 
 		Row.bAlarm = Each.bInfected || Each.Hunger > 0;
@@ -284,7 +284,7 @@ void UCycleMenu::WriteBoard()
 
 	FCycleRow& Pack = Add(LOCTEXT("BackpackRow", "Backpack"), [this]() { OnConfirm.Broadcast(); Open(ECycleScreen::Backpack); });
 	Pack.bEnabled = Leaver != nullptr;
-	Pack.Value = FText::Format(INVTEXT("{0} / {1}"), FText::AsNumber(CycleRules::CountPacked(State)), FText::AsNumber(Cycle->GetNumbers().BackpackLimit));
+	Pack.Value = FText::Format(INVTEXT("{0} / {1}"), FText::AsNumber(CycleRules::CountPacked(State)), FText::AsNumber(CycleRules::GetBackpackLimit(State, Cycle->GetNumbers())));
 
 	Add(Leaver ? FText::Format(LOCTEXT("SendOut", "Start the day: {0} goes out"), FText::FromString(Leaver->Name))
 		: LOCTEXT("StayIn", "Start the day: nobody goes out"), [this]()
@@ -303,7 +303,7 @@ void UCycleMenu::WriteBackpack()
 
 	const int32 Packed = CycleRules::CountPacked(State);
 
-	Title = FText::Format(LOCTEXT("BackpackTitle", "Backpack: {0} of {1}"), FText::AsNumber(Packed), FText::AsNumber(Cycle->GetNumbers().BackpackLimit));
+	Title = FText::Format(LOCTEXT("BackpackTitle", "Backpack: {0} of {1}"), FText::AsNumber(Packed), FText::AsNumber(CycleRules::GetBackpackLimit(State, Cycle->GetNumbers())));
 
 	TArray<FName> Kinds;
 
@@ -371,12 +371,11 @@ void UCycleMenu::WritePerson()
 
 	Text.Add(DescribeHealth(*Who));
 
-	Text.Add(FText::Format(LOCTEXT("AttributesOnly", "Strength {0}   Dexterity {1}   Intelligence {2}   Skill {3}"),
-		FText::AsNumber(Who->Strength), FText::AsNumber(Who->Dexterity), FText::AsNumber(Who->Intelligence), FText::AsNumber(Who->Skill)));
+	Text.Add(FText::Format(LOCTEXT("AttributesOnly", "Strength {0}   Dexterity {1}   Intelligence {2}   Skill {3}   Resistance {4}"),
+		FText::AsNumber(Who->Strength), FText::AsNumber(Who->Dexterity), FText::AsNumber(Who->Intelligence), FText::AsNumber(Who->Skill), FText::AsNumber(Who->Resistance)));
 
 	// One thing on their mind: the worst.
-	Text.Add(Who->bInfected && Who->DaysLeft <= 1.0f ? LOCTEXT("SaysLast", "\"I don't think I see tomorrow. Watch me tonight.\"")
-		: Who->bInfected ? LOCTEXT("SaysInfected", "\"The bite burns. I can still hold a gun.\"")
+	Text.Add(Who->bInfected ? LOCTEXT("SaysInfected", "\"The bite burns. I can still hold a gun.\"")
 		: Who->Hunger > 1 ? LOCTEXT("SaysStarving", "\"I can't remember what I ate last.\"")
 		: Who->Hunger > 0 ? LOCTEXT("SaysHungry", "\"We need food. Soon.\"")
 		: State.Phase == ECyclePhase::Preparation ? LOCTEXT("SaysReady", "\"Tell me where to stand.\"")
@@ -420,7 +419,7 @@ void UCycleMenu::WriteStartNight()
 		Row.Value = FText::Format(INVTEXT("{0}, {1}"), PostNames.Contains(Each.Post) ? PostNames[Each.Post] : LOCTEXT("Patrol", "Patrol"),
 			Each.bShotgun ? LOCTEXT("BothGuns", "Pistol and shotgun") : LOCTEXT("OnlyPistol", "Pistol"));
 		Row.Detail = DescribeHealth(Each);
-		Row.bAlarm = CycleRules::TurnsTonight(Each);
+		Row.bAlarm = Each.bInfected;
 	}
 
 	int32 Traps = 0;
@@ -495,10 +494,7 @@ FText UCycleMenu::TaskName(ECycleTask Task)
 
 FText UCycleMenu::DescribeHealth(const FCycleSurvivor& Survivor) const
 {
-	const FText Ill = Survivor.bInfected
-		? CycleRules::TurnsTonight(Survivor) ? LOCTEXT("InfectedLast", "Infected: will not last the night.")
-			: FText::Format(LOCTEXT("Infected", "Infected: {0} {0}|plural(one=day,other=days) left."), FText::AsNumber(FMath::CeilToInt32(Survivor.DaysLeft)))
-		: FText::GetEmpty();
+	const FText Ill = Survivor.bInfected ? LOCTEXT("Infected", "Infected.") : FText::GetEmpty();
 
 	const FText Hungry = Survivor.Hunger > 0
 		? FText::Format(LOCTEXT("Hungry", "Without food for {0} {0}|plural(one=day,other=days)."), FText::AsNumber(Survivor.Hunger)) : FText::GetEmpty();
@@ -511,8 +507,7 @@ FText UCycleMenu::Say(const FCycleLine& Line) const
 	FFormatNamedArguments Args;
 	Args.Add(TEXT("Who"), FText::FromString(Line.Name));
 
-	// Days left count as they do everywhere else: a day begun is a day.
-	Args.Add(TEXT("N"), Line.Note == ECycleNote::InfectionLeft ? FMath::CeilToInt32(Line.Amount) : FMath::RoundToInt32(Line.Amount));
+	Args.Add(TEXT("N"), FMath::RoundToInt32(Line.Amount));
 
 	const auto Write = [&Args](const FText& Format) { return FText::Format(Format, Args); };
 
@@ -524,8 +519,7 @@ FText UCycleMenu::Say(const FCycleLine& Line) const
 	case ECycleNote::NoMaterial: return Write(LOCTEXT("NoMaterial", "{Who} had no material to repair with."));
 	case ECycleNote::Treated:
 		Args.Add(TEXT("Other"), FText::FromString(Line.Other));
-		Args.Add(TEXT("Days"), FText::AsNumber(Line.Amount));
-		return Write(LOCTEXT("Treated", "{Who} treated {Other}: {Days} more days."));
+		return Write(LOCTEXT("Treated", "{Who} treated {Other}."));
 	case ECycleNote::NobodyInfected: return Write(LOCTEXT("NobodyInfected", "{Who} had nobody to treat."));
 	case ECycleNote::NoMedicine: return Write(LOCTEXT("NoMedicine", "{Who} had no medicine left."));
 	case ECycleNote::Researched: return Write(LOCTEXT("Researched", "{Who} worked on the research. It changes nothing yet."));
@@ -553,7 +547,6 @@ FText UCycleMenu::Say(const FCycleLine& Line) const
 		return Line.Amount < FCString::Atoi(*Line.Other)
 			? Write(LOCTEXT("FoodShort", "Food left: {N}. Not enough: the next dawn takes {Need}."))
 			: Write(LOCTEXT("FoodLeft", "Food left: {N}. The next dawn takes {Need}."));
-	case ECycleNote::InfectionLeft: return Write(LOCTEXT("InfectionLeft", "{Who} is infected: {N} {N}|plural(one=day,other=days) left."));
 	}
 
 	return FText::GetEmpty();

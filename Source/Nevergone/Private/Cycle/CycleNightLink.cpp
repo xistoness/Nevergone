@@ -39,6 +39,7 @@ FNightPerson CycleNightLink::MakePerson(const FCycleSurvivor& Survivor, const FC
 
 	Spec.ReloadSpeed = Scale(&FNightProfileSpec::ReloadSpeed, Night.Dexterity, Survivor.Dexterity) * CycleRules::GetHandling(Survivor, Numbers);
 	Spec.MoveSpeed = Scale(&FNightProfileSpec::MoveSpeed, Night.Dexterity, Survivor.Dexterity) * CycleRules::GetPace(Survivor, Numbers);
+	Spec.Stamina = CycleRules::GetStamina(Survivor.Resistance, Numbers);
 	Spec.AllySpread = Scale(&FNightProfileSpec::AllySpread, Night.Dexterity, Survivor.Dexterity);
 	Spec.WalkSpreadScale = Scale(&FNightProfileSpec::WalkSpreadScale, Night.Dexterity, Survivor.Dexterity);
 	Spec.SpotSeconds = Scale(&FNightProfileSpec::SpotSeconds, Night.Dexterity, Survivor.Dexterity);
@@ -108,9 +109,15 @@ FCycleNightResult CycleNightLink::ReadResult(const ANightGameMode& Mode)
 		if (Person.HasSafeguard())
 		{
 			Result.Safeguarded.Add(Before.Id);
+
+			if (Person.TookSafeguard())
+			{
+				Result.Replaced.Add(Before.Id);
+			}
 		}
 
-		if (Person.HasTurned())
+		// Dying with the last of them, halfway through it, is the same.
+		if (Person.HasTurned() || Person.IsTurning())
 		{
 			Result.Turned.Add(Before.Id);
 		}

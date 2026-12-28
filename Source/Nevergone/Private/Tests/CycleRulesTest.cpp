@@ -93,7 +93,7 @@ bool FCycleMorningTest::RunTest(const FString&)
 
 	State.Stock.Add(TEXT("Bottle"), 20);
 	for (int32 Index = 0; Index < 20; ++Index) { CycleRules::Pack(State, TEXT("Bottle"), Numbers); }
-	TestEqual(TEXT("The backpack has a limit"), CycleRules::CountPacked(State), Numbers.BackpackLimit);
+	TestEqual(TEXT("The backpack has a limit"), CycleRules::CountPacked(State), CycleRules::GetBackpackLimit(State, Numbers));
 
 	FCycleState Alone = State;
 	CycleRules::SetTask(Alone, B, ECycleTask::Rest, Numbers);
@@ -136,14 +136,15 @@ bool FCycleTasksTest::RunTest(const FString&)
 		State.Group[0].Intelligence = Intelligence;
 		State.Stock.Take(CycleItems::Medicine, 99);
 		State.Stock.Add(CycleItems::Medicine, Doses);
-		CycleRules::Bite(State.Group[1], Numbers);
+		CycleRules::Bite(State, State.Group[1].Id, Numbers);
 		CycleRules::SetTask(State, State.Group[0].Id, ECycleTask::Heal, Numbers);
 		CycleRules::StartDay(State, Numbers);
 		return State;
 	};
 
-	TestEqual(TEXT("A dose buys a day"), HealWith(2, 1).Group[1].DaysLeft, Numbers.InfectionDays + 1.0f);
-	TestTrue(TEXT("Intelligence buys more"), HealWith(4, 1).Group[1].DaysLeft > Numbers.InfectionDays + 1.0f);
+	const float Untreated = HealWith(2, 0).Group[1].DaysLeft;
+	TestEqual(TEXT("A dose buys a day"), HealWith(2, 1).Group[1].DaysLeft, Untreated + 1.0f);
+	TestTrue(TEXT("Intelligence buys more"), HealWith(4, 1).Group[1].DaysLeft > Untreated + 1.0f);
 	TestTrue(TEXT("No medicine"), WasTold(HealWith(4, 0), ECycleNote::NoMedicine));
 
 	FCycleState State = CycleRules::NewCampaign(Numbers);
@@ -199,9 +200,11 @@ bool FCycleExcursionTest::RunTest(const FString&)
 	TestTrue(TEXT("Bitten: infected"), Ill.Group[0].bInfected);
 
 	FCycleState Twice = Out();
-	CycleRules::Bite(Twice.Group[0], Numbers);
+	CycleRules::Bite(Twice, Twice.Group[0].Id, Numbers);
+	const float Days = Twice.Group[0].DaysLeft;
 	CycleRules::ApplyExcursion(Twice, Bitten, Numbers);
-	TestEqual(TEXT("Bitten again: dead"), Twice.Group.Num(), 2);
+	TestEqual(TEXT("Bitten again: home all the same"), Twice.Group.Num(), 3);
+	TestEqual(TEXT("With no more and no fewer days"), Twice.Group[0].DaysLeft, Days);
 
 	FCycleState Full = Out();
 	while (Full.Group.Num() < Numbers.GroupLimit) { Full.Group.AddDefaulted_GetRef().Id = Full.NextId++; }
@@ -267,6 +270,11 @@ bool FCycleSafeguardTest::RunTest(const FString&)
 	CycleRules::SetTask(State, A, ECycleTask::Leave, Numbers);
 
 	TestTrue(TEXT("Going out, it is in the backpack"), !State.Find(A)->bSafeguard && State.Backpack.Get(CycleItems::Safeguard) == 1 && CycleRules::HasSafeguard(State, *State.Find(A)));
+
+	CycleRules::SetTask(State, B, ECycleTask::Leave, Numbers);
+	TestTrue(TEXT("Staying after all, it is on them again"), State.Find(A)->bSafeguard && State.Backpack.Get(CycleItems::Safeguard) == 0);
+
+	CycleRules::SetTask(State, A, ECycleTask::Leave, Numbers);
 	TestTrue(TEXT("And can be left"), CycleRules::ToggleSafeguard(State, A, Numbers) && Depot() == 2);
 
 	CycleRules::SetTask(State, A, ECycleTask::Rest, Numbers);
@@ -320,24 +328,27 @@ bool FCycleDawnTest::RunTest(const FString&)
 	TestEqual(TEXT("Everybody ate"), State.Stock.Get(CycleItems::Food), Numbers.StartFood - 3);
 	TestEqual(TEXT("The shells fired are gone"), State.Stock.Get(CycleItems::Shells), 7);
 	TestEqual(TEXT("The wall stays down"), State.Barriers[0].Integrity, 0.0f);
-	TestEqual(TEXT("A bite of tonight counts from tomorrow"), State.Find(First)->DaysLeft, Numbers.InfectionDays);
 
-	// The infection wins in the third night after the one of the bite.
+	const float Days = State.Find(First)->DaysLeft;
+	const int32 More = State.Find(First)->Resistance / Numbers.InfectionResistance;
+
+	TestTrue(TEXT("A bite of tonight counts from tomorrow"), Days >= Numbers.InfectionDaysLeast + More && Days <= Numbers.InfectionDaysMost + More);
+
+	// The infection wins in the last of its days, and hurts the same until then.
 	int32 Nights = 0;
 	State.Stock.Add(CycleItems::Food, 100);
 
-	float LastPace = 2.0f;
+	const float Ill = CycleRules::GetPace(*State.Find(First), Numbers);
+	TestTrue(TEXT("Slower"), Ill < 1.0f);
 
 	while (!CycleRules::TurnsTonight(*State.Find(First)) && Nights < 10)
 	{
-		const float Pace = CycleRules::GetPace(*State.Find(First), Numbers);
-		TestTrue(TEXT("Slower each day"), Pace < LastPace);
-		LastPace = Pace;
+		TestEqual(TEXT("Never telling how long is left"), CycleRules::GetPace(*State.Find(First), Numbers), Ill);
 		PassDay(State, Numbers);
 		++Nights;
 	}
 
-	TestEqual(TEXT("Three days with the last night"), Nights + 1, FMath::RoundToInt32(Numbers.InfectionDays));
+	TestEqual(TEXT("As many nights as were drawn"), Nights + 1, FMath::RoundToInt32(Days));
 
 	// Hunger.
 	FCycleState Hungry = CycleRules::NewCampaign(Numbers);
@@ -350,10 +361,82 @@ bool FCycleDawnTest::RunTest(const FString&)
 	TestEqual(TEXT("The others do not"), Hungry.Group[0].Hunger, 1);
 
 	for (int32 Day = 0; Day < Numbers.StarvationDays - 1; ++Day) { PassDay(Hungry, Numbers); }
-	TestEqual(TEXT("Four days without food kill"), Hungry.Group.Num(), 1);
+	TestTrue(TEXT("Four days without food kill, but not whoever resists more"), Hungry.Group.Num() == 2 && Hungry.Group[0].Resistance == 3);
 
 	PassDay(Hungry, Numbers);
 	TestTrue(TEXT("Nobody left: over"), Hungry.Phase == ECyclePhase::Over);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCycleInfectionTest, "Nevergone.Cycle.Rules.InfectionIsDrawnOnce", CycleFlags)
+
+bool FCycleInfectionTest::RunTest(const FString&)
+{
+	const FCycleNumbers Numbers;
+
+	TMap<int32, int32> Seen;
+
+	for (int32 Luck = 0; Luck < 300; ++Luck)
+	{
+		FCycleState State = CycleRules::NewCampaign(Numbers, Luck);
+		State.Group[0].Resistance = 2;
+
+		// Loaded just before the bite, it is the same bite.
+		UCycleSaveGame* Saved = NewObject<UCycleSaveGame>();
+		Saved->State = State;
+
+		TArray<uint8> Bytes;
+		UGameplayStatics::SaveGameToMemory(Saved, Bytes);
+
+		FCycleState Again = CastChecked<UCycleSaveGame>(UGameplayStatics::LoadGameFromMemory(Bytes))->State;
+
+		CycleRules::Bite(State, State.Group[0].Id, Numbers);
+		CycleRules::Bite(Again, Again.Group[0].Id, Numbers);
+
+		if (!(State == Again))
+		{
+			AddError(FString::Printf(TEXT("Seed %d was drawn again"), Luck));
+		}
+
+		Seen.FindOrAdd(FMath::RoundToInt32(State.Group[0].DaysLeft))++;
+	}
+
+	TestTrue(TEXT("Two, three and four days, all of them common"), Seen.Num() == 3 && Seen.FindRef(2) > 60 && Seen.FindRef(3) > 60 && Seen.FindRef(4) > 60);
+
+	FCycleState Tough = CycleRules::NewCampaign(Numbers, 5), Soft = Tough;
+	Tough.Group[0].Resistance = 3;
+	Soft.Group[0].Resistance = 1;
+
+	CycleRules::Bite(Tough, Tough.Group[0].Id, Numbers);
+	CycleRules::Bite(Soft, Soft.Group[0].Id, Numbers);
+
+	TestEqual(TEXT("Three of Resistance are a day"), Tough.Group[0].DaysLeft, Soft.Group[0].DaysLeft + 1.0f);
+	TestEqual(TEXT("And stamina"), CycleRules::GetStamina(3, Numbers), 115.0f);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCycleBackpackTest, "Nevergone.Cycle.Rules.StrengthCarriesMore", CycleFlags)
+
+bool FCycleBackpackTest::RunTest(const FString&)
+{
+	const FCycleNumbers Numbers;
+	const FName Bottle(TEXT("Bottle"));
+
+	FCycleState State = CycleRules::NewCampaign(Numbers);
+	State.Stock.Add(Bottle, 20);
+
+	const int32 Strong = State.Group[0].Id, Weak = State.Group[1].Id;
+
+	const auto Fill = [&]() { while (CycleRules::Pack(State, Bottle, Numbers)) {} return CycleRules::CountPacked(State); };
+
+	CycleRules::SetTask(State, Strong, ECycleTask::Leave, Numbers);
+	TestEqual(TEXT("One more"), Fill(), Numbers.BackpackLimit + 1);
+
+	CycleRules::SetTask(State, Weak, ECycleTask::Leave, Numbers);
+	TestEqual(TEXT("A weaker one leaves it behind"), CycleRules::CountPacked(State), Numbers.BackpackLimit);
+	TestEqual(TEXT("In the depot"), State.Stock.Get(Bottle), 20 - Numbers.BackpackLimit);
 
 	return true;
 }
@@ -380,7 +463,8 @@ bool FCycleSaveTest::RunTest(const FString&)
 	Check(State, TEXT("New"));
 
 	State.Stock.Add(TEXT("/Game/Some/Pan.Pan"), 2, { 1 });
-	CycleRules::Bite(State.Group[1], Numbers);
+	State.Luck = 77;
+	CycleRules::Bite(State, State.Group[1].Id, Numbers);
 	CycleRules::SetTask(State, State.Group[0].Id, ECycleTask::Leave, Numbers);
 	CycleRules::SetTask(State, State.Group[2].Id, ECycleTask::Research, Numbers);
 	CycleRules::Pack(State, TEXT("/Game/Some/Pan.Pan"), Numbers);

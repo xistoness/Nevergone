@@ -210,6 +210,8 @@ struct NEVERGONE_API FNightProfileSpec
 
 	UPROPERTY(EditAnywhere) float MoveSpeed = 1.0f;
 
+	UPROPERTY(EditAnywhere) float Stamina = 110.0f;
+
 	// Aim error while an ally, in degrees.
 	UPROPERTY(EditAnywhere, meta = (Units = "deg")) float AllySpread = 2.6f;
 

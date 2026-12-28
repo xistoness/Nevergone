@@ -102,6 +102,8 @@ namespace NevergoneCycleLevel
 
 				UExcursionSubsystem::Get(World)->ExitExcursion();
 
+				Test->TestTrue(TEXT("What is in a quick slot was not spent"), UExcursionSubsystem::Get(World)->GetResult().ItemsSpent.IsEmpty());
+
 				// Before its screen is read: who quits there loses nothing.
 				Test->TestTrue(TEXT("Already in the campaign"), Cycle->GetState().Phase == ECyclePhase::Preparation);
 				Test->TestEqual(TEXT("What was found is in the depot"), Cycle->GetState().Stock.Get(Looted.Id), Before.Get(Looted.Id) + Looted.Count);
@@ -381,8 +383,8 @@ namespace NevergoneCycleLevel
 
 						const FExcursionResult Told = CycleExcursionLink::Describe(World, Second);
 
-						Test->TestTrue(TEXT("Bitten twice, does not come home"), Told.Condition == EExcursionSurvivorCondition::Dead
-							&& Told.EndReason == EExcursionEndReason::SurvivorKilled && Told.RescuedSurvivors.IsEmpty());
+						Test->TestTrue(TEXT("Bitten twice, comes home with whoever follows"), Told.Condition == EExcursionSurvivorCondition::Infected
+							&& Told.RescuedSurvivors.Num() == 1);
 
 						Cycle->FinishExcursion(FCycleExcursionResult());
 					}
@@ -392,7 +394,9 @@ namespace NevergoneCycleLevel
 					}
 				}
 
-				Test->TestEqual(TEXT("Three days"), Cycle->GetState().Day, 3);
+				Test->TestTrue(TEXT("Within five days"), Cycle->GetState().Day <= 5);
+
+				LastDay = Cycle->GetState().Day;
 
 				Cycle->StartNight();
 				Cycle->Travel();
@@ -456,7 +460,7 @@ namespace NevergoneCycleLevel
 				// Before the result is confirmed: who quits there loses nothing.
 				const FCycleState& State = Cycle->GetState();
 
-				Test->TestTrue(TEXT("Already in the campaign"), State.Phase == ECyclePhase::Morning && State.Day == 4);
+				Test->TestTrue(TEXT("Already in the campaign"), State.Phase == ECyclePhase::Morning && State.Day == LastDay + 1);
 				Test->TestTrue(TEXT("Gone from the group"), State.Find(Ill) == nullptr && State.Group.Num() == People - 1);
 				Test->TestTrue(TEXT("And told"), State.Lines.ContainsByPredicate([](const FCycleLine& Line) { return Line.Note == ECycleNote::Turned; }));
 
@@ -500,6 +504,7 @@ namespace NevergoneCycleLevel
 		int32 People = 0;
 		int32 Step = 0;
 		bool bWarned = false;
+		int32 LastDay = 0;
 		bool bRose = false;
 		double Start = FPlatformTime::Seconds();
 	};

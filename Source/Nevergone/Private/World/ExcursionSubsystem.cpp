@@ -5,6 +5,7 @@
 #include "Nevergone.h"
 #include "Characters/ExcursionSurvivorNPC.h"
 #include "Data/ItemDefinition.h"
+#include "GameInstance/MyGameInstance.h"
 #include "World/ExcursionEncounterSubsystem.h"
 #include "World/InventorySubsystem.h"
 
@@ -48,6 +49,32 @@ namespace
 			if (Delta > 0)
 			{
 				OutLost.Add(MakeItemCount(Pair.Key, Delta));
+			}
+		}
+	}
+
+	// What is in the quick slots is out of the inventory, and still carried.
+	template <typename TAct>
+	void ForEachQuickSlot(const UInventorySubsystem& Inventory, TAct Act)
+	{
+		const UMyGameInstance* Game = Cast<UMyGameInstance>(Inventory.GetOuter());
+
+		if (!Game)
+		{
+			return;
+		}
+
+		// A copy: what Act does may change the party.
+		for (const FPartyMemberData& Member : TArray<FPartyMemberData>(Game->GetPartyData().Members))
+		{
+			const auto& Slots = Member.EquipmentLoadout.CombatConsumables;
+
+			for (int32 Slot = 0; Slot < Slots.Num(); ++Slot)
+			{
+				if (UItemDefinition* Item = Slots[Slot].LoadSynchronous())
+				{
+					Act(Member.CharacterID, Slot, Item);
+				}
 			}
 		}
 	}
@@ -276,6 +303,8 @@ TMap<TObjectPtr<UItemDefinition>, int32> UExcursionSubsystem::CountInventory() c
 		}
 	}
 
+	ForEachQuickSlot(*Inventory, [&Counts](const FGuid&, int32, UItemDefinition* Item) { Counts.FindOrAdd(Item) += 1; });
+
 	return Counts;
 }
 
@@ -287,6 +316,15 @@ void UExcursionSubsystem::RemoveItems(const TArray<FExcursionItemCount>& Items) 
 	{
 		return;
 	}
+
+	// Whatever goes may be in a quick slot.
+	ForEachQuickSlot(*Inventory, [&](const FGuid& Member, int32 Slot, const UItemDefinition* Item)
+	{
+		if (Items.ContainsByPredicate([Item](const FExcursionItemCount& Count) { return Count.Item == Item; }))
+		{
+			Inventory->UnequipConsumable(Member, Slot);
+		}
+	});
 
 	for (const FExcursionItemCount& Count : Items)
 	{

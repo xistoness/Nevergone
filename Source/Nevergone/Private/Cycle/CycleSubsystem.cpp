@@ -38,7 +38,7 @@ bool UCycleSubsystem::HasSavedCampaign() const
 
 void UCycleSubsystem::StartNew()
 {
-	State = CycleRules::NewCampaign(GetNumbers());
+	State = CycleRules::NewCampaign(GetNumbers(), FMath::Rand());
 	bActive = true;
 
 	UE_LOG(LogNevergone, Log, TEXT("[CycleSubsystem] New campaign: %d survivors"), State.Group.Num());

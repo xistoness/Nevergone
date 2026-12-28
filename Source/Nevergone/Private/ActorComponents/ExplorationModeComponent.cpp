@@ -657,6 +657,12 @@ void UExplorationModeComponent::UpdateStamina(float DeltaTime)
 	Stamina = FMath::Min(MaxStamina, Stamina + StaminaRecoveryPerSecond * DeltaTime);
 }
 
+void UExplorationModeComponent::SetMaxStamina(float Amount)
+{
+	MaxStamina = FMath::Max(1.0f, Amount);
+	Stamina = MaxStamina;
+}
+
 void UExplorationModeComponent::SpendStamina(float Amount)
 {
 	Stamina = FMath::Max(0.0f, Stamina - Amount);
