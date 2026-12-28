@@ -86,6 +86,13 @@ namespace NightRules
 	// perimeter down opens the whole yard, and one post the whole shelter.
 	NEVERGONE_API bool IsOpen(ENightZone From, ENightZone To, bool bPerimeterBreached, bool bPostBreached);
 
+	// What a charge does to somebody at that distance from its centre.
+	NEVERGONE_API ENightBlast BlastAt(float Distance, bool bWallBetween, float KillRadius, float DownRadius);
+
+	// Whether somebody whose time has come begins to turn now: never the last
+	// one on their feet.
+	NEVERGONE_API bool MayTurn(bool bTurning, float Killed, float AtShare, int32 OthersStanding);
+
 	// Whether to go after another person than the one already chosen: only when
 	// clearly nearer, so that two alike never pull back and forth.
 	NEVERGONE_API bool ShouldChangePrey(float LengthNow, float LengthThere);

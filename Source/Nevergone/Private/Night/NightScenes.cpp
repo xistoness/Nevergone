@@ -2,6 +2,8 @@
 
 #include "Night/NightScenes.h"
 
+#include "ActorComponents/ExplorationModeComponent.h"
+
 #include "Characters/CharacterBase.h"
 #include "Cycle/CycleScenes.h"
 #include "Night/NightAlly.h"
@@ -444,6 +446,10 @@ namespace
 		Out.Add(Seen(TEXT("FromThePost"), 0.7f, [Stage]() { Stage.Empty(); Stage.Horde(0, 1, 12.0f, 12.0f);
 			Stage.Mode().SpawnZombie(ENightZombieType::Brute, Stage.Before(0, 12.0f, 2.5f)); Stage.Mode().SpawnZombie(ENightZombieType::Leaper, Stage.Before(0, 12.0f, -2.5f));
 			Stage.Look(Stage.Before(0, 9.0f, 0.0f, 1.0f)); }));
+
+		// Out of breath and with a safeguard on: all the HUD says of a person.
+		Out.Add(Seen(TEXT("Breath"), 0.4f, [Stage]() { Stage.Me().SetSafeguard(true);
+			Stage.Me().GetBody()->FindComponentByClass<UExplorationModeComponent>()->SpendStamina(60.0f); }));
 	}
 
 	// The gun, an order being given, a charge going off, a repair.

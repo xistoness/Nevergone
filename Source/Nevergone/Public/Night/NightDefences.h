@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Night/NightTypes.h"
 #include "NightDefences.generated.h"
 
 class ANightZombie;
@@ -87,6 +88,13 @@ public:
 
 	bool IsSpent() const { return bSpent; }
 
+	// What going off now would do to them.
+	ENightBlast WouldDo(const UNightSurvivorComponent& Person) const;
+
+	// Whether it would hurt any of the group. Nobody sets it off on their own
+	// then: only by the player's order, or hand.
+	bool IsAnybodyNear() const;
+
 	FVector GetDetonatorPoint() const { return DetonatorPoint; }
 
 	// Where somebody stands to use the detonator, in the world.
@@ -103,6 +111,8 @@ private:
 	void SetLit(bool bLit);
 
 	void Explode();
+
+	FVector GetCentre() const { return GetActorLocation() + FVector(0.0f, 0.0f, 60.0f); }
 
 	UPROPERTY(VisibleAnywhere, Category = "Night") TArray<TObjectPtr<UStaticMeshComponent>> Barrels;
 

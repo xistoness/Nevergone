@@ -847,11 +847,48 @@ void UNightSurvivorComponent::TakeBlow(const ANightZombie& From)
 		return;
 	}
 
+	GoDown(Config->DownSeconds);
+}
+
+void UNightSurvivorComponent::TakeBlast(ENightBlast Blast)
+{
+	// Whoever is held is on the ground already, under somebody else.
+	if (bDead || Blast == ENightBlast::None || (Blast == ENightBlast::Down && IsGrabbed()))
+	{
+		return;
+	}
+
+	UE_LOG(LogNevergone, Log, TEXT("[NightSurvivorComponent] %s %s by a charge"), *GetNameSafe(GetOwner()), Blast == ENightBlast::Killed ? TEXT("killed") : TEXT("knocked down"));
+
+	if (Blast == ENightBlast::Down)
+	{
+		GoDown(Config->ExplosiveDownSeconds);
+		return;
+	}
+
+	DownLeft = 0.0f;
+
+	if (IsGrabbed())
+	{
+		EndGrab(ENightGrabEnd::Killed);
+		return;
+	}
+
+	Dismount();
+	CancelReload();
+	ReleaseCommands();
+	Die();
+
+	Mode->NotifyGrabEnded(this, ENightGrabEnd::Killed);
+}
+
+void UNightSurvivorComponent::GoDown(float Seconds)
+{
 	Dismount();
 	CancelReload();
 	ReleaseCommands();
 
-	DownLeft = Config->DownSeconds;
+	DownLeft = FMath::Max(DownLeft, Seconds);
 
 	Mode->GetReport().Downs++;
 

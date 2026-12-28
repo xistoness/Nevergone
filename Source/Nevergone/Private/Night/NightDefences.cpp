@@ -2,6 +2,7 @@
 
 #include "Night/NightDefences.h"
 
+#include "Characters/CharacterBase.h"
 #include "Night/NightAudio.h"
 #include "Night/NightConfig.h"
 #include "Night/NightEffects.h"
@@ -428,17 +429,44 @@ void ANightExplosive::Tick(float DeltaSeconds)
 	}
 }
 
+ENightBlast ANightExplosive::WouldDo(const UNightSurvivorComponent& Person) const
+{
+	if (!Person.IsAlive())
+	{
+		return ENightBlast::None;
+	}
+
+	const ANightGameMode* Mode = ANightGameMode::Get(this);
+
+	const FVector Body = Person.GetBody()->GetActorLocation();
+
+	// Low cover hides the body, and leaves the head out.
+	const bool bWall = !Mode->HasLineOfFire(GetCentre(), Body) && !Mode->HasLineOfFire(GetCentre(), Person.GetEye());
+
+	return NightRules::BlastAt(FVector::Dist(GetCentre(), Body), bWall, Config->ExplosiveKillRadius, Config->ExplosiveDownRadius);
+}
+
+bool ANightExplosive::IsAnybodyNear() const
+{
+	return ANightGameMode::Get(this)->GetSurvivors().ContainsByPredicate([this](const UNightSurvivorComponent* Person) { return WouldDo(*Person) != ENightBlast::None; });
+}
+
 void ANightExplosive::Explode()
 {
 	bSpent = true;
 
 	const ANightGameMode* Mode = ANightGameMode::Get(this);
 
-	const FVector Centre = GetActorLocation() + FVector(0.0f, 0.0f, 60.0f);
+	const FVector Centre = GetCentre();
 
 	int32 Hit = 0;
 
-	// People are never hurt by it, and neither are the shelter's own boards.
+	for (UNightSurvivorComponent* Person : TArray<TObjectPtr<UNightSurvivorComponent>>(Mode->GetSurvivors()))
+	{
+		Person->TakeBlast(WouldDo(*Person));
+	}
+
+	// The shelter's own boards are never hurt by it.
 	const TArray<TObjectPtr<ANightZombie>> Zombies = Mode->GetZombies();
 
 	for (ANightZombie* Zombie : Zombies)

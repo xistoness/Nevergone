@@ -92,6 +92,9 @@ public:
 	// Before the first wave, and in whatever breather there is between two.
 	bool IsLull() const { return bLull; }
 
+	// Share of the horde dead at which whoever is due begins to turn.
+	void SetTurnAtShare(float Share) { TurnAtShare = Share; }
+
 	// Zombies of this wave still to come.
 	int32 GetWaiting() const { return Queue.Num(); }
 

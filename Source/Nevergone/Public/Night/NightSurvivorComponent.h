@@ -79,6 +79,9 @@ public:
 	// helps against one.
 	void TakeBlow(const ANightZombie& From);
 
+	// A charge went off this near.
+	void TakeBlast(ENightBlast Blast);
+
 	bool IsDown() const { return DownLeft > 0.0f && !bDead; }
 
 	ANightZombie* GetGrabber() const { return Grabber; }
@@ -117,6 +120,7 @@ public:
 	void SetHandsEmpty(bool bEmpty) { bHandsEmpty = bEmpty; }
 
 	bool IsDueToTurn() const { return Who.bTurns; }
+	void SetDueToTurn(bool bDue) { Who.bTurns = bDue; }
 
 	// Showing it already: no longer in control of themself.
 	bool IsTurning() const { return TurnTime > 0.0f && !bDead; }
@@ -186,6 +190,8 @@ private:
 	void CancelReload();
 
 	void Die();
+
+	void GoDown(float Seconds);
 
 	void BuildWeapons();
 

@@ -76,6 +76,16 @@ bool FNightGrabRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Somebody out there is always in reach"), NightRules::IsOpen(Yard, Yard, false, false));
 	TestTrue(TEXT("Whoever is in stays in"), NightRules::IsOpen(Interior, Interior, false, false));
 
+	TestEqual(TEXT("Beside the charge"), NightRules::BlastAt(199.0f, false, 200.0f, 500.0f), ENightBlast::Killed);
+	TestEqual(TEXT("Farther"), NightRules::BlastAt(201.0f, false, 200.0f, 500.0f), ENightBlast::Down);
+	TestEqual(TEXT("Out of it"), NightRules::BlastAt(501.0f, false, 200.0f, 500.0f), ENightBlast::None);
+	TestEqual(TEXT("Behind a wall"), NightRules::BlastAt(50.0f, true, 200.0f, 500.0f), ENightBlast::None);
+
+	TestFalse(TEXT("Not before the time"), NightRules::MayTurn(false, 0.2f, 0.5f, 2));
+	TestTrue(TEXT("When it comes, with another standing"), NightRules::MayTurn(false, 0.5f, 0.5f, 1));
+	TestFalse(TEXT("The last one waits"), NightRules::MayTurn(false, 1.0f, 0.5f, 0));
+	TestTrue(TEXT("What began goes on"), NightRules::MayTurn(true, 0.5f, 0.5f, 0));
+
 	TestFalse(TEXT("Two alike: it stays with the first"), NightRules::ShouldChangePrey(1000.0f, 900.0f));
 	TestTrue(TEXT("Much nearer: it changes"), NightRules::ShouldChangePrey(1000.0f, 400.0f));
 

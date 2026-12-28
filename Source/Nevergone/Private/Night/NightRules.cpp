@@ -95,6 +95,16 @@ bool NightRules::IsOpen(ENightZone From, ENightZone To, bool bPerimeterBreached,
 	return (bPerimeterBreached || !Crosses(ENightZone::Outside)) && (bPostBreached || !Crosses(ENightZone::Interior));
 }
 
+ENightBlast NightRules::BlastAt(float Distance, bool bWallBetween, float KillRadius, float DownRadius)
+{
+	return bWallBetween || Distance > DownRadius ? ENightBlast::None : Distance > KillRadius ? ENightBlast::Down : ENightBlast::Killed;
+}
+
+bool NightRules::MayTurn(bool bTurning, float Killed, float AtShare, int32 OthersStanding)
+{
+	return bTurning || (Killed >= AtShare && OthersStanding > 0);
+}
+
 bool NightRules::ShouldChangePrey(float LengthNow, float LengthThere)
 {
 	// The metre is for when both are at arm's length.

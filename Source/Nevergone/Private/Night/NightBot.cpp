@@ -262,7 +262,7 @@ void UNightBotComponent::Command()
 			Near += bNear ? (Zombie->GetType() == ENightZombieType::Brute ? 3 : 1) : 0;
 		}
 
-		if (Explosive->IsReady() && Near >= 5)
+		if (Explosive->IsReady() && Near >= 5 && !Explosive->IsAnybodyNear())
 		{
 			Order(ENightOrder::Trigger, Explosive, Explosive->GetActorLocation());
 

@@ -81,6 +81,16 @@ enum class ENightBarrierKind : uint8
 
 // Where a point is, for the rule of who is exposed.
 UENUM(BlueprintType)
+enum class ENightBlast : uint8
+{
+	None,
+
+	Down,
+
+	Killed,
+};
+
+UENUM(BlueprintType)
 enum class ENightZone : uint8
 {
 	Outside,

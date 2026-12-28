@@ -828,6 +828,44 @@ bool FNightTurningTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightLastTurnTest, "Nevergone.Night.Grab.TheLastOneDoesNotTurn", NightLevelFlags)
+
+bool FNightLastTurnTest::RunTest(const FString& Parameters)
+{
+	TSharedRef<FNightStage> Stage = FNightStage::Open(*this);
+
+	Stage->Do([Stage]()
+	{
+		Stage->Mode().SetAlliesActive(false);
+
+		// All three run out tonight, and the time has come.
+		for (int32 Index = 0; Index < 3; ++Index)
+		{
+			Stage->Person(Index).SetDueToTurn(true);
+		}
+
+		Stage->Mode().SetTurnAtShare(0.0f);
+	});
+	Stage->Wait(13.0);
+	Stage->Do([this, Stage]()
+	{
+		int32 Turned = 0;
+		int32 Standing = 0;
+
+		for (const UNightSurvivorComponent* Person : Stage->Mode().GetSurvivors())
+		{
+			Turned += Person->HasTurned() ? 1 : 0;
+			Standing += Person->CanAct() ? 1 : 0;
+		}
+
+		TestEqual(TEXT("Two turn in the same night"), Turned, 2);
+		TestEqual(TEXT("The last one does not"), Standing, 1);
+		TestFalse(TEXT("And the night goes on"), Stage->Mode().IsOver());
+	});
+
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightGrabLastTest, "Nevergone.Night.Grab.LastAliveAndDefeat", NightLevelFlags)
 
 bool FNightGrabLastTest::RunTest(const FString& Parameters)
@@ -1132,6 +1170,57 @@ bool FNightOrderTriggerTest::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("It killed %d"), Stage->Mode().GetReport().ExplosiveKills), Stage->Mode().GetReport().ExplosiveKills >= 3);
 		TestTrue(TEXT("Nobody of ours"), Stage->Person(0).IsAlive() && Stage->Person(1).IsAlive() && Stage->Person(2).IsAlive());
 	});
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightBlastTest, "Nevergone.Night.Defence.ExplosiveHurtsPeople", NightLevelFlags)
+
+bool FNightBlastTest::RunTest(const FString& Parameters)
+{
+	TSharedRef<FNightStage> Stage = FNightStage::Open(*this);
+
+	Stage->Do([this, Stage]()
+	{
+		Stage->Mode().SetAlliesActive(false);
+
+		ANightExplosive* Charge = Stage->Mode().GetExplosives()[0];
+
+		TestFalse(TEXT("With everybody in the shelter it is safe"), Charge->IsAnybodyNear());
+
+		const FVector At = Charge->GetActorLocation() + FVector(0.0f, 0.0f, 92.0f);
+
+		// Towards the yard, where the ground is clear.
+		const FVector In = (-Charge->GetActorLocation()).GetSafeNormal2D();
+		const FVector Side = FVector::CrossProduct(In, FVector::UpVector);
+
+		Stage->Person(0).GetBody()->SetActorLocation(At + In * 380.0f);
+		Stage->Person(1).GetBody()->SetActorLocation(At + In * 150.0f);
+		Stage->Person(2).GetBody()->SetActorLocation(At + In * 300.0f + Side * 180.0f);
+
+		// As near as the second one, behind something solid.
+		AStaticMeshActor* Wall = Stage->World()->SpawnActor<AStaticMeshActor>(At + In * 200.0f + Side * 120.0f, In.Rotation());
+
+		Wall->SetMobility(EComponentMobility::Movable);
+		Wall->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+		Wall->SetActorScale3D(FVector(0.2f, 1.2f, 4.0f));
+
+		TestTrue(TEXT("Not now"), Charge->IsAnybodyNear());
+		TestTrue(TEXT("The player still can"), Charge->Trigger());
+	});
+
+	Stage->Until(TEXT("it goes off"), 3.0, [Stage]() { return Stage->Mode().GetExplosives()[0]->IsSpent(); });
+
+	Stage->Do([this, Stage]()
+	{
+		TestTrue(TEXT("Far: on the ground"), Stage->Person(0).IsAlive() && Stage->Person(0).IsDown());
+		TestFalse(TEXT("Near: dead"), Stage->Person(1).IsAlive());
+		TestTrue(TEXT("Behind a wall: nothing"), Stage->Person(2).CanAct());
+	});
+
+	Stage->Wait(2.5);
+	Stage->Do([this, Stage]() { TestTrue(TEXT("Still down"), Stage->Person(0).IsDown()); });
+	Stage->Until(TEXT("and up again"), 1.0, [Stage]() { return Stage->Person(0).CanAct(); });
 
 	return true;
 }

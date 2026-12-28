@@ -489,7 +489,19 @@ void ANightGameMode::UpdateTurning(float DeltaSeconds)
 
 	for (UNightSurvivorComponent* Person : TArray<TObjectPtr<UNightSurvivorComponent>>(Survivors))
 	{
-		if (Person->IsAlive() && Person->IsDueToTurn() && (Killed >= TurnAtShare || Person->IsTurning()) && Person->UpdateTurning(DeltaSeconds))
+		if (!Person->IsAlive() || !Person->IsDueToTurn())
+		{
+			continue;
+		}
+
+		int32 Others = 0;
+
+		for (const UNightSurvivorComponent* Each : Survivors)
+		{
+			Others += Each != Person && Each->IsAlive() && !Each->IsTurning() ? 1 : 0;
+		}
+
+		if (NightRules::MayTurn(Person->IsTurning(), Killed, TurnAtShare, Others) && Person->UpdateTurning(DeltaSeconds))
 		{
 			const FVector Feet = Person->GetFeet();
 

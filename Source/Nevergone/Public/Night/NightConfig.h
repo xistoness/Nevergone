@@ -224,6 +224,14 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Defences", meta = (Units = "s")) float ExplosiveFuse = 0.6f;
 
+	// What it does to people, from its centre and with no wall between: kills
+	// this close, and knocks down this far.
+	UPROPERTY(EditAnywhere, Category = "Defences", meta = (Units = "cm")) float ExplosiveKillRadius = 200.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Defences", meta = (Units = "cm")) float ExplosiveDownRadius = 500.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Defences", meta = (Units = "s")) float ExplosiveDownSeconds = 3.0f;
+
 	// --- Camera ---
 
 	// Off the aim the lens is the excursion's own.

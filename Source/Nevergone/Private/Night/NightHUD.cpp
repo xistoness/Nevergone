@@ -2,6 +2,8 @@
 
 #include "Night/NightHUD.h"
 
+#include "ActorComponents/ExplorationModeComponent.h"
+#include "Characters/CharacterBase.h"
 #include "Interface/InterfacePen.h"
 #include "Interface/InterfaceWidget.h"
 #include "Interface/MenuHostComponent.h"
@@ -108,7 +110,40 @@ void ANightHUD::DrawPerson(FInterfacePen& Pen) const
 		Pen.Text(What, X, Middle - Size * 0.6f, Size, Colour, Align);
 	};
 
-	Write(Person->GetProfileSpec().Name, 82.0f, Bottom, 84.0f, Person->IsBitten() ? Style.Alarm : Style.Chalk, EInterfaceAlign::Left);
+	const FText Name = Person->GetProfileSpec().Name;
+
+	Write(Name, 82.0f, Bottom, 84.0f, Person->IsBitten() ? Style.Alarm : Style.Chalk, EInterfaceAlign::Left);
+
+	const auto Draw = [&Pen, &Style](TArray<FVector2D> Points, float Thickness, float Share)
+	{
+		TArray<FVector2D> Under = Points;
+
+		for (FVector2D& Point : Under)
+		{
+			Point += FVector2D(3.0f, 3.0f);
+		}
+
+		Pen.Stroke(Under, Thickness, Style.Shadow, Share);
+		Pen.Over();
+		Pen.Stroke(Points, Thickness, Style.Chalk, Share);
+	};
+
+	// The safeguard they wear: a small shield, gone when it breaks.
+	if (Person->HasSafeguard())
+	{
+		const FVector2D At(82.0f + Pen.Measure(Name, 84.0f) + 44.0f, Bottom - 4.0f);
+
+		Draw({ At + FVector2D(-15.0f, -17.0f), At + FVector2D(0.0f, -22.0f), At + FVector2D(15.0f, -17.0f), At + FVector2D(14.0f, 4.0f), At + FVector2D(0.0f, 21.0f),
+			At + FVector2D(-14.0f, 4.0f), At + FVector2D(-15.0f, -18.0f) }, 5.0f, 1.0f);
+	}
+
+	// Breath, only while there is less than all of it.
+	const UExplorationModeComponent* Moves = Person->GetBody()->FindComponentByClass<UExplorationModeComponent>();
+
+	if (const float Breath = Moves ? Moves->GetStaminaFraction() : 1.0f; Breath < 0.995f)
+	{
+		Draw({ FVector2D(84.0f, Bottom + 46.0f), FVector2D(304.0f, Bottom + 43.0f) }, 8.0f, Breath);
+	}
 
 	const float Right = Pen.Wide - 82.0f;
 
