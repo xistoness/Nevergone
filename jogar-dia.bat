@@ -1,5 +1,5 @@
 @echo off
-rem Opens a whole campaign, day after day, in a window, without the editor. Double click.
+rem Opens the game on its main menu, in a window, without the editor. Double click.
 setlocal
 if "%UE_ENGINE_DIR%"=="" set "UE_ENGINE_DIR=E:\Game Dev\UE_5.7"
 set "EDITOR=%UE_ENGINE_DIR%\Engine\Binaries\Win64\UnrealEditor.exe"
@@ -9,4 +9,4 @@ if not exist "%EDITOR%" (
   pause
   exit /b 1
 )
-start "" "%EDITOR%" "%~dp0Nevergone.uproject" "/Game/Night/Maps/L_Night?game=/Script/Nevergone.CycleShelterGameMode" -game -windowed -ResX=1600 -ResY=900 -nosplash -culture=en %*
+start "" "%EDITOR%" "%~dp0Nevergone.uproject" -game -windowed -ResX=1600 -ResY=900 -nosplash -culture=en %*

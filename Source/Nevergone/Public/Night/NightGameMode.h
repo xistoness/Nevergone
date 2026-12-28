@@ -53,8 +53,8 @@ public:
 
 	virtual void RestartNight();
 
-	// What the confirm button does on the result screen.
-	virtual FText GetConfirmText() const;
+	// The night belongs to a campaign, which goes on after it.
+	virtual bool IsCampaign() const { return false; }
 
 	// --- What is in the level ---
 

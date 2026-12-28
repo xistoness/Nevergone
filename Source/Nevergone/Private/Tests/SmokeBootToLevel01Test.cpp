@@ -3,16 +3,15 @@
 #include "Misc/AutomationTest.h"
 #include "Tests/AutomationCommon.h"
 
-#include "Blueprint/UserWidget.h"
-#include "Blueprint/WidgetTree.h"
 #include "Engine/World.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/OutputDevice.h"
 #include "Misc/OutputDeviceRedirector.h"
 #include "Misc/ScopeLock.h"
-#include "UObject/UObjectIterator.h"
-#include "Widgets/Menu/MainMenuWidget.h"
-#include "Widgets/Menu/MenuPanelBase.h"
+#include "GameFramework/PlayerController.h"
+#include "Cycle/CycleMenu.h"
+#include "Cycle/CycleSubsystem.h"
+#include "Interface/MenuHostComponent.h"
 
 #include "Tests/SmokeSaveSlot.h"
 
@@ -76,59 +75,90 @@ namespace NevergoneSmokeBoot
 		}
 	}
 
-	UMainMenuWidget* FindMainMenu()
-	{
-		UWorld* World = AutomationCommon::GetAnyGameWorld();
-		for (TObjectIterator<UMainMenuWidget> It; It; ++It)
-		{
-			if (!It->IsTemplate() && It->GetWorld() == World && It->IsInViewport())
-			{
-				return *It;
-			}
-		}
-		return nullptr;
-	}
+	static const TCHAR* const Campaigns = TEXT("Automation_Cycle_Smoke");
 
-	// Waits until the main menu widget is on screen.
-	class FWaitForMainMenuCommand : public IAutomationLatentCommand
+	// Waits until a screen of the menu is on, in the game mode's own level.
+	class FWaitForScreenCommand : public IAutomationLatentCommand
 	{
 	public:
+		explicit FWaitForScreenCommand(ECycleScreen InScreen) : Screen(InScreen) {}
+
 		virtual bool Update() override
 		{
-			if (FindMainMenu())
+			if (UCycleMenu* Menu = FindMenu(); Menu && Menu->GetScreen() == Screen)
 			{
 				return true;
 			}
 			if (FPlatformTime::Seconds() - StartTime > TimeoutSeconds)
 			{
-				ReportError(TEXT("Main menu widget never appeared in the viewport."));
+				ReportError(FString::Printf(TEXT("Screen %d never opened."), int32(Screen)));
 				return true;
 			}
 			return false;
 		}
 
+		static UCycleMenu* FindMenu()
+		{
+			const UWorld* World = AutomationCommon::GetAnyGameWorld();
+			const APlayerController* Player = World ? World->GetFirstPlayerController() : nullptr;
+			UMenuHostComponent* Host = Player ? Player->FindComponentByClass<UMenuHostComponent>() : nullptr;
+			return Host ? Host->GetMenu() : nullptr;
+		}
+
 	private:
 		static constexpr double TimeoutSeconds = 30.0;
+		ECycleScreen Screen;
 		double StartTime = FPlatformTime::Seconds();
 	};
 
-	// Confirms the New Game panel, the same call the menu button makes.
+	// New campaign, the same call the button makes.
 	class FConfirmNewGameCommand : public IAutomationLatentCommand
 	{
 	public:
 		virtual bool Update() override
 		{
-			UMainMenuWidget* Menu = FindMainMenu();
-			UMenuPanelBase* Panel = Menu && Menu->WidgetTree
-				? Cast<UMenuPanelBase>(Menu->WidgetTree->FindWidget(TEXT("Panel_NewGame")))
-				: nullptr;
-			if (!Panel)
+			UCycleMenu* Menu = FWaitForScreenCommand::FindMenu();
+			UCycleSubsystem* Cycle = UCycleSubsystem::Get(AutomationCommon::GetAnyGameWorld());
+
+			if (!Menu || !Cycle || Menu->GetScreen() != ECycleScreen::Title)
 			{
-				ReportError(TEXT("Panel_NewGame not found in the main menu widget."));
+				ReportError(TEXT("The main menu is not there."));
 				return true;
 			}
 
-			Panel->ConfirmPanel();
+			Menu->Click(1);
+			return true;
+		}
+	};
+
+	// Somebody goes out, from the shelter's morning.
+	class FGoOutCommand : public IAutomationLatentCommand
+	{
+	public:
+		virtual bool Update() override
+		{
+			UCycleSubsystem* Cycle = UCycleSubsystem::Get(AutomationCommon::GetAnyGameWorld());
+
+			if (!Cycle || !Cycle->IsActive() || !Cycle->SetTask(Cycle->GetState().Group[0].Id, ECycleTask::Leave) || !Cycle->StartDay())
+			{
+				ReportError(TEXT("Nobody could go out."));
+				return true;
+			}
+
+			Cycle->Travel();
+			return true;
+		}
+	};
+
+	class FDeleteCampaignsCommand : public IAutomationLatentCommand
+	{
+	public:
+		virtual bool Update() override
+		{
+			if (UCycleSubsystem* Cycle = UCycleSubsystem::Get(AutomationCommon::GetAnyGameWorld()))
+			{
+				Cycle->DeleteAll();
+			}
 			return true;
 		}
 	};
@@ -176,8 +206,8 @@ namespace NevergoneSmokeBoot
 	};
 }
 
-// Boot -> main menu -> New Game -> Level_01. New Game saves to the test slot
-// (see SmokeSaveSlot.h), which is deleted at the end, pass or fail.
+// Boot -> main menu -> new campaign -> shelter -> Level_01. The campaign and the
+// excursion save to slots of the tests, which are deleted at the end, pass or fail.
 // Meant to run with -game: in the editor the maps would load without playing.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneSmokeBootToLevel01Test, "Nevergone.Smoke.BootToLevel01",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
@@ -186,20 +216,36 @@ bool FNevergoneSmokeBootToLevel01Test::RunTest(const FString& Parameters)
 {
 	static const TCHAR* MainMenuMap = TEXT("/Game/Blueprints/Level/MainMenu/Level_MainMenu");
 
+	using namespace NevergoneSmokeBoot;
+
+	UCycleSubsystem* Cycle = UCycleSubsystem::Get(AutomationCommon::GetAnyGameWorld());
+
+	if (!TestNotNull(TEXT("A game running"), Cycle))
+	{
+		return false;
+	}
+
+	// Before the menu reads them: never the player's.
+	Cycle->SetSlots(Campaigns);
+	Cycle->DeleteAll();
+
 	if (!AutomationOpenMap(MainMenuMap))
 	{
 		AddError(FString::Printf(TEXT("Could not open %s"), MainMenuMap));
 		return false;
 	}
 
-	using namespace NevergoneSmokeBoot;
-	ADD_LATENT_AUTOMATION_COMMAND(FWaitForMainMenuCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitForScreenCommand(ECycleScreen::Title));
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FUseTestSlotCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(2.0f));
 	ADD_LATENT_AUTOMATION_COMMAND(FConfirmNewGameCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitForMapCommand(TEXT("L_Night")));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(2.0f));
+	ADD_LATENT_AUTOMATION_COMMAND(FGoOutCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitForMapCommand(TEXT("Level_01")));
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(10.0f));
 	ADD_LATENT_AUTOMATION_COMMAND(FAssertNoBootErrorsCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FDeleteCampaignsCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FCleanTestSlotCommand());
 
 	return true;

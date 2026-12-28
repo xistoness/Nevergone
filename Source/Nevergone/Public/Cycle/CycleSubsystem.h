@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Cycle/CycleRules.h"
+#include "Cycle/CycleSaveGame.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "CycleSubsystem.generated.h"
 
@@ -35,19 +36,41 @@ public:
 
 	bool IsActive() const { return bActive; }
 
-	bool HasSavedCampaign() const;
+	static constexpr int32 SlotCount = 5;
 
-	// Erases the saved campaign and starts another, on its first morning.
-	void StartNew();
+	// What the list of campaigns shows, without opening any of them.
+	const TArray<FCycleSlot>& GetSlots();
 
-	// Goes back to the saved campaign. False when there is none it can read.
-	bool Continue();
+	bool HasSavedCampaign() { return GetLatest() != INDEX_NONE; }
+
+	// The slot played last, or INDEX_NONE.
+	int32 GetLatest();
+
+	// Every slot has a campaign in it: one has to be deleted first.
+	bool IsFull();
+
+	// Starts another campaign, on its first morning, in the first free slot.
+	// False when there is none.
+	bool StartNew();
+
+	// Goes back to a saved campaign, the latest when none is named. False when
+	// there is none it can read.
+	bool Continue(int32 Slot = INDEX_NONE);
+
+	bool DeleteCampaign(int32 Slot);
+
+	// Every campaign of this set of slots, for tests to leave nothing behind.
+	void DeleteAll();
+	static void DeleteAll(const FString& Name);
 
 	// Forgets the running campaign. The saved one stays.
 	void Leave();
 
 	// Opens the level of the part of the day the campaign is in.
 	void Travel();
+
+	// Forgets the running campaign and opens the main menu.
+	void GoToMenu();
 
 	// --- State ---
 
@@ -81,9 +104,8 @@ public:
 	bool FinishExcursion(const FCycleExcursionResult& Result);
 	bool FinishNight(const FCycleNightResult& Result);
 
-	// The slot of the campaign. Tests use one of their own.
-	void SetSlot(const FString& Slot) { SlotName = Slot; }
-	const FString& GetSlot() const { return SlotName; }
+	// What the slots are called. Tests use names of their own.
+	void SetSlots(const FString& Name);
 
 private:
 
@@ -92,9 +114,20 @@ private:
 	// Saves, or erases a campaign that is over: nobody is brought back.
 	void Save();
 
+	// The first one has the name the single campaign had.
+	static FString NameSlot(const FString& Name, int32 Slot);
+	FString GetSlotName(int32 Slot) const { return NameSlot(SlotName, Slot); }
+
+	void SaveIndex();
+
 	FCycleState State;
 
 	FString SlotName = TEXT("Cycle_Campaign");
+
+	// Empty until somebody asks.
+	UPROPERTY() TArray<FCycleSlot> Slots;
+
+	int32 CurrentSlot = INDEX_NONE;
 
 	bool bActive = false;
 };

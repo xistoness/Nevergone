@@ -25,7 +25,7 @@ public:
 	// On to the dawn.
 	virtual void RestartNight() override;
 
-	virtual FText GetConfirmText() const override;
+	virtual bool IsCampaign() const override;
 
 protected:
 

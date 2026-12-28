@@ -2,40 +2,129 @@
 
 #include "Cycle/CycleMenu.h"
 
+#include "Audio/AudioSubsystem.h"
 #include "Cycle/CycleConfig.h"
 #include "Cycle/CycleSubsystem.h"
+#include "Cycle/CycleTalk.h"
+#include "Data/DialogueData.h"
+#include "Data/ItemDefinition.h"
+#include "Localization/LocalizationSubsystem.h"
+#include "Localization/NevergoneGameUserSettings.h"
+#include "World/DialogueSubsystem.h"
+
+#include "Engine/GameInstance.h"
+#include "Misc/App.h"
 
 #define LOCTEXT_NAMESPACE "Cycle"
+
+namespace
+{
+	// The board's columns. Rest is none of them, and the vehicle is not in the
+	// game yet.
+	constexpr ECycleTask BoardTasks[] = { ECycleTask::Leave, ECycleTask::Repair, ECycleTask::Heal, ECycleTask::Research };
+
+	enum ENightColumn
+	{
+		PostColumn,
+		WeaponColumn,
+		SafeguardColumn,
+	};
+
+	FText Signed(int32 Value)
+	{
+		return FText::AsNumber(Value, &FNumberFormattingOptions().SetAlwaysSign(true));
+	}
+}
 
 void UCycleMenu::Setup(UCycleSubsystem* InCycle, const UCycleConfig* InConfig)
 {
 	Cycle = InCycle;
 	Config = InConfig;
+
+	Dialogue = Cycle ? Cycle->GetGameInstance()->GetSubsystem<UDialogueSubsystem>() : nullptr;
+
+	if (Dialogue)
+	{
+		Dialogue->OnDialogueNodeReady.AddUObject(this, &UCycleMenu::HandleDialogueNode);
+		Dialogue->OnDialogueEnded.AddUObject(this, &UCycleMenu::HandleDialogueEnded);
+	}
 }
 
-void UCycleMenu::Open(ECycleScreen InScreen, int32 Survivor)
+float UCycleMenu::GetAge() const
 {
-	const bool bNew = Screen != InScreen || Subject != Survivor;
+	return float(FApp::GetCurrentTime() - OpenedAt);
+}
+
+void UCycleMenu::Open(ECycleScreen InScreen)
+{
+	const bool bNew = Screen != InScreen;
+
+	if (InScreen == ECycleScreen::Settings || InScreen == ECycleScreen::Campaigns)
+	{
+		if (bNew)
+		{
+			Under = Screen;
+			UnderCursor = Cursor;
+		}
+	}
+	else if (InScreen == ECycleScreen::Title)
+	{
+		bInGame = false;
+	}
 
 	Screen = InScreen;
-	Subject = Survivor;
-	bAskedNew = false;
-	bBeforeNight &= Screen == ECycleScreen::Person;
+	Asked = INDEX_NONE;
+
+	if (bNew)
+	{
+		Cursor = 0;
+		Cell = 0;
+		OpenedAt = FApp::GetCurrentTime();
+	}
 
 	Write();
 
 	if (bNew)
 	{
-		Cursor = 0;
-
 		// Never on a row that does nothing.
-		if (Rows.IsValidIndex(0) && !Rows[0].bEnabled)
+		if (Rows.IsValidIndex(Cursor) && !Rows[Cursor].bEnabled)
 		{
 			Move(1);
 		}
 
 		OnScreen.Broadcast(Screen);
 	}
+}
+
+void UCycleMenu::Talk(int32 Survivor)
+{
+	const FCycleSurvivor* Who = Cycle->GetState().Find(Survivor);
+
+	if (!Who || !Dialogue)
+	{
+		return;
+	}
+
+	Subject = Survivor;
+	Conversation = CycleTalk::Make(this, *Who);
+
+	Open(ECycleScreen::Talk);
+
+	Dialogue->StartDialogue(Conversation, nullptr);
+}
+
+void UCycleMenu::OpenResult(const FExcursionResult& Result)
+{
+	Excursion = Result;
+
+	Open(ECycleScreen::Result);
+}
+
+void UCycleMenu::OpenNight(bool bWon, bool bCampaign, const TArray<FCycleTally>& People, const TArray<FCycleFigure>& InFigures)
+{
+	Night = { bWon, bCampaign, People, InFigures };
+
+	Open(ECycleScreen::NightOver);
 }
 
 // ---------------------------------------------------------------------------
@@ -50,14 +139,30 @@ void UCycleMenu::Move(int32 Down)
 
 		if (Rows[Cursor].bEnabled)
 		{
-			return;
+			break;
 		}
+	}
+
+	// A question is about the row it was asked on.
+	if (Asked != INDEX_NONE)
+	{
+		Asked = INDEX_NONE;
+		Write();
 	}
 }
 
 void UCycleMenu::Turn(int32 Right)
 {
-	if (Rows.IsValidIndex(Cursor) && Rows[Cursor].bEnabled && Rows[Cursor].Turn)
+	if (!Rows.IsValidIndex(Cursor) || !Rows[Cursor].bEnabled)
+	{
+		return;
+	}
+
+	if (const int32 Cells = Rows[Cursor].Cells.Num(); Cells > 0)
+	{
+		Cell = (Cell + Right + Cells) % Cells;
+	}
+	else if (Rows[Cursor].Turn)
 	{
 		// A copy: the rows are written again inside.
 		const TFunction<void(int32)> Act = Rows[Cursor].Turn;
@@ -65,66 +170,145 @@ void UCycleMenu::Turn(int32 Right)
 	}
 }
 
-void UCycleMenu::Use()
+void UCycleMenu::Press(ECycleButton Button)
 {
-	if (Rows.IsValidIndex(Cursor) && Rows[Cursor].bEnabled && Rows[Cursor].Use)
+	if (Button == ECycleButton::Back)
 	{
-		const TFunction<void()> Act = Rows[Cursor].Use;
-		Act();
+		GoBack();
+		return;
+	}
+
+	if (Button == ECycleButton::Use)
+	{
+		if (!Rows.IsValidIndex(Cursor) || !Rows[Cursor].bEnabled)
+		{
+			return;
+		}
+
+		if (Rows[Cursor].Pick)
+		{
+			const TFunction<void(int32)> Act = Rows[Cursor].Pick;
+			Act(Cell);
+		}
+		else if (Rows[Cursor].Use)
+		{
+			const TFunction<void()> Act = Rows[Cursor].Use;
+			Act();
+		}
+		else
+		{
+			Turn(1);
+		}
+
+		return;
+	}
+
+	switch (Screen)
+	{
+	case ECycleScreen::Campaigns:
+		if (Button == ECycleButton::First && Cycle->GetSlots().IsValidIndex(Cursor) && !Cycle->GetSlots()[Cursor].IsFree())
+		{
+			Asked = Cursor;
+			Tried(true);
+		}
+		break;
+
+	case ECycleScreen::Board:
+		if (Button == ECycleButton::First && Cycle->GetState().FindLeaver())
+		{
+			OnConfirm.Broadcast();
+			Open(ECycleScreen::Backpack);
+		}
+		break;
+
+	case ECycleScreen::Backpack:
+		if (Button == ECycleButton::First && !GetKind().IsNone())
+		{
+			Tried(Cycle->Unpack(GetKind()));
+		}
+		break;
+
+	default:
+		break;
 	}
 }
 
-void UCycleMenu::Hover(int32 Row)
-{
-	if (Rows.IsValidIndex(Row) && Rows[Row].bEnabled)
-	{
-		Cursor = Row;
-	}
-}
-
-void UCycleMenu::Click(int32 Row, int32 Column)
+void UCycleMenu::Hover(int32 Row, int32 InCell)
 {
 	if (!Rows.IsValidIndex(Row) || !Rows[Row].bEnabled)
 	{
 		return;
 	}
 
+	if (Row != Cursor && Asked != INDEX_NONE)
+	{
+		return;
+	}
+
 	Cursor = Row;
 
-	if (Column != INDEX_NONE && Rows[Row].Pick)
+	if (Rows[Row].Cells.IsValidIndex(InCell))
 	{
-		const TFunction<void(int32)> Act = Rows[Row].Pick;
-		Act(Column);
-	}
-	else if (Column != INDEX_NONE)
-	{
-		Turn(Column > 0 ? 1 : -1);
-	}
-	else if (Rows[Row].Use)
-	{
-		Use();
-	}
-	else
-	{
-		Turn(1);
+		Cell = InCell;
 	}
 }
 
-void UCycleMenu::Back()
+void UCycleMenu::Click(int32 Row, int32 InCell)
 {
+	if (!Rows.IsValidIndex(Row) || !Rows[Row].bEnabled || (Row != Cursor && Asked != INDEX_NONE))
+	{
+		return;
+	}
+
+	Hover(Row, InCell);
+
+	if (InCell != INDEX_NONE && Rows[Row].Cells.IsEmpty())
+	{
+		Turn(InCell > 0 ? 1 : -1);
+	}
+	else if (Rows[Row].Cells.IsEmpty() || InCell != INDEX_NONE)
+	{
+		Use();
+	}
+}
+
+void UCycleMenu::GoBack()
+{
+	if (Asked != INDEX_NONE)
+	{
+		Asked = INDEX_NONE;
+		Write();
+		return;
+	}
+
 	switch (Screen)
 	{
+	case ECycleScreen::Campaigns:
+	case ECycleScreen::Settings:
+		Open(Under);
+		Hover(UnderCursor);
+		break;
+
 	case ECycleScreen::Backpack:
 		Open(ECycleScreen::Board);
 		break;
 
-	case ECycleScreen::Person:
-		Open(bBeforeNight ? ECycleScreen::StartNight : ECycleScreen::None);
+	case ECycleScreen::Talk:
+		if (Dialogue && Dialogue->IsDialogueActive())
+		{
+			Dialogue->EndDialogue();
+		}
+		else
+		{
+			Close();
+		}
 		break;
 
 	// These are left by choosing.
 	case ECycleScreen::Title:
 	case ECycleScreen::Over:
+	case ECycleScreen::NightOver:
+	case ECycleScreen::Result:
 		break;
 
 	default:
@@ -141,7 +325,7 @@ void UCycleMenu::Tried(bool bDone)
 }
 
 // ---------------------------------------------------------------------------
-// Rows
+// The screens
 // ---------------------------------------------------------------------------
 
 FCycleRow& UCycleMenu::Add(const FText& Label, TFunction<void()> InUse)
@@ -152,22 +336,36 @@ FCycleRow& UCycleMenu::Add(const FText& Label, TFunction<void()> InUse)
 	return Row;
 }
 
+void UCycleMenu::Figure(const FText& Label, int32 Value, bool bAlarm)
+{
+	Figures.Add({ Label, FText::AsNumber(Value), bAlarm });
+}
+
 void UCycleMenu::Write()
 {
 	Title = FText::GetEmpty();
-	Text.Reset();
+	Note = FText::GetEmpty();
+	Columns.Reset();
 	Rows.Reset();
+	Tallies.Reset();
+	Figures.Reset();
+	Hints.Reset();
+	Kinds.Reset();
 
 	switch (Screen)
 	{
 	case ECycleScreen::Title: WriteTitle(); break;
+	case ECycleScreen::Campaigns: WriteCampaigns(); break;
+	case ECycleScreen::Settings: WriteSettings(); break;
 	case ECycleScreen::Summary: WriteSummary(); break;
 	case ECycleScreen::Board: WriteBoard(); break;
 	case ECycleScreen::Backpack: WriteBackpack(); break;
-	case ECycleScreen::Person: WritePerson(); break;
+	case ECycleScreen::Talk: WriteTalk(); break;
 	case ECycleScreen::StartNight: WriteStartNight(); break;
 	case ECycleScreen::Pause: WritePause(); break;
 	case ECycleScreen::Over: WriteOver(); break;
+	case ECycleScreen::NightOver: WriteNightOver(); break;
+	case ECycleScreen::Result: WriteResult(); break;
 	default: break;
 	}
 
@@ -176,118 +374,300 @@ void UCycleMenu::Write()
 
 void UCycleMenu::WriteTitle()
 {
-	Title = LOCTEXT("Title", "One day at a time");
-
-	const bool bSaved = Cycle->HasSavedCampaign();
+	Title = LOCTEXT("GameName", "Nevergone");
 
 	Add(LOCTEXT("Continue", "Continue"), [this]()
 	{
-		if (Cycle->Continue())
-		{
-			OnTravel.ExecuteIfBound();
-		}
-		else
-		{
-			Text = { LOCTEXT("BadSave", "The saved campaign could not be read.") };
-			OnRefuse.Broadcast();
-		}
-	}).bEnabled = bSaved;
+		OnConfirm.Broadcast();
+		Open(ECycleScreen::Campaigns);
 
-	FCycleRow& New = Add(bAskedNew ? LOCTEXT("NewSure", "Erase the saved campaign and start again") : LOCTEXT("New", "New campaign"), [this]()
+		// On the one played last.
+		Cursor = FMath::Max(0, Cycle->GetLatest());
+	}).bEnabled = Cycle->HasSavedCampaign();
+
+	Add(LOCTEXT("New", "New campaign"), [this]()
 	{
-		if (Cycle->HasSavedCampaign() && !bAskedNew)
+		if (Cycle->StartNew())
 		{
-			bAskedNew = true;
-			Tried(true);
+			OnConfirm.Broadcast();
+			OnTravel.ExecuteIfBound();
 			return;
 		}
 
-		Cycle->StartNew();
-		OnTravel.ExecuteIfBound();
+		OnRefuse.Broadcast();
+		Open(ECycleScreen::Campaigns);
 	});
-	New.bAlarm = bAskedNew;
 
+	Add(LOCTEXT("Settings", "Settings"), [this]() { OnConfirm.Broadcast(); Open(ECycleScreen::Settings); });
 	Add(LOCTEXT("Quit", "Quit"), [this]() { OnQuit.ExecuteIfBound(); });
+
+	Hint(ECycleButton::Use, LOCTEXT("HintChoose", "Choose"));
+}
+
+void UCycleMenu::WriteCampaigns()
+{
+	Title = LOCTEXT("Campaigns", "Campaigns");
+
+	const TArray<FCycleSlot>& Slots = Cycle->GetSlots();
+
+	for (int32 Slot = 0; Slot < Slots.Num(); ++Slot)
+	{
+		const FCycleSlot& Each = Slots[Slot];
+
+		if (Each.IsFree())
+		{
+			Add(INVTEXT("-")).bEnabled = false;
+			continue;
+		}
+
+		const bool bAsked = Slot == Asked;
+
+		FCycleRow& Row = Add(FText::Format(LOCTEXT("DayOf", "Day {0}"), FText::AsNumber(Each.Day)), [this, Slot, bAsked]()
+		{
+			if (bAsked)
+			{
+				Asked = INDEX_NONE;
+				Tried(Cycle->DeleteCampaign(Slot));
+
+				// There is room again, or nothing to continue.
+				Open(ECycleScreen::Title);
+				return;
+			}
+
+			if (Cycle->Continue(Slot))
+			{
+				OnConfirm.Broadcast();
+				OnTravel.ExecuteIfBound();
+				return;
+			}
+
+			Tried(false);
+			Note = LOCTEXT("BadSave", "Cannot be read");
+		});
+
+		Row.Value = bAsked ? LOCTEXT("DeleteSure", "Delete?") : FText::AsCultureInvariant(FString::Join(Each.Names, TEXT("  ")));
+		Row.bAlarm = bAsked;
+	}
+
+	if (Cycle->IsFull())
+	{
+		Note = LOCTEXT("SlotsFull", "Full: delete one to start another");
+	}
+
+	if (Asked != INDEX_NONE)
+	{
+		Hint(ECycleButton::Use, LOCTEXT("HintDelete", "Delete"));
+		Hint(ECycleButton::Back, LOCTEXT("HintKeep", "Keep"));
+		return;
+	}
+
+	Hint(ECycleButton::Use, LOCTEXT("Continue", "Continue"));
+	Hint(ECycleButton::First, LOCTEXT("HintDelete", "Delete"));
+	Hint(ECycleButton::Back, LOCTEXT("HintBack", "Back"));
+}
+
+void UCycleMenu::AddVolume(const FText& Label, uint8 Category)
+{
+	UAudioSubsystem* Audio = Cycle->GetGameInstance()->GetSubsystem<UAudioSubsystem>();
+
+	if (!Audio)
+	{
+		return;
+	}
+
+	const ENevergoneAudioCategory Which = static_cast<ENevergoneAudioCategory>(Category);
+
+	const int32 Tenths = FMath::RoundToInt32(Audio->GetCategoryVolume(Which) * 10.0f);
+
+	FCycleRow& Row = Add(Label);
+	Row.Value = FText::AsNumber(Tenths);
+	Row.Turn = [this, Audio, Which, Tenths](int32 Right)
+	{
+		Audio->SetCategoryVolume(Which, FMath::Clamp(Tenths + Right, 0, 10) / 10.0f);
+		Tried(true);
+	};
+}
+
+void UCycleMenu::WriteSettings()
+{
+	Title = LOCTEXT("Settings", "Settings");
+
+	AddVolume(LOCTEXT("VolumeMaster", "Volume"), static_cast<uint8>(ENevergoneAudioCategory::Master));
+	AddVolume(LOCTEXT("VolumeMusic", "Music"), static_cast<uint8>(ENevergoneAudioCategory::Music));
+	AddVolume(LOCTEXT("VolumeEffects", "Effects"), static_cast<uint8>(ENevergoneAudioCategory::SFX));
+	AddVolume(LOCTEXT("VolumeInterface", "Interface"), static_cast<uint8>(ENevergoneAudioCategory::UI));
+
+	if (UNevergoneGameUserSettings* Settings = UNevergoneGameUserSettings::GetNevergoneGameUserSettings())
+	{
+		FCycleRow& Crouch = Add(LOCTEXT("Crouch", "Crouch"));
+		Crouch.Value = Settings->IsCrouchToggle() ? LOCTEXT("CrouchToggle", "Press") : LOCTEXT("CrouchHold", "Hold");
+		Crouch.Turn = [this, Settings](int32)
+		{
+			Settings->SetCrouchToggle(!Settings->IsCrouchToggle());
+			Tried(true);
+		};
+	}
+
+	if (ULocalizationSubsystem* Languages = Cycle->GetGameInstance()->GetSubsystem<ULocalizationSubsystem>(); Languages && Languages->GetSupportedCultures().Num() > 1)
+	{
+		FCycleRow& Language = Add(LOCTEXT("Language", "Language"));
+		Language.Value = Languages->GetCultureDisplayName(Languages->GetCurrentCulture());
+		Language.Turn = [this, Languages](int32 Right)
+		{
+			const TArray<FString> Codes = Languages->GetSupportedCultures();
+			const int32 At = Codes.IndexOfByKey(Languages->GetCurrentCulture());
+
+			Languages->SetCurrentCulture(Codes[(FMath::Max(At, 0) + Right + Codes.Num()) % Codes.Num()]);
+			Tried(true);
+		};
+	}
+
+	Hint(ECycleButton::Use, LOCTEXT("HintChange", "Change"));
+	Hint(ECycleButton::Back, LOCTEXT("HintBack", "Back"));
 }
 
 void UCycleMenu::WriteSummary()
 {
 	const FCycleState& State = Cycle->GetState();
 
-	Title = State.Phase == ECyclePhase::Morning
-		? FText::Format(LOCTEXT("DawnTitle", "Dawn of day {0}"), FText::AsNumber(State.Day))
-		: FText::Format(LOCTEXT("DuskTitle", "Dusk of day {0}"), FText::AsNumber(State.Day));
+	const bool bDawn = State.Phase == ECyclePhase::Morning;
+
+	Title = FText::Format(LOCTEXT("DayOf", "Day {0}"), FText::AsNumber(State.Day));
+
+	// --- Who is here, and what they did or what was done to them ---
+
+	const auto Fate = [&State](const FString& Name) -> FText
+	{
+		for (const FCycleLine& Line : State.Lines)
+		{
+			if (Line.Name != Name)
+			{
+				continue;
+			}
+
+			switch (Line.Note)
+			{
+			case ECycleNote::Rested: return TaskName(ECycleTask::Rest);
+			case ECycleNote::Repaired: return TaskName(ECycleTask::Repair);
+			case ECycleNote::NothingToRepair: return LOCTEXT("NothingToRepair", "Nothing to repair");
+			case ECycleNote::NoMaterial: return LOCTEXT("NoMaterial", "No material");
+			case ECycleNote::Treated: return FText::Format(LOCTEXT("Treated", "Treated {0}"), FText::AsCultureInvariant(Line.Other));
+			case ECycleNote::NobodyInfected: return LOCTEXT("NobodyInfected", "Nobody to treat");
+			case ECycleNote::NoMedicine: return LOCTEXT("NoMedicine", "No medicine");
+			case ECycleNote::Researched: return TaskName(ECycleTask::Research);
+			case ECycleNote::Returned: return LOCTEXT("Returned", "Unharmed");
+			case ECycleNote::BittenOutside:
+			case ECycleNote::BittenTonight: return LOCTEXT("Bitten", "Bitten");
+			case ECycleNote::Joined: return LOCTEXT("Joined", "Joined");
+			case ECycleNote::WentHungry: return LOCTEXT("Hungry", "Hungry");
+			default: break;
+			}
+		}
+
+		return FText::GetEmpty();
+	};
+
+	for (const FCycleSurvivor& Each : State.Group)
+	{
+		Tallies.Add({ FText::AsCultureInvariant(Each.Name), Fate(Each.Name), Each.bInfected, false });
+	}
+
+	TMap<FName, int32> Moved;
 
 	for (const FCycleLine& Line : State.Lines)
 	{
-		Text.Add(Say(Line));
+		const FText Name = FText::AsCultureInvariant(Line.Name);
+
+		switch (Line.Note)
+		{
+		case ECycleNote::DiedOutside: Tallies.Add({ Name, LOCTEXT("DiedOutside", "Did not come back"), false, true }); break;
+		case ECycleNote::DiedTonight: Tallies.Add({ Name, FText::GetEmpty(), false, true }); break;
+		case ECycleNote::Turned: Tallies.Add({ Name, LOCTEXT("Turned", "Turned"), false, true }); break;
+		case ECycleNote::Starved: Tallies.Add({ Name, LOCTEXT("Starved", "Starved"), false, true }); break;
+		case ECycleNote::GroupFull: Tallies.Add({ Name, LOCTEXT("GroupFull", "No room"), false, false }); break;
+
+		case ECycleNote::Found: Moved.FindOrAdd(FName(*Line.Other)) += FMath::RoundToInt32(Line.Amount); break;
+		case ECycleNote::Spent: Moved.FindOrAdd(FName(*Line.Other)) -= FMath::RoundToInt32(Line.Amount); break;
+		case ECycleNote::Ate: Moved.FindOrAdd(CycleItems::Food) -= FMath::RoundToInt32(Line.Amount); break;
+		case ECycleNote::Repaired: Moved.FindOrAdd(CycleItems::Material) -= FMath::RoundToInt32(Line.Amount); break;
+		case ECycleNote::Treated: Moved.FindOrAdd(CycleItems::Medicine) -= 1; break;
+		default: break;
+		}
 	}
 
-	Add(LOCTEXT("GoOn", "Go on"), [this]() { OnConfirm.Broadcast(); Close(); });
+	// --- What came in and what went out ---
+
+	const auto Tell = [this, &Moved](FName Item)
+	{
+		if (const int32 Change = Moved.FindRef(Item); Change != 0)
+		{
+			Figures.Add({ GetItemName(Item), Signed(Change), false });
+		}
+
+		Moved.Remove(Item);
+	};
+
+	for (const FName Item : { CycleItems::Material, CycleItems::Shells, CycleItems::Medicine, CycleItems::Food, CycleItems::Safeguard })
+	{
+		Tell(Item);
+	}
+
+	TArray<FName> Others;
+	Moved.GenerateKeyArray(Others);
+
+	for (const FName Item : Others)
+	{
+		Tell(Item);
+	}
+
+	for (const FCycleLine& Line : State.Lines)
+	{
+		if (Line.Note == ECycleNote::BarrierFell)
+		{
+			Figures.Add({ LOCTEXT("Barricades", "Barricades"), Signed(-FMath::RoundToInt32(Line.Amount)), true });
+		}
+	}
+
+	Add(FText::GetEmpty(), [this]() { OnConfirm.Broadcast(); Close(); });
+
+	Hint(ECycleButton::Use, bDawn ? LOCTEXT("HintStartDay", "Start the day") : LOCTEXT("GoOn", "Go on"));
 }
 
 void UCycleMenu::WriteBoard()
 {
 	const FCycleState& State = Cycle->GetState();
 
-	Title = FText::Format(LOCTEXT("BoardTitle", "Day {0}: who does what"), FText::AsNumber(State.Day));
+	Title = FText::Format(LOCTEXT("DayOf", "Day {0}"), FText::AsNumber(State.Day));
+
+	for (const ECycleTask Task : BoardTasks)
+	{
+		Columns.Add(TaskName(Task));
+	}
 
 	for (const FCycleSurvivor& Each : State.Group)
 	{
 		const int32 Id = Each.Id;
-		const int32 Column = static_cast<int32>(Each.Task);
 
-		FCycleRow& Row = Add(FText::FromString(Each.Name));
-		Row.Value = TaskName(Each.Task);
-		Row.Use = [this, Id]() { Tried(Cycle->ToggleSafeguard(Id)); };
-		Row.Detail = FText::Format(LOCTEXT("Attributes", "Strength {0}   Dexterity {1}   Intelligence {2}   Skill {3}   Resistance {4}   {5}   {6}"),
-			FText::AsNumber(Each.Strength), FText::AsNumber(Each.Dexterity), FText::AsNumber(Each.Intelligence), FText::AsNumber(Each.Skill), FText::AsNumber(Each.Resistance),
-			DescribeHealth(Each), CycleRules::HasSafeguard(State, Each) ? LOCTEXT("WithSafeguard", "Safeguard") : FText::GetEmpty());
+		FCycleRow& Row = Add(FText::AsCultureInvariant(Each.Name));
+		Row.Survivor = Id;
+		Row.bAlarm = Each.bInfected;
+		Row.bMine = Each.Task == ECycleTask::Leave;
 
-		Row.bAlarm = Each.bInfected || Each.Hunger > 0;
-		Row.Column = Column;
-		Row.Pick = [this, Id](int32 To) { Tried(Cycle->SetTask(Id, static_cast<ECycleTask>(To))); };
-		Row.Turn = [this, Id, Column](int32 Right)
+		for (const ECycleTask Task : BoardTasks)
 		{
-			constexpr int32 Columns = static_cast<int32>(ECycleTask::Rest) + 1;
+			Row.Cells.Add({ FText::GetEmpty(), Each.Task == Task });
+		}
 
-			int32 To = Column;
+		Row.Pick = [this, Id](int32 To)
+		{
+			const FCycleSurvivor* Who = Cycle->GetState().Find(Id);
 
-			do
-			{
-				To = (To + Right + Columns) % Columns;
-			}
-			while (!CycleRules::IsTaskOpen(static_cast<ECycleTask>(To)));
-
-			Tried(Cycle->SetTask(Id, static_cast<ECycleTask>(To)));
+			// Again on the same place rubs it out.
+			Tried(Who && Cycle->SetTask(Id, Who->Task == BoardTasks[To] ? ECycleTask::Rest : BoardTasks[To]));
 		};
 	}
 
-	const FCycleStock& Stock = State.Stock;
-
-	Text.Add(FText::Format(LOCTEXT("StockLine", "Material {0}   Shells {1}   Medicine {2}   Food {3} (the group eats {4} a day)"),
-		FText::AsNumber(Stock.Get(CycleItems::Material)), FText::AsNumber(Stock.Get(CycleItems::Shells)),
-		FText::AsNumber(Stock.Get(CycleItems::Medicine)), FText::AsNumber(Stock.Get(CycleItems::Food)),
-		FText::AsNumber(State.Group.Num() * Cycle->GetNumbers().FoodPerPerson)));
-
-	int32 Hurt = 0;
-
-	for (const FCycleBarrier& Barrier : State.Barriers)
-	{
-		Hurt += Barrier.Integrity < 1.0f ? 1 : 0;
-	}
-
-	Text.Add(FText::Format(LOCTEXT("BoardLine", "Barricades to repair: {0}   Research: {1}%, for later: it changes nothing yet"),
-		FText::AsNumber(Hurt), FText::AsNumber(FMath::FloorToInt32(100.0f * State.Research / Cycle->GetNumbers().ResearchGoal))));
-
-	const FCycleSurvivor* Leaver = State.FindLeaver();
-
-	FCycleRow& Pack = Add(LOCTEXT("BackpackRow", "Backpack"), [this]() { OnConfirm.Broadcast(); Open(ECycleScreen::Backpack); });
-	Pack.bEnabled = Leaver != nullptr;
-	Pack.Value = FText::Format(INVTEXT("{0} / {1}"), FText::AsNumber(CycleRules::CountPacked(State)), FText::AsNumber(CycleRules::GetBackpackLimit(State, Cycle->GetNumbers())));
-
-	Add(Leaver ? FText::Format(LOCTEXT("SendOut", "Start the day: {0} goes out"), FText::FromString(Leaver->Name))
-		: LOCTEXT("StayIn", "Start the day: nobody goes out"), [this]()
+	Add(LOCTEXT("StartDay", "Start the day"), [this]()
 	{
 		if (Cycle->StartDay())
 		{
@@ -295,17 +675,40 @@ void UCycleMenu::WriteBoard()
 			OnTravel.ExecuteIfBound();
 		}
 	});
+
+	const FCycleStock& Stock = State.Stock;
+
+	Figure(GetItemName(CycleItems::Material), Stock.Get(CycleItems::Material));
+	Figure(GetItemName(CycleItems::Shells), Stock.Get(CycleItems::Shells));
+	Figure(GetItemName(CycleItems::Medicine), Stock.Get(CycleItems::Medicine));
+
+	// Red when the next dawn takes more than there is.
+	Figure(GetItemName(CycleItems::Food), Stock.Get(CycleItems::Food), Stock.Get(CycleItems::Food) < State.Group.Num() * Cycle->GetNumbers().FoodPerPerson);
+	Figure(GetItemName(CycleItems::Safeguard), Stock.Get(CycleItems::Safeguard));
+
+	if (const int32 Hurt = State.Barriers.FilterByPredicate([](const FCycleBarrier& Barrier) { return Barrier.Integrity < 1.0f; }).Num(); Hurt > 0)
+	{
+		Figure(LOCTEXT("Damaged", "Damaged"), Hurt);
+	}
+
+	Hint(ECycleButton::Use, LOCTEXT("HintMark", "Mark"));
+
+	if (State.FindLeaver())
+	{
+		Hint(ECycleButton::First, LOCTEXT("Backpack", "Backpack"));
+	}
+
+	Hint(ECycleButton::Back, LOCTEXT("HintBack", "Back"));
 }
 
 void UCycleMenu::WriteBackpack()
 {
 	const FCycleState& State = Cycle->GetState();
 
-	const int32 Packed = CycleRules::CountPacked(State);
-
-	Title = FText::Format(LOCTEXT("BackpackTitle", "Backpack: {0} of {1}"), FText::AsNumber(Packed), FText::AsNumber(CycleRules::GetBackpackLimit(State, Cycle->GetNumbers())));
-
-	TArray<FName> Kinds;
+	if (const FCycleSurvivor* Leaver = State.FindLeaver())
+	{
+		Title = FText::AsCultureInvariant(Leaver->Name);
+	}
 
 	for (const FCycleStock* From : { &State.Backpack, &State.Stock })
 	{
@@ -323,15 +726,91 @@ void UCycleMenu::WriteBackpack()
 
 	for (const FName Kind : Kinds)
 	{
-		FCycleRow& Row = Add(Config->GetItemName(Kind), [this, Kind]() { Tried(Cycle->Pack(Kind)); });
-		Row.Value = FText::Format(LOCTEXT("PackedOf", "{0} packed, {1} in the depot"), FText::AsNumber(State.Backpack.Get(Kind)), FText::AsNumber(State.Stock.Get(Kind)));
-		Row.Turn = [this, Kind](int32 Right) { Tried(Right > 0 ? Cycle->Pack(Kind) : Cycle->Unpack(Kind)); };
+		FCycleRow& Row = Add(GetItemName(Kind), [this, Kind]() { Tried(Cycle->Pack(Kind)); });
+		Row.Value = FText::AsNumber(State.Stock.Get(Kind));
+		Row.Turn = [this, Kind](int32 Right) { Tried(Right > 0 ? Cycle->Unpack(Kind) : Cycle->Pack(Kind)); };
 	}
 
-	Text.Add(Kinds.IsEmpty() ? LOCTEXT("NothingToPack", "Nothing in the depot is of use out there.")
-		: LOCTEXT("PackHint", "Right packs one, left puts it back. What does not come home is lost."));
+	if (!Kinds.IsEmpty())
+	{
+		Hint(ECycleButton::Use, LOCTEXT("HintPack", "Pack"));
+		Hint(ECycleButton::First, LOCTEXT("HintUnpack", "Take out"));
+	}
 
-	Add(LOCTEXT("BackToBoard", "Back to the board"), [this]() { Back(); });
+	Hint(ECycleButton::Back, LOCTEXT("HintBack", "Back"));
+}
+
+void UCycleMenu::WriteTalk()
+{
+	Title = FText::GetEmpty();
+	Said = FText::GetEmpty();
+
+	FDialogueNode Node;
+
+	if (!Dialogue || !Dialogue->GetCurrentNode(Node))
+	{
+		return;
+	}
+
+	Title = Node.SpeakerName;
+	Said = Node.Body;
+
+	for (int32 Index = 0; Index < Node.Choices.Num(); ++Index)
+	{
+		const FDialogueChoice& Choice = Node.Choices[Index];
+
+		const bool bOpen = Dialogue->EvaluateCondition(Choice.Condition);
+
+		FCycleRow& Row = Add(bOpen || Choice.LockedTooltip.IsEmpty() ? Choice.Label
+			: FText::Format(INVTEXT("{0} ({1})"), Choice.Label, Choice.LockedTooltip), [this, Index]() { OnConfirm.Broadcast(); Dialogue->SelectChoice(Index); });
+
+		Row.bEnabled = bOpen;
+	}
+
+	if (Rows.IsEmpty())
+	{
+		Add(LOCTEXT("GoOn", "Go on"), [this]() { GoBack(); });
+	}
+
+	if (Conversation && Cycle->IsActive() && Cycle->GetState().Phase == ECyclePhase::Preparation)
+	{
+		Add(LOCTEXT("Gear", "Weapon and post"), [this]()
+		{
+			const int32 Who = Subject;
+
+			Dialogue->EndDialogue();
+			Open(ECycleScreen::StartNight);
+
+			Cursor = FMath::Max(0, Rows.IndexOfByPredicate([Who](const FCycleRow& Row) { return Row.Survivor == Who; }));
+		});
+	}
+
+	Hint(ECycleButton::Use, LOCTEXT("HintChoose", "Choose"));
+	Hint(ECycleButton::Back, LOCTEXT("HintLeave", "Leave"));
+}
+
+void UCycleMenu::HandleDialogueNode(const FDialogueNode&)
+{
+	if (Screen == ECycleScreen::Talk)
+	{
+		Cursor = 0;
+		Write();
+
+		if (Rows.IsValidIndex(0) && !Rows[0].bEnabled)
+		{
+			Move(1);
+		}
+	}
+}
+
+void UCycleMenu::HandleDialogueEnded()
+{
+	Conversation = nullptr;
+
+	if (Screen == ECycleScreen::Talk)
+	{
+		Close();
+	}
 }
 
 void UCycleMenu::TurnPost(int32 Survivor, int32 Right)
@@ -353,87 +832,34 @@ void UCycleMenu::TurnPost(int32 Survivor, int32 Right)
 	}
 }
 
-void UCycleMenu::WritePerson()
-{
-	const FCycleState& State = Cycle->GetState();
-
-	const FCycleSurvivor* Who = State.Find(Subject);
-
-	if (!Who)
-	{
-		Screen = ECycleScreen::None;
-		return;
-	}
-
-	const FText Name = FText::FromString(Who->Name);
-
-	Title = Name;
-
-	Text.Add(DescribeHealth(*Who));
-
-	Text.Add(FText::Format(LOCTEXT("AttributesOnly", "Strength {0}   Dexterity {1}   Intelligence {2}   Skill {3}   Resistance {4}"),
-		FText::AsNumber(Who->Strength), FText::AsNumber(Who->Dexterity), FText::AsNumber(Who->Intelligence), FText::AsNumber(Who->Skill), FText::AsNumber(Who->Resistance)));
-
-	// One thing on their mind: the worst.
-	Text.Add(Who->bInfected ? LOCTEXT("SaysInfected", "\"The bite burns. I can still hold a gun.\"")
-		: Who->Hunger > 1 ? LOCTEXT("SaysStarving", "\"I can't remember what I ate last.\"")
-		: Who->Hunger > 0 ? LOCTEXT("SaysHungry", "\"We need food. Soon.\"")
-		: State.Phase == ECyclePhase::Preparation ? LOCTEXT("SaysReady", "\"Tell me where to stand.\"")
-		: LOCTEXT("SaysFine", "\"I'm fine. What do we do today?\""));
-
-	if (State.Phase == ECyclePhase::Preparation)
-	{
-		FCycleRow& Weapon = Add(LOCTEXT("WeaponRow", "Weapon"), [this]() { Tried(Cycle->ToggleShotgun(Subject)); });
-		Weapon.Value = Who->bShotgun ? LOCTEXT("BothGuns", "Pistol and shotgun") : LOCTEXT("OnlyPistol", "Pistol");
-		Weapon.Detail = FText::Format(LOCTEXT("FreeShotguns", "Shotguns free: {0}"), FText::AsNumber(CycleRules::CountFreeShotguns(State)));
-		Weapon.Turn = [this](int32) { Tried(Cycle->ToggleShotgun(Subject)); };
-
-		FCycleRow& Safeguard = Add(LOCTEXT("SafeguardRow", "Safeguard"), [this]() { Tried(Cycle->ToggleSafeguard(Subject)); });
-
-		Safeguard.Value = CycleRules::HasSafeguard(State, *Who) ? LOCTEXT("SafeguardOn", "Equipped") : LOCTEXT("SafeguardOff", "None");
-		Safeguard.Detail = FText::Format(LOCTEXT("FreeSafeguards", "In the depot: {0}"), FText::AsNumber(State.Stock.Get(CycleItems::Safeguard)));
-		Safeguard.Turn = [this](int32) { Tried(Cycle->ToggleSafeguard(Subject)); };
-
-		FCycleRow& Post = Add(LOCTEXT("PostRow", "Post"));
-		Post.Value = PostNames.Contains(Who->Post) ? PostNames[Who->Post] : LOCTEXT("Patrol", "Patrol");
-		Post.Turn = [this](int32 Right) { TurnPost(Subject, Right); };
-	}
-
-	Add(LOCTEXT("Done", "Done"), [this]() { Back(); });
-}
-
 void UCycleMenu::WriteStartNight()
 {
 	const FCycleState& State = Cycle->GetState();
 
 	Title = FText::Format(LOCTEXT("NightTitle", "Night {0}"), FText::AsNumber(State.Day));
 
+	Columns = { LOCTEXT("PostRow", "Post"), LOCTEXT("WeaponRow", "Weapon"), LOCTEXT("SafeguardRow", "Safeguard") };
+
 	for (const FCycleSurvivor& Each : State.Group)
 	{
-		// Here for whoever the player drives, too: nobody can walk up to themself.
-		FCycleRow& Row = Add(FText::FromString(Each.Name), [this, Id = Each.Id]()
-		{
-			bBeforeNight = true;
-			Open(ECycleScreen::Person, Id);
-		});
-		Row.Value = FText::Format(INVTEXT("{0}, {1}"), PostNames.Contains(Each.Post) ? PostNames[Each.Post] : LOCTEXT("Patrol", "Patrol"),
-			Each.bShotgun ? LOCTEXT("BothGuns", "Pistol and shotgun") : LOCTEXT("OnlyPistol", "Pistol"));
-		Row.Detail = DescribeHealth(Each);
+		const int32 Id = Each.Id;
+
+		FCycleRow& Row = Add(FText::AsCultureInvariant(Each.Name));
+		Row.Survivor = Id;
 		Row.bAlarm = Each.bInfected;
+
+		// The first of the group is the one the player starts the night as.
+		Row.bMine = &Each == &State.Group[0];
+
+		Row.Cells.Add({ PostNames.Contains(Each.Post) ? PostNames[Each.Post] : LOCTEXT("Patrol", "Patrol") });
+		Row.Cells.Add({ Each.bShotgun ? LOCTEXT("Shotgun", "Shotgun") : LOCTEXT("Pistol", "Pistol") });
+		Row.Cells.Add({ FText::GetEmpty(), CycleRules::HasSafeguard(State, Each) });
+
+		Row.Pick = [this, Id](int32 Column)
+		{
+			Column == PostColumn ? TurnPost(Id, 1) : Tried(Column == WeaponColumn ? Cycle->ToggleShotgun(Id) : Cycle->ToggleSafeguard(Id));
+		};
 	}
-
-	int32 Traps = 0;
-
-	for (const FCycleMounted& Each : State.Mounted)
-	{
-		Traps += Each.Kind == ECycleMount::Trap ? 1 : 0;
-	}
-
-	Text.Add(FText::Format(LOCTEXT("NightDefences", "Traps {0}   Charges {1}   Shells {2}   Material for repairs {3}   Safeguards {4}"),
-		FText::AsNumber(Traps), FText::AsNumber(State.Mounted.Num() - Traps), FText::AsNumber(State.Stock.Get(CycleItems::Shells)),
-		FText::AsNumber(State.Stock.Get(CycleItems::Material)), FText::AsNumber(State.Stock.Get(CycleItems::Safeguard))));
-
-	Add(LOCTEXT("NotYet", "Not yet"), [this]() { Back(); });
 
 	Add(LOCTEXT("BeginNight", "Let the night come"), [this]()
 	{
@@ -443,36 +869,90 @@ void UCycleMenu::WriteStartNight()
 			OnTravel.ExecuteIfBound();
 		}
 	});
+
+	const int32 Traps = State.Mounted.FilterByPredicate([](const FCycleMounted& Each) { return Each.Kind == ECycleMount::Trap; }).Num();
+
+	Figure(GetItemName(CycleItems::Material), State.Stock.Get(CycleItems::Material));
+	Figure(GetItemName(CycleItems::Shells), State.Stock.Get(CycleItems::Shells));
+	Figure(LOCTEXT("ShotgunsFree", "Shotguns"), CycleRules::CountFreeShotguns(State));
+	Figure(GetItemName(CycleItems::Safeguard), State.Stock.Get(CycleItems::Safeguard));
+	Figure(LOCTEXT("Traps", "Traps"), Traps);
+	Figure(LOCTEXT("Charges", "Charges"), State.Mounted.Num() - Traps);
+
+	Hint(ECycleButton::Use, LOCTEXT("HintChange", "Change"));
+	Hint(ECycleButton::Back, LOCTEXT("NotYet", "Not yet"));
 }
 
 void UCycleMenu::WritePause()
 {
 	Title = LOCTEXT("Paused", "Paused");
 
-	Text.Add(LOCTEXT("PauseNote", "The campaign is saved when each part of the day begins. Quitting now comes back to where this one began."));
+	Add(LOCTEXT("Resume", "Resume"), [this]() { OnConfirm.Broadcast(); Close(); });
+	Add(LOCTEXT("Settings", "Settings"), [this]() { OnConfirm.Broadcast(); Open(ECycleScreen::Settings); });
+	Add(LOCTEXT("ToMenu", "Quit to menu"), [this]() { OnLeave.ExecuteIfBound(); });
 
-	Add(LOCTEXT("GoOn", "Go on"), [this]() { Close(); });
-	Add(LOCTEXT("Quit", "Quit"), [this]() { OnQuit.ExecuteIfBound(); });
+	Hint(ECycleButton::Use, LOCTEXT("HintChoose", "Choose"));
+	Hint(ECycleButton::Back, LOCTEXT("Resume", "Resume"));
 }
 
 void UCycleMenu::WriteOver()
 {
-	Title = LOCTEXT("OverTitle", "Nobody is left");
+	WriteSummary();
 
-	for (const FCycleLine& Line : Cycle->GetState().Lines)
+	Rows.Reset();
+	Hints.Reset();
+
+	Add(FText::GetEmpty(), [this]() { OnLeave.ExecuteIfBound(); });
+
+	Hint(ECycleButton::Use, LOCTEXT("MainMenu", "Main menu"));
+}
+
+void UCycleMenu::WriteNightOver()
+{
+	Title = Night.bWon ? LOCTEXT("Dawn", "Dawn") : LOCTEXT("OverTitle", "Nobody is left");
+
+	Add(Night.bCampaign ? LOCTEXT("GoOn", "Go on") : LOCTEXT("Again", "Again"), [this]() { OnConfirm.Broadcast(); OnNight.ExecuteIfBound(); });
+
+	if (!Night.bCampaign)
 	{
-		Text.Add(Say(Line));
+		Tallies = Night.People;
+		Figures = Night.Figures;
+
+		Add(LOCTEXT("ToMenu", "Quit to menu"), [this]() { OnLeave.ExecuteIfBound(); });
 	}
 
-	Text.Add(FText::Format(LOCTEXT("OverLine", "The group lasted until day {0}."), FText::AsNumber(Cycle->GetState().Day)));
+	Hint(ECycleButton::Use, LOCTEXT("HintChoose", "Choose"));
+}
 
-	Add(LOCTEXT("New", "New campaign"), [this]()
+void UCycleMenu::WriteResult()
+{
+	Title = Cycle->IsActive() ? FText::Format(LOCTEXT("DayOf", "Day {0}"), FText::AsNumber(Cycle->GetState().Day)) : LOCTEXT("ExcursionOver", "Excursion");
+
+	const bool bDead = Excursion.Condition == EExcursionSurvivorCondition::Dead;
+	const bool bBitten = Excursion.Condition == EExcursionSurvivorCondition::Infected;
+
+	Tallies.Add({ Excursion.SurvivorName.IsEmpty() ? LOCTEXT("SomebodyOut", "Survivor") : Excursion.SurvivorName,
+		bDead ? LOCTEXT("DiedOutside", "Did not come back") : bBitten ? LOCTEXT("Bitten", "Bitten") : LOCTEXT("Returned", "Unharmed"), bBitten, bDead });
+
+	for (const FText& Each : Excursion.RescuedSurvivors)
 	{
-		Cycle->StartNew();
-		OnTravel.ExecuteIfBound();
-	});
+		Tallies.Add({ Each, LOCTEXT("Rescued", "Rescued") });
+	}
 
-	Add(LOCTEXT("Quit", "Quit"), [this]() { OnQuit.ExecuteIfBound(); });
+	// What somebody dead was carrying is not coming home.
+	for (const FExcursionItemCount& Each : bDead ? TArray<FExcursionItemCount>() : Excursion.ItemsFound)
+	{
+		Figures.Add({ Each.Item ? Each.Item->DisplayName : FText::GetEmpty(), Signed(Each.Quantity) });
+	}
+
+	for (const FExcursionItemCount& Each : Excursion.ItemsSpent)
+	{
+		Figures.Add({ Each.Item ? Each.Item->DisplayName : FText::GetEmpty(), Signed(-Each.Quantity) });
+	}
+
+	Add(FText::GetEmpty(), [this]() { OnConfirm.Broadcast(); OnResult.ExecuteIfBound(); });
+
+	Hint(ECycleButton::Use, Cycle->IsActive() ? LOCTEXT("HintHome", "To the shelter") : LOCTEXT("Again", "Again"));
 }
 
 // ---------------------------------------------------------------------------
@@ -492,64 +972,49 @@ FText UCycleMenu::TaskName(ECycleTask Task)
 	}
 }
 
-FText UCycleMenu::DescribeHealth(const FCycleSurvivor& Survivor) const
+FText UCycleMenu::GetItemName(FName Item) const
 {
-	const FText Ill = Survivor.bInfected ? LOCTEXT("Infected", "Infected.") : FText::GetEmpty();
-
-	const FText Hungry = Survivor.Hunger > 0
-		? FText::Format(LOCTEXT("Hungry", "Without food for {0} {0}|plural(one=day,other=days)."), FText::AsNumber(Survivor.Hunger)) : FText::GetEmpty();
-
-	return Ill.IsEmpty() && Hungry.IsEmpty() ? LOCTEXT("Healthy", "Healthy.") : FText::TrimPrecedingAndTrailing(FText::Format(INVTEXT("{0} {1}"), Ill, Hungry));
+	// Whichever thing serves as one.
+	return Item == CycleItems::Safeguard ? LOCTEXT("SafeguardRow", "Safeguard") : Config->GetItemName(Item);
 }
 
-FText UCycleMenu::Say(const FCycleLine& Line) const
+FName UCycleMenu::GetPicture(FName Item) const
 {
-	FFormatNamedArguments Args;
-	Args.Add(TEXT("Who"), FText::FromString(Line.Name));
+	return FName(TEXT("Item_") + GetNameSafe(Config->FindItem(Item)));
+}
 
-	Args.Add(TEXT("N"), FMath::RoundToInt32(Line.Amount));
+bool UCycleMenu::IsDawn() const
+{
+	return Screen == ECycleScreen::Over || (Screen == ECycleScreen::Summary && Cycle->GetState().Phase == ECyclePhase::Morning);
+}
 
-	const auto Write = [&Args](const FText& Format) { return FText::Format(Format, Args); };
+FText UCycleMenu::DescribeCurrent() const
+{
+	const FCycleSurvivor* Who = Rows.IsValidIndex(Cursor) && Rows[Cursor].Survivor != 0 ? Cycle->GetState().Find(Rows[Cursor].Survivor) : nullptr;
 
-	switch (Line.Note)
+	return !Who ? FText::GetEmpty() : FText::Format(LOCTEXT("Attributes", "{0}     Strength {1}     Dexterity {2}     Intelligence {3}     Skill {4}     Resistance {5}"),
+		FText::AsCultureInvariant(Who->Name), FText::AsNumber(Who->Strength), FText::AsNumber(Who->Dexterity), FText::AsNumber(Who->Intelligence),
+		FText::AsNumber(Who->Skill), FText::AsNumber(Who->Resistance));
+}
+
+TArray<FName> UCycleMenu::GetPacked() const
+{
+	TArray<FName> Units;
+
+	for (const FCycleItem& Item : Cycle->GetState().Backpack.Items)
 	{
-	case ECycleNote::Rested: return Write(LOCTEXT("Rested", "{Who} rested."));
-	case ECycleNote::Repaired: return Write(LOCTEXT("Repaired", "{Who} repaired the barricades with {N} material."));
-	case ECycleNote::NothingToRepair: return Write(LOCTEXT("NothingToRepair", "{Who} found nothing to repair."));
-	case ECycleNote::NoMaterial: return Write(LOCTEXT("NoMaterial", "{Who} had no material to repair with."));
-	case ECycleNote::Treated:
-		Args.Add(TEXT("Other"), FText::FromString(Line.Other));
-		return Write(LOCTEXT("Treated", "{Who} treated {Other}."));
-	case ECycleNote::NobodyInfected: return Write(LOCTEXT("NobodyInfected", "{Who} had nobody to treat."));
-	case ECycleNote::NoMedicine: return Write(LOCTEXT("NoMedicine", "{Who} had no medicine left."));
-	case ECycleNote::Researched: return Write(LOCTEXT("Researched", "{Who} worked on the research. It changes nothing yet."));
-	case ECycleNote::Returned: return Write(LOCTEXT("Returned", "{Who} came back unharmed."));
-	case ECycleNote::DiedOutside: return Write(LOCTEXT("DiedOutside", "{Who} did not come back. What they carried is lost."));
-	case ECycleNote::BittenOutside: return Write(LOCTEXT("BittenOutside", "{Who} came back bitten."));
-	case ECycleNote::Found:
-		Args.Add(TEXT("Item"), Config->GetItemName(FName(*Line.Other)));
-		return Write(LOCTEXT("Found", "Found: {Item}, {N}."));
-	case ECycleNote::Joined: return Write(LOCTEXT("Joined", "{Who} joined the group."));
-	case ECycleNote::GroupFull: return Write(LOCTEXT("GroupFull", "There is no room for {Who}: the group is full."));
-	case ECycleNote::Survived: return Write(LOCTEXT("Survived", "The shelter held through night {N}."));
-	case ECycleNote::DiedTonight: return Write(LOCTEXT("DiedTonight", "{Who} died in the night."));
-	case ECycleNote::BittenTonight: return Write(LOCTEXT("BittenTonight", "{Who} was bitten."));
-	case ECycleNote::Turned: return Write(LOCTEXT("Turned", "The infection took {Who}."));
-	case ECycleNote::BarrierFell: return Write(LOCTEXT("BarrierFell", "{N} {N}|plural(one=barricade is,other=barricades are) down."));
-	case ECycleNote::Spent:
-		Args.Add(TEXT("Item"), Config->GetItemName(FName(*Line.Other)));
-		return Write(LOCTEXT("Spent", "Spent in the night: {Item}, {N}."));
-	case ECycleNote::Ate: return Write(LOCTEXT("Ate", "The group ate {N} food."));
-	case ECycleNote::WentHungry: return Write(LOCTEXT("WentHungry", "{Who} went without food: {N} {N}|plural(one=day,other=days) now."));
-	case ECycleNote::Starved: return Write(LOCTEXT("Starved", "{Who} starved."));
-	case ECycleNote::FoodLeft:
-		Args.Add(TEXT("Need"), FCString::Atoi(*Line.Other));
-		return Line.Amount < FCString::Atoi(*Line.Other)
-			? Write(LOCTEXT("FoodShort", "Food left: {N}. Not enough: the next dawn takes {Need}."))
-			: Write(LOCTEXT("FoodLeft", "Food left: {N}. The next dawn takes {Need}."));
+		for (int32 Unit = 0; Unit < Item.Count; ++Unit)
+		{
+			Units.Add(Item.Id);
+		}
 	}
 
-	return FText::GetEmpty();
+	return Units;
+}
+
+int32 UCycleMenu::GetPockets() const
+{
+	return CycleRules::GetBackpackLimit(Cycle->GetState(), Cycle->GetNumbers());
 }
 
 #undef LOCTEXT_NAMESPACE

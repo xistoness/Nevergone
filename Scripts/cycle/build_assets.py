@@ -111,7 +111,7 @@ def item(name, shown, about, category, stack, weight):
 K = unreal.ItemCategory
 items = {
     'Material': item('Material', 'Material', 'Boards, nails and wire. Repairs barricades and mounts defences.', K.MATERIAL, 20, 0.2),
-    'Shells': item('Shells', 'Shotgun shells', 'For the shotguns of the shelter.', K.MATERIAL, 50, 0.02),
+    'Shells': item('Shells', 'Shells', 'For the shotguns of the shelter.', K.MATERIAL, 50, 0.02),
     'Medicine': item('Medicine', 'Medicine', 'Holds an infection back for a day.', K.CONSUMABLE, 5, 0.1),
     'Food': item('Food', 'Food', 'One person, one day.', K.CONSUMABLE, 10, 0.1),
 }

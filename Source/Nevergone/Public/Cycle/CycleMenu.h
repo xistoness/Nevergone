@@ -4,22 +4,30 @@
 
 #include "CoreMinimal.h"
 #include "Cycle/CycleTypes.h"
+#include "Types/ExcursionTypes.h"
 #include "UObject/Object.h"
 #include "CycleMenu.generated.h"
 
 class UCycleConfig;
 class UCycleSubsystem;
+class UDialogueData;
+class UDialogueSubsystem;
 
-// The screens of the shelter by day.
+// Every screen of the game that is not somebody walking about.
 UENUM()
 enum class ECycleScreen : uint8
 {
 	None,
 
-	// Continue, new, quit.
+	// The main menu: continue, new, settings, quit.
 	Title,
 
-	// What the night did, then what the day did: the campaign's lines.
+	// The campaigns on disk.
+	Campaigns,
+
+	Settings,
+
+	// What the night did, or what the day did.
 	Summary,
 
 	// Who does what today.
@@ -27,16 +35,47 @@ enum class ECycleScreen : uint8
 
 	Backpack,
 
-	// One survivor: how they are and, before the night, weapon and post.
-	Person,
+	// Somebody talking, through UDialogueSubsystem.
+	Talk,
 
-	// The last look before the horde.
+	// Weapon, safeguard and post of each, and the last look before the horde.
 	StartNight,
 
 	Pause,
 
 	// Everybody died.
 	Over,
+
+	// A night that ended, before leaving it.
+	NightOver,
+
+	// An excursion that ended, before leaving the building.
+	Result,
+};
+
+// The buttons of a screen besides the arrows.
+enum class ECycleButton : uint8
+{
+	// Enter, A.
+	Use,
+
+	// Escape, B.
+	Back,
+
+	// Q, X.
+	First,
+
+	// F, Y.
+	Second,
+};
+
+// One place of a row with columns.
+struct FCycleCell
+{
+	// Empty for a cross, when marked, or a dash.
+	FText Text;
+
+	bool bMarked = false;
 };
 
 // One row of a screen.
@@ -47,12 +86,13 @@ struct FCycleRow
 	// To the right of the label.
 	FText Value;
 
-	// Under it, smaller.
-	FText Detail;
-
 	bool bEnabled = true;
 
+	// Bitten, or cannot be undone.
 	bool bAlarm = false;
+
+	// Whoever the player drives.
+	bool bMine = false;
 
 	// The confirm button on this row, or a click.
 	TFunction<void()> Use;
@@ -60,12 +100,51 @@ struct FCycleRow
 	// Left and right on this row: -1 or 1.
 	TFunction<void(int32)> Turn;
 
-	// On the board: which column the survivor is in. INDEX_NONE for rows that
-	// are not a survivor's.
-	int32 Column = INDEX_NONE;
-
-	// A click on a column.
+	// Under the columns of the screen. Left and right go from one to another,
+	// and the confirm button calls Pick with it.
+	TArray<FCycleCell> Cells;
 	TFunction<void(int32)> Pick;
+
+	// Whose row this is, or 0.
+	int32 Survivor = 0;
+};
+
+// Somebody, and what became of them.
+struct FCycleTally
+{
+	FText Name;
+
+	// One or two words.
+	FText What;
+
+	bool bAlarm = false;
+
+	// Struck out.
+	bool bDead = false;
+};
+
+// A line of the paper beside the board.
+struct FCycleFigure
+{
+	FText Label;
+	FText Value;
+
+	bool bAlarm = false;
+};
+
+struct FCycleHint
+{
+	ECycleButton Button;
+
+	FText Does;
+};
+
+// A control of the mode that is paused.
+struct FCycleControl
+{
+	FText Keyboard;
+	FText Gamepad;
+	FText Does;
 };
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnCycleScreen, ECycleScreen);
@@ -73,9 +152,9 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnCycleScreen, ECycleScreen);
 // ---------------------------------------------------------------------------
 // UCycleMenu
 //
-// What the screens of the shelter say and do, without drawing anything:
-// ACycleHUD draws the rows and ACyclePlayerController moves the cursor. Every
-// change goes through UCycleSubsystem, and the rows are written again after.
+// What the screens say and do, without drawing anything: FCycleScreens draws
+// them and UMenuHostComponent brings the keys. Every change to a campaign goes
+// through UCycleSubsystem, and the screen is written again after.
 // ---------------------------------------------------------------------------
 UCLASS()
 class NEVERGONE_API UCycleMenu : public UObject
@@ -86,51 +165,100 @@ public:
 
 	void Setup(UCycleSubsystem* InCycle, const UCycleConfig* InConfig);
 
-	void Open(ECycleScreen Screen, int32 Survivor = 0);
+	void Open(ECycleScreen Screen);
 	void Close() { Open(ECycleScreen::None); }
+
+	// The conversation of somebody in the shelter, as they are today.
+	void Talk(int32 Survivor);
+
+	// The end of an excursion. Going on calls OnResult.
+	void OpenResult(const FExcursionResult& Result);
+
+	// The end of a night. Going on calls OnNight. In a campaign the names are
+	// left for the dawn's board.
+	void OpenNight(bool bWon, bool bCampaign, const TArray<FCycleTally>& People, const TArray<FCycleFigure>& Figures);
 
 	ECycleScreen GetScreen() const { return Screen; }
 	bool IsOpen() const { return Screen != ECycleScreen::None; }
+
+	// Real seconds since this screen opened.
+	float GetAge() const;
 
 	// --- What it says ---
 
 	const FText& GetTitle() const { return Title; }
 
-	// Above the rows.
-	const TArray<FText>& GetText() const { return Text; }
+	// Why something cannot be done, when it has to be said.
+	const FText& GetNote() const { return Note; }
 
+	const TArray<FText>& GetColumns() const { return Columns; }
 	const TArray<FCycleRow>& GetRows() const { return Rows; }
+	const TArray<FCycleTally>& GetTallies() const { return Tallies; }
+	const TArray<FCycleFigure>& GetFigures() const { return Figures; }
+	const TArray<FCycleHint>& GetHints() const { return Hints; }
+
+	// What somebody is saying, on Talk.
+	const FText& GetSaid() const { return Said; }
 
 	int32 GetCursor() const { return Cursor; }
+	int32 GetCell() const { return Cell; }
+
+	// Attributes of whoever the cursor is on. Empty when it is on nobody.
+	FText DescribeCurrent() const;
+
+	// The backpack, one entry a unit, and how many fit.
+	TArray<FName> GetPacked() const;
+	int32 GetPockets() const;
+
+	// The kind the cursor is on, on Backpack.
+	FName GetKind() const { return Kinds.IsValidIndex(Cursor) ? Kinds[Cursor] : FName(); }
+
+	FText GetItemName(FName Item) const;
+
+	// What the item is drawn with in a pocket. There may be no such picture.
+	FName GetPicture(FName Item) const;
+
+	// What is told happened overnight.
+	bool IsDawn() const;
+
+	// Opened over the world, and not in the main menu.
+	bool IsInGame() const { return bInGame; }
 
 	// --- What the player does ---
 
 	void Move(int32 Down);
 	void Turn(int32 Right);
-	void Use();
-	void Back();
-	void Hover(int32 Row);
+	void Press(ECycleButton Button);
+	void Use() { Press(ECycleButton::Use); }
+	void Back() { Press(ECycleButton::Back); }
+	void Hover(int32 Row, int32 InCell = INDEX_NONE);
 
-	// Column: on the board, the task. On other rows, the arrow: 0 is left, 1 right.
-	void Click(int32 Row, int32 Column = INDEX_NONE);
+	// Cell: the place of a row with columns. On other rows, the arrow: 0 is
+	// left, 1 right.
+	void Click(int32 Row, int32 InCell = INDEX_NONE);
 
 	// --- Words ---
 
-	// "Marcus had a rest."
-	FText Say(const FCycleLine& Line) const;
-
 	static FText TaskName(ECycleTask Task);
-
-	// "Infected. Without food for 1 day." Never how long an infection has left.
-	FText DescribeHealth(const FCycleSurvivor& Survivor) const;
 
 	// What the post's actor is called on screen. Set by the shelter.
 	TMap<FName, FText> PostNames;
 
+	// Shown on the pause. Set by the controller of the mode.
+	TArray<FCycleControl> Controls;
+
 	// --- What the owner does when a row asks ---
 
+	// To the level the campaign is in.
 	FSimpleDelegate OnTravel;
+
+	// To the main menu.
+	FSimpleDelegate OnLeave;
+
 	FSimpleDelegate OnQuit;
+	FSimpleDelegate OnResult;
+	FSimpleDelegate OnNight;
+
 	FOnCycleScreen OnScreen;
 
 	FSimpleMulticastDelegate OnConfirm;
@@ -141,38 +269,83 @@ private:
 	void Write();
 
 	void WriteTitle();
+	void WriteCampaigns();
+	void WriteSettings();
 	void WriteSummary();
 	void WriteBoard();
 	void WriteBackpack();
-	void WritePerson();
+	void WriteTalk();
 	void WriteStartNight();
 	void WritePause();
 	void WriteOver();
+	void WriteNightOver();
+	void WriteResult();
+
+	void GoBack();
 
 	FCycleRow& Add(const FText& Label, TFunction<void()> Use = nullptr);
+
+	void Hint(ECycleButton Button, const FText& Does) { Hints.Add({ Button, Does }); }
+
+	void Figure(const FText& Label, int32 Value, bool bAlarm = false);
 
 	// Plays the sound of a change that was or was not allowed.
 	void Tried(bool bDone);
 
 	void TurnPost(int32 Survivor, int32 Right);
 
+	void AddVolume(const FText& Label, uint8 Category);
+
+	void HandleDialogueNode(const struct FDialogueNode& Node);
+	void HandleDialogueEnded();
+
 	UPROPERTY() TObjectPtr<UCycleSubsystem> Cycle;
 	UPROPERTY() TObjectPtr<const UCycleConfig> Config;
+	UPROPERTY() TObjectPtr<UDialogueSubsystem> Dialogue;
+
+	// The conversation Talk made, while it goes on.
+	UPROPERTY() TObjectPtr<UDialogueData> Conversation;
 
 	ECycleScreen Screen = ECycleScreen::None;
 
-	int32 Subject = 0;
+	// Where Settings and Campaigns go back to.
+	ECycleScreen Under = ECycleScreen::None;
+	int32 UnderCursor = 0;
 
 	int32 Cursor = 0;
+	int32 Cell = 0;
 
-	// The person's screen was opened from the one that begins the night, and
-	// goes back to it.
-	bool bBeforeNight = false;
+	// Who Talk is with, in the shelter.
+	int32 Subject = 0;
 
-	// Starting again would erase a campaign: asked twice.
-	bool bAskedNew = false;
+	// The campaign about to be deleted, asked once more.
+	int32 Asked = INDEX_NONE;
+
+	bool bInGame = true;
+
+	double OpenedAt = 0.0;
 
 	FText Title;
-	TArray<FText> Text;
+	FText Note;
+	FText Said;
+	TArray<FText> Columns;
 	TArray<FCycleRow> Rows;
+	TArray<FCycleTally> Tallies;
+	TArray<FCycleFigure> Figures;
+	TArray<FCycleHint> Hints;
+
+	// By row, on Backpack.
+	TArray<FName> Kinds;
+
+	FExcursionResult Excursion;
+
+	struct FNight
+	{
+		bool bWon = false;
+		bool bCampaign = false;
+		TArray<FCycleTally> People;
+		TArray<FCycleFigure> Figures;
+	};
+
+	FNight Night;
 };

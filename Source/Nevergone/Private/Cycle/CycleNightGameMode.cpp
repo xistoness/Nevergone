@@ -84,7 +84,7 @@ void ACycleNightGameMode::RestartNight()
 	}
 }
 
-FText ACycleNightGameMode::GetConfirmText() const
+bool ACycleNightGameMode::IsCampaign() const
 {
-	return bHandedBack ? NSLOCTEXT("Cycle", "ToTheDawn", "to go on to the dawn") : Super::GetConfirmText();
+	return bHandedBack || FindTonight(this);
 }

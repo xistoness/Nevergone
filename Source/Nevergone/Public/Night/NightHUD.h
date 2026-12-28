@@ -7,16 +7,18 @@
 #include "NightHUD.generated.h"
 
 class ANightGameMode;
-class UFont;
 class ANightPlayerController;
+class FInterfacePen;
+class UInterfaceWidget;
 class UNightSurvivorComponent;
+struct FInterfaceKey;
 
 // ---------------------------------------------------------------------------
 // ANightHUD
 //
-// The night's screen, drawn on the canvas: the weapon, the depot, how each
-// person is, what interact would do and the order being given. It never says
-// anything about the horde: the sky and the zombies themselves do.
+// The night's screen: who is being controlled, their weapon and what is loaded
+// in it, what the interact button would do, and the orders, marked on the
+// world. Everything else is for the player to see and hear in the shelter.
 // ---------------------------------------------------------------------------
 UCLASS()
 class NEVERGONE_API ANightHUD : public AHUD
@@ -25,59 +27,31 @@ class NEVERGONE_API ANightHUD : public AHUD
 
 public:
 
-	ANightHUD();
-
-	virtual void DrawHUD() override;
+	virtual void BeginPlay() override;
 
 protected:
 
-	enum class EAlign : uint8
-	{
-		Left,
+	// Draws one frame. Not called while a screen is open.
+	virtual void Paint(FInterfacePen& Pen);
 
-		Centre,
-
-		Right,
-	};
-
-	// Everything below is in units of a 1080-line screen.
-	void Text(const FText& What, float X, float Y, float Size, const FLinearColor& Colour, EAlign Align = EAlign::Left, bool bBold = false);
-
-	void Box(float X, float Y, float Width, float Height, const FLinearColor& Colour);
-
-	void Line(float X, float Y, float ToX, float ToY, float Thickness, const FLinearColor& Colour);
-
-	// How wide Text would be.
-	float Measure(const FText& What, float Size, bool bBold = false) const;
-
-	FText KeyName(const TCHAR* Keyboard, const TCHAR* Gamepad) const;
+	// A button and what it does, across the middle of the lower part.
+	static void DrawPrompt(FInterfacePen& Pen, const FInterfaceKey& Key, float Down = 0.0f);
 
 	UPROPERTY(Transient) TObjectPtr<ANightPlayerController> Player;
 
-	float Unit = 1.0f;
-	float Wide = 1920.0f;
-
 private:
 
-	void DrawCrosshair();
+	void HandlePaint(FInterfacePen& Pen);
 
-	void DrawWeapon();
+	void DrawCrosshair(FInterfacePen& Pen) const;
 
-	void DrawPeople();
+	void DrawPerson(FInterfacePen& Pen) const;
 
-	void DrawPrompt();
+	void DrawPrompts(FInterfacePen& Pen) const;
 
-	void DrawOrder();
+	void DrawOrders(FInterfacePen& Pen) const;
 
-	void DrawControls(float X, float Y);
-
-	void DrawIntro();
-
-	void DrawPause();
-
-	void DrawResult();
-
-	UPROPERTY() TObjectPtr<UFont> Typeface;
+	UPROPERTY(Transient) TObjectPtr<UInterfaceWidget> Sheet;
 
 	UPROPERTY(Transient) TObjectPtr<ANightGameMode> Mode;
 

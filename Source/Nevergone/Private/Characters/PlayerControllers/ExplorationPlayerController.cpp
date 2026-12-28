@@ -9,10 +9,10 @@
 #include "Widgets/SViewport.h"
 #include "InputMappingContext.h"
 #include "InputAction.h"
-#include "Widgets/ExcursionResultWidget.h"
 #include "World/ExcursionSubsystem.h"
 #include "Cycle/CycleExcursionLink.h"
-#include "Cycle/CycleResultWidget.h"
+#include "Cycle/CycleMenu.h"
+#include "Interface/MenuHostComponent.h"
 #include "ActorComponents/ExcursionCommandComponent.h"
 #include "ActorComponents/ExcursionCoverComponent.h"
 #include "ActorComponents/ExcursionThrowComponent.h"
@@ -24,7 +24,6 @@
 #include "Interfaces/ExplorationInputReceiver.h"
 #include "World/CycleAssetSettings.h"
 #include "Party/PartyManagerSubsystem.h"
-#include "Widgets/DialogueWidget.h"
 #include "Widgets/ExplorationPromptWidget.h"
 #include "Widgets/ThrowableHudWidget.h"
 #include "Widgets/ToolRingWidget.h"
@@ -38,7 +37,17 @@
 
 AExplorationPlayerController::AExplorationPlayerController()
 {
+    // Switched off: the pause, the dialogue and the result are the host's.
     PauseMenuComponent = CreateDefaultSubobject<UPauseMenuComponent>(TEXT("PauseMenuComponent"));
+
+    Host = CreateDefaultSubobject<UMenuHostComponent>(TEXT("Host"));
+}
+
+bool AExplorationPlayerController::InputKey(const FInputKeyEventArgs& Params)
+{
+    Host->NoteDevice(Params);
+
+    return Host->HandleKey(Params) || Super::InputKey(Params);
 }
 
 void AExplorationPlayerController::SetupInputComponent()
@@ -144,7 +153,7 @@ void AExplorationPlayerController::SetupInputComponent()
         EIC->BindAction(UIRightInput, ETriggerEvent::Triggered, this, &AExplorationPlayerController::HandleUIRight);
 
     if (PauseInput)
-        PauseMenuComponent->BindPauseInput(EIC, PauseInput);
+        EIC->BindAction(PauseInput, ETriggerEvent::Started, this, &AExplorationPlayerController::HandlePause);
 
     if (InventoryInput)
         EIC->BindAction(InventoryInput, ETriggerEvent::Triggered, this, &AExplorationPlayerController::HandleInventory);
@@ -312,8 +321,27 @@ void AExplorationPlayerController::EnterDialogueInputMode()  { ApplyDialogueInpu
 void AExplorationPlayerController::ExitDialogueInputMode()   { ApplyExplorationInputMode(); }
 
 // ---------------------------------------------------------------------------
-// Pause callbacks — fired by PauseMenuComponent delegates
+// Pause
 // ---------------------------------------------------------------------------
+
+void AExplorationPlayerController::HandlePause()
+{
+    // Over a dialogue or a result the host has the keys, and this never comes.
+    if (Host->GetMenu() && !Host->IsOpen())
+    {
+        HandlePauseOpened();
+
+        Host->GetMenu()->Open(ECycleScreen::Pause);
+    }
+}
+
+void AExplorationPlayerController::HandleHostScreen(ECycleScreen Screen)
+{
+    if (Screen == ECycleScreen::None && CurrentInputMode == EExplorationInputMode::PauseMenu)
+    {
+        HandlePauseClosed();
+    }
+}
 
 void AExplorationPlayerController::HandlePauseOpened()
 {
@@ -692,9 +720,6 @@ void AExplorationPlayerController::HandleUIConfirm()
 {
     switch (CurrentInputMode)
     {
-    case EExplorationInputMode::Dialogue:
-        if (DialogueWidget) { DialogueWidget->ConfirmCurrentChoice(); }
-        break;
     case EExplorationInputMode::QuestLog:
         if (QuestLogWidget) { QuestLogWidget->ConfirmSelection(); }
         break;
@@ -707,12 +732,6 @@ void AExplorationPlayerController::HandleUIConfirm()
     case EExplorationInputMode::Container:
         if (ContainerTransferWidget) { ContainerTransferWidget->ConfirmSelection(); }
         break;
-    case EExplorationInputMode::PauseMenu:
-        PauseMenuComponent->ConfirmSelection();
-        break;
-    case EExplorationInputMode::Result:
-        if (ExcursionResultWidget) { ExcursionResultWidget->Confirm(); }
-        break;
     default:
         break;
     }
@@ -722,10 +741,6 @@ void AExplorationPlayerController::HandleUICancel()
 {
     switch (CurrentInputMode)
     {
-    case EExplorationInputMode::Dialogue:
-        if (DialogueWidget) { DialogueWidget->CancelDialogue(); }
-        break;
-
     case EExplorationInputMode::QuestLog:
         if (QuestLogWidget)
         {
@@ -775,10 +790,6 @@ void AExplorationPlayerController::HandleUICancel()
         }
         break;
 
-    case EExplorationInputMode::PauseMenu:
-        PauseMenuComponent->CancelSelection();
-        break;
-
     default:
         break;
     }
@@ -788,9 +799,6 @@ void AExplorationPlayerController::HandleUIUp()
 {
     switch (CurrentInputMode)
     {
-    case EExplorationInputMode::Dialogue:
-        if (DialogueWidget) { DialogueWidget->SelectPreviousChoice(); }
-        break;
     case EExplorationInputMode::QuestLog:
         if (QuestLogWidget) { QuestLogWidget->NavigateUp(); }
         break;
@@ -803,9 +811,6 @@ void AExplorationPlayerController::HandleUIUp()
     case EExplorationInputMode::Container:
         if (ContainerTransferWidget) { ContainerTransferWidget->NavigateUp(); }
         break;
-    case EExplorationInputMode::PauseMenu:
-        PauseMenuComponent->NavigateUp();
-        break;
     default:
         break;
     }
@@ -815,9 +820,6 @@ void AExplorationPlayerController::HandleUIDown()
 {
     switch (CurrentInputMode)
     {
-    case EExplorationInputMode::Dialogue:
-        if (DialogueWidget) { DialogueWidget->SelectNextChoice(); }
-        break;
     case EExplorationInputMode::QuestLog:
         if (QuestLogWidget) { QuestLogWidget->NavigateDown(); }
         break;
@@ -829,9 +831,6 @@ void AExplorationPlayerController::HandleUIDown()
         break;
     case EExplorationInputMode::Container:
         if (ContainerTransferWidget) { ContainerTransferWidget->NavigateDown(); }
-        break;
-    case EExplorationInputMode::PauseMenu:
-        PauseMenuComponent->NavigateDown();
         break;
     default:
         break;
@@ -1206,22 +1205,6 @@ void AExplorationPlayerController::OpenContainerInteraction(AContainerActor* Con
         *Container->GetName());
 }
 
-void AExplorationPlayerController::CreateDialogueWidget()
-{
-    if (!IsValid(DialogueWidgetClass) || DialogueWidget) { return; }
-
-    DialogueWidget = CreateWidget<UDialogueWidget>(this, DialogueWidgetClass);
-    if (!DialogueWidget)
-    {
-        UE_LOG(LogTemp, Error, TEXT("[ExplorationPlayerController] CreateDialogueWidget failed."));
-        return;
-    }
-
-    DialogueWidget->AddToViewport(100);
-    DialogueWidget->SetVisibility(ESlateVisibility::Hidden);
-    UE_LOG(LogTemp, Log, TEXT("[ExplorationPlayerController] DialogueWidget created."));
-}
-
 void AExplorationPlayerController::CreateQuestLogWidget()
 {
     if (!IsValid(QuestLogWidgetClass) || QuestLogWidget) { return; }
@@ -1314,8 +1297,24 @@ void AExplorationPlayerController::BeginPlay()
     BindQuestSubsystem();
     BindExcursionSubsystem();
 
-    PauseMenuComponent->OnPauseOpened.AddUObject(this, &AExplorationPlayerController::HandlePauseOpened);
-    PauseMenuComponent->OnPauseClosed.AddUObject(this, &AExplorationPlayerController::HandlePauseClosed);
+    if (UCycleMenu* Menu = IsLocalController() ? Host->GetMenu() : nullptr)
+    {
+        Menu->OnScreen.AddUObject(this, &AExplorationPlayerController::HandleHostScreen);
+        Menu->OnResult.BindUObject(this, &AExplorationPlayerController::HandleExcursionResultContinue);
+
+        Menu->Controls =
+        {
+            { INVTEXT("E"), INVTEXT("X"), NSLOCTEXT("Night", "HelpUse", "Use") },
+            { INVTEXT("F"), INVTEXT("RT"), NSLOCTEXT("Excursion", "HelpStrike", "Strike") },
+            { INVTEXT("R"), INVTEXT("LB"), NSLOCTEXT("Excursion", "HelpThrow", "Throw") },
+            { INVTEXT("Tab"), INVTEXT("RB"), NSLOCTEXT("Excursion", "HelpRing", "Choose what to throw") },
+            { INVTEXT("C"), INVTEXT("LT"), NSLOCTEXT("Excursion", "HelpCommand", "Call or stop who follows") },
+            { INVTEXT("I"), INVTEXT("Back"), NSLOCTEXT("Excursion", "HelpInventory", "Backpack") },
+            { INVTEXT("Shift"), INVTEXT("L3"), NSLOCTEXT("Night", "HelpRun", "Run") },
+            { INVTEXT("Ctrl"), INVTEXT("R3"), NSLOCTEXT("Night", "HelpCrouch", "Crouch") },
+            { INVTEXT("Space"), INVTEXT("A"), NSLOCTEXT("Night", "HelpJump", "Jump") },
+        };
+    }
 }
 
 void AExplorationPlayerController::ReceivedPlayer()
@@ -1379,7 +1378,6 @@ void AExplorationPlayerController::OnPossess(APawn* InPawn)
         }
     }
 
-    CreateDialogueWidget();
     CreateQuestLogWidget();
     CreatePartyManagerWidget();
     CreateInventoryWidget();
@@ -1387,7 +1385,6 @@ void AExplorationPlayerController::OnPossess(APawn* InPawn)
     CreateExplorationPromptWidget();
     CreateToolRingWidgets();
     BindThrowWidgets();
-    PauseMenuComponent->CreatePauseWidget();
 
     if (DialogueSubsystem && DialogueSubsystem->IsDialogueActive())
     {
@@ -1502,45 +1499,20 @@ void AExplorationPlayerController::BindExcursionSubsystem()
 
 void AExplorationPlayerController::HandleExcursionEnded(const FExcursionResult& Result)
 {
-    // A campaign always has a way home, with or without a layout set here.
-    const TSubclassOf<UExcursionResultWidget> ResultClass = !ExcursionResultWidgetClass && CycleExcursionLink::IsOut(this)
-        ? TSubclassOf<UExcursionResultWidget>(UCycleResultWidget::StaticClass()) : ExcursionResultWidgetClass;
-
     // In the campaign's words, written before the campaign changes.
     const FExcursionResult Told = CycleExcursionLink::Describe(this, Result);
 
     CycleExcursionLink::Finish(this, Result);
 
-    if (!ExcursionResultWidget && ResultClass)
-    {
-        ExcursionResultWidget = CreateWidget<UExcursionResultWidget>(this, ResultClass);
-
-        if (ExcursionResultWidget)
-        {
-            ExcursionResultWidget->OnContinue.AddUObject(this, &AExplorationPlayerController::HandleExcursionResultContinue);
-        }
-    }
-
-    if (!ExcursionResultWidget)
-    {
-        UE_LOG(LogTemp, Error,
-            TEXT("[ExplorationPlayerController] %s: ExcursionResultWidgetClass not set; the excursion ended with no result screen"),
-            *GetNameSafe(this));
-
-        return;
-    }
-
     CloseActiveOverlay();
-
-    if (!ExcursionResultWidget->IsInViewport())
-    {
-        ExcursionResultWidget->AddToViewport();
-    }
-
-    ExcursionResultWidget->ShowResult(Told);
 
     // A screen like any other overlay: it pauses the world.
     ApplyUIOverlayInputMode(EExplorationInputMode::Result);
+
+    if (UCycleMenu* Menu = Host->GetMenu())
+    {
+        Menu->OpenResult(Told);
+    }
 }
 
 void AExplorationPlayerController::HandleExcursionResultContinue()
@@ -1561,5 +1533,14 @@ void AExplorationPlayerController::HandleExcursionResultContinue()
     }
 }
 
-void AExplorationPlayerController::HandleDialogueStarted() { EnterDialogueInputMode(); }
+void AExplorationPlayerController::HandleDialogueStarted()
+{
+    EnterDialogueInputMode();
+
+    if (UCycleMenu* Menu = Host->GetMenu())
+    {
+        Menu->Open(ECycleScreen::Talk);
+    }
+}
+
 void AExplorationPlayerController::HandleDialogueEnded()   { ExitDialogueInputMode();  }

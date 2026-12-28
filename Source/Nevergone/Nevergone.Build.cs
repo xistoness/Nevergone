@@ -35,6 +35,7 @@ public class Nevergone : ModuleRules
 			"JsonUtilities",
 			// Fonts of the night HUD
 			"SlateCore",
+			"EngineSettings",
 			"MetasoundEngine"
 		});
 		

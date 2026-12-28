@@ -43,14 +43,15 @@ void UCycleBotSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Random.Initialize(Report.Seed);
 
 	// Never the player's campaign.
-	Cycle->SetSlot(FString::Printf(TEXT("Automation_Cycle_%s%d"), *Report.Plan, Report.Seed));
+	Cycle->SetSlots(FString::Printf(TEXT("Automation_Cycle_%s%d"), *Report.Plan, Report.Seed));
+	Cycle->DeleteAll();
 
 	bPosing = CycleScenes::Arrange(*Cycle, Report.Plan);
 }
 
 void UCycleBotSubsystem::Deinitialize()
 {
-	UGameplayStatics::DeleteGameInSlot(FString::Printf(TEXT("Automation_Cycle_%s%d"), *Report.Plan, Report.Seed), 0);
+	UCycleSubsystem::DeleteAll(FString::Printf(TEXT("Automation_Cycle_%s%d"), *Report.Plan, Report.Seed));
 
 	Super::Deinitialize();
 }

@@ -155,8 +155,7 @@ FExcursionResult CycleExcursionLink::Describe(const UObject* Context, const FExc
 	{
 		const FText Name = FText::AsCultureInvariant(Each.Name);
 
-		Told.RescuedSurvivors.Add(Free-- > 0 ? FText::Format(LOCTEXT("RescuedJoins", "{0} joins the group"), Name)
-			: FText::Format(LOCTEXT("RescuedNoRoom", "{0} does not join: the shelter is full"), Name));
+		Told.RescuedSurvivors.Add(Free-- > 0 ? Name : FText::Format(LOCTEXT("RescuedNoRoom", "{0} (no room)"), Name));
 	}
 
 	return Told;

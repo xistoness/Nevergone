@@ -5,6 +5,8 @@
 #include "ActorComponents/ExplorationModeComponent.h"
 #include "Characters/CharacterBase.h"
 #include "Characters/PlayerControllers/CommonControls.h"
+#include "Cycle/CycleMenu.h"
+#include "Interface/MenuHostComponent.h"
 #include "Night/NightAudio.h"
 #include "Night/NightBarrier.h"
 #include "Night/NightBot.h"
@@ -21,7 +23,6 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
-#include "Kismet/KismetSystemLibrary.h"
 
 namespace
 {
@@ -33,8 +34,8 @@ ANightPlayerController::ANightPlayerController()
 {
 	bAutoManageActiveCameraTarget = false;
 
-	// The result screen restarts from a paused world.
-	bShouldPerformFullTickWhenPaused = true;
+	Host = CreateDefaultSubobject<UMenuHostComponent>(TEXT("Host"));
+	Host->bPausesWorld = true;
 }
 
 ANightGameMode* ANightPlayerController::GetMode() const
@@ -49,7 +50,7 @@ UExplorationModeComponent* ANightPlayerController::GetExploration() const
 
 bool ANightPlayerController::CanPlay() const
 {
-	return Controlled && Controlled->CanAct() && GetMode() && !GetMode()->IsOver() && !IsPaused();
+	return Controlled && Controlled->CanAct() && GetMode() && !GetMode()->IsOver() && !IsPaused() && !Host->IsOpen();
 }
 
 // ---------------------------------------------------------------------------
@@ -165,6 +166,27 @@ void ANightPlayerController::BeginPlay()
 		return;
 	}
 
+	if (UCycleMenu* Menu = Host->GetMenu())
+	{
+		const auto Tell = [Menu](const TCHAR* Keyboard, const TCHAR* Gamepad, const FText& Does)
+		{
+			Menu->Controls.Add({ FText::AsCultureInvariant(Keyboard), FText::AsCultureInvariant(Gamepad), Does });
+		};
+
+		Tell(TEXT("Mouse"), TEXT("RT  LT"), NSLOCTEXT("Night", "HelpShoot", "Shoot, aim"));
+		Tell(TEXT("R"), TEXT("B"), NSLOCTEXT("Night", "HelpReload", "Reload"));
+		Tell(TEXT("Q"), TEXT("Y"), NSLOCTEXT("Night", "HelpSwap", "Change weapon"));
+		Tell(TEXT("Tab  1-6"), TEXT("RB  D-pad"), NSLOCTEXT("Night", "HelpSwitch", "Change survivor"));
+		Tell(TEXT("E"), TEXT("X"), NSLOCTEXT("Night", "HelpUse", "Use"));
+		Tell(TEXT("Hold E"), TEXT("Hold X"), NSLOCTEXT("Night", "HelpRepair", "Repair"));
+		Tell(TEXT("Hold C"), TEXT("Hold LB"), NSLOCTEXT("Night", "HelpOrder", "Order"));
+		Tell(TEXT("Shift"), TEXT("L3"), NSLOCTEXT("Night", "HelpRun", "Run"));
+		Tell(TEXT("Ctrl"), TEXT("R3"), NSLOCTEXT("Night", "HelpCrouch", "Crouch"));
+		Tell(TEXT("Space"), TEXT("A"), NSLOCTEXT("Night", "HelpJump", "Jump"));
+
+		Menu->OnNight.BindWeakLambda(this, [this]() { GetMode()->RestartNight(); });
+	}
+
 	Mode->OnHelpless.AddUObject(this, &ANightPlayerController::HandleHelpless);
 	Mode->OnOrderEnded.AddUObject(this, &ANightPlayerController::HandleOrderEnded);
 
@@ -180,39 +202,11 @@ void ANightPlayerController::BeginPlay()
 // Input
 // ---------------------------------------------------------------------------
 
-void ANightPlayerController::NoteDevice(const FInputKeyEventArgs& Params)
-{
-	if (Params.Event == IE_Pressed || FMath::Abs(Params.AmountDepressed) > 0.4f)
-	{
-		bGamepad = Params.Key.IsGamepadKey();
-	}
-
-}
-
 bool ANightPlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
-	NoteDevice(Params);
+	Host->NoteDevice(Params);
 
-	// The pause and the result read their keys here: as actions they would take
-	// the jump's.
-	if (Params.Event == IE_Pressed && (IsPaused() || (GetMode() && GetMode()->IsOver())))
-	{
-		if (Params.Key == EKeys::Enter || Params.Key == EKeys::Gamepad_FaceButton_Bottom)
-		{
-			Input_Confirm();
-
-			return true;
-		}
-
-		if (Params.Key == EKeys::Delete || Params.Key == EKeys::Gamepad_Special_Left)
-		{
-			UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);
-
-			return true;
-		}
-	}
-
-	return Super::InputKey(Params);
+	return Host->HandleKey(Params) || Super::InputKey(Params);
 }
 
 void ANightPlayerController::OnMove(const FInputActionValue& Value)
@@ -442,22 +436,39 @@ void ANightPlayerController::HandleOrderEnded(UNightSurvivorComponent* Person, c
 
 void ANightPlayerController::Input_Pause()
 {
-	if (GetMode() && !GetMode()->IsOver())
+	if (GetMode() && !GetMode()->IsOver() && !Host->IsOpen())
 	{
-		SetPause(!IsPaused());
+		Input_Sprint(false);
+
+		Host->GetMenu()->Open(ECycleScreen::Pause);
 	}
 }
 
-void ANightPlayerController::Input_Confirm()
+void ANightPlayerController::OpenResult()
 {
-	if (GetMode() && GetMode()->IsOver() && GetMode()->GetCommandLine().ReportPath.IsEmpty())
+	const ANightGameMode* Mode = GetMode();
+	const FNightReport& Report = Mode->GetReport();
+
+	bToldResult = true;
+
+	TArray<FCycleTally> People;
+
+	for (const UNightSurvivorComponent* Each : Mode->GetSurvivors())
 	{
-		GetMode()->RestartNight();
+		People.Add({ Each->GetProfileSpec().Name, FText::GetEmpty(), Each->IsAlive() && Each->IsBitten(), !Each->IsAlive() });
 	}
-	else if (IsPaused())
+
+	const TArray<FCycleFigure> Figures =
 	{
-		SetPause(false);
-	}
+		{ NSLOCTEXT("Night", "ResultKills", "Zombies"), FText::AsNumber(Report.Kills()) },
+		{ NSLOCTEXT("Night", "ResultGrabs", "Grabs"), FText::AsNumber(Report.Grabs) },
+		{ NSLOCTEXT("Night", "ResultRescues", "Rescues"), FText::AsNumber(Report.Rescues) },
+		{ NSLOCTEXT("Night", "ResultPerimeter", "Barricades lost"), FText::AsNumber(Report.PerimeterLost + Report.PostBarriersLost) },
+		{ NSLOCTEXT("Night", "ResultShells", "Shells left"), FText::AsNumber(Report.ShellsLeft) },
+		{ NSLOCTEXT("Night", "ResultMaterial", "Material left"), FText::AsNumber(Report.MaterialLeft) },
+	};
+
+	Host->GetMenu()->OpenNight(Report.Outcome == ENightOutcome::Victory, Mode->IsCampaign(), People, Figures);
 }
 
 // ---------------------------------------------------------------------------
@@ -581,6 +592,12 @@ void ANightPlayerController::PlayerTick(float DeltaTime)
 	Super::PlayerTick(DeltaTime);
 
 	ANightGameMode* Mode = GetMode();
+
+	// Measured nights quit by themselves.
+	if (Mode && Mode->IsOver() && !bToldResult && Mode->GetCommandLine().ReportPath.IsEmpty())
+	{
+		OpenResult();
+	}
 
 	if (!Mode || !Controlled || IsPaused())
 	{

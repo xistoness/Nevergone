@@ -7,6 +7,7 @@
 #include "MenuController.generated.h"
 
 class USoundBase;
+class UMenuHostComponent;
 
 /**
  * Generic controller for all menu screens (main menu, pause, game over, etc.).
@@ -25,7 +26,18 @@ class NEVERGONE_API AMenuController : public ANevergonePlayerController
 {
 	GENERATED_BODY()
 
+public:
+
+	AMenuController();
+
+	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
+
+	UMenuHostComponent* GetHost() const { return Host; }
+
 protected:
+
+	// The screens: the campaigns, the settings.
+	UPROPERTY(VisibleAnywhere, Category = "Menu") TObjectPtr<UMenuHostComponent> Host;
 
 	virtual void BeginPlay() override;
 

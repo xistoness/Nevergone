@@ -24,6 +24,8 @@ class AContainerActor;
 class IExplorationInputReceiver;
 class UExplorationModeComponent;
 class UExcursionResultWidget;
+class UMenuHostComponent;
+enum class ECycleScreen : uint8;
 class UExcursionThrowComponent;
 class UToolRingWidget;
 class UThrowableHudWidget;
@@ -67,6 +69,10 @@ public:
     AExplorationPlayerController();
 
     virtual void SetupInputComponent() override;
+
+    virtual bool InputKey(const FInputKeyEventArgs& Params) override;
+
+    UMenuHostComponent* GetHost() const { return Host; }
 
     virtual void OnPossess(APawn* InPawn) override;
 
@@ -257,11 +263,13 @@ protected:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Pause")
     UPauseMenuComponent* PauseMenuComponent;
 
+    // The pause, the dialogue and the result of the excursion.
+    UPROPERTY(VisibleAnywhere, Category = "UI")
+    TObjectPtr<UMenuHostComponent> Host;
+
+    // Switched off: the Blueprint still sets it.
     UPROPERTY(EditDefaultsOnly, Category = "UI")
     TSubclassOf<UDialogueWidget> DialogueWidgetClass;
-
-    UPROPERTY()
-    UDialogueWidget* DialogueWidget = nullptr;
 
     UPROPERTY(EditDefaultsOnly, Category = "UI")
     TSubclassOf<UQuestLogWidget> QuestLogWidgetClass;
@@ -293,11 +301,9 @@ protected:
     UPROPERTY()
     UExplorationPromptWidget* ExplorationPromptWidget = nullptr;
 
+    // Switched off: the Blueprint still sets it.
     UPROPERTY(EditDefaultsOnly, Category = "UI")
     TSubclassOf<UExcursionResultWidget> ExcursionResultWidgetClass;
-
-    UPROPERTY()
-    TObjectPtr<UExcursionResultWidget> ExcursionResultWidget = nullptr;
 
     // The tool ring over the world, in real time: it never pauses it.
     UPROPERTY(EditDefaultsOnly, Category = "UI")
@@ -345,6 +351,8 @@ private:
     void HandleUIDown();
     void HandleUILeft();
     void HandleUIRight();
+    void HandlePause();
+    void HandleHostScreen(ECycleScreen Screen);
     void HandlePauseOpened();
     void HandlePauseClosed();
 
@@ -368,7 +376,6 @@ private:
     // Does NOT close Dialogue or PauseMenu.
     void CloseActiveOverlay();
 
-    void CreateDialogueWidget();
     void CreateQuestLogWidget();
     void CreatePartyManagerWidget();
     void CreateInventoryWidget();

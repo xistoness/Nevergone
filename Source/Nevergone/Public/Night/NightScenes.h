@@ -27,7 +27,7 @@ struct FNightFrame
 	float Fov = 80.0f;
 
 	// With the widgets on screen too.
-	bool bWidgets = false;
+	bool bWidgets = true;
 };
 
 // ---------------------------------------------------------------------------

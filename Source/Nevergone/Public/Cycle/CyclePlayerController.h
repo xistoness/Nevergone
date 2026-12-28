@@ -8,7 +8,6 @@
 
 class UCycleMenu;
 class ACycleShelterGameMode;
-enum class ECycleScreen : uint8;
 
 // What the interact button does here.
 UENUM()
@@ -41,7 +40,7 @@ struct FCycleUse
 // ACyclePlayerController
 //
 // Walks the shelter by day with the night's own controls, minus the shooting,
-// and works the screens with the keyboard, the gamepad or the mouse.
+// and opens its screens.
 // ---------------------------------------------------------------------------
 UCLASS()
 class NEVERGONE_API ACyclePlayerController : public ANightPlayerController
@@ -50,9 +49,10 @@ class NEVERGONE_API ACyclePlayerController : public ANightPlayerController
 
 public:
 
+	ACyclePlayerController();
+
 	virtual void BeginPlay() override;
 	virtual void PlayerTick(float DeltaTime) override;
-	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 
 	virtual void Input_Trigger(bool bHeld) override {}
 	virtual void Input_Aim(bool bHeld) override {}
@@ -60,27 +60,14 @@ public:
 	virtual void Input_Swap() override {}
 	virtual void Input_Order(bool bHeld) override {}
 	virtual void Input_Interact(bool bHeld) override;
-	virtual void Input_Pause() override;
-	virtual void Input_Confirm() override {}
 
-	UCycleMenu* GetMenu() const { return Menu; }
+	UCycleMenu* GetMenu() const;
 
 	const FCycleUse& GetUse() const { return Use; }
-
-protected:
-
-	virtual bool CanPlay() const override;
 
 private:
 
 	ACycleShelterGameMode* GetShelterMode() const;
 
-	void HandleScreen(ECycleScreen Screen);
-
-	UPROPERTY(Transient) TObjectPtr<UCycleMenu> Menu;
-
 	FCycleUse Use;
-
-	// Where the mouse was, to follow it only when it moves.
-	FVector2D LastMouse = FVector2D::ZeroVector;
 };

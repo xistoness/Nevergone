@@ -11,6 +11,7 @@ class ANightGameMode;
 class UExplorationModeComponent;
 class UInputAction;
 class UInputMappingContext;
+class UMenuHostComponent;
 class UNightSurvivorComponent;
 struct FInputActionValue;
 
@@ -71,9 +72,7 @@ public:
 	// Held it shows what the order would be; released it gives it.
 	virtual void Input_Order(bool bHeld);
 
-	virtual void Input_Pause();
-
-	virtual void Input_Confirm();
+	void Input_Pause();
 
 	// --- Control ---
 
@@ -101,7 +100,7 @@ public:
 
 	float GetSinceSwitch() const { return SinceSwitch; }
 
-	bool IsUsingGamepad() const { return bGamepad; }
+	UMenuHostComponent* GetHost() const { return Host; }
 
 	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 
@@ -109,10 +108,12 @@ protected:
 
 	virtual bool CanPlay() const;
 
-	// The prompts name the keys of the device last touched.
-	void NoteDevice(const FInputKeyEventArgs& Params);
+	// The screens: pause, the end of the night and, by day, the shelter's.
+	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UMenuHostComponent> Host;
 
 private:
+
+	void OpenResult();
 
 	void BuildActions();
 
@@ -167,5 +168,5 @@ private:
 
 	bool bOrdering = false;
 
-	bool bGamepad = false;
+	bool bToldResult = false;
 };

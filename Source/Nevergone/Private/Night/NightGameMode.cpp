@@ -126,11 +126,6 @@ FNightSetup ANightGameMode::MakeSetup() const
 	return Made;
 }
 
-FText ANightGameMode::GetConfirmText() const
-{
-	return NSLOCTEXT("Night", "PlayAgain", "to play the night again");
-}
-
 void ANightGameMode::StartPlay()
 {
 	GatherLevel();

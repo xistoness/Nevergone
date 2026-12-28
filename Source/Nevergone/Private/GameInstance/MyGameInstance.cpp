@@ -2,6 +2,11 @@
 
 
 #include "GameInstance/MyGameInstance.h"
+
+#include "GameMapsSettings.h"
+#include "Interface/MenuGameMode.h"
+#include "Misc/PackageName.h"
+#include "Misc/Paths.h"
 #include "GameInstance/MySaveGame.h"
 #include "GameMode/TowerFloorGameMode.h"
 #include "Data/SaveSlotInfo.h"
@@ -24,6 +29,14 @@
 #include "World/QuestSubsystem.h"
 #include "World/WorldManagerSubsystem.h"
 
+
+TSubclassOf<AGameModeBase> UMyGameInstance::OverrideGameModeClass(TSubclassOf<AGameModeBase> GameModeClass, const FString& MapName,
+	const FString& Options, const FString& Portal) const
+{
+	const FString MenuMap = FPaths::GetBaseFilename(FPackageName::ObjectPathToPackageName(UGameMapsSettings::GetGameDefaultMap()));
+
+	return MapName == MenuMap ? TSubclassOf<AGameModeBase>(AMenuGameMode::StaticClass()) : GameModeClass;
+}
 
 void UMyGameInstance::Init()
 {

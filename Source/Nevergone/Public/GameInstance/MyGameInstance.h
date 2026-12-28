@@ -287,6 +287,10 @@ public:
 
 protected:
 	
+	// The level the game opens on gets AMenuGameMode.
+	virtual TSubclassOf<AGameModeBase> OverrideGameModeClass(TSubclassOf<AGameModeBase> GameModeClass, const FString& MapName,
+		const FString& Options, const FString& Portal) const override;
+
 	virtual void Init() override;
 	virtual void Shutdown() override;
 	

@@ -5,7 +5,6 @@
 #include "Cycle/CycleConfig.h"
 #include "Cycle/CycleMenu.h"
 #include "Cycle/CyclePlayerController.h"
-#include "Cycle/CycleResultWidget.h"
 #include "Cycle/CycleShelterGameMode.h"
 #include "Cycle/CycleSubsystem.h"
 #include "Night/NightDefences.h"
@@ -81,12 +80,12 @@ TArray<FNightFrame> CycleScenes::Build(UWorld& World, const FString& Scene)
 	UCycleMenu* Menu = Player->GetMenu();
 
 	// A screen, over what the player sees.
-	const auto Screen = [&Frames, Menu](const TCHAR* Name, ECycleScreen Which, int32 Survivor = 0)
+	const auto Screen = [&Frames, Menu](const TCHAR* Name, ECycleScreen Which)
 	{
 		FNightFrame& Frame = Frames.AddDefaulted_GetRef();
 		Frame.Name = Name;
-		Frame.Wait = 1.0f;
-		Frame.Before = [Menu, Which, Survivor]() { Menu->Open(Which, Survivor); };
+		Frame.Wait = 2.5f;
+		Frame.Before = [Menu, Which]() { Menu->Close(); Menu->Open(Which); };
 	};
 
 	const auto View = [&Frames, Menu](const TCHAR* Name, const FVector& Eye, const FVector& Look, float Fov = 80.0f)
@@ -107,18 +106,14 @@ TArray<FNightFrame> CycleScenes::Build(UWorld& World, const FString& Scene)
 		Screen(TEXT("1_Summary"), ECycleScreen::Summary);
 		Screen(TEXT("2_Board"), ECycleScreen::Board);
 
-		// The one screen that is not the menu's: the end of an excursion.
 		Screen(TEXT("3_Result"), ECycleScreen::None);
-		Frames.Last().bWidgets = true;
-		Frames.Last().Before = [Menu, Player]()
+		Frames.Last().Before = [Menu]()
 		{
-			Menu->Close();
 
 			FExcursionResult Result;
 			Result.SurvivorName = INVTEXT("Marcus");
 			Result.Condition = EExcursionSurvivorCondition::Infected;
-			Result.SafeguardsUsed = 1;
-			Result.RescuedSurvivors.Add(INVTEXT("Ruth joins the group"));
+			Result.RescuedSurvivors.Add(INVTEXT("Ruth"));
 
 			for (const FName Item : { CycleItems::Food, CycleItems::Material, CycleItems::Shells })
 			{
@@ -127,9 +122,15 @@ TArray<FNightFrame> CycleScenes::Build(UWorld& World, const FString& Scene)
 				Each.Quantity = 4;
 			}
 
-			UCycleResultWidget* Widget = CreateWidget<UCycleResultWidget>(Player);
-			Widget->AddToViewport();
-			Widget->ShowResult(Result);
+			Menu->OpenResult(Result);
+		};
+
+		Screen(TEXT("4_Over"), ECycleScreen::Over);
+		Screen(TEXT("5_NightOver"), ECycleScreen::None);
+		Frames.Last().Before = [Menu]()
+		{
+			Menu->OpenNight(true, false, { { INVTEXT("Marcus") }, { INVTEXT("Elena"), FText::GetEmpty(), true }, { INVTEXT("Theo"), FText::GetEmpty(), false, true } },
+				{ { INVTEXT("Zombies"), INVTEXT("61") }, { INVTEXT("Shells left"), INVTEXT("12") } });
 		};
 
 		return Frames;
@@ -138,7 +139,8 @@ TArray<FNightFrame> CycleScenes::Build(UWorld& World, const FString& Scene)
 	if (Scene == TEXT("Dusk"))
 	{
 		Screen(TEXT("1_Summary"), ECycleScreen::Summary);
-		Screen(TEXT("2_Person"), ECycleScreen::Person, Group[0].Id);
+		Screen(TEXT("2_Talk"), ECycleScreen::None);
+		Frames.Last().Before = [Menu, Who = Group[0].Id]() { Menu->Talk(Who); };
 		Screen(TEXT("3_Walk"), ECycleScreen::None);
 		View(TEXT("4_Interior"), FVector(620, 900, 260), FVector(-300, -400, 60), 90.0f);
 
@@ -177,9 +179,10 @@ TArray<FNightFrame> CycleScenes::Build(UWorld& World, const FString& Scene)
 	Screen(TEXT("9_Walk"), ECycleScreen::None);
 	Screen(TEXT("A_Board"), ECycleScreen::Board);
 	Screen(TEXT("B_Backpack"), ECycleScreen::Backpack);
-	Screen(TEXT("C_Person"), ECycleScreen::Person, Group[2].Id);
+	Screen(TEXT("C_Pause"), ECycleScreen::Pause);
 	Screen(TEXT("D_Title"), ECycleScreen::Title);
-	Screen(TEXT("E_Pause"), ECycleScreen::Pause);
+	Screen(TEXT("E_Campaigns"), ECycleScreen::Campaigns);
+	Screen(TEXT("F_Settings"), ECycleScreen::Settings);
 
 	return Frames;
 }

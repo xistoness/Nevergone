@@ -31,6 +31,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Cycle")
 	TSoftObjectPtr<UCycleConfig> Config;
 
+	// Played on the main menu.
+	UPROPERTY(Config, EditAnywhere, Category = "Cycle")
+	TSoftObjectPtr<USoundBase> MenuMusic = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Audio/Music/Nevergone_MainMenuMusic.Nevergone_MainMenuMusic")));
+
 	// --- Excursion: the strike ---
 
 	UPROPERTY(Config, EditAnywhere, Category = "Strike")

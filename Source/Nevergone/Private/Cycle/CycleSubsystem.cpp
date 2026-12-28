@@ -4,14 +4,15 @@
 
 #include "Cycle/CycleConfig.h"
 #include "Cycle/CycleExcursionLink.h"
-#include "Cycle/CycleSaveGame.h"
 #include "GameInstance/MyGameInstance.h"
 #include "Nevergone.h"
 #include "World/InventorySubsystem.h"
 
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "GameMapsSettings.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/PackageName.h"
 
 UCycleSubsystem* UCycleSubsystem::Get(const UObject* Context)
 {
@@ -31,50 +32,199 @@ const FCycleNumbers& UCycleSubsystem::GetNumbers() const
 // Campaign
 // ---------------------------------------------------------------------------
 
-bool UCycleSubsystem::HasSavedCampaign() const
+FString UCycleSubsystem::NameSlot(const FString& Name, int32 Slot)
 {
-	return UGameplayStatics::DoesSaveGameExist(SlotName, 0);
+	return Slot <= 0 ? Name : FString::Printf(TEXT("%s_%d"), *Name, Slot + 1);
 }
 
-void UCycleSubsystem::StartNew()
+void UCycleSubsystem::SetSlots(const FString& Name)
 {
+	SlotName = Name;
+	Slots.Reset();
+	CurrentSlot = INDEX_NONE;
+}
+
+const TArray<FCycleSlot>& UCycleSubsystem::GetSlots()
+{
+	if (!Slots.IsEmpty())
+	{
+		return Slots;
+	}
+
+	const FString IndexName = SlotName + TEXT("_Index");
+
+	const UCycleIndexSaveGame* Index = UGameplayStatics::DoesSaveGameExist(IndexName, 0)
+		? Cast<UCycleIndexSaveGame>(UGameplayStatics::LoadGameFromSlot(IndexName, 0)) : nullptr;
+
+	if (Index)
+	{
+		Slots = Index->Slots;
+	}
+
+	Slots.SetNum(SlotCount);
+
+	bool bWrong = false;
+
+	for (int32 Slot = 0; Slot < SlotCount; ++Slot)
+	{
+		const bool bThere = UGameplayStatics::DoesSaveGameExist(GetSlotName(Slot), 0);
+
+		if (bThere != Slots[Slot].IsFree())
+		{
+			continue;
+		}
+
+		bWrong = true;
+		Slots[Slot] = FCycleSlot();
+
+		if (bThere)
+		{
+			// Known by its file alone, readable or not: it is never written over.
+			const UCycleSaveGame* Saved = Cast<UCycleSaveGame>(UGameplayStatics::LoadGameFromSlot(GetSlotName(Slot), 0));
+
+			Slots[Slot].Day = Saved ? FMath::Max(1, Saved->State.Day) : 1;
+
+			for (const FCycleSurvivor& Each : Saved ? Saved->State.Group : TArray<FCycleSurvivor>())
+			{
+				Slots[Slot].Names.Add(Each.Name);
+			}
+		}
+	}
+
+	if (bWrong)
+	{
+		SaveIndex();
+	}
+
+	return Slots;
+}
+
+void UCycleSubsystem::SaveIndex()
+{
+	UCycleIndexSaveGame* Index = NewObject<UCycleIndexSaveGame>();
+	Index->Slots = Slots;
+
+	if (!UGameplayStatics::SaveGameToSlot(Index, SlotName + TEXT("_Index"), 0))
+	{
+		UE_LOG(LogNevergone, Error, TEXT("[CycleSubsystem] Could not save the list of campaigns of %s"), *SlotName);
+	}
+}
+
+int32 UCycleSubsystem::GetLatest()
+{
+	int32 Latest = INDEX_NONE;
+
+	for (int32 Slot = 0; Slot < GetSlots().Num(); ++Slot)
+	{
+		if (!Slots[Slot].IsFree() && (Latest == INDEX_NONE || Slots[Slot].SavedAt > Slots[Latest].SavedAt))
+		{
+			Latest = Slot;
+		}
+	}
+
+	return Latest;
+}
+
+bool UCycleSubsystem::IsFull()
+{
+	return !GetSlots().ContainsByPredicate([](const FCycleSlot& Each) { return Each.IsFree(); });
+}
+
+bool UCycleSubsystem::StartNew()
+{
+	const int32 Free = GetSlots().IndexOfByPredicate([](const FCycleSlot& Each) { return Each.IsFree(); });
+
+	if (Free == INDEX_NONE)
+	{
+		return false;
+	}
+
+	CurrentSlot = Free;
 	State = CycleRules::NewCampaign(GetNumbers(), FMath::Rand());
 	bActive = true;
 
-	UE_LOG(LogNevergone, Log, TEXT("[CycleSubsystem] New campaign: %d survivors"), State.Group.Num());
+	UE_LOG(LogNevergone, Log, TEXT("[CycleSubsystem] New campaign in %s: %d survivors"), *GetSlotName(CurrentSlot), State.Group.Num());
 
 	Save();
 	OnChanged.Broadcast();
+
+	return true;
 }
 
-bool UCycleSubsystem::Continue()
+bool UCycleSubsystem::Continue(int32 Slot)
 {
-	const UCycleSaveGame* Saved = HasSavedCampaign()
-		? Cast<UCycleSaveGame>(UGameplayStatics::LoadGameFromSlot(SlotName, 0)) : nullptr;
+	const int32 From = Slot == INDEX_NONE ? GetLatest() : Slot;
+
+	const UCycleSaveGame* Saved = GetSlots().IsValidIndex(From) && !Slots[From].IsFree()
+		? Cast<UCycleSaveGame>(UGameplayStatics::LoadGameFromSlot(GetSlotName(From), 0)) : nullptr;
 
 	if (!Saved || Saved->Version != UCycleSaveGame::CurrentVersion || Saved->State.Group.IsEmpty())
 	{
-		UE_LOG(LogNevergone, Warning, TEXT("[CycleSubsystem] No campaign to continue in %s"), *SlotName);
+		UE_LOG(LogNevergone, Warning, TEXT("[CycleSubsystem] No campaign to continue in %s"), *GetSlotName(From));
 
 		return false;
 	}
 
+	CurrentSlot = From;
 	State = Saved->State;
 	bActive = true;
 
-	UE_LOG(LogNevergone, Log, TEXT("[CycleSubsystem] Campaign continues: day %d, %s"), State.Day, *UEnum::GetValueAsString(State.Phase));
+	UE_LOG(LogNevergone, Log, TEXT("[CycleSubsystem] Campaign of %s continues: day %d, %s"), *GetSlotName(From), State.Day, *UEnum::GetValueAsString(State.Phase));
 
 	OnChanged.Broadcast();
 
 	return true;
 }
 
+bool UCycleSubsystem::DeleteCampaign(int32 Slot)
+{
+	if (!GetSlots().IsValidIndex(Slot) || Slots[Slot].IsFree() || (bActive && Slot == CurrentSlot))
+	{
+		return false;
+	}
+
+	UGameplayStatics::DeleteGameInSlot(GetSlotName(Slot), 0);
+
+	Slots[Slot] = FCycleSlot();
+	SaveIndex();
+
+	UE_LOG(LogNevergone, Log, TEXT("[CycleSubsystem] Deleted the campaign of %s"), *GetSlotName(Slot));
+
+	return true;
+}
+
+void UCycleSubsystem::DeleteAll()
+{
+	Leave();
+	Slots.Reset();
+
+	DeleteAll(SlotName);
+}
+
+void UCycleSubsystem::DeleteAll(const FString& Name)
+{
+	for (int32 Slot = 0; Slot < SlotCount; ++Slot)
+	{
+		UGameplayStatics::DeleteGameInSlot(NameSlot(Name, Slot), 0);
+	}
+
+	UGameplayStatics::DeleteGameInSlot(Name + TEXT("_Index"), 0);
+}
+
 void UCycleSubsystem::Leave()
 {
 	bActive = false;
 	State = FCycleState();
+	CurrentSlot = INDEX_NONE;
 
 	OnChanged.Broadcast();
+}
+
+void UCycleSubsystem::GoToMenu()
+{
+	Leave();
+
+	UGameplayStatics::OpenLevel(this, FName(*FPackageName::ObjectPathToPackageName(UGameMapsSettings::GetGameDefaultMap())));
 }
 
 void UCycleSubsystem::Travel()
@@ -123,12 +273,19 @@ bool UCycleSubsystem::Report(bool bChanged)
 
 void UCycleSubsystem::Save()
 {
+	GetSlots();
+
+	if (!Slots.IsValidIndex(CurrentSlot))
+	{
+		return;
+	}
+
 	if (State.Phase == ECyclePhase::Over)
 	{
-		if (HasSavedCampaign())
-		{
-			UGameplayStatics::DeleteGameInSlot(SlotName, 0);
-		}
+		UGameplayStatics::DeleteGameInSlot(GetSlotName(CurrentSlot), 0);
+
+		Slots[CurrentSlot] = FCycleSlot();
+		SaveIndex();
 
 		UE_LOG(LogNevergone, Log, TEXT("[CycleSubsystem] Everybody is dead: the campaign ended on day %d"), State.Day);
 
@@ -138,10 +295,28 @@ void UCycleSubsystem::Save()
 	UCycleSaveGame* Saved = NewObject<UCycleSaveGame>();
 	Saved->State = State;
 
-	if (!UGameplayStatics::SaveGameToSlot(Saved, SlotName, 0))
+	if (!UGameplayStatics::SaveGameToSlot(Saved, GetSlotName(CurrentSlot), 0))
 	{
-		UE_LOG(LogNevergone, Error, TEXT("[CycleSubsystem] Could not save the campaign to %s"), *SlotName);
+		UE_LOG(LogNevergone, Error, TEXT("[CycleSubsystem] Could not save the campaign to %s"), *GetSlotName(CurrentSlot));
+
+		return;
 	}
+
+	// After every other, even within one tick of the clock.
+	const int32 Latest = GetLatest();
+	const FDateTime After = Latest == INDEX_NONE ? FDateTime(0) : Slots[Latest].SavedAt + FTimespan(1);
+
+	FCycleSlot& Slot = Slots[CurrentSlot];
+	Slot.Day = State.Day;
+	Slot.SavedAt = FMath::Max(FDateTime::Now(), After);
+	Slot.Names.Reset();
+
+	for (const FCycleSurvivor& Each : State.Group)
+	{
+		Slot.Names.Add(Each.Name);
+	}
+
+	SaveIndex();
 }
 
 // ---------------------------------------------------------------------------

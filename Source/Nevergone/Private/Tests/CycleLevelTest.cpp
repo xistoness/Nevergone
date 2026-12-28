@@ -21,11 +21,12 @@
 #include "Night/NightShelter.h"
 #include "Night/NightSurvivorComponent.h"
 #include "Night/NightZombie.h"
-#include "Widgets/ExcursionResultWidget.h"
 #include "World/ExcursionSubsystem.h"
 #include "World/InventorySubsystem.h"
 
-#include "Blueprint/WidgetBlueprintLibrary.h"
+#include "Characters/PlayerControllers/ExplorationPlayerController.h"
+#include "Characters/PlayerControllers/MenuController.h"
+#include "Interface/MenuHostComponent.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/WorldSettings.h"
@@ -65,7 +66,8 @@ namespace NevergoneCycleLevel
 			{
 			case 0:
 			{
-				Cycle->SetSlot(Slot);
+				Cycle->SetSlots(Slot);
+				Cycle->DeleteAll();
 				Cycle->StartNew();
 
 				const FCycleSurvivor Who = Cycle->GetState().Group[0];
@@ -110,15 +112,10 @@ namespace NevergoneCycleLevel
 				Test->TestTrue(TEXT("The safeguard is home, from the quick slot too"), Cycle->GetState().Group[0].bSafeguard
 					&& Cycle->GetState().Stock.Get(CycleItems::Safeguard) == Cycle->GetNumbers().StartSafeguards - 1);
 
-				TArray<UUserWidget*> Screens;
-				UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World, Screens, UExcursionResultWidget::StaticClass(), false);
+				UCycleMenu* Menu = CastChecked<AExplorationPlayerController>(World->GetFirstPlayerController())->GetHost()->GetMenu();
 
-				if (!Test->TestEqual(TEXT("A result screen"), Screens.Num(), 1))
-				{
-					return Finish(*Cycle);
-				}
-
-				CastChecked<UExcursionResultWidget>(Screens[0])->Confirm();
+				Test->TestTrue(TEXT("The result is on screen"), Menu->GetScreen() == ECycleScreen::Result);
+				Menu->Use();
 				return Next();
 			}
 
@@ -151,12 +148,9 @@ namespace NevergoneCycleLevel
 
 				// The first of the group is the one the player drives: armed from here.
 				const bool bShotgun = Cycle->GetState().Group[0].bShotgun;
+				Menu->Turn(1);
 				Menu->Use();
-				Test->TestTrue(TEXT("Their own screen"), Menu->GetScreen() == ECycleScreen::Person);
-				Cycle->ToggleShotgun(Cycle->GetState().Group[0].Id);
 				Test->TestTrue(TEXT("Their weapon changes"), Cycle->GetState().Group[0].bShotgun != bShotgun);
-				Menu->Back();
-				Test->TestTrue(TEXT("And back to the night's"), Menu->GetScreen() == ECycleScreen::StartNight);
 
 				// The last row, from the first.
 				Menu->Move(-1);
@@ -311,8 +305,7 @@ namespace NevergoneCycleLevel
 
 		bool Finish(UCycleSubsystem& Cycle)
 		{
-			Cycle.Leave();
-			UGameplayStatics::DeleteGameInSlot(Slot, 0);
+			Cycle.DeleteAll();
 			return true;
 		}
 
@@ -352,7 +345,8 @@ namespace NevergoneCycleLevel
 			{
 			case 0:
 			{
-				Cycle->SetSlot(Slot);
+				Cycle->SetSlots(Slot);
+				Cycle->DeleteAll();
 				Cycle->StartNew();
 
 				Ill = Cycle->GetState().Group[1].Id;
@@ -464,13 +458,24 @@ namespace NevergoneCycleLevel
 				Test->TestTrue(TEXT("Gone from the group"), State.Find(Ill) == nullptr && State.Group.Num() == People - 1);
 				Test->TestTrue(TEXT("And told"), State.Lines.ContainsByPredicate([](const FCycleLine& Line) { return Line.Note == ECycleNote::Turned; }));
 
-				CastChecked<ANightPlayerController>(World->GetFirstPlayerController())->Input_Confirm();
+				Result = CastChecked<ANightPlayerController>(World->GetFirstPlayerController())->GetHost()->GetMenu();
 
 				++Step;
 				return false;
 			}
 
 			case 3:
+				if (!Result.IsValid() || Result->GetScreen() != ECycleScreen::NightOver)
+				{
+					return false;
+				}
+
+				Result->Use();
+
+				++Step;
+				return false;
+
+			case 4:
 			{
 				const ACycleShelterGameMode* Shelter = World->GetAuthGameMode<ACycleShelterGameMode>();
 
@@ -495,11 +500,11 @@ namespace NevergoneCycleLevel
 		{
 			World.GetWorldSettings()->SetTimeDilation(1.0f);
 
-			Cycle.Leave();
-			UGameplayStatics::DeleteGameInSlot(Slot, 0);
+			Cycle.DeleteAll();
 			return true;
 		}
 
+		TWeakObjectPtr<UCycleMenu> Result;
 		int32 Ill = 0;
 		int32 People = 0;
 		int32 Step = 0;

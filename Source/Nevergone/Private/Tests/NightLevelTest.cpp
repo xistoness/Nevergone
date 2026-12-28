@@ -2,6 +2,9 @@
 
 #include "Tests/NightTestStage.h"
 
+#include "Cycle/CycleMenu.h"
+#include "Interface/MenuHostComponent.h"
+
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -418,8 +421,11 @@ bool FNightVictoryTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Lulls between the waves"), *Lulls >= Stage->Mode().GetReport().WavesTotal - 1);
 		TestTrue(TEXT("The last ones come one by one"), *MostNearTheEnd <= 4);
 
-		Stage->Player().Input_Confirm();
 	});
+
+	Stage->Until(TEXT("the result is on screen"), 10.0, [Stage]() { return Stage->Player().GetHost()->GetMenu()->GetScreen() == ECycleScreen::NightOver; });
+
+	Stage->Do([Stage]() { Stage->Player().GetHost()->GetMenu()->Use(); });
 
 	Stage->Until(TEXT("another night starts"), 30.0, [Stage]()
 	{
