@@ -407,15 +407,28 @@ void ANightZombie::Think()
 		{
 			TargetPerson = Mode->FindLeaperPrey(*this);
 		}
-		// Whoever it can walk to comes before any barrier.
-		else if (PreyIn > 0.0f && Before && Before->CanAct() && Mode->IsOpen(Zone, Mode->GetShelter()->GetZone(Before->GetFeet())))
-		{
-			TargetPerson = Before;
-		}
 		else
 		{
-			TargetPerson = Mode->FindPrey(*this, Before);
-			PreyIn = Config->PreySeconds;
+			// Whoever it can walk to comes before any barrier.
+			const bool bStill = Before && Before->IsAlive() && Mode->IsOpen(Zone, Mode->GetShelter()->GetZone(Before->GetFeet()));
+
+			if (PreyIn > 0.0f && (bStill || !Before))
+			{
+				TargetPerson = Before;
+			}
+			else
+			{
+				TargetPerson = Mode->FindPrey(*this, Before);
+
+				// Each in its own time: a breach sets them all looking at once.
+				PreyIn = Config->PreySeconds * FMath::FRandRange(0.7f, 1.3f);
+
+				// Held or on the ground, and nobody else to go for: it stays by them.
+				if (!TargetPerson.IsValid() && bStill && !Before->CanAct())
+				{
+					TargetPerson = Before;
+				}
+			}
 		}
 
 		// Once inside, the boards are no use to it.
@@ -932,7 +945,9 @@ bool ANightZombie::TryGrab()
 	UNightSurvivorComponent* Person = TargetPerson.Get();
 
 	if (!Person || FVector::Dist2D(Person->GetFeet(), GetFeet()) > Config->GrabReach
-		|| FMath::Abs(Person->GetFeet().Z - GetFeet().Z) > 120.0f || !Mode->IsExposed(*Person, *this))
+		|| FMath::Abs(Person->GetFeet().Z - GetFeet().Z) > 120.0f || !Mode->IsExposed(*Person, *this)
+		// Never through a wall, thin as they are.
+		|| !Mode->HasLineOfFire(GetFeet() + FVector(0.0f, 0.0f, 90.0f), Person->GetFeet() + FVector(0.0f, 0.0f, 90.0f)))
 	{
 		return false;
 	}

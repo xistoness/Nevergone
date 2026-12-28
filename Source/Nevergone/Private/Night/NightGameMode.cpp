@@ -765,6 +765,16 @@ bool ANightGameMode::IsExposed(const UNightSurvivorComponent& Person, const ANig
 	const FVector From = To.GetFeet();
 	const FVector Feet = Person.GetFeet();
 
+	// A Leaper goes over the boards, not round by the breach: from out there it
+	// has only who is at a fallen post, or anybody once no post stands.
+	if (To.GetType() == ENightZombieType::Leaper)
+	{
+		const ANightPost* At = FindPostAt(Feet);
+
+		return Shelter->GetZone(Feet) != ENightZone::Interior || Shelter->GetZone(From) == ENightZone::Interior
+			|| (At ? !At->IsStanding() : !PostBarriers.ContainsByPredicate([](const ANightBarrier* Barrier) { return Barrier->IsStanding(); }));
+	}
+
 	const auto Stops = [&](const ANightBarrier* Barrier) { return Barrier->IsStanding() && Barrier->IsBetween(From, Feet); };
 
 	return IsOpen(Shelter->GetZone(From), Shelter->GetZone(Feet)) && !PostBarriers.ContainsByPredicate(Stops) && !Perimeter.ContainsByPredicate(Stops);

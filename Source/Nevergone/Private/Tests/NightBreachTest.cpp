@@ -130,6 +130,29 @@ bool FNightBreachBoardsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightBreachLeaperTest, "Nevergone.Night.Breach.LeaperIsAsItWas", NightBreachFlags)
+
+bool FNightBreachLeaperTest::RunTest(const FString& Parameters)
+{
+	TSharedRef<FNightStage> Stage = FNightStage::Open(*this);
+
+	Stage->Do([this, Stage]()
+	{
+		Quiet(*Stage);
+
+		Stage->Post(4).Barrier->TakeHit(Everything, nullptr);
+		Stage->Zombie = Stage->Mode().SpawnZombie(ENightZombieType::Leaper, Stage->Before(Stage->Post(4), 5.0f));
+
+		TestFalse(TEXT("With one post down, who is at another is not for it"), Stage->Mode().IsExposed(Stage->Person(1), *Stage->Zombie));
+
+		Stage->Person(1).GetBody()->SetActorLocation(Stage->Post(4).GetStandPoint() + FVector(0.0f, 0.0f, 92.0f));
+
+		TestTrue(TEXT("Who is at the fallen one is"), Stage->Mode().IsExposed(Stage->Person(1), *Stage->Zombie));
+	});
+
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightBreachAlliesTest, "Nevergone.Night.Breach.AlliesTurnToIt", NightBreachFlags)
 
 bool FNightBreachAlliesTest::RunTest(const FString& Parameters)

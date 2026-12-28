@@ -79,7 +79,7 @@ enum class ENightBarrierKind : uint8
 	Post,
 };
 
-// Where a point is, for the rule of who is exposed.
+// What a charge going off does to a person.
 UENUM(BlueprintType)
 enum class ENightBlast : uint8
 {
@@ -90,6 +90,7 @@ enum class ENightBlast : uint8
 	Killed,
 };
 
+// Where a point is, for the rule of who is exposed.
 UENUM(BlueprintType)
 enum class ENightZone : uint8
 {

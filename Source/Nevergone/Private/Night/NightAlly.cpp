@@ -774,6 +774,13 @@ bool UNightAllyComponent::UpdateOrder(float DeltaTime)
 				return false;
 			}
 
+			// The hammer waits while there are zombies in here, unless it is to
+			// close the way they come in by.
+			if (Barrier->IsStanding() && GetMode()->IsInvaded())
+			{
+				return false;
+			}
+
 			if (Barrier->DistanceTo(Person->GetFeet()) < Person->GetConfig()->RepairReach - 40.0f || WalkTo(Barrier->GetInnerPoint(), 60.0f))
 			{
 				SetSprint(false);

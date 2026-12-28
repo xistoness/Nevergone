@@ -50,7 +50,7 @@ public:
 	// Zombies that fit at one barrier; the others look for the next nearest.
 	UPROPERTY(EditAnywhere, Category = "Horde") int32 AttackersPerBarrier = 5;
 
-	// How far a zombie notices somebody it could grab.
+	// How far a Leaper notices somebody it could grab.
 	UPROPERTY(EditAnywhere, Category = "Horde", meta = (Units = "cm")) float LeaperChaseRange = 900.0f;
 
 	// How often a zombie on its way to somebody looks whether another is nearer.
