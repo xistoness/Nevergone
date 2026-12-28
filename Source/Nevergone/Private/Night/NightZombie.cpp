@@ -694,7 +694,7 @@ void ANightZombie::Move(float DeltaSeconds)
 			const bool bFacing = bPerimeter || ((Local | Barrier->GetActorForwardVector()) > 0.0
 				&& FMath::Abs(Local | Barrier->GetActorRightVector()) < Barrier->Width * 0.5f - 30.0f);
 
-			if (bFacing && Distance < (bPerimeter ? 260.0f : Config->PostLeapDistance))
+			if (bFacing && Distance < (bPerimeter ? 260.0f : Config->PostLeapDistance) && Mode->CanWarn(*this, *Barrier))
 			{
 				SetState(ENightZombieState::Crouching);
 

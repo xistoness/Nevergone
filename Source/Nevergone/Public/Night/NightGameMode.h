@@ -128,6 +128,10 @@ public:
 	// Whether there is a post down, and the shelter open by it.
 	bool IsShelterBreached() const { return bPostBreached; }
 
+	// Whether a Leaper may crouch to jump over those boards: not while another
+	// has just begun to, or the two warnings would be one.
+	bool CanWarn(const ANightZombie& Leaper, const ANightBarrier& Over) const;
+
 	// Whether any zombie is in the shelter.
 	bool IsInvaded() const;
 

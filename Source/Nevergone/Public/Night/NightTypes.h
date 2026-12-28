@@ -239,6 +239,9 @@ struct NEVERGONE_API FNightWave
 
 	UPROPERTY(EditAnywhere) int32 Leaper = 0;
 
+	// How many times two of the leapers come together.
+	UPROPERTY(EditAnywhere) int32 LeaperPairs = 0;
+
 	UPROPERTY(EditAnywhere, meta = (Units = "s")) float SpawnInterval = 3.0f;
 
 	// From its last zombie to the next wave.
@@ -271,10 +274,14 @@ struct NEVERGONE_API FNightGrowth
 
 	UPROPERTY(EditAnywhere) float BruteShareANight = 0.0167f;
 
-	UPROPERTY(EditAnywhere) float LeaperShare = 0.04f;
+	// Night by night: past the end of the list, the last one.
+	UPROPERTY(EditAnywhere) TArray<float> LeaperShares = { 0.04f, 0.05f, 0.10f, 0.13f, 0.16f };
 
-	// Slower than the brutes: no barricade stops one, so each weighs more.
-	UPROPERTY(EditAnywhere) float LeaperShareANight = 0.009f;
+	// From this night on some of the leapers come two at a time, in the middle
+	// of a wave: this share of them.
+	UPROPERTY(EditAnywhere) int32 LeaperPairsFrom = 3;
+
+	UPROPERTY(EditAnywhere) float LeaperPairShare = 0.5f;
 
 	// No kind of special zombie is ever more than this.
 	UPROPERTY(EditAnywhere) float MostShare = 0.2f;

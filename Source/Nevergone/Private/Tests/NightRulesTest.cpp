@@ -182,6 +182,8 @@ bool FNightWaveRulesTest::RunTest(const FString& Parameters)
 			TestEqual(Which + TEXT("a wave has all its zombies"), NightRules::BuildWave(Wave, Random).Num(), Wave.Total());
 			TestTrue(Which + TEXT("no wave is empty"), Wave.Total() > 0 && Wave.Common >= 0 && Wave.Brute >= 0 && Wave.Leaper >= 0);
 
+			TestTrue(Which + TEXT("pairs from the third night on, whenever there are two"), (Wave.LeaperPairs > 0) == (Night >= 3 && Wave.Leaper >= 2));
+
 			Total += Wave.Total();
 			Brutes += Wave.Brute;
 			Leapers += Wave.Leaper;
@@ -196,6 +198,9 @@ bool FNightWaveRulesTest::RunTest(const FString& Parameters)
 
 		AddInfo(FString::Printf(TEXT("%s%d zombies in %d waves, %d brutes, %d leapers, %d sides"), *Which, Total, Waves.Num(), Brutes, Leapers, Sides));
 
+		const float Leaping[] = { 0.04f, 0.05f, 0.10f, 0.13f, 0.16f };
+
+		TestEqual(Which + TEXT("the leapers it should have"), float(Leapers) / Total, Leaping[FMath::Min(Night, 5) - 1], 0.01f);
 		TestTrue(Which + TEXT("more than the one before"), Total > Before);
 		TestTrue(Which + TEXT("it grows before it thins out"), PeakAt == Waves.Num() - 2);
 		TestTrue(Which + TEXT("the last ones are few"), Waves.Last().Total() < Peak / 2);
@@ -204,6 +209,21 @@ bool FNightWaveRulesTest::RunTest(const FString& Parameters)
 		TestTrue(Which + TEXT("every kind from the second on"), Night == 1 || (Brutes > 0 && Leapers > 0));
 
 		Before = Total;
+	}
+
+	FNightWave Paired;
+
+	Paired.Common = 20;
+	Paired.Leaper = 2;
+	Paired.LeaperPairs = 1;
+
+	for (int32 Round = 0; Round < 20; ++Round)
+	{
+		const TArray<ENightZombieType> Queue = NightRules::BuildWave(Paired, Random);
+		const int32 First = Queue.Find(ENightZombieType::Leaper);
+
+		TestTrue(TEXT("The two of a pair one after the other"), Queue[First + 1] == ENightZombieType::Leaper);
+		TestTrue(TEXT("In the middle of the wave"), First >= 5 && First <= 15);
 	}
 
 	TestEqual(TEXT("Dark at the start"), NightRules::DawnAlpha(0.0f), 0.0f);

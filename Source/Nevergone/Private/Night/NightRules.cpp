@@ -198,7 +198,8 @@ TArray<FNightWave> NightRules::PlanNight(const FNightGrowth& Growth, int32 Night
 	const int32 Total = FMath::Max(Count, FMath::RoundToInt(Growth.Zombies + Growth.ZombiesANight * Past));
 
 	const int32 Brutes = FMath::RoundToInt(Total * FMath::Min(Growth.MostShare, Growth.BruteShare + Growth.BruteShareANight * Past));
-	const int32 Leapers = FMath::RoundToInt(Total * FMath::Min(Growth.MostShare, Growth.LeaperShare + Growth.LeaperShareANight * Past));
+	const float LeaperShare = Growth.LeaperShares.IsEmpty() ? 0.0f : Growth.LeaperShares[FMath::Clamp(Night - 1, 0, Growth.LeaperShares.Num() - 1)];
+	const int32 Leapers = FMath::RoundToInt(Total * FMath::Min(Growth.MostShare, LeaperShare));
 
 	const int32 Sides = FMath::Clamp(FMath::FloorToInt(Growth.Sides + Growth.SidesANight * Past), 1, 4);
 
@@ -251,6 +252,11 @@ TArray<FNightWave> NightRules::PlanNight(const FNightGrowth& Growth, int32 Night
 		Waves[Index].SpawnInterval = FMath::Lerp(Growth.Interval, Worst, Alpha);
 		Waves[Index].LullSeconds = FMath::Lerp(Growth.Lull, Growth.WorstLull, Alpha);
 		Waves[Index].Sides = FMath::RoundToInt(FMath::Lerp(1.0f, float(Sides), Alpha));
+
+		if (Night >= Growth.LeaperPairsFrom)
+		{
+			Waves[Index].LeaperPairs = FMath::Min(Waves[Index].Leaper / 2, FMath::CeilToInt(Waves[Index].Leaper * Growth.LeaperPairShare * 0.5f));
+		}
 	}
 
 	Waves[Count - 1].Common = Last;
@@ -279,8 +285,16 @@ TArray<ENightZombieType> NightRules::BuildWave(const FNightWave& Wave, FRandomSt
 		}
 	};
 
-	Spread(ENightZombieType::Leaper, Wave.Leaper);
+	Spread(ENightZombieType::Leaper, Wave.Leaper - Wave.LeaperPairs * 2);
 	Spread(ENightZombieType::Brute, Wave.Brute);
+
+	// Last, so that nothing comes between the two.
+	for (int32 Pair = 0; Pair < Wave.LeaperPairs; ++Pair)
+	{
+		const ENightZombieType Two[] = { ENightZombieType::Leaper, ENightZombieType::Leaper };
+
+		Out.Insert(Two, UE_ARRAY_COUNT(Two), Random.RandRange(Out.Num() / 4, Out.Num() * 3 / 4));
+	}
 
 	return Out;
 }

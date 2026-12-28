@@ -78,7 +78,7 @@ struct NEVERGONE_API FCycleNumbers
 
 	// Share of a barrier one unit gives back, for a Strength of 2, and the
 	// share of that each point of Strength is worth.
-	UPROPERTY(EditAnywhere, Category = "Tasks") float RepairShare = 0.34f;
+	UPROPERTY(EditAnywhere, Category = "Tasks") float RepairShare = 0.68f;
 	UPROPERTY(EditAnywhere, Category = "Tasks") float RepairPerStrength = 0.15f;
 
 	// Days one dose of medicine buys, given by an Intelligence of 2, and what

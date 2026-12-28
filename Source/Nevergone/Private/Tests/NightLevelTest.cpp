@@ -459,6 +459,125 @@ bool FNightNoPauseTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightShotgunTest, "Nevergone.Night.Level.ShotgunUpClose", NightLevelFlags)
+
+bool FNightShotgunTest::RunTest(const FString& Parameters)
+{
+	TSharedRef<FNightStage> Stage = FNightStage::Open(*this);
+
+	TSharedRef<TWeakObjectPtr<ANightZombie>> Behind = MakeShared<TWeakObjectPtr<ANightZombie>>();
+
+	// Four metres and a half from the barrel, one right behind the other, at the
+	// centre of the body: every time, aimed and from the hip.
+	for (int32 Round = 0; Round < 8; ++Round)
+	{
+		const bool bAims = Round % 2 == 0;
+
+		Stage->Do([Stage, bAims]()
+		{
+			Stage->Mode().SetAlliesActive(false);
+
+			for (ANightZombie* Zombie : TArray<ANightZombie*>(Stage->Mode().GetZombies()))
+			{
+				Zombie->TakeRawDamage(100000.0f, TEXT("Test"));
+			}
+
+			UNightSurvivorComponent& Me = Stage->Person(0);
+
+			Me.GetBody()->SetActorLocation(Stage->Before(Stage->Post(0), 6.0f) + FVector(0.0f, 0.0f, 92.0f));
+
+			if (Me.GetWeapon() != ENightWeapon::Shotgun)
+			{
+				Stage->Player().Input_Swap();
+			}
+
+			Stage->Player().Input_Aim(bAims);
+
+			// The lens is still by the time they are there.
+			Stage->LookAt(Me.GetBody()->GetActorLocation() + Stage->Post(0).GetActorForwardVector() * 450.0f);
+		});
+		Stage->Wait(1.3);
+		Stage->Do([Stage, Behind]()
+		{
+			UNightSurvivorComponent& Me = Stage->Person(0);
+
+			const FVector Out = Stage->Post(0).GetActorForwardVector();
+
+			ANightZombie* First = Stage->Mode().SpawnZombie(ENightZombieType::Common, Me.GetFeet() + Out * 450.0f);
+			ANightZombie* Second = Stage->Mode().SpawnZombie(ENightZombieType::Common, Me.GetFeet() + Out * 530.0f);
+
+			Stage->Zombie = First;
+			*Behind = Second;
+			Stage->Number = Second->GetHealth();
+
+			Stage->LookAt(First->GetActorLocation());
+			Stage->Player().Input_Trigger(true);
+		});
+		Stage->Wait(0.1);
+		Stage->Do([this, Stage, Behind, bAims]()
+		{
+			UNightSurvivorComponent& Me = Stage->Person(0);
+
+			ANightZombie* First = Stage->Zombie.Get();
+			ANightZombie* Second = Behind->Get();
+
+			const float Whole = Stage->Number;
+
+			Stage->Player().Input_Trigger(false);
+
+			TestFalse(FString::Printf(TEXT("%s: the first dies"), bAims ? TEXT("Aimed") : TEXT("Hip")), First->IsAlive());
+			TestTrue(FString::Printf(TEXT("%s: the one behind is hurt"), bAims ? TEXT("Aimed") : TEXT("Hip")), Second->GetHealth() < Whole);
+
+			AddInfo(FString::Printf(TEXT("%s: %.0f of %.0f left behind"), bAims ? TEXT("Aimed") : TEXT("Hip"), Second->GetHealth(), Whole));
+
+			if (Me.GetLoaded() < 2)
+			{
+				Stage->Player().Input_Reload();
+			}
+		});
+		Stage->Wait(Round % 4 == 3 ? 4.0 : 0.2);
+	}
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightLeaperPairTest, "Nevergone.Night.Types.TwoLeapersWarnApart", NightLevelFlags)
+
+bool FNightLeaperPairTest::RunTest(const FString& Parameters)
+{
+	TSharedRef<FNightStage> Stage = FNightStage::Open(*this);
+
+	TSharedRef<TWeakObjectPtr<ANightZombie>> Other = MakeShared<TWeakObjectPtr<ANightZombie>>();
+	TSharedRef<TArray<float>> Began = MakeShared<TArray<float>>();
+
+	Stage->Do([Stage, Other]()
+	{
+		Stage->Mode().SetAlliesActive(false);
+		Stage->Zombie = Stage->Mode().SpawnZombie(ENightZombieType::Leaper, Stage->Before(Stage->Post(0), 7.0f, 0.5f));
+		*Other = Stage->Mode().SpawnZombie(ENightZombieType::Leaper, Stage->Before(Stage->Post(0), 7.0f, -0.5f));
+	});
+
+	Stage->Until(TEXT("both have crouched"), 15.0, [Stage, Other, Began]()
+	{
+		for (ANightZombie* Each : { Stage->Zombie.Get(), Other->Get() })
+		{
+			if (Each && Each->IsWarning(0.1f) && (Began->IsEmpty() || Stage->World()->GetTimeSeconds() - Began->Last() > 0.12f))
+			{
+				Began->Add(Stage->World()->GetTimeSeconds());
+			}
+		}
+
+		return Began->Num() >= 2;
+	});
+
+	Stage->Do([this, Stage, Began]()
+	{
+		TestTrue(TEXT("Not at the same time"), (*Began)[1] - (*Began)[0] >= Stage->Mode().GetConfig()->LeapWarning * 0.5f);
+	});
+
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightStuckTest, "Nevergone.Night.Level.StuckZombieIsMoved", NightLevelFlags)
 
 bool FNightStuckTest::RunTest(const FString& Parameters)
@@ -1198,7 +1317,9 @@ bool FNightBlowDodgeTest::RunTest(const FString& Parameters)
 	{
 		FaceBrute(*Stage, 1);
 
-		// Already upon them: they are not to kill it on its way.
+		// Already upon them, with no shotgun: they are not to kill it before it
+		// strikes.
+		Stage->Person(1).SetShotgun(false);
 		Stage->Zombie->SetActorLocation(Stage->Person(1).GetBody()->GetActorLocation() + FVector(0.0f, 210.0f, 20.0f));
 
 		Stage->Mode().SetAlliesActive(true);

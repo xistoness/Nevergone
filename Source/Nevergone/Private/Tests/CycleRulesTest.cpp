@@ -4,6 +4,7 @@
 
 #include "Cycle/CycleRules.h"
 #include "Cycle/CycleSaveGame.h"
+#include "Night/NightConfig.h"
 
 #include "Kismet/GameplayStatics.h"
 
@@ -123,6 +124,7 @@ bool FCycleTasksTest::RunTest(const FString&)
 	{
 		FCycleState State = CycleRules::NewCampaign(Numbers);
 		State.Group[0].Strength = Strength;
+		State.Stock.Take(CycleItems::Material, State.Stock.Get(CycleItems::Material) - 2);
 		State.Barriers = { { TEXT("Wall"), false, 0.0f }, { TEXT("Post"), true, 0.5f } };
 		CycleRules::SetTask(State, State.Group[0].Id, ECycleTask::Repair, Numbers);
 		CycleRules::StartDay(State, Numbers);
@@ -133,7 +135,27 @@ bool FCycleTasksTest::RunTest(const FString&)
 
 	TestEqual(TEXT("The post comes first"), Weak.Barriers[1].Integrity, 1.0f);
 	TestTrue(TEXT("Strength repairs more"), Strong.Barriers[0].Integrity > Weak.Barriers[0].Integrity);
-	TestTrue(TEXT("It costs material"), Weak.Stock.Get(CycleItems::Material) < Numbers.StartMaterial);
+	TestEqual(TEXT("It costs material"), Weak.Stock.Get(CycleItems::Material), 0);
+
+	// The same work by day and by night, by somebody of common strength.
+	const auto SpendOn = [&Numbers](float Left)
+	{
+		FCycleState State = CycleRules::NewCampaign(Numbers);
+		State.Group[0].Strength = 2;
+		State.Barriers = { { TEXT("Post"), true, Left } };
+		CycleRules::SetTask(State, State.Group[0].Id, ECycleTask::Repair, Numbers);
+		CycleRules::StartDay(State, Numbers);
+		return TPair<int32, float>(Numbers.StartMaterial - State.Stock.Get(CycleItems::Material), State.Barriers[0].Integrity);
+	};
+
+	const UNightConfig* Night = GetDefault<UNightConfig>();
+
+	TestEqual(TEXT("A unit by night"), Night->RepairFraction, 0.34f);
+	TestEqual(TEXT("By day it does twice as much"), Numbers.RepairShare, Night->RepairFraction * 2.0f);
+	TestEqual(TEXT("Two thirds back for one unit, not two"), SpendOn(0.33f).Key, 1);
+	TestEqual(TEXT("All of it"), SpendOn(0.33f).Value, 1.0f);
+	TestTrue(TEXT("Half the night's price stands a fallen post up as well as by night"),
+		Numbers.RepairShare >= Night->RaiseFraction && Night->RaiseMaterial == 2 && RepairWith(2).Barriers[0].Integrity >= Night->RaiseFraction);
 
 	const auto HealWith = [&Numbers](int32 Intelligence, int32 Doses)
 	{

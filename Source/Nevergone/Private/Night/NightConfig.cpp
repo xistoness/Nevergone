@@ -74,7 +74,7 @@ UNightConfig::UNightConfig()
 	Pistol.HeadMultiplier = 4.0f;
 	Pistol.BruteMultiplier = 0.45f;
 
-	Shotgun.Damage = 17.0f;
+	Shotgun.Damage = 28.0f;
 	Shotgun.Pellets = 9;
 	Shotgun.HeadMultiplier = 1.6f;
 	Shotgun.HipSpread = 4.2f;
@@ -86,7 +86,7 @@ UNightConfig::UNightConfig()
 	Shotgun.Range = 2600.0f;
 	Shotgun.FalloffStart = 800.0f;
 	Shotgun.Push = 110.0f;
-	Shotgun.MaxTargets = 2;
+	Shotgun.MaxTargets = 3;
 	Shotgun.bInfiniteAmmo = false;
 
 	Turret.Damage = 30.0f;

@@ -573,6 +573,14 @@ void ANightGameMode::SpawnNext()
 	Queue.RemoveAt(0);
 
 	SpawnZombie(Type, Arrival->GetActorLocation() + Offset);
+
+	// Two leapers in a row come as one: together, from the same side.
+	if (Type == ENightZombieType::Leaper && Waves[WaveIndex].LeaperPairs > 0 && !Queue.IsEmpty() && Queue[0] == Type)
+	{
+		Queue.RemoveAt(0);
+
+		SpawnZombie(Type, Arrival->GetActorLocation() - Offset);
+	}
 }
 
 ANightZombie* ANightGameMode::SpawnZombie(ENightZombieType Type, const FVector& Feet)
@@ -753,6 +761,14 @@ bool ANightGameMode::IsExposed(const UNightSurvivorComponent& Person, const ANig
 bool ANightGameMode::IsOpen(ENightZone From, ENightZone To) const
 {
 	return NightRules::IsOpen(From, To, bPerimeterBreached, bPostBreached);
+}
+
+bool ANightGameMode::CanWarn(const ANightZombie& Leaper, const ANightBarrier& Over) const
+{
+	return !Zombies.ContainsByPredicate([&](const ANightZombie* Other)
+	{
+		return Other != &Leaper && Other->GetTargetBarrier() == &Over && Other->IsWarning(Config->LeapWarning * 0.6f);
+	});
 }
 
 bool ANightGameMode::IsInvaded() const

@@ -77,6 +77,9 @@ public:
 	// The way somewhere opened or closed: it chooses again at once.
 	void Reconsider();
 
+	// Crouching to jump, and for less than this long.
+	bool IsWarning(float Within) const { return State == ENightZombieState::Crouching && StateTime < Within; }
+
 	// Thrown off by a charge that did not kill it. Only a Brute is this heavy.
 	void Daze(const FVector& Direction);
 
