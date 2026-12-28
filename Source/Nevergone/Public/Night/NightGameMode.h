@@ -113,8 +113,19 @@ public:
 
 	ANightPost* FindPostAt(const FVector& Feet) const;
 
-	// Whether that zombie could get its hands on them.
+	// Whether that zombie could get its hands on them: a way there, and no
+	// standing boards between the two.
 	bool IsExposed(const UNightSurvivorComponent& Person, const ANightZombie& To) const;
+
+	// Whether one can walk from one zone to another, by the barriers that are
+	// down. Kept from one fall or repair to the next, for everybody to share.
+	bool IsOpen(ENightZone From, ENightZone To) const;
+
+	// Whether there is a post down, and the shelter open by it.
+	bool IsShelterBreached() const { return bPostBreached; }
+
+	// Whether any zombie is in the shelter.
+	bool IsInvaded() const;
 
 	// Whether a Brute's blow is about to fall there, and where to step to.
 	bool FindWayOut(const UNightSurvivorComponent& Person, FVector& OutGoal) const;
@@ -122,8 +133,12 @@ public:
 	// How hard each post is pressed right now, in the order of GetPosts.
 	TArray<float> GetPressure() const;
 
-	// The nearest exposed person this zombie can walk to within Range.
-	UNightSurvivorComponent* FindPrey(const ANightZombie& Zombie, float Range) const;
+	// The nearest person this zombie can walk to, along the way there. Stays
+	// with Current unless another is much nearer.
+	UNightSurvivorComponent* FindPrey(const ANightZombie& Zombie, const UNightSurvivorComponent* Current) const;
+
+	// The nearest person within a Leaper's reach.
+	UNightSurvivorComponent* FindLeaperPrey(const ANightZombie& Zombie) const;
 
 	UNightSurvivorComponent* FindNearestLiving(const FVector& Point, const UNightSurvivorComponent* Except, bool bAbleOnly = false) const;
 
@@ -205,6 +220,10 @@ private:
 
 	void GatherLevel();
 
+	// A barrier fell or was raised: what is open now, and every zombie thinks
+	// again.
+	void UpdateBreaches();
+
 	void SpawnSurvivors();
 
 	void UpdateWaves(float DeltaSeconds);
@@ -240,6 +259,10 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<ANightTrap>> Traps;
 
 	UPROPERTY(Transient) TObjectPtr<ANightDepot> Depot;
+
+	bool bPerimeterBreached = false;
+
+	bool bPostBreached = false;
 
 	// Share of the horde dead at which whoever is due begins to turn.
 	float TurnAtShare = 1.0f;

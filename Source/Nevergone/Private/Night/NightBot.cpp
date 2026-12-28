@@ -128,6 +128,11 @@ void UNightBotComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 	{
 		WalkTo(Escape);
 	}
+	else if (Person->GetMounted() && Mode->IsInvaded())
+	{
+		// The fixed gun does not turn round.
+		GetPlayer()->Input_Move(0.0f, -1.0f);
+	}
 	else if (Post && FVector::Dist2D(Person->GetFeet(), Post->GetStandPoint()) > 80.0f)
 	{
 		WalkTo(Post->GetStandPoint());
@@ -354,6 +359,11 @@ ANightZombie* UNightBotComponent::PickTarget() const
 		else if (Zombie->GetTargetPerson() && Zombie->GetTargetPerson()->IsDown())
 		{
 			Score -= 15000.0f;
+		}
+		// Already in here with everybody.
+		else if (GetMode()->GetShelter()->GetZone(Zombie->GetFeet()) == ENightZone::Interior)
+		{
+			Score -= 10000.0f;
 		}
 		else if (Zombie->GetState() == ENightZombieState::Crouching)
 		{

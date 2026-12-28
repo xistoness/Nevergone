@@ -88,14 +88,17 @@ int32 NightRules::PickPost(TConstArrayView<FNightBarrierOption> Options, ENightZ
 	return Best;
 }
 
-bool NightRules::IsExposed(ENightZone Zone, bool bAtPost, bool bPostStanding, bool bAnyPostStanding)
+bool NightRules::IsOpen(ENightZone From, ENightZone To, bool bPerimeterBreached, bool bPostBreached)
 {
-	if (Zone != ENightZone::Interior)
-	{
-		return true;
-	}
+	const auto Crosses = [From, To](ENightZone Side) { return (From == Side) != (To == Side); };
 
-	return bAtPost ? !bPostStanding : !bAnyPostStanding;
+	return (bPerimeterBreached || !Crosses(ENightZone::Outside)) && (bPostBreached || !Crosses(ENightZone::Interior));
+}
+
+bool NightRules::ShouldChangePrey(float LengthNow, float LengthThere)
+{
+	// The metre is for when both are at arm's length.
+	return LengthThere < LengthNow * 0.7f - 100.0f;
 }
 
 ENightGrabEnd NightRules::UnansweredGrab(float Roll, float DeathChance)

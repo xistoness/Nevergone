@@ -244,6 +244,12 @@ void ANightZombie::Notice(UNightSurvivorComponent* By)
 	UE_LOG(LogNevergone, Log, TEXT("[NightZombie] %s turns to %s"), *GetNameSafe(this), *GetNameSafe(By->GetOwner()));
 }
 
+void ANightZombie::Reconsider()
+{
+	ThinkIn = 0.0f;
+	PreyIn = 0.0f;
+}
+
 void ANightZombie::Daze(const FVector& Direction)
 {
 	if (Type != ENightZombieType::Brute || !IsAlive())
@@ -393,15 +399,27 @@ void ANightZombie::Think()
 
 	UNightSurvivorComponent* Before = TargetPerson.Get();
 
-	// Somebody within reach of its hands comes before any barrier.
 	TargetPerson = nullptr;
 
 	if (GetSpec().bGrabs)
 	{
-		TargetPerson = Mode->FindPrey(*this, Config->ChaseRange);
+		if (Type == ENightZombieType::Leaper)
+		{
+			TargetPerson = Mode->FindLeaperPrey(*this);
+		}
+		// Whoever it can walk to comes before any barrier.
+		else if (PreyIn > 0.0f && Before && Before->CanAct() && Mode->IsOpen(Zone, Mode->GetShelter()->GetZone(Before->GetFeet())))
+		{
+			TargetPerson = Before;
+		}
+		else
+		{
+			TargetPerson = Mode->FindPrey(*this, Before);
+			PreyIn = Config->PreySeconds;
+		}
 
-		// Inside behind boards that stand, a Leaper has no use for them.
-		if (!TargetPerson.IsValid() && Type == ENightZombieType::Leaper && Zone == ENightZone::Interior)
+		// Once inside, the boards are no use to it.
+		if (!TargetPerson.IsValid() && Zone == ENightZone::Interior)
 		{
 			TargetPerson = Mode->FindNearestLiving(Feet, nullptr);
 		}
@@ -613,6 +631,7 @@ void ANightZombie::Tick(float DeltaSeconds)
 	}
 
 	ThinkIn -= DeltaSeconds;
+	PreyIn -= DeltaSeconds;
 
 	if (ThinkIn <= 0.0f)
 	{

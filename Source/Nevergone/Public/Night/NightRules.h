@@ -82,9 +82,13 @@ namespace NightRules
 	// INDEX_NONE when every post is down.
 	NEVERGONE_API int32 PickPost(TConstArrayView<FNightBarrierOption> Options, ENightZombieType Type, int32 MaxAttackers);
 
-	// Whether a zombie could grab somebody there. Inside the shelter only who
-	// is at a post whose barrier is down, or everyone once no post stands.
-	NEVERGONE_API bool IsExposed(ENightZone Zone, bool bAtPost, bool bPostStanding, bool bAnyPostStanding);
+	// Whether a zombie can walk from one zone to another. One stretch of the
+	// perimeter down opens the whole yard, and one post the whole shelter.
+	NEVERGONE_API bool IsOpen(ENightZone From, ENightZone To, bool bPerimeterBreached, bool bPostBreached);
+
+	// Whether to go after another person than the one already chosen: only when
+	// clearly nearer, so that two alike never pull back and forth.
+	NEVERGONE_API bool ShouldChangePrey(float LengthNow, float LengthThere);
 
 	// How a grab ends when its window closes with the attacker alive.
 	NEVERGONE_API ENightGrabEnd UnansweredGrab(float Roll, float DeathChance);

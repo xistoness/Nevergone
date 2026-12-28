@@ -405,9 +405,12 @@ void UNightAllyComponent::UpdatePost(float DeltaTime)
 
 	ANightTurret* Turret = Person->Post->Turret;
 
-	// Behind the gun there is one place to be, while it has something to fire.
-	if (!Turret || Turret->GetBelt() <= 0)
+	// Behind the gun there is one place to be, while it has something to fire. It
+	// does not turn round to whoever is already in here.
+	if (!Turret || Turret->GetBelt() <= 0 || Mode->IsInvaded())
 	{
+		Person->Dismount();
+
 		UpdateSpot(DeltaTime);
 
 		WalkTo(Person->Post->GetStandPoint() + Person->Post->GetActorQuat().RotateVector(Spot), 40.0f, bDanger);
@@ -479,12 +482,21 @@ void UNightAllyComponent::UpdatePatrol(float DeltaTime)
 	{
 		PatrolIn = 0.5f;
 
-		// Boards on the ground are nobody's to hold while others stand.
-		const bool bLost = Patrolled.IsValid() && !Patrolled->IsStanding()
-			&& Mode->GetPosts().ContainsByPredicate([](const ANightPost* Post) { return Post->IsStanding(); });
+		TArray<float> Pressure = Mode->GetPressure();
 
-		const int32 Current = bLost ? INDEX_NONE : Mode->GetPosts().IndexOfByKey(Patrolled.Get());
-		const int32 Best = NightRules::PickPatrol(Mode->GetPressure(), Current, PatrolTime, Config->PatrolSeconds, Config->PatrolMargin);
+		// They come in by the boards on the ground: there at once, and nowhere
+		// else until those are up again.
+		const bool bBreach = Mode->IsShelterBreached();
+
+		for (int32 Index = 0; bBreach && Index < Pressure.Num(); ++Index)
+		{
+			Pressure[Index] = Mode->GetPosts()[Index]->IsStanding() ? -1.0f : Pressure[Index];
+		}
+
+		const bool bElsewhere = bBreach && Patrolled.IsValid() && Patrolled->IsStanding();
+
+		const int32 Current = bElsewhere ? INDEX_NONE : Mode->GetPosts().IndexOfByKey(Patrolled.Get());
+		const int32 Best = NightRules::PickPatrol(Pressure, Current, PatrolTime, Config->PatrolSeconds, Config->PatrolMargin);
 
 		if (Mode->GetPosts().IsValidIndex(Best) && Best != Current)
 		{
@@ -855,9 +867,15 @@ ANightZombie* UNightAllyComponent::PickTarget(bool bInSight) const
 		// Whoever is being held comes before everything, at any distance.
 		const bool bHolding = Zombie->GetState() == ENightZombieState::Grabbing;
 
+		// In here with everybody is worse than anything out there.
+		if (Mode->GetShelter()->GetZone(Zombie->GetFeet()) == ENightZone::Interior)
+		{
+			Score -= 25000.0f;
+		}
+
 		if (bHolding)
 		{
-			Score -= 20000.0f;
+			Score -= 60000.0f;
 		}
 		// And so does a Brute over somebody on the ground: a shot may draw it.
 		else if (Zombie->GetTargetPerson() && Zombie->GetTargetPerson()->IsDown() && Distance < Config->BruteNoticeRange)

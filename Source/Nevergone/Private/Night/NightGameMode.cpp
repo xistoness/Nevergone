@@ -191,8 +191,14 @@ void ANightGameMode::GatherLevel()
 		Barrier->OnFell.AddWeakLambda(this, [this, bPerimeter](ANightBarrier*)
 		{
 			(bPerimeter ? Report.PerimeterLost : Report.PostBarriersLost)++;
+
+			UpdateBreaches();
 		});
+
+		Barrier->OnRaised.AddWeakLambda(this, [this](ANightBarrier*) { UpdateBreaches(); });
 	}
+
+	UpdateBreaches();
 
 	for (ANightTrap* Trap : Traps)
 	{
@@ -244,6 +250,19 @@ void ANightGameMode::GatherLevel()
 		{
 			Shelter = World->SpawnActor<ANightShelter>();
 		}
+	}
+}
+
+void ANightGameMode::UpdateBreaches()
+{
+	const auto IsDown = [](const ANightBarrier* Barrier) { return !Barrier->IsStanding(); };
+
+	bPerimeterBreached = Perimeter.ContainsByPredicate(IsDown);
+	bPostBreached = PostBarriers.ContainsByPredicate(IsDown);
+
+	for (ANightZombie* Zombie : Zombies)
+	{
+		Zombie->Reconsider();
 	}
 }
 
@@ -703,19 +722,9 @@ TArray<float> ANightGameMode::GetPressure() const
 {
 	TArray<float> Pressure;
 
-	const bool bAnyStanding = Posts.ContainsByPredicate([](const ANightPost* Post) { return Post->IsStanding(); });
-
 	for (const ANightPost* Post : Posts)
 	{
-		// Boards that are down are nobody's to hold, while others stand.
-		float& Total = Pressure.Add_GetRef(0.0f);
-
-		if (bAnyStanding && !Post->IsStanding())
-		{
-			continue;
-		}
-
-		Total = Post->Barrier ? 1.0f - Post->Barrier->GetHealthShare() : 0.0f;
+		float& Total = Pressure.Add_GetRef(Post->Barrier ? 1.0f - Post->Barrier->GetHealthShare() : 0.0f);
 
 		const FVector At = Post->GetStandPoint();
 
@@ -739,28 +748,66 @@ TArray<float> ANightGameMode::GetPressure() const
 
 bool ANightGameMode::IsExposed(const UNightSurvivorComponent& Person, const ANightZombie& To) const
 {
-	const ANightPost* At = FindPostAt(Person.GetFeet());
+	const FVector From = To.GetFeet();
+	const FVector Feet = Person.GetFeet();
 
-	const bool bAnyStanding = PostBarriers.ContainsByPredicate([](const ANightBarrier* Barrier) { return Barrier->IsStanding(); });
+	const auto Stops = [&](const ANightBarrier* Barrier) { return Barrier->IsStanding() && Barrier->IsBetween(From, Feet); };
 
-	// One of them among us: nobody is safe behind the boards from who is in here.
-	if (Shelter->GetZone(To.GetFeet()) == ENightZone::Interior && Zombies.ContainsByPredicate([this](const ANightZombie* Zombie) { return Zombie->bWasOneOfUs && Zombie->IsAlive() && Shelter->GetZone(Zombie->GetFeet()) == ENightZone::Interior; }))
-	{
-		return true;
-	}
-
-	// A Leaper that jumped over the boards is not stopped by them any more.
-	if (To.GetType() == ENightZombieType::Leaper && Shelter->GetZone(To.GetFeet()) == ENightZone::Interior
-		&& Shelter->GetZone(Person.GetFeet()) == ENightZone::Interior)
-	{
-		return true;
-	}
-
-	return NightRules::IsExposed(Shelter->GetZone(Person.GetFeet()), At != nullptr, At && At->IsStanding(), bAnyStanding);
+	return IsOpen(Shelter->GetZone(From), Shelter->GetZone(Feet)) && !PostBarriers.ContainsByPredicate(Stops) && !Perimeter.ContainsByPredicate(Stops);
 }
 
-UNightSurvivorComponent* ANightGameMode::FindPrey(const ANightZombie& Zombie, float Range) const
+bool ANightGameMode::IsOpen(ENightZone From, ENightZone To) const
 {
+	return NightRules::IsOpen(From, To, bPerimeterBreached, bPostBreached);
+}
+
+bool ANightGameMode::IsInvaded() const
+{
+	return Zombies.ContainsByPredicate([this](const ANightZombie* Zombie) { return Zombie->IsAlive() && Shelter->GetZone(Zombie->GetFeet()) == ENightZone::Interior; });
+}
+
+UNightSurvivorComponent* ANightGameMode::FindPrey(const ANightZombie& Zombie, const UNightSurvivorComponent* Current) const
+{
+	const ENightZone From = Shelter->GetZone(Zombie.GetFeet());
+
+	UNightSurvivorComponent* Best = nullptr;
+	UNightSurvivorComponent* Kept = nullptr;
+
+	float BestLength = UE_BIG_NUMBER;
+	float KeptLength = UE_BIG_NUMBER;
+
+	for (UNightSurvivorComponent* Person : Survivors)
+	{
+		float Length = 0.0f;
+
+		// The navmesh is asked only for how long the way is, and only when there
+		// is one.
+		if (!Person->CanAct() || !IsOpen(From, Shelter->GetZone(Person->GetFeet()))
+			|| !FNightMover::CanReach(Zombie, Person->GetFeet(), UNightNavFilter_Zombie::StaticClass(), &Length))
+		{
+			continue;
+		}
+
+		if (Person == Current)
+		{
+			Kept = Person;
+			KeptLength = Length;
+		}
+
+		if (Length < BestLength)
+		{
+			Best = Person;
+			BestLength = Length;
+		}
+	}
+
+	return Kept && !NightRules::ShouldChangePrey(KeptLength, BestLength) ? Kept : Best;
+}
+
+UNightSurvivorComponent* ANightGameMode::FindLeaperPrey(const ANightZombie& Zombie) const
+{
+	const float Range = Config->LeaperChaseRange;
+
 	UNightSurvivorComponent* Best = nullptr;
 
 	float BestDistance = Range;

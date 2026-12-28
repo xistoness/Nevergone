@@ -67,6 +67,9 @@ public:
 	// Distance from a point to the opening, along the ground.
 	float DistanceTo(const FVector& Point) const;
 
+	// Whether its opening is what separates two points.
+	bool IsBetween(const FVector& A, const FVector& B) const;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Night") ENightBarrierKind Kind = ENightBarrierKind::Perimeter;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Night", meta = (Units = "cm")) float Width = 400.0f;
@@ -82,6 +85,9 @@ public:
 	int32 TimesLost = 0;
 
 	FOnNightBarrierChanged OnFell;
+
+	// Down, and nailed up again.
+	FOnNightBarrierChanged OnRaised;
 
 private:
 

@@ -65,9 +65,19 @@ bool FNightGrabRulesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Unlucky"), NightRules::UnansweredGrab(0.1f, 0.3f), ENightGrabEnd::Killed);
 	TestEqual(TEXT("Bitten"), NightRules::UnansweredGrab(0.9f, 0.3f), ENightGrabEnd::Bitten);
 
-	TestFalse(TEXT("Behind standing boards nobody is exposed"), NightRules::IsExposed(ENightZone::Interior, true, true, true));
-	TestTrue(TEXT("Behind fallen boards they are"), NightRules::IsExposed(ENightZone::Interior, true, false, true));
-	TestTrue(TEXT("Outside they are"), NightRules::IsExposed(ENightZone::Yard, false, true, true));
+	using enum ENightZone;
+
+	TestFalse(TEXT("Everything standing, nobody gets in"), NightRules::IsOpen(Outside, Interior, false, false));
+	TestFalse(TEXT("The perimeter down opens only the yard"), NightRules::IsOpen(Outside, Interior, true, false));
+	TestTrue(TEXT("The yard, then"), NightRules::IsOpen(Outside, Yard, true, false));
+	TestFalse(TEXT("A post down is no use from outside"), NightRules::IsOpen(Outside, Interior, false, true));
+	TestTrue(TEXT("One of each opens the way in"), NightRules::IsOpen(Outside, Interior, true, true));
+	TestTrue(TEXT("From the yard, one post"), NightRules::IsOpen(Yard, Interior, false, true));
+	TestTrue(TEXT("Somebody out there is always in reach"), NightRules::IsOpen(Yard, Yard, false, false));
+	TestTrue(TEXT("Whoever is in stays in"), NightRules::IsOpen(Interior, Interior, false, false));
+
+	TestFalse(TEXT("Two alike: it stays with the first"), NightRules::ShouldChangePrey(1000.0f, 900.0f));
+	TestTrue(TEXT("Much nearer: it changes"), NightRules::ShouldChangePrey(1000.0f, 400.0f));
 
 	return true;
 }

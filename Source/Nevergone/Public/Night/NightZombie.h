@@ -74,6 +74,9 @@ public:
 	// Shot by somebody: a Brute after people may turn to them.
 	void Notice(UNightSurvivorComponent* By);
 
+	// The way somewhere opened or closed: it chooses again at once.
+	void Reconsider();
+
 	// Thrown off by a charge that did not kill it. Only a Brute is this heavy.
 	void Daze(const FVector& Direction);
 
@@ -193,6 +196,9 @@ private:
 	float StateTime = 0.0f;
 
 	float ThinkIn = 0.0f;
+
+	// Until it looks again for somebody nearer.
+	float PreyIn = 0.0f;
 
 	float NextHit = 0.0f;
 

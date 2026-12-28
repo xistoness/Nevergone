@@ -272,6 +272,8 @@ bool ANightBarrier::Repair()
 		SetBlocking(true);
 
 		UE_LOG(LogNevergone, Log, TEXT("[NightBarrier] %s raised again"), *GetNameSafe(this));
+
+		OnRaised.Broadcast(this);
 	}
 
 	RefreshBoards();
@@ -482,6 +484,19 @@ FVector ANightBarrier::GetInnerPoint() const
 	Point.Z -= BlockerHeight * 0.5f;
 
 	return Point;
+}
+
+bool ANightBarrier::IsBetween(const FVector& A, const FVector& B) const
+{
+	const FVector From = GetActorTransform().InverseTransformPositionNoScale(A);
+	const FVector To = GetActorTransform().InverseTransformPositionNoScale(B);
+
+	if ((From.X > 0.0) == (To.X > 0.0))
+	{
+		return false;
+	}
+
+	return FMath::Abs(FMath::Lerp(From.Y, To.Y, From.X / (From.X - To.X))) < Width * 0.5f + 30.0f;
 }
 
 float ANightBarrier::DistanceTo(const FVector& Point) const

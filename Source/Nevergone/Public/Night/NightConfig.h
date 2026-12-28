@@ -57,7 +57,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Horde") int32 AttackersPerBarrier = 5;
 
 	// How far a zombie notices somebody it could grab.
-	UPROPERTY(EditAnywhere, Category = "Horde", meta = (Units = "cm")) float ChaseRange = 900.0f;
+	UPROPERTY(EditAnywhere, Category = "Horde", meta = (Units = "cm")) float LeaperChaseRange = 900.0f;
+
+	// How often a zombie on its way to somebody looks whether another is nearer.
+	UPROPERTY(EditAnywhere, Category = "Horde", meta = (Units = "s")) float PreySeconds = 1.0f;
 
 	// Without progress for this long, a zombie is moved to another arrival.
 	UPROPERTY(EditAnywhere, Category = "Horde", meta = (Units = "s")) float StuckSeconds = 12.0f;
