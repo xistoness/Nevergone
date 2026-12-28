@@ -17,9 +17,10 @@ struct FInputActionValue;
 // ---------------------------------------------------------------------------
 // ANightPlayerController
 //
-// The player during the night. Walking, looking, sprinting, crouching and
-// jumping are the excursion's own actions and keys; the rest (shooting,
-// switching, ordering) is added by a mapping context built here, above it.
+// The player during the night. Walking, looking, sprinting, crouching, jumping,
+// using and pausing are the actions and keys of every mode (CommonControls);
+// the rest (shooting, switching, ordering) is added by a mapping context built
+// here, above it.
 //
 // Every action goes through a public Input_ function, and the bot that tests
 // the night calls the same ones.
@@ -129,18 +130,6 @@ private:
 
 	UExplorationModeComponent* GetExploration() const;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Night") TSoftObjectPtr<UInputMappingContext> ExplorationContext;
-
-	UPROPERTY(EditDefaultsOnly, Category = "Night") TSoftObjectPtr<UInputAction> MoveAction;
-
-	UPROPERTY(EditDefaultsOnly, Category = "Night") TSoftObjectPtr<UInputAction> LookAction;
-
-	UPROPERTY(EditDefaultsOnly, Category = "Night") TSoftObjectPtr<UInputAction> SprintAction;
-
-	UPROPERTY(EditDefaultsOnly, Category = "Night") TSoftObjectPtr<UInputAction> CrouchAction;
-
-	UPROPERTY(EditDefaultsOnly, Category = "Night") TSoftObjectPtr<UInputAction> JumpAction;
-
 	// Same as the excursion's controller.
 	UPROPERTY(EditDefaultsOnly, Category = "Night") float LookSensitivity = 0.75f;
 
@@ -148,6 +137,7 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "Night") float AimSensitivity = 0.6f;
 
 	UPROPERTY(Transient) TObjectPtr<UInputMappingContext> NightContext;
+	UPROPERTY(Transient) TObjectPtr<UInputMappingContext> PauseContext;
 
 	UPROPERTY(Transient) TMap<FName, TObjectPtr<UInputAction>> Actions;
 

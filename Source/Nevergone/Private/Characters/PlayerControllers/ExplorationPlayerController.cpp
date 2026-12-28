@@ -19,6 +19,7 @@
 #include "ActorComponents/ExplorationModeComponent.h"
 #include "ActorComponents/PauseMenuComponent.h"
 #include "Characters/CharacterBase.h"
+#include "Characters/PlayerControllers/CommonControls.h"
 #include "GameInstance/GameContextManager.h"
 #include "Interfaces/ExplorationInputReceiver.h"
 #include "World/CycleAssetSettings.h"
@@ -1347,6 +1348,16 @@ void AExplorationPlayerController::OnPossess(APawn* InPawn)
     // After the default ones, which clear every mapping first.
     UEnhancedInputLocalPlayerSubsystem* InputSubsystem =
         ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer());
+
+    if (InputSubsystem)
+    {
+        if (!PauseMappingContext)
+        {
+            PauseMappingContext = CommonControls::MakePauseContext(*this);
+        }
+
+        InputSubsystem->AddMappingContext(PauseMappingContext, 0);
+    }
 
     if (InputSubsystem && StrikeMappingContext)
     {

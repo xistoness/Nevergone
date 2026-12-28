@@ -4,6 +4,7 @@
 
 #include "ActorComponents/ExplorationModeComponent.h"
 #include "Characters/CharacterBase.h"
+#include "Characters/PlayerControllers/CommonControls.h"
 #include "Night/NightAudio.h"
 #include "Night/NightBarrier.h"
 #include "Night/NightBot.h"
@@ -26,11 +27,6 @@ namespace
 {
 	// Interact held this long is a repair and not a tap.
 	constexpr float HoldSeconds = 0.22f;
-
-	TSoftObjectPtr<UInputAction> ExplorationAction(const TCHAR* Name)
-	{
-		return TSoftObjectPtr<UInputAction>(FSoftObjectPath(FString::Printf(TEXT("/Game/Input/Actions/%s.%s"), Name, Name)));
-	}
 }
 
 ANightPlayerController::ANightPlayerController()
@@ -39,14 +35,6 @@ ANightPlayerController::ANightPlayerController()
 
 	// The result screen restarts from a paused world.
 	bShouldPerformFullTickWhenPaused = true;
-
-	ExplorationContext = TSoftObjectPtr<UInputMappingContext>(FSoftObjectPath(TEXT("/Game/Input/IMC_Default.IMC_Default")));
-
-	MoveAction = ExplorationAction(TEXT("IA_Move"));
-	LookAction = ExplorationAction(TEXT("IA_MouseLook"));
-	SprintAction = ExplorationAction(TEXT("IA_Sprint"));
-	CrouchAction = ExplorationAction(TEXT("IA_Crouch"));
-	JumpAction = ExplorationAction(TEXT("IA_Jump"));
 }
 
 ANightGameMode* ANightPlayerController::GetMode() const
@@ -77,12 +65,11 @@ void ANightPlayerController::BuildActions()
 
 	NightContext = NewObject<UInputMappingContext>(this, TEXT("NightContext"));
 
-	auto Add = [&](const TCHAR* Name, std::initializer_list<FKey> Keys, bool bWhenPaused = false)
+	auto Add = [&](const TCHAR* Name, std::initializer_list<FKey> Keys)
 	{
 		UInputAction* Action = NewObject<UInputAction>(this, Name);
 
 		Action->ValueType = EInputActionValueType::Boolean;
-		Action->bTriggerWhenPaused = bWhenPaused;
 
 		for (const FKey& Key : Keys)
 		{
@@ -96,7 +83,6 @@ void ANightPlayerController::BuildActions()
 	Add(TEXT("Aim"), { EKeys::RightMouseButton, EKeys::Gamepad_LeftTrigger });
 	Add(TEXT("Reload"), { EKeys::R, EKeys::Gamepad_FaceButton_Right });
 	Add(TEXT("Swap"), { EKeys::Q, EKeys::MouseScrollUp, EKeys::MouseScrollDown, EKeys::Gamepad_FaceButton_Top });
-	Add(TEXT("Interact"), { EKeys::E, EKeys::Gamepad_FaceButton_Left });
 	Add(TEXT("Next"), { EKeys::Tab, EKeys::Gamepad_RightShoulder });
 	Add(TEXT("One"), { EKeys::One, EKeys::Gamepad_DPad_Left });
 	Add(TEXT("Two"), { EKeys::Two, EKeys::Gamepad_DPad_Up });
@@ -105,9 +91,6 @@ void ANightPlayerController::BuildActions()
 	Add(TEXT("Five"), { EKeys::Five });
 	Add(TEXT("Six"), { EKeys::Six });
 	Add(TEXT("Order"), { EKeys::C, EKeys::MiddleMouseButton, EKeys::Gamepad_LeftShoulder });
-	Add(TEXT("Pause"), { EKeys::Escape, EKeys::P, EKeys::Gamepad_Special_Right }, true);
-	Add(TEXT("Confirm"), { EKeys::Enter, EKeys::Gamepad_FaceButton_Bottom }, true);
-	Add(TEXT("Quit"), { EKeys::Delete, EKeys::Gamepad_Special_Left }, true);
 }
 
 void ANightPlayerController::SetupInputComponent()
@@ -125,16 +108,16 @@ void ANightPlayerController::SetupInputComponent()
 
 	BuildActions();
 
-	if (UInputMappingContext* Context = ExplorationContext.LoadSynchronous())
-	{
-		Subsystem->AddMappingContext(Context, 0);
-	}
+	PauseContext = CommonControls::MakePauseContext(*this);
 
-	// Above the exploration's, so that a key used by both is the night's.
+	Subsystem->AddMappingContext(CommonControls::GetContext(), 0);
+	Subsystem->AddMappingContext(PauseContext, 0);
+
+	// Above the common ones, for the keys the old game still has in them.
 	Subsystem->AddMappingContext(NightContext, 10);
 
-	Input->BindAction(MoveAction.LoadSynchronous(), ETriggerEvent::Triggered, this, &ANightPlayerController::OnMove);
-	Input->BindAction(LookAction.LoadSynchronous(), ETriggerEvent::Triggered, this, &ANightPlayerController::OnLook);
+	Input->BindAction(CommonControls::Find(TEXT("IA_Move")), ETriggerEvent::Triggered, this, &ANightPlayerController::OnMove);
+	Input->BindAction(CommonControls::Find(TEXT("IA_MouseLook")), ETriggerEvent::Triggered, this, &ANightPlayerController::OnLook);
 
 	auto Held = [&](const UInputAction* Action, void (ANightPlayerController::*Function)(bool))
 	{
@@ -142,12 +125,12 @@ void ANightPlayerController::SetupInputComponent()
 		Input->BindActionValueLambda(Action, ETriggerEvent::Completed, [this, Function](const FInputActionValue&) { (this->*Function)(false); });
 	};
 
-	Held(SprintAction.LoadSynchronous(), &ANightPlayerController::Input_Sprint);
-	Held(CrouchAction.LoadSynchronous(), &ANightPlayerController::Input_Crouch);
-	Held(JumpAction.LoadSynchronous(), &ANightPlayerController::Input_Jump);
+	Held(CommonControls::Find(TEXT("IA_Sprint")), &ANightPlayerController::Input_Sprint);
+	Held(CommonControls::Find(TEXT("IA_Crouch")), &ANightPlayerController::Input_Crouch);
+	Held(CommonControls::Find(TEXT("IA_Jump")), &ANightPlayerController::Input_Jump);
 	Held(Actions[TEXT("Fire")], &ANightPlayerController::Input_Trigger);
 	Held(Actions[TEXT("Aim")], &ANightPlayerController::Input_Aim);
-	Held(Actions[TEXT("Interact")], &ANightPlayerController::Input_Interact);
+	Held(CommonControls::Find(TEXT("IA_Interact")), &ANightPlayerController::Input_Interact);
 	Held(Actions[TEXT("Order")], &ANightPlayerController::Input_Order);
 
 	auto Pressed = [&](FName Action, TFunction<void()> Function)
@@ -164,16 +147,7 @@ void ANightPlayerController::SetupInputComponent()
 	Pressed(TEXT("Four"), [this]() { Input_Survivor(3); });
 	Pressed(TEXT("Five"), [this]() { Input_Survivor(4); });
 	Pressed(TEXT("Six"), [this]() { Input_Survivor(5); });
-	Pressed(TEXT("Pause"), [this]() { Input_Pause(); });
-	Pressed(TEXT("Confirm"), [this]() { Input_Confirm(); });
-
-	Pressed(TEXT("Quit"), [this]()
-	{
-		if (IsPaused() || (GetMode() && GetMode()->IsOver()))
-		{
-			UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);
-		}
-	});
+	Input->BindActionValueLambda(CommonControls::Find(TEXT("IA_Pause")), ETriggerEvent::Started, [this](const FInputActionValue&) { Input_Pause(); });
 }
 
 void ANightPlayerController::BeginPlay()
@@ -218,6 +192,25 @@ void ANightPlayerController::NoteDevice(const FInputKeyEventArgs& Params)
 bool ANightPlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
 	NoteDevice(Params);
+
+	// The pause and the result read their keys here: as actions they would take
+	// the jump's.
+	if (Params.Event == IE_Pressed && (IsPaused() || (GetMode() && GetMode()->IsOver())))
+	{
+		if (Params.Key == EKeys::Enter || Params.Key == EKeys::Gamepad_FaceButton_Bottom)
+		{
+			Input_Confirm();
+
+			return true;
+		}
+
+		if (Params.Key == EKeys::Delete || Params.Key == EKeys::Gamepad_Special_Left)
+		{
+			UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);
+
+			return true;
+		}
+	}
 
 	return Super::InputKey(Params);
 }

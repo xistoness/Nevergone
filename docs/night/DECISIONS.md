@@ -6,6 +6,7 @@ Uma linha por escolha, a mais nova em cima. "Config" é `Content/Night/Data/DA_N
 
 | Escolha | Por quê | Onde mudar |
 |---|---|---|
+| As teclas comuns (andar, correr, agachar, pular, usar, pausar) são as da excursão, nos três modos. A ordem fica no LB à noite e no LT na excursão, porque à noite o LT mira | Um botão só não pode mirar e dar ordem ao mesmo tempo | `CommonControls`; `ANightPlayerController::BuildActions` |
 | Menos Saltadores por noite: a parcela cresce 0,9% por noite, não 1,7% (a noite 5 tem 10, não 15) | Agora nenhuma tábua segura um Saltador, e com 15 o robô perdia toda noite 5 | Config, `Growth`, `LeaperShareANight` |
 | Antes de todo pulo o Saltador grita e treme agachado por 0,9 s, com uma luz vermelha crescendo no focinho | É o tempo de atirar nele | Config, `LeapWarning`; `NightEffects::Glare` |
 | O Saltador que já entrou por cima das tábuas pode agarrar qualquer um lá dentro, não só quem está no posto que ele pulou | As tábuas de pé não o separam mais de ninguém | `ANightGameMode::IsExposed` |

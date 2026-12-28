@@ -172,6 +172,10 @@ public:
     UPROPERTY(Transient)
     TObjectPtr<UInputMappingContext> StrikeMappingContext;
 
+    // Escape, next to the keys of the default context.
+    UPROPERTY(Transient)
+    TObjectPtr<UInputMappingContext> PauseMappingContext;
+
     UPROPERTY(EditDefaultsOnly, Category = "Input|Gameplay", meta = (ToolTip = "Action for the tool ring. Held to open it on the throwables, released to choose the highlighted one."))
     UInputAction* ToolRingInput;
 
