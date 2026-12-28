@@ -521,6 +521,9 @@ const TCHAR* CoverRules::ExitReasonName(ECoverExitReason Reason)
 	case ECoverExitReason::SurfaceMoved:
 		return TEXT("surface moved");
 
+	case ECoverExitReason::Called:
+		return TEXT("called");
+
 	default:
 		return TEXT("forced");
 	}

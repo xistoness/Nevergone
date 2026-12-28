@@ -12,11 +12,9 @@
 #include "EngineTools/CaptureLine.h"
 #include "Data/ExplorationEnemyDefinition.h"
 #include "EngineTools/AINavLinks.h"
-#include "EngineTools/CollisionChannels.h"
 #include "Types/ScentBaitRules.h"
 #include "World/ExcursionEncounterSubsystem.h"
 
-#include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "Kismet/GameplayStatics.h"
@@ -1709,7 +1707,7 @@ void AExplorationEnemyController::TickStagger(float DeltaTime)
 	{
 		bMovePausedByStagger = false;
 
-		ResumeMove(GetCurrentMoveRequestID());
+		DoorwayCrossing.Resume(*this);
 	}
 
 	AActor* Target = StaggerChaseTarget.Get();

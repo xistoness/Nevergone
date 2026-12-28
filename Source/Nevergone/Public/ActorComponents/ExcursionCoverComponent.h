@@ -13,6 +13,16 @@ class UNoiseDefinition;
 class UPrimitiveComponent;
 class USpringArmComponent;
 
+// A place to hide, found without going there.
+struct FCoverSpot
+{
+	// Where the survivor would stand, on the floor.
+	FVector Stand = FVector::ZeroVector;
+
+	// Which way the cover is from there.
+	FVector Toward = FVector::ZeroVector;
+};
+
 // ---------------------------------------------------------------------------
 // UExcursionCoverComponent
 //
@@ -117,6 +127,16 @@ public:
 	// speed counts as in any entry. False when there is no valid cover there, the
 	// survivor ran into something that falls or the owner is not exploring.
 	bool TryEnterCover(const FVector& TowardDirection, float MaxDistance = 0.0f);
+
+	// The cover this survivor would find from Origin going Direction, within
+	// Reach, by the rules of an entry. Only on the floor it stands on now.
+	bool FindSpotToward(const FVector& Origin, const FVector& Direction, float Reach, FCoverSpot& OutSpot) const;
+
+	// The covers in sight of Center within Radius, one per direction looked.
+	void FindSpotsAround(const FVector& Center, float Radius, TArray<FCoverSpot>& OutSpots) const;
+
+	// Out of the cover this survivor is in. Zero out of cover.
+	FVector GetCoverNormal() const { return bInCover ? Contact.Normal : FVector::ZeroVector; }
 
 	// Leaves the cover, with the stance and the camera going back. Does
 	// nothing out of cover.
@@ -581,7 +601,9 @@ private:
 	// cover width and that neither the surface nor the survivor is in a
 	// doorway. Switching asks for the narrower width of a body, and leaves the
 	// doorway to the caller (the survivor already stands next to it).
-	enum class EProbeChecks : uint8 { None, Entry, Switch };
+	// Entry: a body stands at the origin. Spot: the origin is only where the
+	// probe starts.
+	enum class EProbeChecks : uint8 { None, Entry, Spot, Switch };
 
 	// Why a probe found no cover, for the log.
 	enum class EProbeFail : uint8 { None, NoSurface, Blocked, Steep, NoHeight, TooNarrow, Doorway, Moving, Count };

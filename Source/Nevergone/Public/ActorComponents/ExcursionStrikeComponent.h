@@ -39,9 +39,7 @@ public:
 	// the stamina.
 	void Strike();
 
-	float GetStaminaCost() const { return StaminaCost; }
-
-	float GetReach() const { return Reach; }
+	const UAnimMontage* GetStrikeMontage() const { return StrikeMontage; }
 
 protected:
 

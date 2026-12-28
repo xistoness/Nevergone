@@ -14,7 +14,44 @@ EFollowerCommandTarget FollowerOrderRules::PickTarget(const FAimHits& Hits)
 		return Hits.bOperableReachable ? EFollowerCommandTarget::Operable : EFollowerCommandTarget::None;
 	}
 
+	if (Hits.bCoverReachable)
+	{
+		return EFollowerCommandTarget::Cover;
+	}
+
 	return Hits.bPointReachable ? EFollowerCommandTarget::Point : EFollowerCommandTarget::None;
+}
+
+int32 FollowerOrderRules::PickHidingSpot(TConstArrayView<FHidingSpot> Spots, float MaxPath, float MinDistanceToLeader,
+	float MaxDistanceToLeader)
+{
+	// How much longer a walk the player's side is worth.
+	constexpr float SideWorth = 150.0f;
+
+	int32 Best = INDEX_NONE;
+
+	float BestCost = 0.0f;
+
+	for (int32 Index = 0; Index < Spots.Num(); ++Index)
+	{
+		const FHidingSpot& Spot = Spots[Index];
+
+		if (Spot.bRuledOut || !Spot.PathLength.IsSet() || Spot.PathLength.GetValue() > MaxPath
+			|| Spot.DistanceToLeader < MinDistanceToLeader || Spot.DistanceToLeader > MaxDistanceToLeader)
+		{
+			continue;
+		}
+
+		const float Cost = Spot.PathLength.GetValue() - Spot.LeaderFacing * SideWorth;
+
+		if (Best == INDEX_NONE || Cost < BestCost)
+		{
+			Best = Index;
+			BestCost = Cost;
+		}
+	}
+
+	return Best;
 }
 
 int32 FollowerOrderRules::PickShortestPath(TConstArrayView<TOptional<float>> Lengths)

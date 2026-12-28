@@ -3,15 +3,32 @@
 #include "Characters/PlayerControllers/ExcursionSurvivorController.h"
 
 #include "Nevergone.h"
+#include "ActorComponents/ExcursionCoverComponent.h"
 #include "ActorComponents/ExplorationModeComponent.h"
 #include "Actors/Door.h"
 #include "Characters/ExcursionSurvivorNPC.h"
+#include "EngineTools/NavReach.h"
 #include "Interfaces/FollowerOperable.h"
 #include "Types/FollowerOrderTypes.h"
 
 #include "GameFramework/Character.h"
 #include "Kismet/GameplayStatics.h"
 #include "Navigation/PathFollowingComponent.h"
+
+namespace
+{
+	// How near the spot the walk to a cover ends.
+	constexpr float HideAcceptanceRadius = 15.0f;
+
+	// How far the cover can be from the body once there.
+	constexpr float CoverEntryReach = 140.0f;
+
+	// From here to a cover it was sent to, it walks.
+	constexpr float CoverSlowDistance = 250.0f;
+
+	// A cover this close to one it could not get into is the same one.
+	constexpr float HideFailedRadius = 60.0f;
+}
 
 AExcursionSurvivorController::AExcursionSurvivorController()
 {
@@ -56,7 +73,11 @@ void AExcursionSurvivorController::OnUnPossess()
 	{
 		ControlledSurvivor->OnSurvivorStateChanged.RemoveAll(this);
 		ControlledSurvivor->OnOrderGiven.RemoveAll(this);
+
+		StopHiding();
 	}
+
+	bWaitsInCover = false;
 
 	ClearOrder();
 
@@ -111,6 +132,16 @@ void AExcursionSurvivorController::Tick(float DeltaTime)
 
 	if (ControlledSurvivor->GetSurvivorState() != EExcursionSurvivorState::Following)
 	{
+		const UExcursionCoverComponent* Cover = ControlledSurvivor->GetCoverComponent();
+
+		// What it hid behind fell over or moved.
+		if (bWaitsInCover && !(Cover && Cover->IsInCover()))
+		{
+			bWaitsInCover = false;
+
+			ApplyStance(true, false);
+		}
+
 		return;
 	}
 
@@ -133,6 +164,11 @@ void AExcursionSurvivorController::Tick(float DeltaTime)
 		RefreshLeader(Leader);
 	}
 
+	if (TickHide(DeltaTime, *Leader))
+	{
+		return;
+	}
+
 	TickFollow(Leader);
 
 	TickMimic(DeltaTime, Leader);
@@ -147,6 +183,25 @@ void AExcursionSurvivorController::HandleSurvivorStateChanged(AExcursionSurvivor
 {
 	// A stop still waiting for the nav link belonged to the previous state.
 	bStopAfterNavLink = false;
+
+	if (NewState != EExcursionSurvivorState::Waiting)
+	{
+		bWaitsInCover = false;
+
+		StopHiding();
+	}
+	// Told to wait while hidden, it waits there, as when it was sent to a
+	// cover.
+	else if (HidePhase == EHidePhase::InCover)
+	{
+		HidePhase = EHidePhase::None;
+
+		bWaitsInCover = true;
+	}
+	else if (HidePhase != EHidePhase::None)
+	{
+		StopHiding();
+	}
 
 	// Any other state drops the order. Its walk must not go on either: a
 	// follower called back would first finish the walk it was sent on.
@@ -222,6 +277,9 @@ void AExcursionSurvivorController::HandleOrderGiven(AExcursionSurvivorNPC* Survi
 
 	ClearOrder();
 
+	// Told from behind a cover: it comes out first.
+	StopHiding();
+
 	// A stop still waiting for the nav link would end the new walk: an order
 	// replacing another does not change the state.
 	bStopAfterNavLink = false;
@@ -246,7 +304,11 @@ void AExcursionSurvivorController::TickOrder()
 		return;
 	}
 
-	ApplyStance(CurrentOrder.bCrouched, CurrentOrder.bSprinting);
+	const float Left = FVector::Dist2D(ControlledSurvivor->GetActorLocation(), CurrentOrder.Location);
+
+	// It slows down before a cover: running into one makes noise, or knocks
+	// it over.
+	ApplyStance(CurrentOrder.bCrouched, CurrentOrder.bSprinting && !(CurrentOrder.TakesCover() && Left < CoverSlowDistance));
 
 	// Halfway through a door: neither a new walk nor the arrival counts yet.
 	if (IsCrossingDoorway())
@@ -273,7 +335,8 @@ void AExcursionSurvivorController::TickOrder()
 		return;
 	}
 
-	if (bOrderMoveSucceeded)
+	// A cover within reach is as good as reached.
+	if (bOrderMoveSucceeded || (CurrentOrder.TakesCover() && Left < CoverEntryReach))
 	{
 		CompleteOrder();
 	}
@@ -340,6 +403,21 @@ void AExcursionSurvivorController::CompleteOrder()
 		}
 
 		Operable->OperateAsFollower(Survivor, CurrentOrder.Action);
+	}
+	else if (CurrentOrder.TakesCover())
+	{
+		UExcursionCoverComponent* Cover = Survivor->GetCoverComponent();
+
+		// Taken by somebody or moved meanwhile: crouched beside it is the next
+		// best thing.
+		if (Cover && Cover->TryEnterCover(CurrentOrder.CoverDirection, CoverEntryReach))
+		{
+			bWaitsInCover = true;
+		}
+		else
+		{
+			ApplyStance(true, false);
+		}
 	}
 
 	UE_LOG(LogNevergone, Verbose,
@@ -438,6 +516,234 @@ void AExcursionSurvivorController::RefreshLeader(ACharacter* Leader)
 ACharacter* AExcursionSurvivorController::GetLeader() const
 {
 	return Cast<ACharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+}
+
+// ---------------------------------------------------------------------------
+// Hide
+// ---------------------------------------------------------------------------
+
+bool AExcursionSurvivorController::TickHide(float DeltaTime, const ACharacter& Leader)
+{
+	const ACharacterBase* LeaderBody = Cast<ACharacterBase>(&Leader);
+
+	const UExcursionCoverComponent* LeaderCover = LeaderBody ? LeaderBody->GetCoverComponent() : nullptr;
+
+	const bool bWanted = LeaderCover && LeaderCover->IsInCover();
+
+	const bool bHiding = HidePhase != EHidePhase::None;
+
+	HideReaction = bWanted == bHiding ? 0.0f : HideReaction + DeltaTime;
+
+	// Never stops nor turns back halfway through a door.
+	if (IsCrossingDoorway())
+	{
+		return bHiding;
+	}
+
+	if (bWanted != bHiding)
+	{
+		if (HideReaction < MimicDelaySeconds)
+		{
+			return bHiding;
+		}
+
+		HideReaction = 0.0f;
+
+		if (bWanted)
+		{
+			StopMovement();
+
+			HidePhase = EHidePhase::InTheOpen;
+
+			TryHide(Leader);
+		}
+		else
+		{
+			StopHiding();
+		}
+
+		return bWanted;
+	}
+
+	if (!bHiding)
+	{
+		return false;
+	}
+
+	UExcursionCoverComponent* Cover = ControlledSurvivor->GetCoverComponent();
+
+	// The player moved on along other covers, or this one fell over.
+	const bool bLeftBehind = FVector::Dist2D(ControlledSurvivor->GetActorLocation(), Leader.GetActorLocation()) > HideLeaveDistance;
+
+	if (HidePhase == EHidePhase::InCover)
+	{
+		if (!bLeftBehind && Cover && Cover->IsInCover())
+		{
+			return true;
+		}
+
+		if (Cover)
+		{
+			Cover->ExitCover(ECoverExitReason::Called);
+		}
+
+		HidePhase = EHidePhase::InTheOpen;
+		HideRetryLeft = 0.0f;
+	}
+
+	if (HidePhase == EHidePhase::Moving)
+	{
+		const EPathFollowingStatus::Type Walk = GetMoveStatus();
+
+		HideHeldUp = Walk == EPathFollowingStatus::Paused ? HideHeldUp + DeltaTime : 0.0f;
+
+		if (Walk == EPathFollowingStatus::Idle || HideHeldUp > HideRetrySeconds)
+		{
+			if (Cover && FVector::Dist2D(ControlledSurvivor->GetActorLocation(), HideStand) < CoverEntryReach &&
+				Cover->TryEnterCover(HideToward, CoverEntryReach))
+			{
+				HidePhase = EHidePhase::InCover;
+
+				return true;
+			}
+
+			// Blocked, or behind a door that does not open: not that one again.
+			HideFailed.Add(HideStand);
+
+			StopMovement();
+
+			HidePhase = EHidePhase::InTheOpen;
+			HideRetryLeft = 0.0f;
+		}
+	}
+
+	if (HidePhase == EHidePhase::InTheOpen)
+	{
+		HideRetryLeft -= DeltaTime;
+
+		if (HideRetryLeft <= 0.0f)
+		{
+			TryHide(Leader);
+		}
+	}
+
+	if (HidePhase == EHidePhase::InTheOpen)
+	{
+		// Nowhere to hide and too far: it catches up first, low if the player
+		// is.
+		if (bLeftBehind)
+		{
+			return false;
+		}
+
+		ApplyStance(true, false);
+	}
+	else if (HidePhase == EHidePhase::Moving)
+	{
+		// Low, if that is what the player's cover asks for. Never at a run: the
+		// noise of the entry would be the follower's fault.
+		ApplyStance(Leader.bIsCrouched, false);
+	}
+
+	return true;
+}
+
+bool AExcursionSurvivorController::TryHide(const ACharacter& Leader)
+{
+	HideRetryLeft = HideRetrySeconds;
+	HideHeldUp = 0.0f;
+
+	if (PickHidingSpot(Leader) && MoveToLocation(HideStand, HideAcceptanceRadius, /*bStopOnOverlap=*/false,
+		/*bUsePathfinding=*/true, /*bProjectDestinationToNavigation=*/true, /*bCanStrafe=*/false,
+		/*FilterClass=*/nullptr, /*bAllowPartialPath=*/false) != EPathFollowingRequestResult::Failed)
+	{
+		HidePhase = EHidePhase::Moving;
+	}
+
+	UE_LOG(LogNevergone, Verbose,
+		TEXT("[ExcursionSurvivorController] %s hides with %s: %s"),
+		*GetNameSafe(GetPawn()), *GetNameSafe(&Leader),
+		HidePhase == EHidePhase::Moving ? *HideStand.ToCompactString() : TEXT("no cover near"));
+
+	return HidePhase == EHidePhase::Moving;
+}
+
+bool AExcursionSurvivorController::PickHidingSpot(const ACharacter& Leader)
+{
+	const AExcursionSurvivorNPC* Survivor = ControlledSurvivor.Get();
+
+	const UExcursionCoverComponent* Cover = Survivor->GetCoverComponent();
+
+	if (!Cover)
+	{
+		return false;
+	}
+
+	TArray<FCoverSpot> Found;
+
+	Cover->FindSpotsAround(Survivor->GetActorLocation(), HideSearchRadius, Found);
+
+	Cover->FindSpotsAround(Leader.GetActorLocation(), HideSearchRadius, Found);
+
+	const FVector LeaderNormal = CastChecked<ACharacterBase>(&Leader)->GetCoverComponent()->GetCoverNormal();
+
+	TArray<FollowerOrderRules::FHidingSpot> Spots;
+
+	for (FCoverSpot& Each : Found)
+	{
+		FollowerOrderRules::FHidingSpot& Spot = Spots.AddDefaulted_GetRef();
+
+		FVector OnNav;
+
+		if (NevergoneNav::ProjectToNavMesh(Survivor, Each.Stand, FVector(60.0, 60.0, 100.0), OnNav))
+		{
+			Spot.PathLength = NevergoneNav::GetPathLength(Survivor, OnNav);
+
+			// Where the walk ends.
+			Each.Stand = OnNav;
+		}
+
+		Spot.bRuledOut = Survivor->IsPlaceTaken(Each.Stand) || HideFailed.ContainsByPredicate([&Each](const FVector& Failed)
+		{
+			return FVector::Dist2D(Failed, Each.Stand) < HideFailedRadius;
+		});
+
+		Spot.DistanceToLeader = FVector::Dist2D(Each.Stand, Leader.GetActorLocation());
+		Spot.LeaderFacing = FVector::DotProduct(-Each.Toward, LeaderNormal);
+	}
+
+	const int32 Picked = FollowerOrderRules::PickHidingSpot(Spots, HideMaxWalk, HideMinLeaderDistance, HideMaxLeaderDistance);
+
+	if (Picked == INDEX_NONE)
+	{
+		return false;
+	}
+
+	HideStand = Found[Picked].Stand;
+	HideToward = Found[Picked].Toward;
+
+	return true;
+}
+
+void AExcursionSurvivorController::StopHiding()
+{
+	const bool bWalking = HidePhase == EHidePhase::Moving;
+
+	HidePhase = EHidePhase::None;
+
+	HideReaction = 0.0f;
+	HideHeldUp = 0.0f;
+	HideFailed.Reset();
+
+	if (UExcursionCoverComponent* Cover = ControlledSurvivor.IsValid() ? ControlledSurvivor->GetCoverComponent() : nullptr)
+	{
+		Cover->ExitCover(ECoverExitReason::Called);
+	}
+
+	if (bWalking)
+	{
+		StopOutsideDoorway();
+	}
 }
 
 // ---------------------------------------------------------------------------

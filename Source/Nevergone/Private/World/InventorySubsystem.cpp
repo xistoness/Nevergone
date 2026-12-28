@@ -467,8 +467,11 @@ EInventoryResult UInventorySubsystem::EquipConsumable(const FGuid& CharacterID, 
 
     if (!HasItem(ItemDef)) return EInventoryResult::FailedNotFound;
 
-    RemoveItem(ItemDef, 1);
+    TArray<int32> Wear;
+    TakeItem(ItemDef, 1, Wear);
     Member->EquipmentLoadout.CombatConsumables[SlotIndex] = ItemDef;
+    Member->EquipmentLoadout.CombatConsumableWear.SetNumZeroed(4);
+    Member->EquipmentLoadout.CombatConsumableWear[SlotIndex] = Wear.IsEmpty() ? 0 : Wear[0];
 
     UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] EquipConsumable: %s → %s slot %d."),
         *ItemDef->DisplayName.ToString(), *CharacterID.ToString(), SlotIndex);
@@ -490,7 +493,9 @@ EInventoryResult UInventorySubsystem::UnequipConsumable(const FGuid& CharacterID
     UItemDefinition* ItemDef = Consumable.LoadSynchronous();
     Member->EquipmentLoadout.CombatConsumables[SlotIndex] = nullptr;
 
-    if (ItemDef) AddItem(ItemDef, 1);
+    Member->EquipmentLoadout.CombatConsumableWear.SetNumZeroed(4);
+    if (ItemDef) AddWornItem(ItemDef, 1, { Member->EquipmentLoadout.CombatConsumableWear[SlotIndex] });
+    Member->EquipmentLoadout.CombatConsumableWear[SlotIndex] = 0;
 
     UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] UnequipConsumable: Returned slot %d for %s."),
         SlotIndex, *CharacterID.ToString());

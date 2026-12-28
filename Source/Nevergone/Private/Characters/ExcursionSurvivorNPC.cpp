@@ -179,6 +179,21 @@ bool AExcursionSurvivorNPC::IsSurvivorBody(const AActor* Actor)
 	return Pawn && Pawn->IsPlayerControlled();
 }
 
+bool AExcursionSurvivorNPC::IsPlaceTaken(const FVector& Place) const
+{
+	// Two bodies side by side.
+	constexpr float Room = 90.0f;
+
+	TArray<AActor*> Bodies;
+
+	GatherSurvivorBodies(GetWorld(), Bodies);
+
+	return Bodies.ContainsByPredicate([this, &Place](const AActor* Body)
+	{
+		return Body != this && FVector::Dist2D(Body->GetActorLocation(), Place) < Room;
+	});
+}
+
 void AExcursionSurvivorNPC::GatherSurvivorBodies(const UWorld* World, TArray<AActor*>& OutBodies)
 {
 	OutBodies.Reset();

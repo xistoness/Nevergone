@@ -178,9 +178,14 @@ struct FEquipmentLoadout
     UPROPERTY(SaveGame, BlueprintReadWrite, Category = "Consumables")
     TArray<TSoftObjectPtr<UItemDefinition>> CombatConsumables;
 
+    // Wear of the unit in each of those slots (ItemWearRules).
+    UPROPERTY(SaveGame)
+    TArray<int32> CombatConsumableWear;
+
     FEquipmentLoadout()
     {
         CombatConsumables.SetNum(4);
+        CombatConsumableWear.SetNumZeroed(4);
     }
 
     // Returns the item in the given equipment slot, or null if empty.

@@ -134,6 +134,12 @@ public:
 	// receiving events (smell).
 	static void GatherSurvivorBodies(const UWorld* World, TArray<AActor*>& OutBodies);
 
+	// Whether another survivor's body stands at this place, or too close to it
+	// for one more.
+	bool IsPlaceTaken(const FVector& Place) const;
+
+	const UAnimMontage* GetHoldDoorMontage() const { return HoldDoorMontage; }
+
 protected:
 
 	virtual void BeginPlay() override;

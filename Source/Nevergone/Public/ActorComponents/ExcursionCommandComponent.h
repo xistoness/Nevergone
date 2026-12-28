@@ -91,12 +91,20 @@ private:
 		// The navmesh point, set for Point.
 		FVector Location = FVector::ZeroVector;
 
+		// Which way the cover is from Location. Zero for anything else.
+		FVector CoverDirection = FVector::ZeroVector;
+
 		FVector MarkerLocation = FVector::ZeroVector;
 
 		FVector MarkerNormal = FVector::UpVector;
 	};
 
 	FAimTarget FindTarget(const AExcursionSurvivorNPC& Follower) const;
+
+	// The cover the follower would take at the surface pointed at. False when
+	// it is none, or out of its reach.
+	bool FindCoverSpot(const AExcursionSurvivorNPC& Follower, const FHitResult& Surface, const FVector& Aim,
+		struct FCoverSpot& OutSpot) const;
 
 	// The first thing on the interact channel between Start and End that the
 	// player sees: trigger volumes around an interactable (the door's

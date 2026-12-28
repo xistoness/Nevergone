@@ -536,6 +536,48 @@ bool UExcursionCoverComponent::TryEnterCover(const FVector& TowardDirection, flo
 	return true;
 }
 
+bool UExcursionCoverComponent::FindSpotToward(const FVector& Origin, const FVector& Direction, float Reach,
+	FCoverSpot& OutSpot) const
+{
+	const ACharacter* Character = GetCharacter();
+
+	FCoverContact Found;
+
+	if (!Character || !ProbeSurface(Origin, Direction, Reach, EProbeChecks::Spot, Found))
+	{
+		return false;
+	}
+
+	const FVector Stand = Found.Point
+		+ Found.Normal * (Character->GetCapsuleComponent()->GetScaledCapsuleRadius() + SwitchStandOff);
+
+	// The probe checked the surface, not where the body would be.
+	if (IsInAnyDoorway(Stand, DoorwayMargin))
+	{
+		return false;
+	}
+
+	OutSpot.Stand = FVector(Stand.X, Stand.Y, GetFloorZ());
+	OutSpot.Toward = -Found.Normal;
+
+	return true;
+}
+
+void UExcursionCoverComponent::FindSpotsAround(const FVector& Center, float Radius, TArray<FCoverSpot>& OutSpots) const
+{
+	for (int32 Ray = 0; Ray < SwitchProbeRays; ++Ray)
+	{
+		const FVector Direction = FRotator(0.0f, 360.0f * Ray / SwitchProbeRays, 0.0f).Vector();
+
+		FCoverSpot Spot;
+
+		if (FindSpotToward(Center, Direction, Radius, Spot))
+		{
+			OutSpots.Add(Spot);
+		}
+	}
+}
+
 void UExcursionCoverComponent::HandleMovementUpdated(float DeltaSeconds, FVector OldLocation, FVector OldVelocity)
 {
 	const ACharacter* Character = GetCharacter();
@@ -1975,11 +2017,12 @@ bool UExcursionCoverComponent::ProbeSurface(const FVector& Origin, const FVector
 		// next to the doorway, and the wall just past it is still wall. An open
 		// leaf always hangs at the side of its doorway: there it is where the
 		// survivor stands, against it, that must not be in it.
-		if (Checks == EProbeChecks::Entry)
+		if (Checks == EProbeChecks::Entry || Checks == EProbeChecks::Spot)
 		{
 			bInDoorway = Door
 				? IsInAnyDoorway(Point + Normal * Character->GetCapsuleComponent()->GetScaledCapsuleRadius(), 0.0f)
-				: IsInAnyDoorway(Point, DoorwayMargin) || IsInAnyDoorway(Character->GetActorLocation(), DoorwayMargin);
+				: IsInAnyDoorway(Point, DoorwayMargin) ||
+					(Checks == EProbeChecks::Entry && IsInAnyDoorway(Origin, DoorwayMargin));
 		}
 	}
 

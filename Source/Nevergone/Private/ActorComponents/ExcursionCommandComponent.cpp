@@ -3,6 +3,7 @@
 #include "ActorComponents/ExcursionCommandComponent.h"
 
 #include "Nevergone.h"
+#include "ActorComponents/ExcursionCoverComponent.h"
 #include "ActorComponents/ExcursionThrowComponent.h"
 #include "ActorComponents/ExplorationModeComponent.h"
 #include "Characters/ExcursionSurvivorNPC.h"
@@ -28,6 +29,16 @@ namespace ExcursionCommandConstants
 	// A surface facing down more than this is a ceiling: the navmesh near it
 	// is the floor above, which the player does not see.
 	static constexpr double CeilingNormalZ = -0.1;
+
+	// How far off the follower's floor a surface is a cover pointed at.
+	static constexpr double LowestCoverAim = 20.0;
+	static constexpr double HighestCoverAim = 250.0;
+
+	// A surface more upright than this is a face, not a top.
+	static constexpr double FaceNormalZ = 0.3;
+
+	// How far in front of the surface the look for the cover starts.
+	static constexpr float CoverProbeBack = 100.0f;
 }
 
 UExcursionCommandComponent::UExcursionCommandComponent()
@@ -132,6 +143,7 @@ void UExcursionCommandComponent::ReleaseAim()
 	Order.bOperate = Target.Kind == EFollowerCommandTarget::Operable;
 	Order.OperableActor = Target.OperableActor;
 	Order.Location = Target.Location;
+	Order.CoverDirection = Target.CoverDirection;
 	Order.bCrouched = Character && Character->bIsCrouched;
 	Order.bSprinting = Mode && Mode->IsSprinting();
 
@@ -263,6 +275,19 @@ UExcursionCommandComponent::FAimTarget UExcursionCommandComponent::FindTarget(co
 			NevergoneNav::GetPathLength(&Follower, Target.Location).IsSet();
 	}
 
+	if (!Hits.bFollower && !Hits.bOperable && bSurface)
+	{
+		FCoverSpot Spot;
+
+		Hits.bCoverReachable = FindCoverSpot(Follower, SurfaceHit, Direction, Spot);
+
+		if (Hits.bCoverReachable)
+		{
+			Target.Location = Spot.Stand;
+			Target.CoverDirection = Spot.Toward;
+		}
+	}
+
 	Target.Kind = FollowerOrderRules::PickTarget(Hits);
 
 	switch (Target.Kind)
@@ -277,6 +302,7 @@ UExcursionCommandComponent::FAimTarget UExcursionCommandComponent::FindTarget(co
 		Target.MarkerNormal = InteractableHit.ImpactNormal;
 		break;
 
+	case EFollowerCommandTarget::Cover:
 	case EFollowerCommandTarget::Point:
 		Target.MarkerLocation = Target.Location;
 		break;
@@ -287,6 +313,34 @@ UExcursionCommandComponent::FAimTarget UExcursionCommandComponent::FindTarget(co
 	}
 
 	return Target;
+}
+
+bool UExcursionCommandComponent::FindCoverSpot(const AExcursionSurvivorNPC& Follower, const FHitResult& Surface,
+	const FVector& Aim, FCoverSpot& OutSpot) const
+{
+	const UExcursionCoverComponent* Cover = Follower.GetCoverComponent();
+
+	const double Height = Surface.ImpactPoint.Z - Follower.GetNavAgentLocation().Z;
+
+	// The floor is a point to go to, not a cover, and the probes only know the
+	// floor the follower is on.
+	if (!Cover || Height < ExcursionCommandConstants::LowestCoverAim || Height > ExcursionCommandConstants::HighestCoverAim)
+	{
+		return false;
+	}
+
+	// The face pointed at, or the near one of what it is the top of.
+	const bool bFace = FMath::Abs(Surface.ImpactNormal.Z) < ExcursionCommandConstants::FaceNormalZ;
+
+	const FVector Toward = (bFace ? -Surface.ImpactNormal : Aim).GetSafeNormal2D();
+
+	FVector OnNav;
+
+	return Cover->FindSpotToward(Surface.ImpactPoint - Toward * ExcursionCommandConstants::CoverProbeBack, Toward,
+			ExcursionCommandConstants::CoverProbeBack * 1.5f, OutSpot) &&
+		!Follower.IsPlaceTaken(OutSpot.Stand) &&
+		NevergoneNav::ProjectToNavMesh(&Follower, OutSpot.Stand, PointSearchExtent, OnNav) &&
+		NevergoneNav::GetPathLength(&Follower, OnNav).IsSet();
 }
 
 FHitResult UExcursionCommandComponent::TraceInteractable(const FVector& Start, const FVector& End,

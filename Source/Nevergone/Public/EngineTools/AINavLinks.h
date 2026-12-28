@@ -50,6 +50,11 @@ struct NEVERGONE_API FDoorwayCrossing
 	// the controller's tick, while it is not frozen.
 	void Tick(AAIController& Controller);
 
+	// Goes on with a crossing whose move was paused. The engine drops a paused
+	// move whose agent it no longer finds on the path, which is anybody halfway
+	// through a doorway: then it walks straight out on the far side.
+	void Resume(AAIController& Controller);
+
 	// True while walking a nav link, or walking out of a doorway.
 	bool IsCrossing(const AAIController& Controller) const;
 

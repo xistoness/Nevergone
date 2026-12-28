@@ -328,14 +328,14 @@ private:
     // Internal helpers
     // -----------------------------------------------------------------------
 
-    // Recalculates TotalWeight, fires OnWeightChanged, and applies/removes
-    // the Overweight status on all active party members if the state changed.
     // Index of the stack FindMostWorn answers with, or INDEX_NONE.
     int32 FindMostWornIndex(const FGameplayTag& Tag) const;
 
     // One unit less in the stack at Index.
     void RemoveUnitAt(int32 Index);
 
+    // Recalculates TotalWeight, fires OnWeightChanged, and applies/removes
+    // the Overweight status on all active party members if the state changed.
     void RecalculateWeightAndUpdateStatus();
 
     // Applies stat modifiers from ItemDef to the CharacterBase actor matching CharacterID.

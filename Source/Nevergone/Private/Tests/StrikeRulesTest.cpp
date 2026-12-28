@@ -1,6 +1,7 @@
 // Copyright Xyzto Works
 
 #include "Misc/AutomationTest.h"
+#include "Characters/PlayerControllers/ExplorationEnemyController.h"
 #include "Types/ItemWearRules.h"
 #include "Types/StrikeRules.h"
 
@@ -100,6 +101,16 @@ bool FItemWearTest::RunTest(const FString&)
 
 	ItemWearRules::Give(Inventory, { 0, 0 });
 	TestEqual(TEXT("New units are not listed"), Inventory.Num(), 2);
+
+	for (const EExplorationEnemyState State : { EExplorationEnemyState::Catch, EExplorationEnemyState::KnockedDown, EExplorationEnemyState::Dead })
+	{
+		TestFalse(TEXT("A capture, a body on the ground and a dead one are not interrupted"), AExplorationEnemyController::CanStateBeStaggered(State));
+	}
+
+	for (const EExplorationEnemyState State : { EExplorationEnemyState::Patrol, EExplorationEnemyState::Chase, EExplorationEnemyState::Baited, EExplorationEnemyState::Staggered })
+	{
+		TestTrue(TEXT("Anybody else is"), AExplorationEnemyController::CanStateBeStaggered(State));
+	}
 
 	TestTrue(TEXT("Closer to breaking"), ItemWearRules::GetWornFraction({ 2 }, 3) > ItemWearRules::GetWornFraction({ 2 }, 5));
 

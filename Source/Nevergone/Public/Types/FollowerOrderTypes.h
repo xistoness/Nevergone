@@ -15,6 +15,9 @@ enum class EFollowerCommandTarget : uint8
 	// A point of the navmesh: go there and wait.
 	Point,
 
+	// A wall or a counter to hide against: go there, take cover and wait.
+	Cover,
+
 	// Something the follower knows how to use: go and use it.
 	Operable,
 
@@ -56,6 +59,12 @@ struct FFollowerOrder
 	// when the follower starts walking.
 	FVector Location = FVector::ZeroVector;
 
+	// Which way the cover is from Location. Zero when the order is not to take
+	// cover.
+	FVector CoverDirection = FVector::ZeroVector;
+
+	bool TakesCover() const { return !CoverDirection.IsZero(); }
+
 	// An IFollowerOperable.
 	TWeakObjectPtr<AActor> OperableActor;
 
@@ -88,6 +97,9 @@ namespace FollowerOrderRules
 		// The follower can walk to the operable's use point.
 		bool bOperableReachable = false;
 
+		// The surface hit is cover, and the follower can walk up to it.
+		bool bCoverReachable = false;
+
 		// The surface hit projects to a navmesh point the follower can walk to.
 		bool bPointReachable = false;
 	};
@@ -96,6 +108,30 @@ namespace FollowerOrderRules
 	// floor next to it. An operable out of reach is no target at all, never
 	// a point beside it.
 	NEVERGONE_API EFollowerCommandTarget PickTarget(const FAimHits& Hits);
+
+	// A cover the follower could hide at while the player is in one.
+	struct FHidingSpot
+	{
+		// The walk there. Unset when there is no way.
+		TOptional<float> PathLength;
+
+		// From the player's body.
+		float DistanceToLeader = 0.0f;
+
+		// 1 when it hides from the same side as the player's cover, -1 when it
+		// is open to it.
+		float LeaderFacing = 0.0f;
+
+		// Somebody stands there, or the follower tried and could not get there.
+		bool bRuledOut = false;
+	};
+
+	// Index of the spot to hide at: the shortest walk, with a preference for
+	// the side the player hides on. Never the player's own place, nor one
+	// too far to walk or too far from the player to be hiding with them.
+	// INDEX_NONE when there is none.
+	NEVERGONE_API int32 PickHidingSpot(TConstArrayView<FHidingSpot> Spots, float MaxPath, float MinDistanceToLeader,
+		float MaxDistanceToLeader);
 
 	// Index of the shortest path, or INDEX_NONE when every one is unset:
 	// a way that does not exist.

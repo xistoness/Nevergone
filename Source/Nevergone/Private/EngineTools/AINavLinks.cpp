@@ -52,6 +52,21 @@ void FDoorwayCrossing::Tick(AAIController& Controller)
 	}
 }
 
+void FDoorwayCrossing::Resume(AAIController& Controller)
+{
+	// A move that ends while resuming forgets the door.
+	const TWeakObjectPtr<ADoor> Door = CrossingDoor;
+
+	Controller.ResumeMove(Controller.GetCurrentMoveRequestID());
+
+	if (Controller.GetMoveStatus() != EPathFollowingStatus::Moving && Door.IsValid() && Door->IsInDoorway(Controller.GetPawn()))
+	{
+		CrossingDoor = Door;
+
+		LeaveDoorway(Controller);
+	}
+}
+
 bool FDoorwayCrossing::IsCrossing(const AAIController& Controller) const
 {
 	const bool bLeavingDoorway = DoorwayExitRequest.IsValid() &&

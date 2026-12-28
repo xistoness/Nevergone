@@ -52,6 +52,9 @@ enum class ECoverExitReason : uint8
 	// A screen opened or the survivor was caught.
 	InputSuspended,
 
+	// A follower called away, or following the player out.
+	Called,
+
 	// The cover is gone (destroyed) or the component ends.
 	Forced,
 
