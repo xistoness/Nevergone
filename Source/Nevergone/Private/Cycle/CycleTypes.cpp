@@ -86,7 +86,12 @@ FCycleSurvivor* FCycleState::Find(int32 Id)
 
 const FCycleSurvivor* FCycleState::FindLeaver() const
 {
-	return Group.FindByPredicate([](const FCycleSurvivor& Each) { return Each.Task == ECycleTask::Leave; });
+	return Controlled != 0 ? Find(Controlled) : nullptr;
+}
+
+const FCycleSurvivor* FCycleState::FindAt(FName Place) const
+{
+	return Group.FindByPredicate([Place](const FCycleSurvivor& Each) { return Each.Task == ECycleTask::Leave && Each.Place == Place; });
 }
 
 const FCycleMounted* FCycleState::FindMounted(FName Point) const

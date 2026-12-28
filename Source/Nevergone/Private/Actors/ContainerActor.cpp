@@ -15,6 +15,9 @@
 #include "World/InventorySubsystem.h" // For EInventoryResult enum definition
 #include "Characters/PlayerControllers/ExplorationPlayerController.h"
 #include "Components/SphereComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/CollisionProfile.h"
+#include "Engine/StaticMesh.h"
 #include "Kismet/GameplayStatics.h"
 #include "Serialization/MemoryReader.h"
 #include "Serialization/MemoryWriter.h"
@@ -76,11 +79,39 @@ void AContainerActor::BeginPlay()
 {
     Super::BeginPlay();
 
-    if (!Definition)
+    // One placed by code gets its own right after.
+    if (!Definition && IsNetStartupActor())
     {
         UE_LOG(LogTemp, Error, TEXT("[ContainerActor] '%s' has no Definition assigned — interactions will fail."),
             *GetName());
     }
+}
+
+void AContainerActor::Stock(UContainerDefinition* InDefinition, UStaticMesh* Body, UStaticMesh* Lid, double Depth, const TArray<FRolledLoot>& Contents)
+{
+    Definition = InDefinition;
+
+    ContainerMesh->SetStaticMesh(Body);
+    ContainerMesh->SetRelativeLocation(FVector(0.0, 0.0, Depth));
+    ContainerMesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+
+    if (Lid && Body)
+    {
+        UStaticMeshComponent* Top = NewObject<UStaticMeshComponent>(this, TEXT("LidMesh"));
+        Top->SetStaticMesh(Lid);
+        Top->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Top->SetupAttachment(ContainerMesh);
+        Top->SetRelativeLocation(FVector(0.0, 0.0, Body->GetBoundingBox().Max.Z));
+        Top->RegisterComponent();
+    }
+
+    for (const FRolledLoot& Each : Contents)
+    {
+        AddInternal(Each.ItemDef, Each.Quantity);
+    }
+
+    bHasBeenLooted = true;
+    OnContentsChanged.Broadcast();
 }
 
 // ===========================================================================

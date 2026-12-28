@@ -81,9 +81,14 @@ bool FCycleMorningTest::RunTest(const FString&)
 
 	const int32 A = State.Group[0].Id, B = State.Group[1].Id;
 
-	TestTrue(TEXT("One leaves"), CycleRules::SetTask(State, A, ECycleTask::Leave, Numbers));
-	TestTrue(TEXT("Another leaves instead"), CycleRules::SetTask(State, B, ECycleTask::Leave, Numbers));
-	TestTrue(TEXT("The first is back"), State.Find(A)->Task == ECycleTask::Rest);
+	TestFalse(TEXT("Nobody leaves without a place"), CycleRules::SetTask(State, A, ECycleTask::Leave, Numbers));
+	TestFalse(TEXT("Nor to one that is not there"), CycleRules::Send(State, A, TEXT("Castle"), Numbers));
+	TestTrue(TEXT("One leaves"), CycleRules::Send(State, A, TEXT("School"), Numbers));
+	TestTrue(TEXT("And is who the player goes as"), State.FindLeaver() == State.Find(A));
+	TestTrue(TEXT("Another goes there instead"), CycleRules::Send(State, B, TEXT("School"), Numbers));
+	TestTrue(TEXT("The first is back"), State.Find(A)->Task == ECycleTask::Rest && !State.FindLeaver());
+	TestFalse(TEXT("The player goes as nobody who stays"), CycleRules::Control(State, A, Numbers));
+	TestTrue(TEXT("But as the other"), CycleRules::Control(State, B, Numbers) && State.FindLeaver() == State.Find(B));
 	TestFalse(TEXT("No vehicle yet"), CycleRules::SetTask(State, A, ECycleTask::Vehicle, Numbers));
 
 	TestTrue(TEXT("Packs a safeguard"), CycleRules::Pack(State, CycleItems::Safeguard, Numbers));
@@ -165,7 +170,7 @@ bool FCycleExcursionTest::RunTest(const FString&)
 	const auto Out = [&Numbers]()
 	{
 		FCycleState State = CycleRules::NewCampaign(Numbers);
-		CycleRules::SetTask(State, State.Group[0].Id, ECycleTask::Leave, Numbers);
+		CycleRules::Send(State, State.Group[0].Id, TEXT("School"), Numbers);
 		CycleRules::Pack(State, CycleItems::Safeguard, Numbers);
 		CycleRules::StartDay(State, Numbers);
 		return State;
@@ -267,14 +272,15 @@ bool FCycleSafeguardTest::RunTest(const FString&)
 	TestTrue(TEXT("Put on at the board"), CycleRules::ToggleSafeguard(State, A, Numbers) && State.Find(A)->bSafeguard);
 	TestEqual(TEXT("Out of the depot"), Depot(), 1);
 
-	CycleRules::SetTask(State, A, ECycleTask::Leave, Numbers);
+	CycleRules::Send(State, A, TEXT("School"), Numbers);
 
 	TestTrue(TEXT("Going out, it is in the backpack"), !State.Find(A)->bSafeguard && State.Backpack.Get(CycleItems::Safeguard) == 1 && CycleRules::HasSafeguard(State, *State.Find(A)));
 
-	CycleRules::SetTask(State, B, ECycleTask::Leave, Numbers);
+	CycleRules::Send(State, B, TEXT("Market"), Numbers);
+	CycleRules::Control(State, B, Numbers);
 	TestTrue(TEXT("Staying after all, it is on them again"), State.Find(A)->bSafeguard && State.Backpack.Get(CycleItems::Safeguard) == 0);
 
-	CycleRules::SetTask(State, A, ECycleTask::Leave, Numbers);
+	CycleRules::Control(State, A, Numbers);
 	TestTrue(TEXT("And can be left"), CycleRules::ToggleSafeguard(State, A, Numbers) && Depot() == 2);
 
 	CycleRules::SetTask(State, A, ECycleTask::Rest, Numbers);
@@ -431,12 +437,210 @@ bool FCycleBackpackTest::RunTest(const FString&)
 
 	const auto Fill = [&]() { while (CycleRules::Pack(State, Bottle, Numbers)) {} return CycleRules::CountPacked(State); };
 
-	CycleRules::SetTask(State, Strong, ECycleTask::Leave, Numbers);
+	CycleRules::Send(State, Strong, TEXT("School"), Numbers);
 	TestEqual(TEXT("One more"), Fill(), Numbers.BackpackLimit + 1);
 
-	CycleRules::SetTask(State, Weak, ECycleTask::Leave, Numbers);
+	CycleRules::Send(State, Weak, TEXT("School"), Numbers);
+	CycleRules::Control(State, Weak, Numbers);
 	TestEqual(TEXT("A weaker one leaves it behind"), CycleRules::CountPacked(State), Numbers.BackpackLimit);
 	TestEqual(TEXT("In the depot"), State.Stock.Get(Bottle), 20 - Numbers.BackpackLimit);
+
+	return true;
+}
+
+namespace
+{
+	FCycleSurvivor MakeSomebody(int32 Strength, int32 Dexterity)
+	{
+		FCycleSurvivor Who;
+		Who.Id = 1;
+		Who.Name = TEXT("Ana");
+		Who.Strength = Strength;
+		Who.Dexterity = Dexterity;
+		return Who;
+	}
+
+	struct FAlone
+	{
+		float Unharmed = 0.0f;
+		float Dead = 0.0f;
+		TMap<FName, float> Found;
+		float Units = 0.0f;
+	};
+
+	// What two thousand outings come to, each. The yield is of those who came back.
+	FAlone GoOften(const FCycleSurvivor& Who, const FCyclePlace& Place, const FCycleNumbers& Numbers)
+	{
+		constexpr int32 Times = 2000;
+
+		FRandomStream Random(7);
+		FAlone Told;
+		int32 Back = 0;
+
+		for (int32 Time = 0; Time < Times; ++Time)
+		{
+			const FCycleOuting Each = CycleRules::GoAlone(Who, Place, Numbers, Random);
+
+			Told.Unharmed += !Each.bDied && !Each.bBitten ? 1.0f / Times : 0.0f;
+			Told.Dead += Each.bDied ? 1.0f / Times : 0.0f;
+			Back += Each.bDied ? 0 : 1;
+
+			for (const FCycleItem& Item : Each.Found.Items)
+			{
+				Told.Found.FindOrAdd(Item.Id) += Item.Count;
+				Told.Units += Item.Count;
+			}
+		}
+
+		Told.Units /= FMath::Max(1, Back);
+
+		for (TPair<FName, float>& Each : Told.Found)
+		{
+			Each.Value /= FMath::Max(1, Back);
+		}
+
+		return Told;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCycleAloneTest, "Nevergone.Cycle.Rules.GoingAlone", CycleFlags)
+
+bool FCycleAloneTest::RunTest(const FString&)
+{
+	const FCycleNumbers Numbers;
+
+	TestEqual(TEXT("Six places"), Numbers.City.Num(), 6);
+
+	for (const FCyclePlace& Place : Numbers.City)
+	{
+		const FString Name = Place.Id.ToString();
+
+		const FAlone Weak = GoOften(MakeSomebody(1, 1), Place, Numbers);
+		const FAlone Usual = GoOften(MakeSomebody(2, 2), Place, Numbers);
+		const FAlone Strong = GoOften(MakeSomebody(5, 2), Place, Numbers);
+		const FAlone Quick = GoOften(MakeSomebody(2, 4), Place, Numbers);
+
+		TestTrue(Name + TEXT(": Dexterity keeps out of trouble"), Weak.Unharmed < Usual.Unharmed && Usual.Unharmed < Quick.Unharmed);
+		TestTrue(Name + TEXT(": Strength brings more"), Weak.Units < Usual.Units && Usual.Units < Strong.Units);
+
+		for (const TPair<FName, int32>& Each : Place.Holds)
+		{
+			for (const FAlone* Told : { &Weak, &Strong })
+			{
+				const float Share = Told->Found.FindRef(Each.Key) / Each.Value;
+
+				TestTrue(FString::Printf(TEXT("%s: %s, between 40 and 70%% (%.2f)"), *Name, *Each.Key.ToString(), Share), Share > 0.36f && Share < 0.74f);
+			}
+		}
+
+		const int32 Heads = CycleRules::CountHeads(Place, Numbers);
+
+		TestTrue(Name + TEXT(": one to three heads"), Heads >= 1 && Heads <= 3);
+		TestTrue(Name + TEXT(": says what is most likely there"), !Place.Likely.IsEmpty() && Place.Holds.Contains(Place.Likely[0]));
+	}
+
+	// --- What the numbers are for ---
+
+	const FCyclePlace& Worst = *CycleRules::FindPlace(TEXT("PoliceStation"), Numbers);
+	const FCyclePlace& Calm = *CycleRules::FindPlace(TEXT("School"), Numbers);
+
+	TestTrue(TEXT("Somebody weak where they swarm: badly, most of the time"), GoOften(MakeSomebody(1, 1), Worst, Numbers).Unharmed < 0.35f);
+	TestTrue(TEXT("Somebody able where it is calm: well, nearly always"), GoOften(MakeSomebody(3, 4), Calm, Numbers).Unharmed > 0.85f);
+
+	FCycleSurvivor Ill = MakeSomebody(2, 2);
+	Ill.bInfected = true;
+
+	TestTrue(TEXT("A second bite kills more"), GoOften(Ill, Worst, Numbers).Dead > GoOften(MakeSomebody(2, 2), Worst, Numbers).Dead);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCycleOutingsTest, "Nevergone.Cycle.Rules.OutingsAreDrawnOnLeaving", CycleFlags)
+
+bool FCycleOutingsTest::RunTest(const FString&)
+{
+	FCycleNumbers Numbers;
+	Numbers.City[0].Difficulty = 100.0f;
+	Numbers.DeathShare = 1.0f;
+
+	FCycleState State = CycleRules::NewCampaign(Numbers, 5);
+
+	const int32 A = State.Group[0].Id, B = State.Group[1].Id, C = State.Group[2].Id;
+
+	// Everybody at once, one of them with the player.
+	TestTrue(TEXT("Everybody may go"), CycleRules::Send(State, A, TEXT("School"), Numbers) && CycleRules::Send(State, B, Numbers.City[0].Id, Numbers)
+		&& CycleRules::Send(State, C, TEXT("Workshop"), Numbers));
+
+	CycleRules::ToggleSafeguard(State, B, Numbers);
+	CycleRules::StartDay(State, Numbers);
+
+	TestTrue(TEXT("Two are drawn, the player's is played"), State.Phase == ECyclePhase::Excursion && State.Outings.Num() == 2);
+	TestTrue(TEXT("Nothing is told yet"), State.Lines.IsEmpty() && State.Group.Num() == 3);
+
+	const int32 Material = State.Stock.Get(CycleItems::Material);
+	const int32 Brought = State.Outings[1].Found.Get(CycleItems::Material);
+
+	// Loaded again, whatever is drawn elsewhere: the same.
+	FCycleState Again = State;
+
+	FCycleExcursionResult Result;
+	CycleRules::ApplyExcursion(State, Result, Numbers);
+	CycleRules::ApplyExcursion(Again, Result, Numbers);
+
+	TestTrue(TEXT("Loading changes nothing"), State == Again);
+	TestTrue(TEXT("One did not come back"), !State.Find(B) && State.Find(C));
+	TestEqual(TEXT("What protected them is lost with nobody: the depot has it"), State.Stock.Get(CycleItems::Safeguard), Numbers.StartSafeguards);
+	TestEqual(TEXT("The other brought something"), State.Stock.Get(CycleItems::Material), Material + Brought);
+	TestTrue(TEXT("Nobody is out"), State.Outings.IsEmpty() && State.Controlled == 0 && State.Phase == ECyclePhase::Preparation);
+
+	// --- And with the player at home ---
+
+	FCycleState Home = CycleRules::NewCampaign(Numbers, 5);
+	CycleRules::Send(Home, A, TEXT("School"), Numbers);
+	CycleRules::Control(Home, A, Numbers);
+	CycleRules::StartDay(Home, Numbers);
+
+	TestTrue(TEXT("The result at once"), Home.Phase == ECyclePhase::Preparation && Home.Outings.IsEmpty() && !Home.Lines.IsEmpty());
+
+	// --- Everybody, to the place nobody comes back from ---
+
+	FCycleState Last = CycleRules::NewCampaign(Numbers, 5);
+	Last.Group.SetNum(1);
+	CycleRules::Send(Last, A, Numbers.City[0].Id, Numbers);
+	CycleRules::Control(Last, A, Numbers);
+	CycleRules::StartDay(Last, Numbers);
+
+	TestTrue(TEXT("The campaign is over"), Last.Phase == ECyclePhase::Over);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCycleShareOutTest, "Nevergone.Cycle.Rules.ContainersHoldThePlace", CycleFlags)
+
+bool FCycleShareOutTest::RunTest(const FString&)
+{
+	const FCycleNumbers Numbers;
+
+	for (const FCyclePlace& Place : Numbers.City)
+	{
+		FRandomStream Random(3);
+
+		FCycleStock Sum;
+		int32 Empty = 0;
+
+		for (const FCycleStock& Each : CycleRules::ShareOut(Place, Numbers.Containers, Random))
+		{
+			Sum.AddAll(Each);
+			Empty += Each.Items.IsEmpty() ? 1 : 0;
+		}
+
+		for (const TPair<FName, int32>& Each : Place.Holds)
+		{
+			TestEqual(Place.Id.ToString() + TEXT(": all of ") + Each.Key.ToString(), Sum.Get(Each.Key), Each.Value);
+		}
+
+		TestTrue(Place.Id.ToString() + TEXT(": hardly an empty one"), Empty <= 2);
+	}
 
 	return true;
 }
@@ -465,8 +669,8 @@ bool FCycleSaveTest::RunTest(const FString&)
 	State.Stock.Add(TEXT("/Game/Some/Pan.Pan"), 2, { 1 });
 	State.Luck = 77;
 	CycleRules::Bite(State, State.Group[1].Id, Numbers);
-	CycleRules::SetTask(State, State.Group[0].Id, ECycleTask::Leave, Numbers);
-	CycleRules::SetTask(State, State.Group[2].Id, ECycleTask::Research, Numbers);
+	CycleRules::Send(State, State.Group[0].Id, TEXT("School"), Numbers);
+	CycleRules::Send(State, State.Group[2].Id, TEXT("Workshop"), Numbers);
 	CycleRules::Pack(State, TEXT("/Game/Some/Pan.Pan"), Numbers);
 	CycleRules::StartDay(State, Numbers);
 	Check(State, TEXT("Excursion"));

@@ -139,7 +139,7 @@ namespace NevergoneSmokeBoot
 		{
 			UCycleSubsystem* Cycle = UCycleSubsystem::Get(AutomationCommon::GetAnyGameWorld());
 
-			if (!Cycle || !Cycle->IsActive() || !Cycle->SetTask(Cycle->GetState().Group[0].Id, ECycleTask::Leave) || !Cycle->StartDay())
+			if (!Cycle || !Cycle->IsActive() || !Cycle->Send(Cycle->GetState().Group[0].Id, TEXT("School")) || !Cycle->StartDay())
 			{
 				ReportError(TEXT("Nobody could go out."));
 				return true;

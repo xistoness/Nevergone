@@ -2,6 +2,7 @@
 
 #include "Cycle/CycleConfig.h"
 
+#include "Data/ContainerDefinition.h"
 #include "Data/ItemDefinition.h"
 #include "World/CycleAssetSettings.h"
 #include "Nevergone.h"

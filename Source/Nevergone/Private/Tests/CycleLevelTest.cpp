@@ -7,7 +7,9 @@
 #include "ActorComponents/UnitStatsComponent.h"
 #include "Actors/ContainerActor.h"
 #include "Characters/CharacterBase.h"
+#include "Characters/ExplorationEnemyCharacter.h"
 #include "Cycle/CycleConfig.h"
+#include "Cycle/CyclePlaceSubsystem.h"
 #include "Cycle/CycleExcursionLink.h"
 #include "Cycle/CycleMenu.h"
 #include "Cycle/CyclePlayerController.h"
@@ -73,7 +75,7 @@ namespace NevergoneCycleLevel
 				const FCycleSurvivor Who = Cycle->GetState().Group[0];
 				Strength = Who.Strength;
 
-				Cycle->SetTask(Who.Id, ECycleTask::Leave);
+				Cycle->Send(Who.Id, TEXT("School"));
 				Test->TestTrue(TEXT("Packs a safeguard"), Cycle->Pack(CycleItems::Safeguard));
 				Test->TestTrue(TEXT("The day starts"), Cycle->StartDay());
 				Cycle->Travel();
@@ -93,7 +95,8 @@ namespace NevergoneCycleLevel
 					FMath::RoundToInt32(Strength * Cycle->GetNumbers().ExcursionAttributeScale));
 				Test->TestEqual(TEXT("With only what was packed"), CountCarried(), 1);
 
-				Test->TestTrue(TEXT("Containers to open"), OpenAll() > 0);
+				Test->TestEqual(TEXT("Containers to open"), OpenAll(), Cycle->GetNumbers().Containers);
+				CheckPlace(*Cycle);
 
 				const FCycleStock Before = Cycle->GetState().Stock;
 				const FCycleItem Looted = TakeOne();
@@ -161,7 +164,7 @@ namespace NevergoneCycleLevel
 				FCycleNightResult Night;
 				Night.ShellsLeft = 5;
 				Cycle->FinishNight(Night);
-				Cycle->SetTask(Cycle->GetState().Group[0].Id, ECycleTask::Leave);
+				Cycle->Send(Cycle->GetState().Group[0].Id, TEXT("PoliceStation"));
 				Cycle->StartDay();
 				return Next();
 			}
@@ -184,10 +187,7 @@ namespace NevergoneCycleLevel
 
 				Test->TestEqual(TEXT("Nothing left over from yesterday"), CountCarried(), 0);
 
-				for (TActorIterator<AContainerActor> It(World); It; ++It)
-				{
-					Test->TestTrue(TEXT("Nobody has opened it today"), It->GetItemEntries().IsEmpty());
-				}
+				CheckPlace(*Cycle);
 
 				return Finish(*Cycle);
 
@@ -202,7 +202,9 @@ namespace NevergoneCycleLevel
 		{
 			const APlayerController* Player = World->GetFirstPlayerController();
 
-			return World->GetMapName().EndsWith(TEXT("Level_01")) && World->GetTimeSeconds() > 1.0 && Player && Cast<ACharacterBase>(Player->GetPawn());
+			const UCyclePlaceSubsystem* Place = World->GetSubsystem<UCyclePlaceSubsystem>();
+
+			return World->GetMapName().EndsWith(TEXT("Level_01")) && World->GetTimeSeconds() > 1.0 && Place && Place->IsReady() && Player && Cast<ACharacterBase>(Player->GetPawn());
 		}
 
 		int32 CountCarried() const
@@ -268,10 +270,46 @@ namespace NevergoneCycleLevel
 			Test->TestTrue(TEXT("Bitten once, comes home"), Told.Condition == EExcursionSurvivorCondition::Infected && Told.RescuedSurvivors.Num() == 1);
 		}
 
+		// The building is the place: all of what it holds, and its zombies.
+		void CheckPlace(const UCycleSubsystem& Cycle) const
+		{
+			const FCyclePlace& Place = *CycleRules::FindPlace(Cycle.GetState().FindLeaver()->Place, Cycle.GetNumbers());
+
+			FCycleStock Sum;
+
+			for (TActorIterator<AContainerActor> It(World); It; ++It)
+			{
+				for (const FInventoryEntry& Entry : It->GetItemEntries())
+				{
+					Sum.Add(UCycleConfig::Get()->GetItemId(Entry.Definition.LoadSynchronous()), Entry.Quantity);
+				}
+			}
+
+			for (const TPair<FName, int32>& Each : Place.Holds)
+			{
+				Test->TestEqual(Place.Id.ToString() + TEXT(" holds ") + Each.Key.ToString(), Sum.Get(Each.Key), Each.Value);
+			}
+
+			int32 Zombies = 0;
+
+			for (TActorIterator<AExplorationEnemyCharacter> It(World); It; ++It)
+			{
+				++Zombies;
+				Test->TestNotNull(TEXT("With a mind of its own"), It->GetController());
+			}
+
+			Test->TestEqual(TEXT("The zombies of ") + Place.Id.ToString(), Zombies, Place.Zombies);
+		}
+
 		// Opens every container and checks that what is in it is the campaign's.
 		int32 OpenAll() const
 		{
 			TSet<const UItemDefinition*> Known;
+
+			for (const auto& Each : UCycleConfig::Get()->Items)
+			{
+				Known.Add(Each.Value.LoadSynchronous());
+			}
 
 			for (const FLootEntry& Row : UCycleConfig::Get()->Loot.LoadSynchronous()->Entries)
 			{
@@ -352,7 +390,7 @@ namespace NevergoneCycleLevel
 				Ill = Cycle->GetState().Group[1].Id;
 				People = Cycle->GetState().Group.Num();
 
-				Cycle->SetTask(Ill, ECycleTask::Leave);
+				Cycle->Send(Ill, TEXT("School"));
 				Cycle->StartDay();
 
 				FCycleExcursionResult Bitten;
@@ -368,7 +406,7 @@ namespace NevergoneCycleLevel
 					if (Cycle->GetState().Day == 2)
 					{
 						// Out again, ill: what the screen says of a second bite.
-						Cycle->SetTask(Ill, ECycleTask::Leave);
+						Cycle->Send(Ill, TEXT("School"));
 						Cycle->StartDay();
 
 						FExcursionResult Second;

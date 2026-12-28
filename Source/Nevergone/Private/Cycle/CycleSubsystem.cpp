@@ -169,6 +169,8 @@ bool UCycleSubsystem::Continue(int32 Slot)
 	State = Saved->State;
 	bActive = true;
 
+	CycleRules::Mend(State, GetNumbers());
+
 	UE_LOG(LogNevergone, Log, TEXT("[CycleSubsystem] Campaign of %s continues: day %d, %s"), *GetSlotName(From), State.Day, *UEnum::GetValueAsString(State.Phase));
 
 	OnChanged.Broadcast();
@@ -326,6 +328,16 @@ void UCycleSubsystem::Save()
 bool UCycleSubsystem::SetTask(int32 Survivor, ECycleTask Task)
 {
 	return Report(bActive && CycleRules::SetTask(State, Survivor, Task, GetNumbers()));
+}
+
+bool UCycleSubsystem::Send(int32 Survivor, FName Place)
+{
+	return Report(bActive && CycleRules::Send(State, Survivor, Place, GetNumbers()));
+}
+
+bool UCycleSubsystem::Control(int32 Survivor)
+{
+	return Report(bActive && CycleRules::Control(State, Survivor, GetNumbers()));
 }
 
 bool UCycleSubsystem::Pack(FName Item)

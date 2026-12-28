@@ -36,6 +36,9 @@ struct FCycleBotEntry
 
 	UPROPERTY() int32 Mounted = 0;
 
+	// Of a morning: people sent out without the player.
+	UPROPERTY() int32 Alone = 0;
+
 	// The names of what the campaign told.
 	UPROPERTY() TArray<FString> Notes;
 
@@ -76,8 +79,8 @@ struct FCycleBotReport
 //
 //   -CycleBot=Story|Random -CycleDays=4 -CycleSeed=1 -CycleReport=<file>
 //
-// Story makes everything happen once: a bite and a rescue on day 1, nobody
-// out on day 2, a death outside on day 3. Random draws them. With Morning,
+// Every morning somebody else goes out alone. Story makes everything happen
+// once: a bite and a rescue on day 1, the player at home on day 2, a death outside on day 3. Random draws them. With Morning,
 // Dusk or Dawn it plays nothing: it brings a campaign there, for photographs.
 // ---------------------------------------------------------------------------
 UCLASS()

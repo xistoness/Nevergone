@@ -22,6 +22,33 @@ struct NEVERGONE_API FCycleStarter
 	UPROPERTY(EditAnywhere) bool bShotgun = false;
 };
 
+// Somewhere in the city worth going to.
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FCyclePlace
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere) FName Id;
+
+	UPROPERTY(EditAnywhere) FText Name;
+
+	// Where its name is written on the map, on a screen of 1920 by 1080.
+	UPROPERTY(EditAnywhere) FVector2D Map = FVector2D::ZeroVector;
+
+	// The chance of trouble for somebody with a Dexterity of 2 who goes without
+	// the player.
+	UPROPERTY(EditAnywhere) float Difficulty = 0.3f;
+
+	// In the building, when the player goes. The map shows them as heads.
+	UPROPERTY(EditAnywhere) int32 Zombies = 3;
+
+	// Told on the map.
+	UPROPERTY(EditAnywhere) TArray<FName> Likely;
+
+	// Everything there is to bring home.
+	UPROPERTY(EditAnywhere) TMap<FName, int32> Holds;
+};
+
 // Every number of the campaign. All of them are to be tuned.
 USTRUCT(BlueprintType)
 struct NEVERGONE_API FCycleNumbers
@@ -71,9 +98,30 @@ struct NEVERGONE_API FCycleNumbers
 	// point of Strength takes 2% off the chance of dying when caught.
 	UPROPERTY(EditAnywhere, Category = "Excursion") float ExcursionAttributeScale = 2.0f;
 
-	// Containers somebody opens on a good day out. Only for the check that
-	// plays by itself.
-	UPROPERTY(EditAnywhere, Category = "Excursion") int32 UsualContainers = 6;
+	// The six of the map.
+	UPROPERTY(EditAnywhere, Category = "City") TArray<FCyclePlace> City;
+
+	// What a place holds is shared by this many containers.
+	UPROPERTY(EditAnywhere, Category = "City") int32 Containers = 6;
+
+	// One head on the map for every so many zombies.
+	UPROPERTY(EditAnywhere, Category = "City") int32 ZombiesPerHead = 3;
+
+	// --- Who goes without the player ---
+
+	// The share of what a place holds that comes home, and how much of the way
+	// from the least to the most is Strength. The rest is luck.
+	UPROPERTY(EditAnywhere, Category = "City") float YieldLeast = 0.4f;
+	UPROPERTY(EditAnywhere, Category = "City") float YieldMost = 0.7f;
+	UPROPERTY(EditAnywhere, Category = "City") float YieldByStrength = 0.6f;
+
+	// The difficulty left for a Dexterity of 4.
+	UPROPERTY(EditAnywhere, Category = "City") float RiskAtFourDexterity = 0.45f;
+
+	// Of those in trouble, how many die, and how many more when already bitten.
+	// The others are bitten.
+	UPROPERTY(EditAnywhere, Category = "City") float DeathShare = 0.35f;
+	UPROPERTY(EditAnywhere, Category = "City") float DeathShareInfected = 0.25f;
 
 	// The days a bite gives, both included, and the Resistance worth one more.
 	UPROPERTY(EditAnywhere, Category = "Infection") int32 InfectionDaysLeast = 2;
@@ -119,10 +167,20 @@ namespace CycleRules
 	// Whether anybody can be given this task now.
 	NEVERGONE_API bool IsTaskOpen(ECycleTask Task);
 
-	// Only one person leaves: sending another brings the first back to rest.
+	NEVERGONE_API const FCyclePlace* FindPlace(FName Place, const FCycleNumbers& Numbers);
+
+	// Sends this person there; whoever was going stays. The first one sent is
+	// the one the player goes as.
+	NEVERGONE_API bool Send(FCycleState& State, int32 Survivor, FName Place, const FCycleNumbers& Numbers);
+
+	// The player goes as this person, or, again, as nobody.
+	NEVERGONE_API bool Control(FCycleState& State, int32 Survivor, const FCycleNumbers& Numbers);
+
+	// Anything but leaving, which needs a place: see Send.
 	NEVERGONE_API bool SetTask(FCycleState& State, int32 Survivor, ECycleTask Task, const FCycleNumbers& Numbers);
 
-	// Moves one unit between the depot and the backpack of whoever leaves.
+	// Moves one unit between the depot and the backpack of whoever the player
+	// goes as.
 	// Material, shells, medicine and food stay: they are for the shelter.
 	NEVERGONE_API bool CanPack(FName Item);
 	NEVERGONE_API int32 CountPacked(const FCycleState& State);
@@ -131,11 +189,22 @@ namespace CycleRules
 	NEVERGONE_API bool Pack(FCycleState& State, FName Item, const FCycleNumbers& Numbers);
 	NEVERGONE_API bool Unpack(FCycleState& State, FName Item);
 
-	// Ends the morning: to the excursion when somebody leaves, straight to the
-	// preparation with the tasks done when nobody does.
+	// Ends the morning, and draws what becomes of whoever goes alone. To the
+	// excursion when the player goes too, or straight to the preparation, with
+	// everybody back and the tasks done.
 	NEVERGONE_API bool StartDay(FCycleState& State, const FCycleNumbers& Numbers);
 
 	// --- Excursion ---
+
+	// How it goes for somebody without the player.
+	NEVERGONE_API FCycleOuting GoAlone(const FCycleSurvivor& Survivor, const FCyclePlace& Place, const FCycleNumbers& Numbers, FRandomStream& Random);
+
+	// 1 to 3.
+	NEVERGONE_API int32 CountHeads(const FCyclePlace& Place, const FCycleNumbers& Numbers);
+
+	// What each container of the building holds, the whole of the place between
+	// them.
+	NEVERGONE_API TArray<FCycleStock> ShareOut(const FCyclePlace& Place, int32 Containers, FRandomStream& Random);
 
 	// The people behind those names. One the campaign has already met, or with
 	// no name, is somebody else: the level has the same people in it every
@@ -180,6 +249,10 @@ namespace CycleRules
 	NEVERGONE_API bool ApplyNight(FCycleState& State, const FCycleNightResult& Result, const FCycleNumbers& Numbers);
 
 	// --- Shared ---
+
+	// A campaign saved before the map had nobody in a place. Returns whether it
+	// changed anything.
+	NEVERGONE_API bool Mend(FCycleState& State, const FCycleNumbers& Numbers);
 
 	// How strong a thing an attribute scales is: 1 at 2, AtFour at 4, straight
 	// on both sides.

@@ -2,6 +2,8 @@
 
 #include "Cycle/CycleRules.h"
 
+#define LOCTEXT_NAMESPACE "Cycle"
+
 namespace
 {
 	void Tell(FCycleState& State, ECycleNote Note, const FString& Name = FString(), float Amount = 0.0f, const FString& Other = FString())
@@ -143,7 +145,10 @@ namespace
 		for (FCycleSurvivor& Each : State.Group)
 		{
 			Each.Task = ECycleTask::Rest;
+			Each.Place = NAME_None;
 		}
+
+		State.Controlled = 0;
 
 		State.Phase = ECyclePhase::Preparation;
 	}
@@ -175,6 +180,92 @@ namespace
 		return true;
 	}
 
+	// The player goes out as this person from now on, or as nobody with 0.
+	void Drive(FCycleState& State, int32 Survivor, const FCycleNumbers& Numbers)
+	{
+		if (State.Controlled == Survivor)
+		{
+			return;
+		}
+
+		if (FCycleSurvivor* Before = State.Find(State.Controlled))
+		{
+			// What protects them goes back on.
+			if (const FCycleItem Packed = Before->bSafeguard ? FCycleItem() : State.Backpack.Take(CycleItems::Safeguard, 1); Packed.Count > 0)
+			{
+				Before->bSafeguard = true;
+				Before->SafeguardWear = Packed.Wear;
+			}
+		}
+
+		State.Controlled = Survivor;
+
+		// A weaker back leaves behind what does not fit.
+		while (CycleRules::CountPacked(State) > CycleRules::GetBackpackLimit(State, Numbers) && CycleRules::Unpack(State, State.Backpack.Items.Last().Id))
+		{
+		}
+
+		// What protects them goes along, where everybody can see it.
+		if (FCycleSurvivor* Now = State.Find(Survivor); Now && Now->bSafeguard && CycleRules::CountPacked(State) < CycleRules::GetBackpackLimit(State, Numbers))
+		{
+			State.Backpack.Add(CycleItems::Safeguard, 1, Now->SafeguardWear);
+
+			Now->bSafeguard = false;
+			Now->SafeguardWear.Reset();
+		}
+	}
+
+	// Somebody is back from the city, or is not.
+	void ComeBack(FCycleState& State, int32 Id, bool bDied, bool bBitten, const FCycleNumbers& Numbers)
+	{
+		FCycleSurvivor* Who = State.Find(Id);
+		const FString Name = Who->Name;
+
+		if (bDied)
+		{
+			TakeOff(State, *Who);
+
+			State.Group.RemoveAll([Id](const FCycleSurvivor& Each) { return Each.Id == Id; });
+
+			Tell(State, ECycleNote::DiedOutside, Name);
+			return;
+		}
+
+		if (bBitten)
+		{
+			CycleRules::Bite(State, Id, Numbers);
+		}
+
+		Tell(State, bBitten ? ECycleNote::BittenOutside : ECycleNote::Returned, Name);
+	}
+
+	// Everybody who went without the player.
+	void EndOutings(FCycleState& State, const FCycleNumbers& Numbers)
+	{
+		for (const FCycleOuting& Each : TArray<FCycleOuting>(MoveTemp(State.Outings)))
+		{
+			const FCycleSurvivor* Who = State.Find(Each.Survivor);
+
+			if (!Who)
+			{
+				continue;
+			}
+
+			const FString Name = Who->Name;
+
+			ComeBack(State, Each.Survivor, Each.bDied, Each.bBitten, Numbers);
+
+			for (const FCycleItem& Item : Each.Found.Items)
+			{
+				State.Stock.Add(Item.Id, Item.Count, Item.Wear);
+
+				Tell(State, ECycleNote::Found, Name, Item.Count, Item.Id.ToString());
+			}
+		}
+
+		State.Outings.Reset();
+	}
+
 	void EndCampaignIfAlone(FCycleState& State)
 	{
 		if (State.Group.IsEmpty())
@@ -202,6 +293,27 @@ FCycleNumbers::FCycleNumbers()
 	Starter(TEXT("Marcus"), 0, 4, 2, 2, 2, 3, true);
 	Starter(TEXT("Nolan"), 1, 2, 4, 2, 2, 2, true);
 	Starter(TEXT("Elias"), 2, 2, 2, 3, 4, 2, false);
+
+	const auto Place = [this](const TCHAR* Id, const FText& Name, double X, double Y, float Difficulty, int32 Zombies, const TArray<FName>& Likely, const TMap<FName, int32>& Holds)
+	{
+		FCyclePlace& New = City.AddDefaulted_GetRef();
+		New.Id = Id;
+		New.Name = Name;
+		New.Map = FVector2D(X, Y);
+		New.Difficulty = Difficulty;
+		New.Zombies = Zombies;
+		New.Likely = Likely;
+		New.Holds = Holds;
+	};
+
+	using namespace CycleItems;
+
+	Place(TEXT("Pharmacy"), LOCTEXT("Pharmacy", "Pharmacy"), 177.0, 168.0, 0.6f, 7, { Medicine }, { { Medicine, 3 }, { Food, 2 }, { Material, 2 } });
+	Place(TEXT("Market"), LOCTEXT("Market", "Market"), 840.0, 325.0, 0.4f, 5, { Food, Material }, { { Food, 8 }, { Material, 6 }, { Shells, 2 } });
+	Place(TEXT("Workshop"), LOCTEXT("Workshop", "Workshop"), 1147.0, 138.0, 0.2f, 2, { Material }, { { Material, 12 }, { Shells, 3 }, { Food, 1 } });
+	Place(TEXT("School"), LOCTEXT("School", "School"), 140.0, 675.0, 0.15f, 3, { Material }, { { Material, 8 }, { Food, 3 }, { Medicine, 1 } });
+	Place(TEXT("Houses"), LOCTEXT("Houses", "Houses"), 459.0, 820.0, 0.35f, 4, { Food }, { { Food, 6 }, { Material, 3 }, { Shells, 4 } });
+	Place(TEXT("PoliceStation"), LOCTEXT("PoliceStation", "Police"), 995.0, 735.0, 0.65f, 9, { Shells }, { { Shells, 26 }, { Material, 3 }, { Medicine, 1 }, { Food, 1 } });
 }
 
 FCycleState CycleRules::NewCampaign(const FCycleNumbers& Numbers, int32 Luck)
@@ -246,45 +358,68 @@ bool CycleRules::IsTaskOpen(ECycleTask Task)
 	return Task != ECycleTask::Vehicle;
 }
 
-bool CycleRules::SetTask(FCycleState& State, int32 Survivor, ECycleTask Task, const FCycleNumbers& Numbers)
+const FCyclePlace* CycleRules::FindPlace(FName Place, const FCycleNumbers& Numbers)
+{
+	return Numbers.City.FindByPredicate([Place](const FCyclePlace& Each) { return Each.Id == Place; });
+}
+
+bool CycleRules::Send(FCycleState& State, int32 Survivor, FName Place, const FCycleNumbers& Numbers)
 {
 	FCycleSurvivor* Who = State.Find(Survivor);
 
-	if (State.Phase != ECyclePhase::Morning || !Who || !IsTaskOpen(Task))
+	if (State.Phase != ECyclePhase::Morning || !Who || !FindPlace(Place, Numbers))
 	{
 		return false;
 	}
 
-	for (FCycleSurvivor& Each : State.Group)
-	{
-		if (Each.Task == ECycleTask::Leave && (Task == ECycleTask::Leave) != (Each.Id == Survivor))
-		{
-			Each.Task = ECycleTask::Rest;
+	const bool bFirst = !State.Group.ContainsByPredicate([](const FCycleSurvivor& Each) { return Each.Task == ECycleTask::Leave; });
 
-			// Staying after all: what protects them goes back on.
-			if (const FCycleItem Packed = Each.bSafeguard ? FCycleItem() : State.Backpack.Take(CycleItems::Safeguard, 1); Packed.Count > 0)
-			{
-				Each.bSafeguard = true;
-				Each.SafeguardWear = Packed.Wear;
-			}
-		}
+	if (const FCycleSurvivor* There = State.FindAt(Place); There && There != Who)
+	{
+		SetTask(State, There->Id, ECycleTask::Rest, Numbers);
+	}
+
+	Who->Task = ECycleTask::Leave;
+	Who->Place = Place;
+
+	if (bFirst)
+	{
+		Drive(State, Survivor, Numbers);
+	}
+
+	return true;
+}
+
+bool CycleRules::Control(FCycleState& State, int32 Survivor, const FCycleNumbers& Numbers)
+{
+	const FCycleSurvivor* Who = State.Find(Survivor);
+
+	if (State.Phase != ECyclePhase::Morning || !Who || Who->Task != ECycleTask::Leave)
+	{
+		return false;
+	}
+
+	Drive(State, State.Controlled == Survivor ? 0 : Survivor, Numbers);
+
+	return true;
+}
+
+bool CycleRules::SetTask(FCycleState& State, int32 Survivor, ECycleTask Task, const FCycleNumbers& Numbers)
+{
+	FCycleSurvivor* Who = State.Find(Survivor);
+
+	if (State.Phase != ECyclePhase::Morning || !Who || !IsTaskOpen(Task) || Task == ECycleTask::Leave)
+	{
+		return false;
+	}
+
+	if (State.Controlled == Survivor)
+	{
+		Drive(State, 0, Numbers);
 	}
 
 	Who->Task = Task;
-
-	// A weaker back leaves behind what does not fit.
-	while (CountPacked(State) > GetBackpackLimit(State, Numbers) && Unpack(State, State.Backpack.Items.Last().Id))
-	{
-	}
-
-	// What protects them goes along, where everybody can see it.
-	if (Task == ECycleTask::Leave && Who->bSafeguard && CountPacked(State) < GetBackpackLimit(State, Numbers))
-	{
-		State.Backpack.Add(CycleItems::Safeguard, 1, Who->SafeguardWear);
-
-		Who->bSafeguard = false;
-		Who->SafeguardWear.Reset();
-	}
+	Who->Place = NAME_None;
 
 	return true;
 }
@@ -349,6 +484,22 @@ bool CycleRules::StartDay(FCycleState& State, const FCycleNumbers& Numbers)
 	}
 
 	State.Lines.Reset();
+	State.Outings.Reset();
+
+	// Once, and saved: loading does not change what happens to them.
+	FRandomStream Random(State.Luck);
+
+	for (const FCycleSurvivor& Each : State.Group)
+	{
+		const FCyclePlace* Place = Each.Task == ECycleTask::Leave && Each.Id != State.Controlled ? FindPlace(Each.Place, Numbers) : nullptr;
+
+		if (Place)
+		{
+			State.Outings.Add(GoAlone(Each, *Place, Numbers, Random));
+		}
+	}
+
+	State.Luck = Random.GetCurrentSeed();
 
 	if (State.FindLeaver())
 	{
@@ -357,11 +508,13 @@ bool CycleRules::StartDay(FCycleState& State, const FCycleNumbers& Numbers)
 		return true;
 	}
 
-	// Nobody goes: what was packed stays.
+	// The player stays, and what was packed too.
 	State.Stock.AddAll(State.Backpack);
 	State.Backpack = FCycleStock();
 
+	EndOutings(State, Numbers);
 	DoTasks(State, Numbers);
+	EndCampaignIfAlone(State);
 
 	return true;
 }
@@ -369,6 +522,71 @@ bool CycleRules::StartDay(FCycleState& State, const FCycleNumbers& Numbers)
 // ---------------------------------------------------------------------------
 // Excursion
 // ---------------------------------------------------------------------------
+
+FCycleOuting CycleRules::GoAlone(const FCycleSurvivor& Survivor, const FCyclePlace& Place, const FCycleNumbers& Numbers, FRandomStream& Random)
+{
+	FCycleOuting Outing;
+	Outing.Survivor = Survivor.Id;
+	Outing.Place = Place.Id;
+
+	// As many draws whatever happens.
+	const float Trouble = Random.FRand();
+	const float Fate = Random.FRand();
+	const float Fortune = Random.FRand();
+
+	if (Trouble < Place.Difficulty * ScaleByAttribute(Survivor.Dexterity, Numbers.RiskAtFourDexterity))
+	{
+		Outing.bDied = Fate < Numbers.DeathShare + (Survivor.bInfected ? Numbers.DeathShareInfected : 0.0f);
+		Outing.bBitten = !Outing.bDied;
+	}
+
+	const float Way = FMath::Lerp(Fortune, (FMath::Clamp(Survivor.Strength, 1, 5) - 1) / 4.0f, Numbers.YieldByStrength);
+	const float Share = FMath::Lerp(Numbers.YieldLeast, Numbers.YieldMost, Way);
+
+	for (const TPair<FName, int32>& Each : Place.Holds)
+	{
+		// Rounded one way or the other as often as makes it fair.
+		const int32 Count = FMath::FloorToInt32(Each.Value * Share + Random.FRand());
+
+		if (Count > 0 && !Outing.bDied)
+		{
+			Outing.Found.Add(Each.Key, Count);
+		}
+	}
+
+	return Outing;
+}
+
+int32 CycleRules::CountHeads(const FCyclePlace& Place, const FCycleNumbers& Numbers)
+{
+	return FMath::Clamp(FMath::DivideAndRoundUp(Place.Zombies, FMath::Max(1, Numbers.ZombiesPerHead)), 1, 3);
+}
+
+TArray<FCycleStock> CycleRules::ShareOut(const FCyclePlace& Place, int32 Containers, FRandomStream& Random)
+{
+	TArray<FCycleStock> Shares;
+	Shares.SetNum(FMath::Max(0, Containers));
+
+	int32 Next = 0;
+
+	for (const TPair<FName, int32>& Each : Shares.IsEmpty() ? TMap<FName, int32>() : Place.Holds)
+	{
+		// In a few handfuls, each in the next container: none is left empty
+		// while there are enough of them.
+		const int32 Handful = FMath::Max(1, FMath::DivideAndRoundUp(Each.Value, FMath::Max(1, Containers - 1)));
+
+		for (int32 Left = Each.Value; Left > 0;)
+		{
+			const int32 Count = FMath::Min(Left, Random.RandRange(FMath::Max(1, Handful - 1), Handful + 1));
+
+			Shares[Next++ % Shares.Num()].Add(Each.Key, Count);
+
+			Left -= Count;
+		}
+	}
+
+	return Shares;
+}
 
 TArray<FCycleRescued> CycleRules::MakeRescued(const FCycleState& State, const TArray<FString>& Names)
 {
@@ -423,23 +641,10 @@ bool CycleRules::ApplyExcursion(FCycleState& State, const FCycleExcursionResult&
 	const FCycleStock Taken = State.Backpack;
 	State.Backpack = FCycleStock();
 
-	if (!Result.bDied && Result.bBitten)
+	ComeBack(State, Id, Result.bDied, Result.bBitten, Numbers);
+
+	if (!Result.bDied)
 	{
-		Bite(State, Id, Numbers);
-	}
-
-	if (Result.bDied)
-	{
-		TakeOff(State, *State.Find(Id));
-
-		State.Group.RemoveAll([Id](const FCycleSurvivor& Each) { return Each.Id == Id; });
-
-		Tell(State, ECycleNote::DiedOutside, Name);
-	}
-	else
-	{
-		Tell(State, Result.bBitten ? ECycleNote::BittenOutside : ECycleNote::Returned, Name);
-
 		State.Stock.AddAll(Result.Brought);
 
 		// What protected them out there stays on them.
@@ -456,7 +661,13 @@ bool CycleRules::ApplyExcursion(FCycleState& State, const FCycleExcursionResult&
 				Tell(State, ECycleNote::Found, Name, Found, Item.Id.ToString());
 			}
 		}
+	}
 
+	// Before anybody new: a place left empty has room.
+	EndOutings(State, Numbers);
+
+	if (!Result.bDied)
+	{
 		for (const FCycleRescued& Each : Result.Rescued)
 		{
 			if (State.Group.Num() >= Numbers.GroupLimit)
@@ -565,7 +776,7 @@ bool CycleRules::ToggleShotgun(FCycleState& State, int32 Survivor)
 
 bool CycleRules::HasSafeguard(const FCycleState& State, const FCycleSurvivor& Survivor)
 {
-	return Survivor.bSafeguard || (Survivor.Task == ECycleTask::Leave && State.Phase == ECyclePhase::Morning && State.Backpack.Get(CycleItems::Safeguard) > 0);
+	return Survivor.bSafeguard || (Survivor.Id == State.Controlled && State.Phase == ECyclePhase::Morning && State.Backpack.Get(CycleItems::Safeguard) > 0);
 }
 
 bool CycleRules::ToggleSafeguard(FCycleState& State, int32 Survivor, const FCycleNumbers& Numbers)
@@ -583,7 +794,7 @@ bool CycleRules::ToggleSafeguard(FCycleState& State, int32 Survivor, const FCycl
 		return true;
 	}
 
-	if (State.Phase == ECyclePhase::Morning && Who->Task == ECycleTask::Leave)
+	if (State.Phase == ECyclePhase::Morning && Who->Id == State.Controlled)
 	{
 		return HasSafeguard(State, *Who) ? Unpack(State, CycleItems::Safeguard) : Pack(State, CycleItems::Safeguard, Numbers);
 	}
@@ -644,6 +855,39 @@ namespace
 
 		return FMath::Max(Numbers.LeastPace, 1.0f - (Survivor.bInfected ? InfectionLoss : 0.0f) - Survivor.Hunger * HungerLoss);
 	}
+}
+
+bool CycleRules::Mend(FCycleState& State, const FCycleNumbers& Numbers)
+{
+	bool bMended = false;
+
+	for (FCycleSurvivor& Each : State.Group)
+	{
+		if (Each.Task != ECycleTask::Leave || FindPlace(Each.Place, Numbers))
+		{
+			continue;
+		}
+
+		bMended = true;
+
+		// There was only one, and the player went as them.
+		if (State.Phase == ECyclePhase::Excursion && State.Controlled == 0 && !Numbers.City.IsEmpty())
+		{
+			Each.Place = Numbers.City[0].Id;
+			State.Controlled = Each.Id;
+			continue;
+		}
+
+		Each.Task = ECycleTask::Rest;
+		Each.Place = NAME_None;
+
+		if (State.Controlled == Each.Id)
+		{
+			State.Controlled = 0;
+		}
+	}
+
+	return bMended;
 }
 
 float CycleRules::GetPace(const FCycleSurvivor& Survivor, const FCycleNumbers& Numbers)
@@ -881,3 +1125,5 @@ bool CycleRules::ApplyNight(FCycleState& State, const FCycleNightResult& Result,
 
 	return true;
 }
+
+#undef LOCTEXT_NAMESPACE

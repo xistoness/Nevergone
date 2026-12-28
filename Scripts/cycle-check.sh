@@ -3,8 +3,10 @@
 # nights for real, as fast as the CPU goes.
 #
 #   Story   what has to happen, happens: a bite and a rescue on the first day,
-#           nobody out on the second, a death out there on the third.
+#           the player at home on the second, a death out there on the third.
 #   Random  takes its chances. Four seeds.
+#
+# Every morning somebody else goes out alone, and it is told at dusk.
 #
 # After every part of the day the campaign is closed and opened again, and has
 # to come back the same. Ends with CYCLE CHECK: PASS or CYCLE CHECK: FAIL. JSON

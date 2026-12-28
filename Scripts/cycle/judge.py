@@ -31,6 +31,8 @@ for name in EXPECTED:
         fault(name, 'a save came back different')
     if r['days'] < 3 and not r['bover']:
         fault(name, 'played fewer than three days')
+    if name.startswith('Story') and sum(e['alone'] for e in days) < 3:
+        fault(name, 'fewer than three days with somebody out alone')
     told = {n for e in days for n in e['notes']}
     if name.startswith('Story'):
         if r['days'] < 3:

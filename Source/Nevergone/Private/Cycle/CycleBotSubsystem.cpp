@@ -133,7 +133,8 @@ void UCycleBotSubsystem::PlayMorning(UCycleSubsystem& Cycle)
 		Weakest = FMath::Min(Weakest, Barrier.Integrity);
 	}
 
-	const bool bIll = State.Group.ContainsByPredicate([](const FCycleSurvivor& Each) { return Each.bInfected; }) && State.Stock.Get(CycleItems::Medicine) > 0;
+	const bool bIllAny = State.Group.ContainsByPredicate([](const FCycleSurvivor& Each) { return Each.bInfected; });
+	const bool bIll = bIllAny && State.Stock.Get(CycleItems::Medicine) > 0;
 
 	bool bHealing = false;
 
@@ -144,9 +145,43 @@ void UCycleBotSubsystem::PlayMorning(UCycleSubsystem& Cycle)
 		Ids.Add(Each.Id);
 	}
 
+	// To the place with most of what is missing, and one more by themselves
+	// where it is quiet.
+	if (Leaver != 0)
+	{
+		Cycle.Send(Leaver, State.Stock.Get(CycleItems::Food) < State.Group.Num() * 2 ? TEXT("Market") : State.Stock.Get(CycleItems::Shells) < 25
+			? TEXT("PoliceStation") : bIllAny && State.Stock.Get(CycleItems::Medicine) == 0 ? TEXT("Pharmacy") : TEXT("Workshop"));
+	}
+
+	int32 Alone = 0;
+
+	for (const FCycleSurvivor& Each : State.Group)
+	{
+		if (Each.Id != Leaver && !Each.bInfected && State.Group.Num() > 1 && (Alone == 0 || Each.Dexterity > State.Find(Alone)->Dexterity))
+		{
+			Alone = Each.Id;
+		}
+	}
+
+	if (Alone != 0)
+	{
+		Cycle.Send(Alone, State.Day % 2 ? TEXT("School") : TEXT("Houses"));
+
+		// On the day the story stays in, the player does too.
+		if (State.Controlled == Alone)
+		{
+			Cycle.Control(Alone);
+		}
+	}
+
 	for (const int32 Id : Ids)
 	{
-		const ECycleTask Task = Id == Leaver ? ECycleTask::Leave : bIll && !bHealing ? ECycleTask::Heal
+		if (Id == Leaver || Id == Alone)
+		{
+			continue;
+		}
+
+		const ECycleTask Task = bIll && !bHealing ? ECycleTask::Heal
 			: Weakest < 0.8f && State.Stock.Get(CycleItems::Material) > 0 ? ECycleTask::Repair : ECycleTask::Research;
 
 		bHealing |= Task == ECycleTask::Heal;
@@ -162,7 +197,7 @@ void UCycleBotSubsystem::PlayMorning(UCycleSubsystem& Cycle)
 	Cycle.StartDay();
 	CheckSave();
 
-	Note(TEXT("Morning"), Day);
+	Note(TEXT("Morning"), Day).Alone = Alone != 0 ? 1 : 0;
 
 	if (State.Phase == ECyclePhase::Excursion)
 	{
@@ -194,9 +229,18 @@ FCycleExcursionResult UCycleBotSubsystem::Imagine(const FCycleState& State)
 		Result.bBitten = !Result.bDied;
 	}
 
+	// Most of what there is, and what else the containers have.
+	if (const FCyclePlace* Place = CycleRules::FindPlace(State.FindLeaver()->Place, Config->Numbers))
+	{
+		for (const TPair<FName, int32>& Each : Place->Holds)
+		{
+			Result.Brought.Add(Each.Key, FMath::RoundToInt32(Each.Value * Random.FRandRange(0.7f, 1.0f)));
+		}
+	}
+
 	const ULootTable* Loot = Config->Loot.LoadSynchronous();
 
-	for (int32 Container = 0; Loot && Container < Config->Numbers.UsualContainers; ++Container)
+	for (int32 Container = 0; Loot && Container < Config->Numbers.Containers; ++Container)
 	{
 		for (const FRolledLoot& Each : Loot->Roll())
 		{

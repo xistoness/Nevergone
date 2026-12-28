@@ -124,6 +124,10 @@ void FCycleScreens::Draw(FInterfacePen& Pen, const UCycleMenu& Menu)
 		DrawBackpack(Pen, Menu);
 		break;
 
+	case ECycleScreen::Map:
+		DrawMap(Pen, Menu);
+		break;
+
 	case ECycleScreen::Talk:
 		DrawTalk(Pen, Menu);
 		break;
@@ -438,6 +442,113 @@ void FCycleScreens::DrawBackpack(FInterfacePen& Pen, const UCycleMenu& Menu)
 		Pen.Line(FVector2D(1448.0f, At + Step * 0.4f), FVector2D(1812.0f, At + Step * 0.4f - 3.0f), 1.5f, Style.InkFaint);
 
 		Remember(Pen, 1440.0f, At - Step * 0.5f, 385.0f, Step, Index);
+	}
+}
+
+void FCycleScreens::DrawMap(FInterfacePen& Pen, const UCycleMenu& Menu)
+{
+	const UInterfaceStyle& Style = Pen.Style;
+
+	Pen.Backdrop(TEXT("Map"));
+
+	constexpr float NameSize = 74.0f;
+	constexpr float TagSize = 52.0f;
+	constexpr float HeadSize = 82.0f;
+	constexpr float TapeWide = 236.0f;
+	constexpr float TapeTall = 76.0f;
+
+	const TArray<FCycleRow>& Rows = Menu.GetRows();
+	const TArray<FCycleSpot>& Spots = Menu.GetSpots();
+
+	// A strip of tape with a name on it, about its middle.
+	const auto Tape = [&](const FText& Name, const FVector2D& At, float Angle, bool bYellow, bool bAlarm, float Alpha)
+	{
+		const float Wide = FMath::Max(TapeWide, Pen.Measure(Name, 62.0f) + 56.0f);
+
+		Pen.Over();
+		Pen.Picture(TEXT("Tape"), At.X - Wide * 0.5f + 5.0f, At.Y - TapeTall * 0.5f + 8.0f, Wide, TapeTall, Style.Shadow.CopyWithNewOpacity(Style.Shadow.A * Alpha), Angle);
+		Pen.Over();
+		Pen.Picture(TEXT("Tape"), At.X - Wide * 0.5f, At.Y - TapeTall * 0.5f, Wide, TapeTall, FLinearColor(1.0f, 1.0f, 1.0f, Alpha), Angle);
+		Pen.Over();
+
+		if (bYellow)
+		{
+			const float Text = Pen.Measure(Name, 62.0f);
+
+			Pen.Highlight(At.X - Text * 0.5f - 10.0f, At.Y - 24.0f, Text + 20.0f, 46.0f, Style.HighlightSelected);
+			Pen.Over();
+		}
+
+		Pen.Pen(Name, At.X, At.Y - Rise(62.0f), 62.0f, (bAlarm ? Style.Blood : Style.Ink).CopyWithNewOpacity(Alpha), EInterfaceAlign::Centre, Angle);
+	};
+
+	const FCycleSurvivor* Held = Menu.FindSurvivor(Menu.GetHeld());
+
+	for (int32 Index = 0; Index < Spots.Num(); ++Index)
+	{
+		const FCycleSpot& Spot = Spots[Index];
+
+		const bool bHere = Index == Menu.GetCursor();
+		const float X = Spot.At.X;
+		const float Y = Spot.At.Y;
+
+		if (bHere)
+		{
+			Pen.Highlight(X - 12.0f, Y - 30.0f, Pen.Measure(Spot.Name, NameSize) + 24.0f, 58.0f, Style.HighlightSelected);
+			Pen.Over();
+		}
+
+		Pen.Pen(Spot.Name, X, Y - Rise(NameSize), NameSize, Style.MapInk);
+
+		float Tag = X;
+
+		for (const FName Item : Spot.Likely)
+		{
+			const FText Name = Menu.GetItemName(Item);
+			const float Wide = Pen.Measure(Name, TagSize);
+			const FLinearColor* Colour = Style.Highlighters.Find(Item);
+
+			Pen.Highlight(Tag - 4.0f, Y + 43.0f, Wide + 14.0f, 38.0f, Colour ? *Colour : Style.HighlightSelected);
+			Pen.Over();
+			Pen.Pen(Name, Tag + 3.0f, Y + 62.0f - Rise(TagSize), TagSize, Style.MapInk);
+
+			Tag += Wide + 28.0f;
+		}
+
+		for (int32 Head = 0; Head < Spot.Heads; ++Head)
+		{
+			Pen.Picture(TEXT("Head"), X + 2.0f + Head * 65.0f, Y + 84.0f, HeadSize, HeadSize, Style.Blood);
+		}
+
+		const FVector2D Where(X + 20.0f + Spot.Heads * 65.0f + TapeWide * 0.5f, Y + 132.0f);
+
+		if (const FCycleSurvivor* There = Menu.FindSurvivor(Rows[Index].Survivor))
+		{
+			Tape(FText::AsCultureInvariant(There->Name), Where, 2.0f, Rows[Index].bMine, Rows[Index].bAlarm, 1.0f);
+		}
+		else if (bHere && Held)
+		{
+			// About to be stuck there.
+			Tape(FText::AsCultureInvariant(Held->Name), Where, -3.0f, false, Held->bInfected, 0.5f);
+		}
+
+		Remember(Pen, X - 20.0f, Y - 45.0f, FMath::Max(Tag - X, 65.0f * Spot.Heads + TapeWide + 20.0f) + 40.0f, 220.0f, Index);
+	}
+
+	for (int32 Index = Spots.Num(); Index < Rows.Num(); ++Index)
+	{
+		const FVector2D At = UCycleMenu::GetTape(Index - Spots.Num());
+		const float Angle = Index % 2 ? 2.0f : -2.0f;
+
+		Tape(Rows[Index].Label, At, Angle, Rows[Index].Survivor == Menu.GetHeld(), Rows[Index].bAlarm, 1.0f);
+
+		if (Index == Menu.GetCursor())
+		{
+			Pen.Over();
+			Frame(Pen, At.X - TapeWide * 0.5f - 12.0f, At.Y - TapeTall * 0.5f - 8.0f, TapeWide + 24.0f, TapeTall + 16.0f);
+		}
+
+		Remember(Pen, At.X - TapeWide * 0.5f, At.Y - 55.0f, TapeWide, 110.0f, Index);
 	}
 }
 

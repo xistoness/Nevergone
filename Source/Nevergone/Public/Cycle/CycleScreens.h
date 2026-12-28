@@ -40,6 +40,7 @@ private:
 	void DrawTallies(FInterfacePen& Pen, const UCycleMenu& Menu, bool bStrike);
 	void DrawPaper(FInterfacePen& Pen, const UCycleMenu& Menu);
 	void DrawBackpack(FInterfacePen& Pen, const UCycleMenu& Menu);
+	void DrawMap(class FInterfacePen& Pen, const UCycleMenu& Menu);
 	void DrawTalk(FInterfacePen& Pen, const UCycleMenu& Menu);
 	void DrawControls(FInterfacePen& Pen, const UCycleMenu& Menu);
 	void DrawHints(FInterfacePen& Pen, const UCycleMenu& Menu);

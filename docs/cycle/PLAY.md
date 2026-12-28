@@ -1,22 +1,23 @@
 # Como jogar um dia completo
 
-Dois cliques em `jogar-dia.bat`, na raiz do projeto. Abre em janela, sem o editor. `jogar-noite.bat` continua abrindo só a noite.
+Dois cliques em `jogar-dia.bat`, na raiz do projeto. Abre em janela, sem o editor, no menu principal: Continuar, Nova campanha (até cinco), Campanhas, Configurações e Sair. `jogar-noite.bat` continua abrindo só a noite.
 
 **Objetivo:** manter o grupo vivo pelo maior número de dias. Quando todos morrem, a campanha acaba e o save é apagado.
 
 ## O dia
 
 1. **Manhã.** Você acorda no abrigo. Vá ao quadro de tarefas, na parede sul, e aperte `E` (X no controle). Cada pessoa recebe uma tarefa; quem fica sem nenhuma descansa.
-2. **Excursão.** Quem sai leva a mochila que você montar no quadro. O prédio é o de sempre, com os controles da excursão. Tudo o que estiver na mochila na saída vai para o depósito.
-3. **Preparação.** De volta ao abrigo, o resumo diz o que o dia rendeu. A pé, monte armadilhas e cargas no pátio (`E`) e escolha arma e posto de cada pessoa: falando com ela, ou pelo nome no quadro, que é onde está quem você controla. O quadro começa a noite.
-4. **Noite.** Os controles são os da noite (`docs/night/PLAY.md`). O número do dia é a dificuldade.
-5. **Amanhecer.** O resumo diz quem morreu, quem foi mordido, o que foi gasto e o que resta. Começa outro dia.
+2. **Mapa.** A coluna Go out abre o mapa da cidade. Ponha cada pessoa num lugar, uma por lugar, e marque com Control quem você joga (começa sendo a primeira que você manda; aperte de novo para não jogar ninguém). O marca-texto diz o que é provável achar; as cabeças, de uma a três, quantos zumbis há.
+3. **Excursão.** Quem você controla leva a mochila montada no quadro. O prédio é sempre o mesmo, com os recursos e os zumbis do lugar escolhido. Os outros saem sozinhos, e você só sabe deles na volta. Se você não joga ninguém, o resultado vem direto. Tudo o que estiver na mochila na saída vai para o depósito.
+4. **Preparação.** De volta ao abrigo, o resumo diz o que o dia rendeu. A pé, monte armadilhas e cargas no pátio (`E`) e escolha arma e posto de cada pessoa: falando com ela, ou pelo nome no quadro, que é onde está quem você controla. O quadro começa a noite.
+5. **Noite.** Os controles são os da noite (`docs/night/PLAY.md`). O número do dia é a dificuldade.
+6. **Amanhecer.** O resumo diz quem morreu, quem foi mordido, o que foi gasto e o que resta. Começa outro dia.
 
 ## Tarefas do quadro
 
 | Tarefa | Faz | Atributo |
 |---|---|---|
-| Go out | Uma pessoa por dia vai à excursão. Pode não ir ninguém | Força: menos chance de morrer numa captura. Os outros ainda não mudam nada lá |
+| Go out | Manda a pessoa a um lugar da cidade. Pode ir ninguém ou todos | Jogando: Força diminui a chance de morrer numa captura. Sozinha: Destreza diminui o risco e Força aumenta o que volta |
 | Repair | Conserta barricadas com material, as dos postos primeiro | Força |
 | Vehicle | Trancada | |
 | Treat | Um remédio dá mais um dia ou mais a um infectado | Inteligência |
@@ -28,6 +29,7 @@ Dois cliques em `jogar-dia.bat`, na raiz do projeto. Abre em janela, sem o edito
 - **Resistência:** adia a infecção, dá fôlego (100 mais 5 por ponto, de dia e à noite) e um dia a mais sem comida a cada 3 pontos.
 - **Mochila:** 4 lugares, ou 5 para quem tem Força 4 ou mais.
 - **Comida:** uma por pessoa, a cada amanhecer. Sem ela, a pessoa fica mais lenta; quatro dias seguidos matam, ou mais para quem tem Resistência.
+- **Quem sai sozinho:** traz de 40% a 70% do que o lugar tem, ou volta mordido, ou não volta. Não leva mochila, não resgata ninguém, e quem não volta não traz nada. O sorteio é feito e salvo na saída.
 - **Grupo:** até seis. Quem sair do prédio seguindo você entra no grupo, se houver vaga.
 - **Morte na excursão:** a pessoa se perde com tudo o que levava.
 - **Material:** o mesmo do reparo monta estacas (3) e cargas (4), e a noite também gasta para consertar.
@@ -35,7 +37,7 @@ Dois cliques em `jogar-dia.bat`, na raiz do projeto. Abre em janela, sem o edito
 
 ## Telas
 
-Teclado: setas ou WASD, `Enter`, `Esc`. Mouse: clique na célula do quadro, ou nas setas `<` e `>` de uma linha. Controle: direcional ou analógico, A e B. `Esc` ou Start pausa.
+Teclado: setas ou WASD, `Enter`, `Esc`. `Q` e `F` são os dois botões extras que aparecem no rodapé. Mouse: clique na célula do quadro, no lugar ou na fita do mapa, ou nas setas `<` e `>` de uma linha. Controle: direcional ou analógico, A e B, X e Y. `Esc` ou Start pausa.
 
 ## Para mexer nos números
 

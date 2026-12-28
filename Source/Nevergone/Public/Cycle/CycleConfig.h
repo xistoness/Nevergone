@@ -7,6 +7,7 @@
 #include "Engine/DataAsset.h"
 #include "CycleConfig.generated.h"
 
+class UContainerDefinition;
 class UItemDefinition;
 class ULootTable;
 class USoundBase;
@@ -60,9 +61,13 @@ public:
 	// By the names of CycleItems.
 	UPROPERTY(EditAnywhere, Category = "Cycle") TMap<FName, TSoftObjectPtr<UItemDefinition>> Items;
 
-	// What the containers of an excursion hold in a campaign, instead of what
-	// each has of its own.
+	// What a container may hold in a campaign besides its share of
+	// FCyclePlace::Holds. For one placed by hand, instead of what it has of its
+	// own.
 	UPROPERTY(EditAnywhere, Category = "Cycle") TSoftObjectPtr<ULootTable> Loot;
+
+	// The kind of container those are.
+	UPROPERTY(EditAnywhere, Category = "Cycle") TSoftObjectPtr<UContainerDefinition> Container;
 
 	// The level the shelter is in, by day and by night.
 	UPROPERTY(EditAnywhere, Category = "Cycle", meta = (AllowedClasses = "/Script/Engine.World")) FSoftObjectPath ShelterLevel;

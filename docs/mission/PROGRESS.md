@@ -8,11 +8,9 @@ Este arquivo sai do repositório no último commit da missão.
 - [x] N2 Infecção, Resistência, excursão
 - [x] N3 Avaliação (docs/cycle/UNIFICATION.md)
 - [x] N4 Controle único
-- [ ] N5 Menus, diálogo, campanhas
-- [ ] N6 Mapa e excursões automáticas
+- [x] N5 Menus, diálogo, campanhas
+- [x] N6 Mapa e excursões automáticas
 - [ ] N7 Estilo
 - [ ] N8 Lista da limpeza
 
-Próximo passo: N5 (camada `Interface/`, menu e pausa únicos, 5 campanhas, conversas).
-
-Falha conhecida, anterior à missão: `Nevergone.Cycle.Level.ThereAndBack`. O único baú do `Level_01` foi apagado no editor em 28/12 às 10:37. Resolver no N6, com baús criados por código.
+Próximo passo: fechar o N7 (textos, grito, telas olhadas), N8 no Relatório, verificação final e revisão por subagente de N2 a N6.

@@ -133,6 +133,12 @@ void UCycleMenu::OpenNight(bool bWon, bool bCampaign, const TArray<FCycleTally>&
 
 void UCycleMenu::Move(int32 Down)
 {
+	if (Screen == ECycleScreen::Map)
+	{
+		Go(FVector2D(0.0, Down));
+		return;
+	}
+
 	for (int32 Step = 0; Step < Rows.Num(); ++Step)
 	{
 		Cursor = (Cursor + Down + Rows.Num()) % Rows.Num();
@@ -151,8 +157,48 @@ void UCycleMenu::Move(int32 Down)
 	}
 }
 
+void UCycleMenu::Go(const FVector2D& Way)
+{
+	const auto Where = [this](int32 Row)
+	{
+		// About the middle of what is written there.
+		return Spots.IsValidIndex(Row) ? Spots[Row].At + FVector2D(130.0, 60.0) : GetTape(Row - Spots.Num());
+	};
+
+	int32 Best = INDEX_NONE;
+	double Least = 0.0;
+
+	for (int32 Row = 0; Row < Rows.Num(); ++Row)
+	{
+		const FVector2D To = Where(Row) - Where(Cursor);
+		const double Ahead = To | Way;
+		const double Aside = FMath::Abs(To | FVector2D(-Way.Y, Way.X));
+
+		// Straight ahead counts for more than near.
+		if (Row != Cursor && Ahead > 20.0 && Aside < Ahead * 2.2 && (Best == INDEX_NONE || Ahead + Aside * 1.6 < Least))
+		{
+			Best = Row;
+			Least = Ahead + Aside * 1.6;
+		}
+	}
+
+	if (Best != INDEX_NONE)
+	{
+		Cursor = Best;
+
+		// What the buttons do depends on where it is.
+		Write();
+	}
+}
+
 void UCycleMenu::Turn(int32 Right)
 {
+	if (Screen == ECycleScreen::Map)
+	{
+		Go(FVector2D(Right, 0.0));
+		return;
+	}
+
 	if (!Rows.IsValidIndex(Cursor) || !Rows[Cursor].bEnabled)
 	{
 		return;
@@ -221,6 +267,22 @@ void UCycleMenu::Press(ECycleButton Button)
 		}
 		break;
 
+	case ECycleScreen::Map:
+	{
+		const FCycleSurvivor* There = Spots.IsValidIndex(Cursor) ? FindSurvivor(Rows[Cursor].Survivor) : nullptr;
+
+		if (There && Button == ECycleButton::First)
+		{
+			Held = There->Id;
+			Tried(Cycle->SetTask(There->Id, ECycleTask::Rest));
+		}
+		else if (There && Button == ECycleButton::Second)
+		{
+			Tried(Cycle->Control(There->Id));
+		}
+		break;
+	}
+
 	case ECycleScreen::Backpack:
 		if (Button == ECycleButton::First && !GetKind().IsNone())
 		{
@@ -245,7 +307,14 @@ void UCycleMenu::Hover(int32 Row, int32 InCell)
 		return;
 	}
 
+	const bool bMoved = Cursor != Row;
+
 	Cursor = Row;
+
+	if (Screen == ECycleScreen::Map && bMoved)
+	{
+		Write();
+	}
 
 	if (Rows[Row].Cells.IsValidIndex(InCell))
 	{
@@ -291,6 +360,11 @@ void UCycleMenu::GoBack()
 
 	case ECycleScreen::Backpack:
 		Open(ECycleScreen::Board);
+		break;
+
+	case ECycleScreen::Map:
+		Open(ECycleScreen::Board);
+		Hover(UnderCursor);
 		break;
 
 	case ECycleScreen::Talk:
@@ -351,6 +425,7 @@ void UCycleMenu::Write()
 	Figures.Reset();
 	Hints.Reset();
 	Kinds.Reset();
+	Spots.Reset();
 
 	switch (Screen)
 	{
@@ -360,6 +435,7 @@ void UCycleMenu::Write()
 	case ECycleScreen::Summary: WriteSummary(); break;
 	case ECycleScreen::Board: WriteBoard(); break;
 	case ECycleScreen::Backpack: WriteBackpack(); break;
+	case ECycleScreen::Map: WriteMap(); break;
 	case ECycleScreen::Talk: WriteTalk(); break;
 	case ECycleScreen::StartNight: WriteStartNight(); break;
 	case ECycleScreen::Pause: WritePause(); break;
@@ -451,7 +527,7 @@ void UCycleMenu::WriteCampaigns()
 
 	if (Cycle->IsFull())
 	{
-		Note = LOCTEXT("SlotsFull", "Full: delete one to start another");
+		Note = LOCTEXT("SlotsFull", "Full");
 	}
 
 	if (Asked != INDEX_NONE)
@@ -651,16 +727,25 @@ void UCycleMenu::WriteBoard()
 		FCycleRow& Row = Add(FText::AsCultureInvariant(Each.Name));
 		Row.Survivor = Id;
 		Row.bAlarm = Each.bInfected;
-		Row.bMine = Each.Task == ECycleTask::Leave;
+		Row.bMine = Id == State.Controlled;
 
 		for (const ECycleTask Task : BoardTasks)
 		{
-			Row.Cells.Add({ FText::GetEmpty(), Each.Task == Task });
+			const FCyclePlace* Place = Each.Task == Task ? CycleRules::FindPlace(Each.Place, Cycle->GetNumbers()) : nullptr;
+
+			Row.Cells.Add({ Place ? Place->Name : FText::GetEmpty(), Each.Task == Task });
 		}
 
 		Row.Pick = [this, Id](int32 To)
 		{
 			const FCycleSurvivor* Who = Cycle->GetState().Find(Id);
+
+			if (BoardTasks[To] == ECycleTask::Leave)
+			{
+				OnConfirm.Broadcast();
+				OpenMap(Id);
+				return;
+			}
 
 			// Again on the same place rubs it out.
 			Tried(Who && Cycle->SetTask(Id, Who->Task == BoardTasks[To] ? ECycleTask::Rest : BoardTasks[To]));
@@ -735,6 +820,106 @@ void UCycleMenu::WriteBackpack()
 	{
 		Hint(ECycleButton::Use, LOCTEXT("HintPack", "Pack"));
 		Hint(ECycleButton::First, LOCTEXT("HintUnpack", "Take out"));
+	}
+
+	Hint(ECycleButton::Back, LOCTEXT("HintBack", "Back"));
+}
+
+const FCycleSurvivor* UCycleMenu::FindSurvivor(int32 Id) const
+{
+	return Id != 0 ? Cycle->GetState().Find(Id) : nullptr;
+}
+
+void UCycleMenu::OpenMap(int32 Survivor)
+{
+	const FCycleSurvivor* Who = FindSurvivor(Survivor);
+	const bool bOut = Who && Who->Task == ECycleTask::Leave;
+
+	UnderCursor = Cursor;
+	Held = bOut ? 0 : Survivor;
+
+	Open(ECycleScreen::Map);
+
+	const FCycleState& State = Cycle->GetState();
+	const TArray<FCyclePlace>& City = Cycle->GetNumbers().City;
+
+	// Where they are going, or somewhere nobody is.
+	Cursor = FMath::Max(0, City.IndexOfByPredicate([&](const FCyclePlace& Each) { return bOut ? Each.Id == Who->Place : !State.FindAt(Each.Id); }));
+
+	Write();
+}
+
+void UCycleMenu::WriteMap()
+{
+	const FCycleState& State = Cycle->GetState();
+	const FCycleNumbers& Numbers = Cycle->GetNumbers();
+
+	const FCycleSurvivor* Hand = FindSurvivor(Held);
+
+	if (Hand && Hand->Task == ECycleTask::Leave)
+	{
+		Hand = nullptr;
+		Held = 0;
+	}
+
+	for (const FCyclePlace& Place : Numbers.City)
+	{
+		Spots.Add({ Place.Name, Place.Map, Place.Likely, CycleRules::CountHeads(Place, Numbers) });
+
+		const FCycleSurvivor* There = State.FindAt(Place.Id);
+
+		FCycleRow& Row = Add(Place.Name, [this, Id = Place.Id]()
+		{
+			const FCycleSurvivor* Before = Cycle->GetState().FindAt(Id);
+
+			if (Held != 0)
+			{
+				const int32 Going = Held;
+
+				// Whoever was going there comes back to the hand.
+				Held = Before ? Before->Id : 0;
+				Tried(Cycle->Send(Going, Id));
+			}
+			else if (Before)
+			{
+				Held = Before->Id;
+				Tried(Cycle->SetTask(Before->Id, ECycleTask::Rest));
+			}
+			else
+			{
+				Tried(false);
+			}
+		});
+
+		Row.Survivor = There ? There->Id : 0;
+		Row.bMine = There && There->Id == State.Controlled;
+		Row.bAlarm = There && There->bInfected;
+	}
+
+	for (const FCycleSurvivor& Each : State.Group)
+	{
+		if (Each.Task != ECycleTask::Leave)
+		{
+			FCycleRow& Row = Add(FText::AsCultureInvariant(Each.Name), [this, Id = Each.Id]() { Held = Held == Id ? 0 : Id; Tried(true); });
+			Row.Survivor = Each.Id;
+			Row.bAlarm = Each.bInfected;
+		}
+	}
+
+	Cursor = FMath::Clamp(Cursor, 0, FMath::Max(0, Rows.Num() - 1));
+
+	const bool bPlace = Spots.IsValidIndex(Cursor);
+	const bool bThere = bPlace && Rows[Cursor].Survivor != 0;
+
+	if (!bPlace || Held != 0)
+	{
+		Hint(ECycleButton::Use, bPlace ? LOCTEXT("HintSend", "Send") : LOCTEXT("HintHold", "Pick"));
+	}
+
+	if (bThere)
+	{
+		Hint(ECycleButton::First, LOCTEXT("HintRecall", "Bring back"));
+		Hint(ECycleButton::Second, LOCTEXT("HintControl", "Control"));
 	}
 
 	Hint(ECycleButton::Back, LOCTEXT("HintBack", "Back"));

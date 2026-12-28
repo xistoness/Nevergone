@@ -76,6 +76,7 @@ SHELTER = ['TaskBoard'] + ['TaskBoard_Tag%d' % i for i in range(1, 7)] + ['Resea
 CAMP = ['Workbench', 'BarrelStove', 'BarrelStove_Embers', 'RainBarrel', 'RainBarrel_Water', 'Cot', 'Lantern', 'Lantern_Glass']
 meshes = {n: need(f'{PROPS}/Shelter/SM_{n}') for n in SHELTER}
 meshes.update({n: need(f'{PROPS}/Camp/SM_{n}') for n in CAMP})
+meshes.update({n: need(f'{PROPS}/Yard/SM_{n}') for n in ('Yard_Crate', 'Yard_Crate_Lid')})
 # Translucent and Nanite do not go together: these two are copies of our own.
 for n, m in (('Research_Glassware', glass), ('RainBarrel_Water', water)):
     fresh(f'{ROOT}/Meshes/SM_{n}')
@@ -104,16 +105,16 @@ def prop(mesh, at, yaw, solid):
 PEOPLE = [((-470, -330), 180), ((380, -850), -90), ((-170, 590), -135), ((-320, -845), -90), ((250, 640), 90), ((540, 230), 180)]
 
 # --- Items ---
-def item(name, shown, about, category, stack, weight):
+def item(name, shown, category, stack, weight):
     a = data_asset('ID_' + name, f'{ROOT}/Items', '/Script/Nevergone.ItemDefinition')
-    a.set_editor_properties(dict(display_name=unreal.Text(shown), description=unreal.Text(about), category=category, max_stack_size=stack, weight_per_unit=weight))
+    a.set_editor_properties(dict(display_name=unreal.Text(shown), description=unreal.Text(''), category=category, max_stack_size=stack, weight_per_unit=weight))
     EAL.save_loaded_asset(a); return a
 K = unreal.ItemCategory
 items = {
-    'Material': item('Material', 'Material', 'Boards, nails and wire. Repairs barricades and mounts defences.', K.MATERIAL, 20, 0.2),
-    'Shells': item('Shells', 'Shells', 'For the shotguns of the shelter.', K.MATERIAL, 50, 0.02),
-    'Medicine': item('Medicine', 'Medicine', 'Holds an infection back for a day.', K.CONSUMABLE, 5, 0.1),
-    'Food': item('Food', 'Food', 'One person, one day.', K.CONSUMABLE, 10, 0.1),
+    'Material': item('Material', 'Material', K.MATERIAL, 20, 0.2),
+    'Shells': item('Shells', 'Shells', K.MATERIAL, 50, 0.02),
+    'Medicine': item('Medicine', 'Medicine', K.CONSUMABLE, 5, 0.1),
+    'Food': item('Food', 'Food', K.CONSUMABLE, 10, 0.1),
 }
 guard = [p for p in EAL.list_assets('/Game/Data/ItemDefinition/Equipment/Safeguards', True)]
 guards = [a for a in (unreal.load_asset(p) for p in guard) if a and 'Item.Safeguard' in a.get_editor_property('item_tags').export_text()]
@@ -122,18 +123,20 @@ items['Safeguard'] = guards[0]
 log('safeguard %s' % guards[0].get_name())
 bait = need('/Game/Data/ItemDefinition/Throwable/ID_ScentBait'); canteen = need('/Game/Data/ItemDefinition/Throwable/ID_Throwable_Canteen')
 
-# --- What a container holds: chance, from, to ---
+# --- What a container may hold besides its share of the place: chance, from, to ---
 loot = data_asset('LT_Cycle', f'{ROOT}/Data', '/Script/Nevergone.LootTable')
 rows = []
-for a, chance, lo, hi in ((items['Food'], .5, 1, 2), (items['Material'], .7, 2, 4), (items['Shells'], .45, 3, 7), (items['Medicine'], .12, 1, 1),
-                          (items['Safeguard'], .10, 1, 1), (canteen, .15, 1, 1), (bait, .08, 1, 1)):
+for a, chance, lo, hi in ((items['Safeguard'], .10, 1, 1), (canteen, .15, 1, 1), (bait, .08, 1, 1)):
     r = unreal.LootEntry(); r.import_text(f'(ItemDef="{a.get_path_name()}",DropChance={chance},MinQuantity={lo},MaxQuantity={hi})'); rows.append(r)
     if r.get_editor_property('item_def') != a: raise RuntimeError('LT_Cycle did not take ' + a.get_name())
 loot.set_editor_property('entries', rows); EAL.save_loaded_asset(loot)
 
+crate = data_asset('CD_Cycle', f'{ROOT}/Data', '/Script/Nevergone.ContainerDefinition')
+crate.set_editor_property('display_name', unreal.Text('Crate')); EAL.save_loaded_asset(crate)
+
 # --- DA_Cycle ---
 da = data_asset('DA_Cycle', ROOT, '/Script/Nevergone.CycleConfig')
-da.set_editor_properties(dict(items=items, loot=loot, meshes=meshes, sounds=sounds, props=[prop(*p) for p in PLACES],
+da.set_editor_properties(dict(items=items, loot=loot, container=crate, meshes=meshes, sounds=sounds, props=[prop(*p) for p in PLACES],
     places=[unreal.Transform(unreal.Vector(x, y, 2), unreal.Rotator(0, 0, yaw), unreal.Vector(1, 1, 1)) for (x, y), yaw in PEOPLE],
     shelter_level=unreal.SoftObjectPath('/Game/Night/Maps/L_Night.L_Night'), excursion_level=unreal.SoftObjectPath(LEVEL_01)))
 EAL.save_loaded_asset(da)

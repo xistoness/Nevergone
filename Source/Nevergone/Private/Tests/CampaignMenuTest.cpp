@@ -30,7 +30,7 @@ namespace NevergoneCampaignMenu
 	// What somebody has in their hands.
 	struct FHands
 	{
-		FKey Up, Down, Right, Use, Back, Interact, Pause;
+		FKey Up, Down, Right, Use, Back, Interact, Pause, First, Second;
 	};
 
 	// From the main menu: a new campaign, its first day, quit in the middle of the
@@ -131,13 +131,20 @@ namespace NevergoneCampaignMenu
 				return Next({ Hands.Interact, Hands.Use });
 
 			case 4:
-				Test->TestTrue(TEXT("The board"), Screen == ECycleScreen::Board);
-				Test->TestTrue(TEXT("Marked to go out"), Cycle->GetState().FindLeaver() != nullptr);
+				Test->TestTrue(TEXT("The map"), Screen == ECycleScreen::Map);
 
-				// Not today: again on the same place, and to the last row.
-				return Next({ Hands.Use, Hands.Up, Hands.Use });
+				// To another place than the one it opens on, alone; and the next person
+				// of the board with the player.
+				return Next({ Hands.Right, Hands.Use, Hands.Second, Hands.Back, Hands.Down, Hands.Use, Hands.Use, Hands.Second });
 
 			case 5:
+				Test->TestTrue(TEXT("Two go out"), Cycle->GetState().Group[0].Task == ECycleTask::Leave && Cycle->GetState().Group[1].Task == ECycleTask::Leave);
+				Test->TestTrue(TEXT("The player as the second"), Cycle->GetState().FindLeaver() == &Cycle->GetState().Group[1]);
+
+				// The second stays after all, and the day begins with the player at home.
+				return Next({ Hands.First, Hands.Back, Hands.Up, Hands.Up, Hands.Use });
+
+			case 6:
 				if (!bShelter || Phase != ECyclePhase::Preparation || Screen != ECycleScreen::Summary)
 				{
 					return false;
@@ -145,16 +152,16 @@ namespace NevergoneCampaignMenu
 
 				return Next({ Hands.Use });
 
-			case 6:
+			case 7:
 				Test->TestFalse(TEXT("Read"), Host->IsOpen());
 				Player->GetPawn()->SetActorLocation(World->GetAuthGameMode<ACycleShelterGameMode>()->GetProps()->GetBoardFront() + FVector(0.0, 0.0, 98.0), false, nullptr, ETeleportType::ResetPhysics);
 				return Next({ Hands.Interact });
 
-			case 7:
+			case 8:
 				Test->TestTrue(TEXT("The last look"), Screen == ECycleScreen::StartNight);
 				return Next({ Hands.Up, Hands.Use });
 
-			case 8:
+			case 9:
 				if (!bNight)
 				{
 					return false;
@@ -163,15 +170,15 @@ namespace NevergoneCampaignMenu
 				Test->TestTrue(TEXT("The night"), Phase == ECyclePhase::Night);
 				return Next({ Hands.Pause });
 
-			case 9:
+			case 10:
 				Test->TestTrue(TEXT("Paused"), Screen == ECycleScreen::Pause && World->IsPaused());
 				return Next({ Hands.Back });
 
-			case 10:
+			case 11:
 				Test->TestTrue(TEXT("Resumed"), !Host->IsOpen() && !World->IsPaused());
 				return Next({ Hands.Pause, Hands.Down, Hands.Down, Hands.Use });
 
-			case 11:
+			case 12:
 				if (!bMenu || Screen != ECycleScreen::Title)
 				{
 					return false;
@@ -181,7 +188,7 @@ namespace NevergoneCampaignMenu
 				Test->TestTrue(TEXT("On the campaign to continue"), Menu->GetCursor() == 0 && Menu->GetRows()[0].bEnabled);
 				return Next({ Hands.Use, Hands.Use });
 
-			case 12:
+			case 13:
 				if (!bNight)
 				{
 					return false;
@@ -264,7 +271,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneJourneyKeyboardTest, "Nevergone.Cycle
 
 bool FNevergoneJourneyKeyboardTest::RunTest(const FString&)
 {
-	return NevergoneCampaignMenu::Journey(*this, { EKeys::Up, EKeys::Down, EKeys::Right, EKeys::Enter, EKeys::Escape, EKeys::E, EKeys::Escape });
+	return NevergoneCampaignMenu::Journey(*this, { EKeys::Up, EKeys::Down, EKeys::Right, EKeys::Enter, EKeys::Escape, EKeys::E, EKeys::Escape, EKeys::Q, EKeys::F });
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneJourneyGamepadTest, "Nevergone.Cycle.Menu.JourneyGamepad",
@@ -273,7 +280,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneJourneyGamepadTest, "Nevergone.Cycle.
 bool FNevergoneJourneyGamepadTest::RunTest(const FString&)
 {
 	return NevergoneCampaignMenu::Journey(*this, { EKeys::Gamepad_DPad_Up, EKeys::Gamepad_DPad_Down, EKeys::Gamepad_DPad_Right,
-		EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_FaceButton_Right, EKeys::Gamepad_FaceButton_Left, EKeys::Gamepad_Special_Right });
+		EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_FaceButton_Right, EKeys::Gamepad_FaceButton_Left, EKeys::Gamepad_Special_Right, EKeys::Gamepad_FaceButton_Left, EKeys::Gamepad_FaceButton_Top });
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneSlotsTest, "Nevergone.Cycle.Menu.Slots",

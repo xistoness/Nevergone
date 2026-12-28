@@ -83,6 +83,8 @@ public:
 	// --- Morning ---
 
 	bool SetTask(int32 Survivor, ECycleTask Task);
+	bool Send(int32 Survivor, FName Place);
+	bool Control(int32 Survivor);
 	bool Pack(FName Item);
 	bool Unpack(FName Item);
 

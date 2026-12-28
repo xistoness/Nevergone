@@ -9,14 +9,19 @@
 #include "Cycle/CycleSubsystem.h"
 #include "Night/NightDefences.h"
 
+#include "Actors/ContainerActor.h"
+
 #include "Engine/World.h"
+#include "EngineUtils.h"
 
 bool CycleScenes::Arrange(UCycleSubsystem& Cycle, const FString& Scene)
 {
 	const bool bDusk = Scene == TEXT("Dusk");
 	const bool bDawn = Scene == TEXT("Dawn");
 
-	if (Scene != TEXT("Morning") && !bDusk && !bDawn)
+	const bool bOut = Scene == TEXT("Out");
+
+	if (Scene != TEXT("Morning") && !bDusk && !bDawn && !bOut)
 	{
 		return false;
 	}
@@ -25,16 +30,22 @@ bool CycleScenes::Arrange(UCycleSubsystem& Cycle, const FString& Scene)
 
 	const TArray<FCycleSurvivor> Group = Cycle.GetState().Group;
 
+	if (bOut)
+	{
+		return Cycle.Send(Group[0].Id, TEXT("PoliceStation")) && Cycle.StartDay();
+	}
+
 	if (!bDusk && !bDawn)
 	{
-		Cycle.SetTask(Group[0].Id, ECycleTask::Leave);
+		Cycle.Send(Group[0].Id, TEXT("Pharmacy"));
+		Cycle.Send(Group[1].Id, TEXT("Market"));
 		Cycle.SetTask(Group[2].Id, ECycleTask::Research);
 		Cycle.Pack(CycleItems::Safeguard);
 
 		return true;
 	}
 
-	Cycle.SetTask(Group[0].Id, ECycleTask::Leave);
+	Cycle.Send(Group[0].Id, TEXT("School"));
 	Cycle.SetTask(Group[1].Id, ECycleTask::Heal);
 	Cycle.SetTask(Group[2].Id, ECycleTask::Research);
 	Cycle.StartDay();
@@ -68,6 +79,32 @@ bool CycleScenes::Arrange(UCycleSubsystem& Cycle, const FString& Scene)
 TArray<FNightFrame> CycleScenes::Build(UWorld& World, const FString& Scene)
 {
 	TArray<FNightFrame> Frames;
+
+	if (Scene == TEXT("Out"))
+	{
+		const auto Look = [&Frames](const FString& Name, const FVector& At, const FVector& From)
+		{
+			FNightFrame& Frame = Frames.AddDefaulted_GetRef();
+			Frame.Name = Name;
+			Frame.Wait = 1.5f;
+			Frame.Eye = At + From;
+			Frame.Look = At;
+			Frame.Fov = 80.0f;
+		};
+
+		FNightFrame& Walk = Frames.AddDefaulted_GetRef();
+		Walk.Name = TEXT("0_Walk");
+		Walk.Wait = 2.0f;
+
+		int32 Index = 0;
+
+		for (TActorIterator<AContainerActor> It(&World); It; ++It)
+		{
+			Look(FString::Printf(TEXT("1_Container%d"), ++Index), It->GetActorLocation(), It->GetActorForwardVector() * 230.0 + FVector(0.0, 0.0, 110.0));
+		}
+
+		return Frames;
+	}
 
 	ACycleShelterGameMode* Mode = World.GetAuthGameMode<ACycleShelterGameMode>();
 	ACyclePlayerController* Player = Cast<ACyclePlayerController>(World.GetFirstPlayerController());
@@ -178,6 +215,11 @@ TArray<FNightFrame> CycleScenes::Build(UWorld& World, const FString& Scene)
 	View(TEXT("8_Outside"), FVector(-1700, -1500, 700), FVector(0, 0, 100), 90.0f);
 	Screen(TEXT("9_Walk"), ECycleScreen::None);
 	Screen(TEXT("A_Board"), ECycleScreen::Board);
+
+	// The third person in the hand, over a place that is free.
+	Screen(TEXT("A_Map"), ECycleScreen::None);
+	Frames.Last().Before = [Menu]() { Menu->Open(ECycleScreen::Board); Menu->Hover(2, 0); Menu->Use(); };
+
 	Screen(TEXT("B_Backpack"), ECycleScreen::Backpack);
 	Screen(TEXT("C_Pause"), ECycleScreen::Pause);
 	Screen(TEXT("D_Title"), ECycleScreen::Title);

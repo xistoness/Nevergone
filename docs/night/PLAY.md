@@ -10,6 +10,7 @@ Dois cliques em `jogar-noite.bat`, na raiz do projeto. Ele pergunta qual noite (
 |---|---|---|
 | Andar / câmera | WASD / mouse | Analógicos |
 | Correr / agachar | Shift / Ctrl | L3 / R3 |
+| Pular | Espaço | A |
 | Atirar / mirar | Botão esquerdo / direito | RT / LT |
 | Recarregar | R | B |
 | Trocar de arma | Q ou roda do mouse | Y |
@@ -19,8 +20,7 @@ Dois cliques em `jogar-noite.bat`, na raiz do projeto. Ele pergunta qual noite (
 | Reparar ou reerguer barricada | E (segurar) | X (segurar) |
 | Dar ordem | C ou botão do meio: segure, aponte, solte | LB: segure, aponte, solte |
 | Pausar | Esc ou P | Start |
-| Jogar de novo, no resultado | Enter | A |
-| Sair, na pausa ou no resultado | Delete | Back |
+| Menus | Setas ou WASD, Enter, Esc | Direcional ou analógico, A, B |
 
 ## Quem é quem
 

@@ -101,8 +101,13 @@ for name, path in {
 far = f'{ROOT}/Audio/SA_NightFar'; fresh(far)
 a = tools.create_asset('SA_NightFar', f'{ROOT}/Audio', unreal.SoundAttenuation, unreal.SoundAttenuationFactory())
 s = a.get_editor_property('attenuation'); s.set_editor_property('falloff_distance', 5500.0); s.set_editor_property('attenuation_shape_extents', unreal.Vector(500, 0, 0)); a.set_editor_property('attenuation', s); EAL.save_loaded_asset(a)
-for n in ('PistolFire', 'ShotgunFire', 'TurretFire', 'Explosion', 'VictimScream', 'BruteStep', 'BruteHit', 'BarrierHit', 'BarrierCreak'):
+for n in ('PistolFire', 'ShotgunFire', 'TurretFire', 'Explosion', 'BruteStep', 'BruteHit', 'BarrierHit', 'BarrierCreak'):
     sounds[n].set_editor_property('attenuation_settings', a); EAL.save_loaded_asset(sounds[n])
+# Somebody grabbed: from further than the guns, and never the voice that gives way to them.
+cry = f'{ROOT}/Audio/SA_NightCry'; fresh(cry)
+a = tools.create_asset('SA_NightCry', f'{ROOT}/Audio', unreal.SoundAttenuation, unreal.SoundAttenuationFactory())
+s = a.get_editor_property('attenuation'); s.set_editor_property('falloff_distance', 8000.0); s.set_editor_property('attenuation_shape_extents', unreal.Vector(700, 0, 0)); a.set_editor_property('attenuation', s); EAL.save_loaded_asset(a)
+sounds['VictimScream'].set_editor_property('attenuation_settings', a); sounds['VictimScream'].set_editor_property('priority', 100.0); EAL.save_loaded_asset(sounds['VictimScream'])
 amb = f'{ROOT}/Audio/Music_Night'; fresh(amb)
 m = EAL.duplicate_asset('/Game/DarkAmbientSoundtracks/Soundtracks/Wav/V_G__-_Claustrophobia_wav', amb); m.set_editor_property('looping', True); m.set_editor_property('volume', 0.45)
 src = unreal.load_asset('/Game/Audio/Music/Nevergone_ExplorationMusic')

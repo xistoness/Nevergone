@@ -4,6 +4,13 @@ O que o Cristopher poderia querer diferente. As mais novas em cima. As da noite 
 
 | Escolha | Por quê | Onde mudar |
 |---|---|---|
+| O primeiro que você manda para fora já fica como o controlado; mandar só gente sozinha pede tirar a marca | É o caso comum, e assim o quadro de antes continua com um passo só | `CycleRules::Send` |
+| Quem volta sozinho mordido traz o que achou; quem morre não traz nada | A mordida já é o preço | `CycleRules::GoAlone` |
+| Quem sai sozinho não usa o safeguard; se morrer, ele volta ao depósito | A excursão automática não gasta itens | `CycleRules`, `EndOutings` |
+| As cabeças do mapa saem da quantidade de zumbis (uma a cada 3), não da dificuldade | O desenho diz a mesma coisa que a pessoa vai encontrar jogando | `ZombiesPerHead`, em `FCycleNumbers` |
+| Em todo lugar o prédio tem 6 caixotes, encostados em paredes sorteadas por lugar e dia, e juntos têm tudo o que o lugar tem | O `Level_01` não tem mais nenhum contêiner, e ele não muda nesta missão | `Containers`, em `FCycleNumbers`; `UCyclePlaceSubsystem` |
+| Safeguard, cantil e isca podem aparecer nos caixotes de qualquer lugar (10%, 15% e 8%), só jogando | É mais um motivo para ir você mesmo | `LT_Cycle` |
+| Os recursos de um lugar voltam inteiros no dia seguinte | O esgotamento da cidade ficou fora do escopo | `FCyclePlace::Holds` |
 | Trocar quem sai por alguém mais fraco devolve ao depósito o que não cabe | A mochila é de quem sai | `CycleRules::SetTask` |
 | O remédio trata quem foi mordido há mais tempo, não quem está mais perto do fim | A escolha denunciaria o prazo | `CycleRules`, tarefa Heal |
 | Inteligência alta ainda rende um pouco mais que um dia por remédio (0,25 por ponto acima de 2) | Já era assim, e nenhuma tela mostra | `FCycleNumbers` |

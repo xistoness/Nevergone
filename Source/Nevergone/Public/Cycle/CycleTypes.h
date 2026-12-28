@@ -152,7 +152,31 @@ struct NEVERGONE_API FCycleSurvivor
 
 	UPROPERTY(SaveGame) ECycleTask Task = ECycleTask::Rest;
 
+	// Where in the city this person goes today, while the task is to leave. One
+	// of FCycleNumbers::City.
+	UPROPERTY(SaveGame) FName Place;
+
 	bool operator==(const FCycleSurvivor&) const = default;
+};
+
+// What becomes of somebody who goes out without the player. Drawn as they
+// leave, and told when the day is over.
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FCycleOuting
+{
+	GENERATED_BODY()
+
+	UPROPERTY(SaveGame) int32 Survivor = 0;
+
+	UPROPERTY(SaveGame) FName Place;
+
+	UPROPERTY(SaveGame) bool bDied = false;
+	UPROPERTY(SaveGame) bool bBitten = false;
+
+	// Empty for the dead.
+	UPROPERTY(SaveGame) FCycleStock Found;
+
+	bool operator==(const FCycleOuting&) const = default;
 };
 
 USTRUCT(BlueprintType)
@@ -262,8 +286,14 @@ struct NEVERGONE_API FCycleState
 
 	UPROPERTY(SaveGame) FCycleStock Stock;
 
-	// What whoever is out took along. Theirs until they come back.
+	// Which of those who leave the player goes as, or 0.
+	UPROPERTY(SaveGame) int32 Controlled = 0;
+
+	// What that one took along. Theirs until they come back.
 	UPROPERTY(SaveGame) FCycleStock Backpack;
+
+	// Of everybody else who is out.
+	UPROPERTY(SaveGame) TArray<FCycleOuting> Outings;
 
 	UPROPERTY(SaveGame) int32 Shotguns = 0;
 
@@ -281,8 +311,11 @@ struct NEVERGONE_API FCycleState
 	const FCycleSurvivor* Find(int32 Id) const;
 	FCycleSurvivor* Find(int32 Id);
 
-	// Whoever the board sends out, or null.
+	// Whoever the player goes out as, or null.
 	const FCycleSurvivor* FindLeaver() const;
+
+	// Whoever goes to that place, or null.
+	const FCycleSurvivor* FindAt(FName Place) const;
 
 	const FCycleMounted* FindMounted(FName Point) const;
 

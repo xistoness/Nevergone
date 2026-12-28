@@ -15,6 +15,8 @@ class UContainerDefinition;
 class UInteractableComponent;
 class USaveableComponent;
 class UItemDefinition;
+class UStaticMesh;
+struct FRolledLoot;
 
 // ---------------------------------------------------------------------------
 // AContainerActor
@@ -51,6 +53,10 @@ public:
     // -----------------------------------------------------------------------
     virtual void Interact_Implementation(AActor* Interactor) override;
     
+    // Everything a container placed by code needs. What is in it is given, so
+    // opening it rolls nothing. Depth moves both meshes down to the floor.
+    void Stock(UContainerDefinition* InDefinition, UStaticMesh* Body, UStaticMesh* Lid, double Depth, const TArray<FRolledLoot>& Contents);
+
     void OnContainerOpen();
     void OnContainerClose();
     

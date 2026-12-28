@@ -35,6 +35,9 @@ enum class ECycleScreen : uint8
 
 	Backpack,
 
+	// Who goes where in the city, and which of them the player is.
+	Map,
+
 	// Somebody talking, through UDialogueSubsystem.
 	Talk,
 
@@ -132,6 +135,20 @@ struct FCycleFigure
 	bool bAlarm = false;
 };
 
+// Somewhere on the map: the row of the same number.
+struct FCycleSpot
+{
+	FText Name;
+
+	// Where the name starts, on a screen of 1920 by 1080.
+	FVector2D At = FVector2D::ZeroVector;
+
+	// Items, by the names of CycleItems.
+	TArray<FName> Likely;
+
+	int32 Heads = 1;
+};
+
 struct FCycleHint
 {
 	ECycleButton Button;
@@ -196,6 +213,17 @@ public:
 	const TArray<FCycleTally>& GetTallies() const { return Tallies; }
 	const TArray<FCycleFigure>& GetFigures() const { return Figures; }
 	const TArray<FCycleHint>& GetHints() const { return Hints; }
+
+	// The places, on Map. The rows after them are the people who stay.
+	const TArray<FCycleSpot>& GetSpots() const { return Spots; }
+
+	// Who goes to the next place chosen, or 0.
+	int32 GetHeld() const { return Held; }
+
+	const FCycleSurvivor* FindSurvivor(int32 Id) const;
+
+	// Where the tape with that person's name is stuck, on the table.
+	static FVector2D GetTape(int32 Index) { return FVector2D(1650.0 + (Index % 2) * 22.0, 225.0 + Index * 124.0); }
 
 	// What somebody is saying, on Talk.
 	const FText& GetSaid() const { return Said; }
@@ -274,6 +302,12 @@ private:
 	void WriteSummary();
 	void WriteBoard();
 	void WriteBackpack();
+	void WriteMap();
+
+	// To whatever is that way on the map.
+	void Go(const FVector2D& Way);
+
+	void OpenMap(int32 Survivor);
 	void WriteTalk();
 	void WriteStartNight();
 	void WritePause();
@@ -318,6 +352,8 @@ private:
 	// Who Talk is with, in the shelter.
 	int32 Subject = 0;
 
+	int32 Held = 0;
+
 	// The campaign about to be deleted, asked once more.
 	int32 Asked = INDEX_NONE;
 
@@ -333,6 +369,7 @@ private:
 	TArray<FCycleTally> Tallies;
 	TArray<FCycleFigure> Figures;
 	TArray<FCycleHint> Hints;
+	TArray<FCycleSpot> Spots;
 
 	// By row, on Backpack.
 	TArray<FName> Kinds;
