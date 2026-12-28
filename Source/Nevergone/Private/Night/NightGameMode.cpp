@@ -80,7 +80,6 @@ void ANightGameMode::InitGame(const FString& MapName, const FString& Options, FS
 	Report = FNightReport();
 	Report.Scenario = CommandLine.Scenario;
 	Report.Seed = Seed;
-	Report.Night = FMath::Max(1, CommandLine.Night);
 
 	Config = ConfigAsset.LoadSynchronous();
 
@@ -93,12 +92,45 @@ void ANightGameMode::InitGame(const FString& MapName, const FString& Options, FS
 
 	bAlliesActive = CommandLine.Scenario != TEXT("NoFire");
 
+	Setup = MakeSetup();
+
+	Report.Night = FMath::Max(1, Setup.Night);
+
+	bWaves = Setup.bWaves;
+
 	Waves = NightRules::PlanNight(Config->Growth, Report.Night);
+}
+
+FNightSetup ANightGameMode::MakeSetup() const
+{
+	FNightSetup Made;
+
+	Made.Night = CommandLine.Night;
+	Made.Shells = Config->StartShells;
+	Made.Material = Config->StartMaterial;
+	Made.Safeguards = Config->StartSafeguards;
+
+	for (const ENightProfile Profile : { ENightProfile::Strength, ENightProfile::Dexterity, ENightProfile::Skill })
+	{
+		FNightPerson& Person = Made.People.AddDefaulted_GetRef();
+
+		Person.Profile = Profile;
+		Person.Spec = Config->GetProfile(Profile);
+	}
+
+	return Made;
+}
+
+FText ANightGameMode::GetConfirmText() const
+{
+	return NSLOCTEXT("Night", "PlayAgain", "to play the night again");
 }
 
 void ANightGameMode::StartPlay()
 {
 	GatherLevel();
+
+	DressLevel();
 
 	Super::StartPlay();
 
@@ -136,9 +168,9 @@ void ANightGameMode::GatherLevel()
 	GatherActors(World, Turrets);
 	GatherActors(World, Traps);
 
-	Shells = Config->StartShells;
-	Material = Config->StartMaterial;
-	Safeguards = Config->StartSafeguards;
+	Shells = Setup.Shells;
+	Material = Setup.Material;
+	Safeguards = Setup.Safeguards;
 
 	for (ANightPost* Post : Posts)
 	{
@@ -150,7 +182,7 @@ void ANightGameMode::GatherLevel()
 
 	for (ANightBarrier* Barrier : Barriers)
 	{
-		Barrier->Setup(Config);
+		Barrier->Setup(Config, Setup.Barriers.Contains(Barrier->GetFName()) ? Setup.Barriers[Barrier->GetFName()] : 1.0f);
 
 		const bool bPerimeter = Barrier->Kind == ENightBarrierKind::Perimeter;
 
@@ -165,11 +197,21 @@ void ANightGameMode::GatherLevel()
 	for (ANightTrap* Trap : Traps)
 	{
 		Trap->Setup(Config);
+
+		if (Setup.bChosenDefences)
+		{
+			Trap->SetMounted(Setup.Defences.FindRef(Trap->GetFName()));
+		}
 	}
 
 	for (ANightExplosive* Explosive : Explosives)
 	{
 		Explosive->Setup(Config);
+
+		if (Setup.bChosenDefences)
+		{
+			Explosive->SetMounted(Setup.Defences.FindRef(Explosive->GetFName()) > 0);
+		}
 	}
 
 	for (ANightTurret* Turret : Turrets)
@@ -204,27 +246,49 @@ void ANightGameMode::SpawnSurvivors()
 {
 	UClass* BodyClass = Config->SurvivorClass.LoadSynchronous();
 
-	const ENightProfile Profiles[] = { ENightProfile::Strength, ENightProfile::Dexterity, ENightProfile::Skill };
+	TArray<ANightPost*> Free(Posts);
 
-	for (int32 Index = 0; BodyClass && Index < UE_ARRAY_COUNT(Profiles) && Posts.IsValidIndex(Index); ++Index)
+	for (int32 Index = 0; BodyClass && Index < Setup.People.Num(); ++Index)
 	{
-		// The one who is good with the fixed gun starts beside it.
-		ANightPost* Post = Posts[Index];
+		const FNightPerson& Who = Setup.People[Index];
 
-		if (Profiles[Index] == ENightProfile::Skill)
+		ANightPost* const* Asked = Free.FindByPredicate([&Who](const ANightPost* Each) { return Each->GetFName() == Who.Post; });
+
+		ANightPost* Post = Asked ? *Asked : nullptr;
+
+		// The one who is good with the fixed gun starts beside it.
+		if (!Post && Who.Profile == ENightProfile::Skill)
 		{
-			for (ANightPost* Each : Posts)
+			ANightPost* const* Gun = Free.FindByPredicate([](const ANightPost* Each) { return Each->Turret != nullptr; });
+
+			Post = Gun ? *Gun : nullptr;
+		}
+
+		// One somebody else did not ask for, before any.
+		for (int32 Pass = 0; Pass < 2 && !Post; ++Pass)
+		{
+			for (ANightPost* Each : Free)
 			{
-				Post = Each->Turret ? Each : Post;
+				const bool bWanted = Setup.People.ContainsByPredicate([&](const FNightPerson& Other) { return &Other != &Who && Other.Post == Each->GetFName(); });
+
+				if (!Post && (Pass == 1 || (!bWanted && !Each->Turret)))
+				{
+					Post = Each;
+				}
 			}
 		}
+
+		Free.Remove(Post);
+
+		// More people than posts: beside the stock, ready to take one over.
+		const FVector Where = Post ? Post->GetStandPoint() : FVector(-190.0f, 0.0f, 0.0f);
 
 		FActorSpawnParameters Params;
 
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
-		ACharacterBase* Body = GetWorld()->SpawnActor<ACharacterBase>(BodyClass, Post->GetStandPoint() + FVector(0.0f, 0.0f, 98.0f),
-			Post->GetActorRotation(), Params);
+		ACharacterBase* Body = GetWorld()->SpawnActor<ACharacterBase>(BodyClass, Where + FVector(0.0f, 0.0f, 98.0f),
+			Post ? Post->GetActorRotation() : FRotator::ZeroRotator, Params);
 
 		if (!Body)
 		{
@@ -236,7 +300,7 @@ void ANightGameMode::SpawnSurvivors()
 		UNightSurvivorComponent* Person = NewObject<UNightSurvivorComponent>(Body, TEXT("NightSurvivor"));
 
 		Person->RegisterComponent();
-		Person->Setup(this, Profiles[Index]);
+		Person->Setup(this, Who);
 		Person->Post = Post;
 
 		UNightAllyComponent* Brain = NewObject<UNightAllyComponent>(Body, TEXT("NightAlly"));
@@ -342,6 +406,8 @@ void ANightGameMode::Tick(float DeltaSeconds)
 		UpdateWaves(DeltaSeconds);
 	}
 
+	UpdateTurning(DeltaSeconds);
+
 	CheckEnd();
 
 	if (!IsOver() && !CommandLine.ReportPath.IsEmpty() && Report.Seconds > NeverEnding)
@@ -391,6 +457,28 @@ void ANightGameMode::UpdateWaves(float DeltaSeconds)
 		bLull = true;
 
 		WaveTimer = Wave.LullSeconds;
+	}
+}
+
+void ANightGameMode::UpdateTurning(float DeltaSeconds)
+{
+	const float Killed = float(Report.Kills()) / FMath::Max(1, Report.ZombiesTotal);
+
+	for (UNightSurvivorComponent* Person : TArray<TObjectPtr<UNightSurvivorComponent>>(Survivors))
+	{
+		if (Person->IsAlive() && Person->IsDueToTurn() && Killed >= Config->TurnAtKilledShare && Person->UpdateTurning(DeltaSeconds))
+		{
+			const FVector Feet = Person->GetFeet();
+
+			OnPersonDied.Broadcast(Person);
+
+			// Not one of the horde's: the night does not wait for it to be over.
+			if (ANightZombie* Risen = bWaves ? SpawnZombie(ENightZombieType::Common, Feet) : nullptr)
+			{
+				Risen->bWasOneOfUs = true;
+				++Report.ZombiesTotal;
+			}
+		}
 	}
 }
 
@@ -566,11 +654,17 @@ UNightSurvivorComponent* ANightGameMode::FindOccupant(const ANightPost& Post) co
 	return nullptr;
 }
 
-bool ANightGameMode::IsExposed(const UNightSurvivorComponent& Person) const
+bool ANightGameMode::IsExposed(const UNightSurvivorComponent& Person, const ANightZombie& To) const
 {
 	const ANightPost* At = FindPostAt(Person.GetFeet());
 
 	const bool bAnyStanding = PostBarriers.ContainsByPredicate([](const ANightBarrier* Barrier) { return Barrier->IsStanding(); });
+
+	// One of them among us: nobody is safe behind the boards from who is in here.
+	if (Shelter->GetZone(To.GetFeet()) == ENightZone::Interior && Zombies.ContainsByPredicate([this](const ANightZombie* Zombie) { return Zombie->bWasOneOfUs && Zombie->IsAlive() && Shelter->GetZone(Zombie->GetFeet()) == ENightZone::Interior; }))
+	{
+		return true;
+	}
 
 	return NightRules::IsExposed(Shelter->GetZone(Person.GetFeet()), At != nullptr, At && At->IsStanding(), bAnyStanding);
 }
@@ -585,7 +679,7 @@ UNightSurvivorComponent* ANightGameMode::FindPrey(const ANightZombie& Zombie, fl
 	{
 		const float Distance = FVector::Dist2D(Person->GetFeet(), Zombie.GetFeet());
 
-		if (Distance >= BestDistance || !Person->CanAct() || !IsExposed(*Person))
+		if (Distance >= BestDistance || !Person->CanAct() || !IsExposed(*Person, Zombie))
 		{
 			continue;
 		}

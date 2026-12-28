@@ -300,3 +300,63 @@ struct NEVERGONE_API FNightGrowth
 
 	UPROPERTY(EditAnywhere, meta = (Units = "s")) float LastInterval = 6.0f;
 };
+
+// One person of the night, before it begins.
+USTRUCT()
+struct NEVERGONE_API FNightPerson
+{
+	GENERATED_BODY()
+
+	// Whoever sent them knows them by this. 0 for the night by itself.
+	UPROPERTY() int32 Id = 0;
+
+	UPROPERTY() ENightProfile Profile = ENightProfile::Strength;
+
+	// Theirs alone: the profile's numbers, or better or worse ones.
+	UPROPERTY() FNightProfileSpec Spec;
+
+	// The name of the post's actor. None takes the first free one.
+	UPROPERTY() FName Post;
+
+	UPROPERTY() bool bShotgun = true;
+
+	// One more bite kills.
+	UPROPERTY() bool bBitten = false;
+
+	// Will not last the night: becomes one of them, among the others.
+	UPROPERTY() bool bTurns = false;
+};
+
+// ---------------------------------------------------------------------------
+// FNightSetup
+//
+// What a night begins with. The night by itself makes one out of UNightConfig;
+// a campaign makes its own (ANightGameMode::MakeSetup).
+// ---------------------------------------------------------------------------
+USTRUCT()
+struct NEVERGONE_API FNightSetup
+{
+	GENERATED_BODY()
+
+	UPROPERTY() int32 Night = 1;
+
+	UPROPERTY() TArray<FNightPerson> People;
+
+	UPROPERTY() int32 Shells = 0;
+
+	UPROPERTY() int32 Material = 0;
+
+	UPROPERTY() int32 Safeguards = 0;
+
+	// Share of its health each barrier begins with, by the actor's name. Whole
+	// when it is not here.
+	UPROPERTY() TMap<FName, float> Barriers;
+
+	// With this on, only the traps and charges listed are there, each with that
+	// many uses.
+	UPROPERTY() bool bChosenDefences = false;
+
+	UPROPERTY() TMap<FName, int32> Defences;
+
+	UPROPERTY() bool bWaves = true;
+};

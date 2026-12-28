@@ -59,6 +59,10 @@ struct FExcursionResult
 {
 	GENERATED_BODY()
 
+	// Who went out. Empty when nobody told.
+	UPROPERTY(BlueprintReadOnly, Category = "Excursion")
+	FText SurvivorName;
+
 	UPROPERTY(BlueprintReadOnly, Category = "Excursion")
 	EExcursionEndReason EndReason = EExcursionEndReason::Exited;
 

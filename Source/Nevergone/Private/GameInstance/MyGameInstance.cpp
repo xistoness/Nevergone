@@ -10,6 +10,7 @@
 #include "Blueprint/UserWidget.h"
 #include "EngineUtils.h"
 #include "Characters/CharacterBase.h"
+#include "Cycle/CycleSubsystem.h"
 #include "Data/UnitDefinition.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
@@ -88,6 +89,9 @@ bool UMyGameInstance::HasSaveGame() const
  
 void UMyGameInstance::RequestNewGame()
 {
+	// A game of its own: no campaign of days goes on under it.
+	GetSubsystem<UCycleSubsystem>()->Leave();
+
 	const bool bAutomationSlot = !AutomationSlotName.IsEmpty();
 	const int32 TargetSlot = bAutomationSlot ? INDEX_NONE : AllocateNewSlotIndex();
 	const FString SlotName = bAutomationSlot ? AutomationSlotName : GetSlotNameForIndex(TargetSlot);
@@ -443,16 +447,21 @@ void UMyGameInstance::EndAutomationSession()
 	const FString SlotName = AutomationSlotName;
 
 	// Dropped first: a map change afterwards would autosave into the slot again.
-	ClearActiveSave();
+	CloseSave();
 	AutomationSlotName.Empty();
+
+	DeleteAutomationSlot(SlotName);
+}
+
+void UMyGameInstance::CloseSave()
+{
+	ClearActiveSave();
 
 	// Subsystems cache their own copy; bring them back in line with the cleared state.
 	if (UPartyManagerSubsystem* S = GetSubsystem<UPartyManagerSubsystem>())  S->SyncFromGameInstance();
 	if (UFlagsSubsystem* S = GetSubsystem<UFlagsSubsystem>())                S->Reset();
 	if (UNPCAffinitySubsystem* S = GetSubsystem<UNPCAffinitySubsystem>())    S->Reset();
 	if (UQuestSubsystem* S = GetSubsystem<UQuestSubsystem>())                S->Reset();
-
-	DeleteAutomationSlot(SlotName);
 }
 
 void UMyGameInstance::DeleteAutomationSlot(const FString& SlotName)
@@ -555,6 +564,8 @@ bool UMyGameInstance::LoadSaveSlot(const FString& SlotName)
 {
 	ActiveSave = Cast<UMySaveGame>(UGameplayStatics::LoadGameFromSlot(SlotName, 0));
 	if (!ActiveSave) { return false; }
+
+	GetSubsystem<UCycleSubsystem>()->Leave();
 
 	ActiveSlotName       = SlotName;
 	PartyData            = ActiveSave->PartyData;

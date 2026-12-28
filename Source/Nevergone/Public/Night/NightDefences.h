@@ -32,6 +32,11 @@ public:
 
 	int32 GetUsesLeft() const { return UsesLeft; }
 
+	// With no uses it is not there at all.
+	void SetMounted(int32 Uses);
+
+	bool IsMounted() const { return !IsHidden(); }
+
 	// Takes uses off it, as crossings do.
 	void Wear(int32 Uses);
 
@@ -70,10 +75,15 @@ public:
 
 	void Setup(const UNightConfig* InConfig);
 
+	// Without it there are no drums outside and nothing to set off inside.
+	void SetMounted(bool bMounted);
+
+	bool IsMounted() const { return !IsHidden(); }
+
 	// False when it has gone off or is about to.
 	bool Trigger();
 
-	bool IsReady() const { return !bSpent && FuseLeft < 0.0f; }
+	bool IsReady() const { return !bSpent && FuseLeft < 0.0f && IsMounted(); }
 
 	bool IsSpent() const { return bSpent; }
 

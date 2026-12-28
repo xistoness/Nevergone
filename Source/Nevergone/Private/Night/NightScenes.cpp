@@ -3,6 +3,7 @@
 #include "Night/NightScenes.h"
 
 #include "Characters/CharacterBase.h"
+#include "Cycle/CycleScenes.h"
 #include "Night/NightAlly.h"
 #include "Night/NightBarrier.h"
 #include "Night/NightDefences.h"
@@ -599,6 +600,10 @@ TArray<FNightFrame> NightScenes::Build(UWorld& World, const FString& Scene)
 	else if (Scene == TEXT("Scene_Night"))
 	{
 		BuildNight(Stage, Frames);
+	}
+	else if (FString Day = Scene; Day.RemoveFromStart(TEXT("Scene_Cycle")))
+	{
+		Frames = CycleScenes::Build(World, Day);
 	}
 
 	for (FNightFrame& Frame : Frames)

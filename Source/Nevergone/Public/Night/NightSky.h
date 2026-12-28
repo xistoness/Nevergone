@@ -37,6 +37,10 @@ public:
 
 	float GetDawn() const { return Dawn; }
 
+	// Past any night, for the shelter by day: the sun this high over the
+	// horizon, in degrees, and coming from this side. It stays.
+	void SetDay(float Height, float Yaw);
+
 private:
 
 	void Apply();
@@ -56,4 +60,9 @@ private:
 	float Dawn = 0.0f;
 
 	float Target = 0.0f;
+
+	// 0 while it is a night's sky.
+	float DayHeight = 0.0f;
+
+	float DayYaw = 0.0f;
 };

@@ -167,7 +167,7 @@ void UNightShotSubsystem::Tick(float DeltaTime)
 	{
 		const FString File = Folder / (Frame.Name + TEXT(".png"));
 
-		FScreenshotRequest::RequestScreenshot(File, false, false);
+		FScreenshotRequest::RequestScreenshot(File, Frame.bWidgets, false);
 
 		UE_LOG(LogNevergone, Log, TEXT("[NightShotSubsystem] Photograph %s"), *File);
 

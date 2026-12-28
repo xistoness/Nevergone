@@ -678,7 +678,7 @@ bool ANightZombie::TryGrab()
 	UNightSurvivorComponent* Person = TargetPerson.Get();
 
 	if (!Person || FVector::Dist2D(Person->GetFeet(), GetFeet()) > Config->GrabReach
-		|| FMath::Abs(Person->GetFeet().Z - GetFeet().Z) > 120.0f || !Mode->IsExposed(*Person))
+		|| FMath::Abs(Person->GetFeet().Z - GetFeet().Z) > 120.0f || !Mode->IsExposed(*Person, *this))
 	{
 		return false;
 	}

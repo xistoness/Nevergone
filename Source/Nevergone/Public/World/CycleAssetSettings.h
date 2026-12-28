@@ -6,6 +6,7 @@
 #include "Engine/DeveloperSettings.h"
 #include "CycleAssetSettings.generated.h"
 
+class UCycleConfig;
 class UInputAction;
 class UInputMappingContext;
 class UNoiseDefinition;
@@ -25,6 +26,10 @@ class NEVERGONE_API UCycleAssetSettings : public UDeveloperSettings
 	GENERATED_BODY()
 
 public:
+
+	// The campaign's numbers and assets.
+	UPROPERTY(Config, EditAnywhere, Category = "Cycle")
+	TSoftObjectPtr<UCycleConfig> Config;
 
 	// --- Excursion: the strike ---
 

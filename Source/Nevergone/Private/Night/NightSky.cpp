@@ -63,6 +63,14 @@ void ANightSky::SetDawn(float InTarget, bool bAtOnce)
 	}
 }
 
+void ANightSky::SetDay(float Height, float Yaw)
+{
+	DayHeight = Height;
+	DayYaw = Yaw;
+
+	SetDawn(1.0f, true);
+}
+
 void ANightSky::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -120,4 +128,15 @@ void ANightSky::Apply()
 
 	Look.bOverride_BloomIntensity = true;
 	Look.BloomIntensity = 0.5f;
+
+	if (DayHeight > 0.0f)
+	{
+		Sun->SetRelativeRotation(FRotator(-DayHeight, DayYaw, 0.0f));
+		Sun->SetIntensity(9.0f);
+
+		Ambient->SetIntensity(2.4f);
+
+		// Eyes used to the indoors.
+		Look.AutoExposureBias = 0.9f;
+	}
 }

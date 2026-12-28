@@ -40,6 +40,16 @@ ASSETS = [
          glow={'Flood_Lens': ((1.0, .905, .807), 0.4),       # the floods, a neutral white: build_map.py
                'PostLamp_Tubes': ((1.0, .42, .10), 0.6),    # the posts: ANightPost
                'Pendant_Bulb': ((1.0, .39, .08), 0.8)}),    # the ceiling: build_map.py
+    # The cycle's shelter. Placed by Scripts/cycle/build_assets.py, which also
+    # makes the glass and the water see-through.
+    dict(folder='Environment/Props/Shelter', textures='Shelter',
+         meshes=['TaskBoard'] + ['TaskBoard_Tag%d' % i for i in range(1, 7)] + ['ResearchBench', 'Research_Glassware', 'Research_Vial'],
+         solid={'TaskBoard': 'BOX', 'ResearchBench': 'BOX'}),
+    dict(folder='Environment/Props/Camp', textures='Camp',
+         meshes=['Workbench', 'BarrelStove', 'BarrelStove_Embers', 'RainBarrel', 'RainBarrel_Water', 'Cot', 'Lantern', 'Lantern_Glass'],
+         glow={'BarrelStove_Embers': ((1.0, .30, .05), 2.0),
+               'Lantern_Glass': ((1.0, .55, .20), 1.2)},
+         solid={'Workbench': 'BOX', 'BarrelStove': 'BOX', 'RainBarrel': 'CAPSULE', 'Cot': 'BOX'}),
 ]
 
 ROOT = '/Game/Night/Props'

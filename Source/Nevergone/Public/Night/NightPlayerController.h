@@ -51,28 +51,28 @@ public:
 
 	void Input_Jump(bool bHeld);
 
-	void Input_Trigger(bool bHeld);
+	virtual void Input_Trigger(bool bHeld);
 
-	void Input_Aim(bool bHeld);
+	virtual void Input_Aim(bool bHeld);
 
-	void Input_Reload();
+	virtual void Input_Reload();
 
-	void Input_Swap();
+	virtual void Input_Swap();
 
 	// Held it repairs what is in reach; tapped it uses the fixed gun or the
 	// detonator.
-	void Input_Interact(bool bHeld);
+	virtual void Input_Interact(bool bHeld);
 
 	void Input_NextSurvivor();
 
 	void Input_Survivor(int32 Index);
 
 	// Held it shows what the order would be; released it gives it.
-	void Input_Order(bool bHeld);
+	virtual void Input_Order(bool bHeld);
 
-	void Input_Pause();
+	virtual void Input_Pause();
 
-	void Input_Confirm();
+	virtual void Input_Confirm();
 
 	// --- Control ---
 
@@ -104,6 +104,13 @@ public:
 
 	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 
+protected:
+
+	virtual bool CanPlay() const;
+
+	// The prompts name the keys of the device last touched.
+	void NoteDevice(const FInputKeyEventArgs& Params);
+
 private:
 
 	void BuildActions();
@@ -121,8 +128,6 @@ private:
 	ANightGameMode* GetMode() const;
 
 	UExplorationModeComponent* GetExploration() const;
-
-	bool CanPlay() const;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Night") TSoftObjectPtr<UInputMappingContext> ExplorationContext;
 

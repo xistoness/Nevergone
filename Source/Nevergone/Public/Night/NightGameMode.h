@@ -50,7 +50,10 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
-	void RestartNight();
+	virtual void RestartNight();
+
+	// What the confirm button does on the result screen.
+	virtual FText GetConfirmText() const;
 
 	// --- What is in the level ---
 
@@ -92,7 +95,9 @@ public:
 	// Which night in the city this is, from 1 on.
 	int32 GetNight() const { return Report.Night; }
 
-	float GetDawn() const;
+	const FNightSetup& GetSetup() const { return Setup; }
+
+	virtual float GetDawn() const;
 
 	// No waves come by themselves: a test puts in what it needs.
 	void SetWavesEnabled(bool bEnabled) { bWaves = bEnabled; }
@@ -107,7 +112,8 @@ public:
 
 	ANightPost* FindPostAt(const FVector& Feet) const;
 
-	bool IsExposed(const UNightSurvivorComponent& Person) const;
+	// Whether that zombie could get its hands on them.
+	bool IsExposed(const UNightSurvivorComponent& Person, const ANightZombie& To) const;
 
 	// The nearest exposed person this zombie can walk to within Range.
 	UNightSurvivorComponent* FindPrey(const ANightZombie& Zombie, float Range) const;
@@ -172,7 +178,19 @@ public:
 
 	FOnNightOver OnOver;
 
+protected:
+
+	// What the night begins with. By itself: the three of UNightConfig, one at
+	// each post, and everything whole.
+	virtual FNightSetup MakeSetup() const;
+
+	// The level is gathered and nobody is in it yet.
+	virtual void DressLevel() {}
+
 private:
+
+	// Whoever is due becomes one of them, after a warning.
+	void UpdateTurning(float DeltaSeconds);
 
 	void GatherLevel();
 
@@ -215,6 +233,8 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UNightSurvivorComponent>> Survivors;
 
 	FNightCommandLine CommandLine;
+
+	UPROPERTY(Transient) FNightSetup Setup;
 
 	FNightReport Report;
 

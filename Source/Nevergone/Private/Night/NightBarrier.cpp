@@ -187,13 +187,15 @@ void ANightBarrier::Layout()
 	Sheet->SetVisibility(SheetColumn != INDEX_NONE);
 }
 
-void ANightBarrier::Setup(const UNightConfig* InConfig)
+void ANightBarrier::Setup(const UNightConfig* InConfig, float Share)
 {
 	Config = InConfig;
 
 	MaxHealth = Kind == ENightBarrierKind::Perimeter ? Config->PerimeterHealth : Config->PostHealth;
 
-	Health = MaxHealth;
+	Health = MaxHealth * FMath::Clamp(Share, 0.0f, 1.0f);
+
+	SetBlocking(IsStanding());
 
 	// A placed actor runs no construction when the game loads the level.
 	Layout();

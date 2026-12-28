@@ -60,16 +60,12 @@ UNightSurvivorAnimInstance* UNightSurvivorComponent::GetAnim() const
 	return Body ? Cast<UNightSurvivorAnimInstance>(Body->GetMesh()->GetAnimInstance()) : nullptr;
 }
 
-const FNightProfileSpec& UNightSurvivorComponent::GetProfileSpec() const
-{
-	return Config->GetProfile(Profile);
-}
-
-void UNightSurvivorComponent::Setup(ANightGameMode* InMode, ENightProfile InProfile)
+void UNightSurvivorComponent::Setup(ANightGameMode* InMode, const FNightPerson& InWho)
 {
 	Mode = InMode;
 	Config = Mode->GetConfig();
-	Profile = InProfile;
+	Who = InWho;
+	bBitten = Who.bBitten;
 
 	ACharacterBase* Body = GetBody();
 
@@ -102,7 +98,7 @@ void UNightSurvivorComponent::Setup(ANightGameMode* InMode, ENightProfile InProf
 	Loaded[static_cast<int32>(ENightWeapon::Pistol)] = Config->Pistol.Magazine;
 
 	// The shotgun starts loaded out of the same depot as every other shell.
-	Loaded[static_cast<int32>(ENightWeapon::Shotgun)] = Mode->TakeShells(NightRules::RoundsToLoad(Config->Shotgun, 0, Mode->GetShells()));
+	Loaded[static_cast<int32>(ENightWeapon::Shotgun)] = !Who.bShotgun ? 0 : Mode->TakeShells(NightRules::RoundsToLoad(Config->Shotgun, 0, Mode->GetShells()));
 
 	BuildWeapons();
 }
@@ -214,7 +210,7 @@ void UNightSurvivorComponent::CancelReload()
 
 void UNightSurvivorComponent::SelectWeapon(ENightWeapon Weapon)
 {
-	if (Weapon == Carried || Weapon == ENightWeapon::Turret || !CanAct() || Mounted)
+	if (Weapon == Carried || Weapon == ENightWeapon::Turret || !CanAct() || Mounted || (Weapon == ENightWeapon::Shotgun && !Who.bShotgun))
 	{
 		return;
 	}
@@ -227,6 +223,44 @@ void UNightSurvivorComponent::SelectWeapon(ENightWeapon Weapon)
 	Cadence.Hold(0.35f);
 
 	NightAudio::Play(this, Config, TEXT("WeaponSwap"), GetFeet(), 0.6f, 1.0f, GetOwner());
+}
+
+void UNightSurvivorComponent::SetShotgun(bool bHas)
+{
+	Who.bShotgun = bHas;
+
+	if (!bHas)
+	{
+		SelectWeapon(ENightWeapon::Pistol);
+	}
+}
+
+bool UNightSurvivorComponent::UpdateTurning(float DeltaTime)
+{
+	TurnTime += DeltaTime;
+	NextGroan -= DeltaTime;
+
+	if (NextGroan <= 0.0f)
+	{
+		// Closer together as it goes.
+		NextGroan = FMath::Lerp(3.5f, 1.2f, FMath::Clamp(TurnTime / Config->TurnWarning, 0.0f, 1.0f));
+
+		NightAudio::Play(this, Config, TEXT("ZombieVoice"), GetEye(), 1.2f, 1.25f, GetOwner());
+	}
+
+	if (TurnTime < Config->TurnWarning || IsGrabbed())
+	{
+		return false;
+	}
+
+	bTurned = true;
+
+	UE_LOG(LogNevergone, Log, TEXT("[NightSurvivorComponent] %s turned"), *GetNameSafe(GetOwner()));
+
+	Dismount();
+	Die();
+
+	return true;
 }
 
 void UNightSurvivorComponent::SwapWeapon()
@@ -829,8 +863,8 @@ void UNightSurvivorComponent::UpdateBody(float DeltaTime)
 
 	const bool bShotgun = Carried == ENightWeapon::Shotgun;
 
-	PistolRoot->SetVisibility(bArmed && !Mounted && !bShotgun, true);
-	ShotgunRoot->SetVisibility(bArmed && !Mounted && bShotgun, true);
+	PistolRoot->SetVisibility(bArmed && !bHandsEmpty && !Mounted && !bShotgun, true);
+	ShotgunRoot->SetVisibility(bArmed && !bHandsEmpty && !Mounted && bShotgun, true);
 
 	// One torch follows the view of whoever is controlled; the others light
 	// what they aim at only as far as their own hands.
@@ -855,6 +889,14 @@ void UNightSurvivorComponent::UpdateBody(float DeltaTime)
 	Anim->StopFull();
 
 	const bool bSprinting = Exploration && Exploration->IsSprinting();
+
+	// Hands at the sides, as in the excursion.
+	if (bHandsEmpty)
+	{
+		Anim->SetUpper(false);
+
+		return;
+	}
 
 	Anim->SetUpper(!bSprinting || IsReloading());
 

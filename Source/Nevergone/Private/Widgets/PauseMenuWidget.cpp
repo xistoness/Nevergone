@@ -4,6 +4,7 @@
 
 #include "Audio/AudioSubsystem.h"
 #include "Components/WidgetSwitcher.h"
+#include "Cycle/CycleExcursionLink.h"
 #include "GameInstance/MyGameInstance.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -32,8 +33,31 @@ void UPauseMenuWidget::RefreshOnOpen()
     NavigateTo("Resume");
 }
 
+bool UPauseMenuWidget::IsPanelOpen(FName PanelId) const
+{
+    // A campaign of days saves itself, in a slot of its own: the player's slots
+    // have nothing to do with it.
+    return (PanelId != "Save" && PanelId != "Load") || !CycleExcursionLink::IsOut(this);
+}
+
+void UPauseMenuWidget::Step(int32 Down)
+{
+    for (int32 Index = CursorIndex + Down; PanelOrder.IsValidIndex(Index); Index += Down)
+    {
+        if (IsPanelOpen(PanelOrder[Index]))
+        {
+            SetCursorIndex(Index);
+            break;
+        }
+    }
+
+    NavigateTo(PanelOrder[CursorIndex]);
+}
+
 void UPauseMenuWidget::NavigateTo(FName PanelId)
 {
+    if (!IsPanelOpen(PanelId)) { return; }
+
     UMenuPanelBase** Found = NavigationMap.Find(PanelId);
     if (!Found || !*Found)
     {
@@ -77,8 +101,7 @@ void UPauseMenuWidget::NavigateTo(FName PanelId)
 void UPauseMenuWidget::NavigateUp()
 {
     if (PanelOrder.IsEmpty()) { return; }
-    SetCursorIndex(FMath::Max(0, CursorIndex - 1));
-    NavigateTo(PanelOrder[CursorIndex]);
+    Step(-1);
 
     UE_LOG(LogTemp, Verbose,
         TEXT("[PauseMenuWidget] NavigateUp -> index %d (%s)"),
@@ -88,8 +111,7 @@ void UPauseMenuWidget::NavigateUp()
 void UPauseMenuWidget::NavigateDown()
 {
     if (PanelOrder.IsEmpty()) { return; }
-    SetCursorIndex(FMath::Min(PanelOrder.Num() - 1, CursorIndex + 1));
-    NavigateTo(PanelOrder[CursorIndex]);
+    Step(1);
 
     UE_LOG(LogTemp, Verbose,
         TEXT("[PauseMenuWidget] NavigateDown -> index %d (%s)"),
@@ -222,7 +244,10 @@ void UPauseMenuWidget::HandleQuitConfirmed()
     UMyGameInstance* GI = GetGI();
     if (GI)
     {
-        GI->RequestSaveGame();
+        if (!CycleExcursionLink::IsOut(this))
+        {
+            GI->RequestSaveGame();
+        }
 
         if (UAudioSubsystem* Audio = GI->GetSubsystem<UAudioSubsystem>())
         {

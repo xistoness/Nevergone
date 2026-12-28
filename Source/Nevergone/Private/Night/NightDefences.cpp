@@ -117,6 +117,15 @@ void ANightTrap::Setup(const UNightConfig* InConfig)
 	Refresh();
 }
 
+void ANightTrap::SetMounted(int32 Uses)
+{
+	UsesLeft = FMath::Clamp(Uses, 0, Config->TrapUses);
+
+	SetActorHiddenInGame(UsesLeft <= 0);
+
+	Refresh();
+}
+
 void ANightTrap::Wear(int32 Uses)
 {
 	UsesLeft = FMath::Max(0, UsesLeft - Uses);
@@ -365,6 +374,13 @@ void ANightExplosive::SetLit(bool bLit)
 
 	PanelLight->SetVisibility(bLit);
 	BarrelLight->SetVisibility(bLit);
+}
+
+void ANightExplosive::SetMounted(bool bMounted)
+{
+	SetActorHiddenInGame(!bMounted);
+
+	SetLit(bMounted);
 }
 
 bool ANightExplosive::Trigger()

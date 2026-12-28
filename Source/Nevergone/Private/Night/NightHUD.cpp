@@ -69,6 +69,13 @@ void ANightHUD::Text(const FText& What, float X, float Y, float Size, const FLin
 	Canvas->DrawItem(Item);
 }
 
+float ANightHUD::Measure(const FText& What, float Size, bool bBold) const
+{
+	const FSlateFontInfo Font(Typeface, FMath::Max(7.0f, Size * Unit * 0.75f), bBold ? TEXT("Bold") : TEXT("Regular"));
+
+	return FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(What, Font).X / Unit;
+}
+
 void ANightHUD::Box(float X, float Y, float Width, float Height, const FLinearColor& Colour)
 {
 	FCanvasTileItem Item(FVector2D(X * Unit, Y * Unit), FVector2D(Width * Unit, Height * Unit), Colour);
@@ -249,7 +256,12 @@ void ANightHUD::DrawPeople()
 
 		Text(Spec.Trait, Margin + 306.0f, Y + 4.0f, 16.0f, Faint, EAlign::Right);
 
-		if (Each->IsAlive() && Each->IsBitten())
+		if (Each->IsTurning())
+		{
+			// Nobody has to guess: the one beside them has to know in time.
+			Text(LOCTEXT("StateTurning", "TURNING"), Margin + 306.0f, Y + 26.0f, 17.0f, Alarm, EAlign::Right, true);
+		}
+		else if (Each->IsAlive() && Each->IsBitten())
 		{
 			Text(LOCTEXT("StateBitten", "Bitten"), Margin + 306.0f, Y + 26.0f, 17.0f, Alarm, EAlign::Right, true);
 		}
@@ -616,7 +628,7 @@ void ANightHUD::DrawResult()
 	Line(LOCTEXT("ResultPosts", "Post barricades lost"), FText::AsNumber(Report.PostBarriersLost));
 	Line(LOCTEXT("ResultLeft", "Shells / material left"), FText::Format(INVTEXT("{0} / {1}"), FText::AsNumber(Report.ShellsLeft), FText::AsNumber(Report.MaterialLeft)));
 
-	Text(FText::Format(LOCTEXT("ResultKeys", "{0} to play the night again      {1} to quit"), KeyName(TEXT("Enter"), TEXT("A")), KeyName(TEXT("Delete"), TEXT("Back"))),
+	Text(FText::Format(LOCTEXT("ResultKeys", "{0} {2}      {1} to quit"), KeyName(TEXT("Enter"), TEXT("A")), KeyName(TEXT("Delete"), TEXT("Back")), Mode->GetConfirmText()),
 		X, Y + 40.0f, 24.0f, Ink);
 }
 

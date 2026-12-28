@@ -35,7 +35,8 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
-	void Setup(const UNightConfig* InConfig);
+	// Share of its health it begins with: 0 is down.
+	void Setup(const UNightConfig* InConfig, float Share = 1.0f);
 
 	void TakeHit(float Damage, const AActor* From);
 

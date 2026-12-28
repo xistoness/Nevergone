@@ -112,6 +112,12 @@ private:
     void BindPanel(FName PanelId, UMenuPanelBase* Panel, TFunction<void()> OnConfirm);
     void SetCursorIndex(int32 NewIndex);
 
+    // Save and Load are closed during a campaign's excursion.
+    bool IsPanelOpen(FName PanelId) const;
+
+    // To the next open entry of the sidebar: 1 down, -1 up.
+    void Step(int32 Down);
+
     // Ordered list matching sidebar button order — cursor indexes into this.
     TArray<FName> PanelOrder;
 

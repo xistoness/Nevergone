@@ -93,6 +93,9 @@ public:
 	// Longest time it stood idle, for the report.
 	float LongestIdle = 0.0f;
 
+	// It was one of the group, and is already inside.
+	bool bWasOneOfUs = false;
+
 	int32 Wave = 0;
 
 private:

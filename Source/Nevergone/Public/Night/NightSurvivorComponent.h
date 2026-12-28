@@ -38,7 +38,7 @@ public:
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
-	void Setup(ANightGameMode* InMode, ENightProfile InProfile);
+	void Setup(ANightGameMode* InMode, const FNightPerson& InWho);
 
 	// --- Commands ---
 
@@ -87,6 +87,27 @@ public:
 
 	bool CanAct() const { return !bDead && !IsGrabbed(); }
 
+	int32 GetId() const { return Who.Id; }
+
+	// Died of the infection, and rose.
+	bool HasTurned() const { return bTurned; }
+
+	int32 GetLoadedOf(ENightWeapon Weapon) const { return Loaded[static_cast<int32>(Weapon)]; }
+
+	bool HasShotgun() const { return Who.bShotgun; }
+	void SetShotgun(bool bHas);
+
+	// By day: nothing in the hands and nothing to shoot with.
+	void SetHandsEmpty(bool bEmpty) { bHandsEmpty = bEmpty; }
+
+	bool IsDueToTurn() const { return Who.bTurns; }
+
+	// Showing it already.
+	bool IsTurning() const { return TurnTime > 0.0f && !bDead; }
+
+	// True when it is over and the one on the ground is no longer a person.
+	bool UpdateTurning(float DeltaTime);
+
 	bool IsAiming() const { return bAiming; }
 
 	bool IsReloading() const { return ReloadLeft > 0.0f; }
@@ -103,9 +124,9 @@ public:
 
 	ANightTurret* GetMounted() const { return Mounted; }
 
-	ENightProfile GetProfile() const { return Profile; }
+	ENightProfile GetProfile() const { return Who.Profile; }
 
-	const FNightProfileSpec& GetProfileSpec() const;
+	const FNightProfileSpec& GetProfileSpec() const { return Who.Spec; }
 
 	const UNightConfig* GetConfig() const { return Config; }
 
@@ -187,7 +208,14 @@ private:
 
 	UPROPERTY(Transient) TObjectPtr<UExplorationModeComponent> Exploration;
 
-	ENightProfile Profile = ENightProfile::Strength;
+	UPROPERTY(Transient) FNightPerson Who;
+
+	bool bHandsEmpty = false;
+
+	bool bTurned = false;
+
+	float TurnTime = 0.0f;
+	float NextGroan = 0.0f;
 
 	ENightWeapon Carried = ENightWeapon::Pistol;
 

@@ -11,6 +11,8 @@
 #include "InputAction.h"
 #include "Widgets/ExcursionResultWidget.h"
 #include "World/ExcursionSubsystem.h"
+#include "Cycle/CycleExcursionLink.h"
+#include "Cycle/CycleResultWidget.h"
 #include "ActorComponents/ExcursionCommandComponent.h"
 #include "ActorComponents/ExcursionCoverComponent.h"
 #include "ActorComponents/ExcursionThrowComponent.h"
@@ -1354,6 +1356,8 @@ void AExplorationPlayerController::OnPossess(APawn* InPawn)
     if (ACharacterBase* PossessedCharacter = Cast<ACharacterBase>(InPawn))
     {
         PossessedCharacter->EnableExplorationMode();
+
+        CycleExcursionLink::ApplySurvivor(*PossessedCharacter);
     }
 
     if (UGameInstance* GI = GetGameInstance())
@@ -1487,9 +1491,18 @@ void AExplorationPlayerController::BindExcursionSubsystem()
 
 void AExplorationPlayerController::HandleExcursionEnded(const FExcursionResult& Result)
 {
-    if (!ExcursionResultWidget && ExcursionResultWidgetClass)
+    // A campaign always has a way home, with or without a layout set here.
+    const TSubclassOf<UExcursionResultWidget> ResultClass = !ExcursionResultWidgetClass && CycleExcursionLink::IsOut(this)
+        ? TSubclassOf<UExcursionResultWidget>(UCycleResultWidget::StaticClass()) : ExcursionResultWidgetClass;
+
+    // In the campaign's words, written before the campaign changes.
+    const FExcursionResult Told = CycleExcursionLink::Describe(this, Result);
+
+    CycleExcursionLink::Finish(this, Result);
+
+    if (!ExcursionResultWidget && ResultClass)
     {
-        ExcursionResultWidget = CreateWidget<UExcursionResultWidget>(this, ExcursionResultWidgetClass);
+        ExcursionResultWidget = CreateWidget<UExcursionResultWidget>(this, ResultClass);
 
         if (ExcursionResultWidget)
         {
@@ -1513,7 +1526,7 @@ void AExplorationPlayerController::HandleExcursionEnded(const FExcursionResult& 
         ExcursionResultWidget->AddToViewport();
     }
 
-    ExcursionResultWidget->ShowResult(Result);
+    ExcursionResultWidget->ShowResult(Told);
 
     // A screen like any other overlay: it pauses the world.
     ApplyUIOverlayInputMode(EExplorationInputMode::Result);
@@ -1522,8 +1535,14 @@ void AExplorationPlayerController::HandleExcursionEnded(const FExcursionResult& 
 void AExplorationPlayerController::HandleExcursionResultContinue()
 {
     UE_LOG(LogTemp, Log,
-        TEXT("[ExplorationPlayerController] %s: result confirmed, restarting the excursion"),
+        TEXT("[ExplorationPlayerController] %s: result confirmed"),
         *GetNameSafe(this));
+
+    // In a campaign the way out leads to the shelter.
+    if (CycleExcursionLink::GoHome(this))
+    {
+        return;
+    }
 
     if (UExcursionSubsystem* Excursion = UExcursionSubsystem::Get(this))
     {

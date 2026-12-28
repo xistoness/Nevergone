@@ -29,7 +29,7 @@ public:
 
 	virtual void DrawHUD() override;
 
-private:
+protected:
 
 	enum class EAlign : uint8
 	{
@@ -46,6 +46,18 @@ private:
 	void Box(float X, float Y, float Width, float Height, const FLinearColor& Colour);
 
 	void Line(float X, float Y, float ToX, float ToY, float Thickness, const FLinearColor& Colour);
+
+	// How wide Text would be.
+	float Measure(const FText& What, float Size, bool bBold = false) const;
+
+	FText KeyName(const TCHAR* Keyboard, const TCHAR* Gamepad) const;
+
+	UPROPERTY(Transient) TObjectPtr<ANightPlayerController> Player;
+
+	float Unit = 1.0f;
+	float Wide = 1920.0f;
+
+private:
 
 	void DrawCrosshair();
 
@@ -65,17 +77,9 @@ private:
 
 	void DrawResult();
 
-	FText KeyName(const TCHAR* Keyboard, const TCHAR* Gamepad) const;
-
 	UPROPERTY() TObjectPtr<UFont> Typeface;
 
 	UPROPERTY(Transient) TObjectPtr<ANightGameMode> Mode;
 
-	UPROPERTY(Transient) TObjectPtr<ANightPlayerController> Player;
-
 	UPROPERTY(Transient) TObjectPtr<UNightSurvivorComponent> Person;
-
-	float Unit = 1.0f;
-
-	float Wide = 1920.0f;
 };

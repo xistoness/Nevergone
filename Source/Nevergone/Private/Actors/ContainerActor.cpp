@@ -1,6 +1,7 @@
 // Copyright Xyzto Works
 
 #include "Actors/ContainerActor.h"
+#include "Cycle/CycleExcursionLink.h"
 #include "ActorComponents/CombatPresenceComponent.h"
 #include "Data/ContainerDefinition.h"
 #include "Data/LootTable.h"
@@ -144,11 +145,24 @@ void AContainerActor::EnsureInitialized()
         if (Table)
         {
             const TArray<FRolledLoot> Rolled = Table->Roll();
+            // A campaign has a table of its own. What opens a door of the level
+            // still comes from here.
+            const ULootTable* CampaignLoot = CycleExcursionLink::FindLoot(this);
+
             for (const FRolledLoot& Drop : Rolled)
             {
                 if (!Drop.ItemDef || Drop.Quantity <= 0) continue;
+                if (CampaignLoot && Drop.ItemDef->Category != EItemCategory::KeyItem) continue;
                 AddInternal(Drop.ItemDef, Drop.Quantity);
             }
+            if (CampaignLoot)
+            {
+                for (const FRolledLoot& Drop : CampaignLoot->Roll())
+                {
+                    AddInternal(Drop.ItemDef, Drop.Quantity);
+                }
+            }
+
             UE_LOG(LogTemp, Log, TEXT("[ContainerActor] '%s' first-open roll produced %d entries."),
                 *GetName(), Items.Num());
         }

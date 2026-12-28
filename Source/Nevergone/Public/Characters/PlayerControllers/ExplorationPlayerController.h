@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "InputActionValue.h"
 #include "NevergonePlayerController.h"
+#include "Types/ExcursionTypes.h"
 #include "ExplorationPlayerController.generated.h"
 
 class UPauseMenuComponent;
@@ -27,7 +28,6 @@ class UExcursionThrowComponent;
 class UToolRingWidget;
 class UThrowableHudWidget;
 class IInputProcessor;
-struct FExcursionResult;
 struct FThrowableOption;
 
 /**

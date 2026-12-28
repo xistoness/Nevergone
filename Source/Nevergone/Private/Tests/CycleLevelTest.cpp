@@ -1,0 +1,536 @@
+// Copyright Xyzto Works
+
+#include "Misc/AutomationTest.h"
+#include "Tests/AutomationCommon.h"
+#include "Tests/SmokeSaveSlot.h"
+
+#include "ActorComponents/UnitStatsComponent.h"
+#include "Actors/ContainerActor.h"
+#include "Characters/CharacterBase.h"
+#include "Cycle/CycleConfig.h"
+#include "Cycle/CycleExcursionLink.h"
+#include "Cycle/CycleMenu.h"
+#include "Cycle/CyclePlayerController.h"
+#include "Cycle/CycleNightGameMode.h"
+#include "Cycle/CycleProps.h"
+#include "Cycle/CycleRules.h"
+#include "Cycle/CycleShelterGameMode.h"
+#include "Cycle/CycleSubsystem.h"
+#include "Data/LootTable.h"
+#include "Night/NightPlayerController.h"
+#include "Night/NightShelter.h"
+#include "Night/NightSurvivorComponent.h"
+#include "Night/NightZombie.h"
+#include "Widgets/ExcursionResultWidget.h"
+#include "World/ExcursionSubsystem.h"
+#include "World/InventorySubsystem.h"
+
+#include "Blueprint/WidgetBlueprintLibrary.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/WorldSettings.h"
+#include "Kismet/GameplayStatics.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+namespace NevergoneCycleLevel
+{
+	static const TCHAR* const Slot = TEXT("Automation_Cycle_Test");
+
+	// Out of the shelter, into the real building, and home; and out again, to a
+	// building nobody has opened yet.
+	class FCrossCommand : public IAutomationLatentCommand
+	{
+	public:
+
+		virtual bool Update() override
+		{
+			Test = FAutomationTestFramework::Get().GetCurrentTest();
+			World = AutomationCommon::GetAnyGameWorld();
+
+			UCycleSubsystem* Cycle = UCycleSubsystem::Get(World);
+
+			if (!Test || !Cycle)
+			{
+				return false;
+			}
+
+			if (FPlatformTime::Seconds() - Start > 60.0)
+			{
+				Test->AddError(FString::Printf(TEXT("Stuck at step %d"), Step));
+				return Finish(*Cycle);
+			}
+
+			switch (Step)
+			{
+			case 0:
+			{
+				Cycle->SetSlot(Slot);
+				Cycle->StartNew();
+
+				const FCycleSurvivor Who = Cycle->GetState().Group[0];
+				Strength = Who.Strength;
+
+				Cycle->SetTask(Who.Id, ECycleTask::Leave);
+				Test->TestTrue(TEXT("Packs a safeguard"), Cycle->Pack(CycleItems::Safeguard));
+				Test->TestTrue(TEXT("The day starts"), Cycle->StartDay());
+				Cycle->Travel();
+				return Next();
+			}
+
+			case 1:
+			{
+				if (!IsOutside())
+				{
+					return false;
+				}
+
+				const ACharacterBase* Body = Cast<ACharacterBase>(World->GetFirstPlayerController()->GetPawn());
+
+				Test->TestEqual(TEXT("Goes out with their own Strength"), Body->GetUnitStats()->Attributes.Strength,
+					FMath::RoundToInt32(Strength * Cycle->GetNumbers().ExcursionAttributeScale));
+				Test->TestEqual(TEXT("With only what was packed"), CountCarried(), 1);
+
+				Test->TestTrue(TEXT("Containers to open"), OpenAll() > 0);
+
+				const FCycleStock Before = Cycle->GetState().Stock;
+				const FCycleItem Looted = TakeOne();
+				Test->TestTrue(TEXT("Something in them to take home"), Looted.Count > 0);
+
+				PutAtHand(CycleItems::Safeguard);
+				CheckBite(*Cycle);
+
+				UExcursionSubsystem::Get(World)->ExitExcursion();
+
+				// Before its screen is read: who quits there loses nothing.
+				Test->TestTrue(TEXT("Already in the campaign"), Cycle->GetState().Phase == ECyclePhase::Preparation);
+				Test->TestEqual(TEXT("What was found is in the depot"), Cycle->GetState().Stock.Get(Looted.Id), Before.Get(Looted.Id) + Looted.Count);
+				Test->TestEqual(TEXT("The safeguard is home, from the quick slot too"), Cycle->GetState().Stock.Get(CycleItems::Safeguard), Cycle->GetNumbers().StartSafeguards);
+
+				TArray<UUserWidget*> Screens;
+				UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World, Screens, UExcursionResultWidget::StaticClass(), false);
+
+				if (!Test->TestEqual(TEXT("A result screen"), Screens.Num(), 1))
+				{
+					return Finish(*Cycle);
+				}
+
+				CastChecked<UExcursionResultWidget>(Screens[0])->Confirm();
+				return Next();
+			}
+
+			case 2:
+			{
+				ACycleShelterGameMode* Mode = World->GetAuthGameMode<ACycleShelterGameMode>();
+				ACyclePlayerController* Player = Cast<ACyclePlayerController>(World->GetFirstPlayerController());
+
+				if (!Mode || !Player || !Player->GetMenu() || World->GetTimeSeconds() < 1.0)
+				{
+					return false;
+				}
+
+				UCycleMenu* Menu = Player->GetMenu();
+
+				Test->TestTrue(TEXT("Home, before the night"), Cycle->GetState().Phase == ECyclePhase::Preparation);
+				Test->TestTrue(TEXT("Told what the day did"), Menu->GetScreen() == ECycleScreen::Summary);
+				Test->TestEqual(TEXT("Everybody is here"), Mode->GetSurvivors().Num(), Cycle->GetState().Group.Num());
+
+				Menu->Use();
+				Test->TestFalse(TEXT("And read"), Menu->IsOpen());
+
+				// Every person has a post of their own.
+				TSet<FName> Posts;
+				for (const FCycleSurvivor& Each : Cycle->GetState().Group) { Posts.Add(Each.Post); }
+				Test->TestTrue(TEXT("A post each"), Posts.Num() == Cycle->GetState().Group.Num() && !Posts.Contains(NAME_None));
+
+				// The night by the board, as a player would.
+				Menu->Open(ECycleScreen::StartNight);
+
+				// The first of the group is the one the player drives: armed from here.
+				const bool bShotgun = Cycle->GetState().Group[0].bShotgun;
+				Menu->Use();
+				Test->TestTrue(TEXT("Their own screen"), Menu->GetScreen() == ECycleScreen::Person);
+				Cycle->ToggleShotgun(Cycle->GetState().Group[0].Id);
+				Test->TestTrue(TEXT("Their weapon changes"), Cycle->GetState().Group[0].bShotgun != bShotgun);
+				Menu->Back();
+				Test->TestTrue(TEXT("And back to the night's"), Menu->GetScreen() == ECycleScreen::StartNight);
+
+				// The last row, from the first.
+				Menu->Move(-1);
+				Menu->Use();
+				Test->TestTrue(TEXT("The night begins"), Cycle->GetState().Phase == ECyclePhase::Night);
+
+				// A quiet one, without playing it.
+				FCycleNightResult Night;
+				Night.ShellsLeft = 5;
+				Cycle->FinishNight(Night);
+				Cycle->SetTask(Cycle->GetState().Group[0].Id, ECycleTask::Leave);
+				Cycle->StartDay();
+				return Next();
+			}
+
+			case 3:
+				// The night's level opens first: only then to the building.
+				if (World->GetAuthGameMode<ACycleShelterGameMode>() || World->GetTimeSeconds() < 1.0)
+				{
+					return false;
+				}
+
+				Cycle->Travel();
+				return Next();
+
+			case 4:
+				if (!IsOutside())
+				{
+					return false;
+				}
+
+				Test->TestEqual(TEXT("Nothing left over from yesterday"), CountCarried(), 0);
+
+				for (TActorIterator<AContainerActor> It(World); It; ++It)
+				{
+					Test->TestTrue(TEXT("Nobody has opened it today"), It->GetItemEntries().IsEmpty());
+				}
+
+				return Finish(*Cycle);
+
+			default:
+				return true;
+			}
+		}
+
+	private:
+
+		bool IsOutside() const
+		{
+			const APlayerController* Player = World->GetFirstPlayerController();
+
+			return World->GetMapName().EndsWith(TEXT("Level_01")) && World->GetTimeSeconds() > 1.0 && Player && Cast<ACharacterBase>(Player->GetPawn());
+		}
+
+		int32 CountCarried() const
+		{
+			int32 Count = 0;
+
+			for (const FInventoryEntry& Entry : World->GetGameInstance()->GetSubsystem<UInventorySubsystem>()->GetInventory())
+			{
+				Count += Entry.Quantity;
+			}
+
+			return Count;
+		}
+
+		// The first thing in any container that is worth something at home.
+		FCycleItem TakeOne() const
+		{
+			UInventorySubsystem* Inventory = World->GetGameInstance()->GetSubsystem<UInventorySubsystem>();
+
+			FCycleItem Taken;
+
+			for (TActorIterator<AContainerActor> It(World); It && Taken.Count == 0; ++It)
+			{
+				for (const FInventoryEntry& Entry : It->GetItemEntries())
+				{
+					UItemDefinition* Item = Entry.Definition.LoadSynchronous();
+					TArray<int32> Wear;
+
+					if (Item->Category != EItemCategory::KeyItem && UCycleConfig::Get()->GetItemId(Item) != CycleItems::Safeguard
+						&& It->ProvideTransfer(Item, 1, Wear) == EInventoryResult::Success && Inventory->AddWornItem(Item, 1, Wear) == EInventoryResult::Success)
+					{
+						Taken.Id = UCycleConfig::Get()->GetItemId(Item);
+						Taken.Count = 1;
+						break;
+					}
+				}
+			}
+
+			return Taken;
+		}
+
+		void PutAtHand(FName Item) const
+		{
+			const TArray<FPartyMemberData>& Members = World->GetGameInstance<UMyGameInstance>()->GetPartyData().Members;
+
+			if (Test->TestTrue(TEXT("Somebody with quick slots"), !Members.IsEmpty()))
+			{
+				Test->TestTrue(TEXT("In a quick slot"), World->GetGameInstance()->GetSubsystem<UInventorySubsystem>()->EquipConsumable(
+					Members[0].CharacterID, 0, UCycleConfig::Get()->FindItem(Item)) == EInventoryResult::Success);
+			}
+		}
+
+		// What the screen says of a first bite. The second is in LastNight.
+		void CheckBite(UCycleSubsystem& Cycle) const
+		{
+			FExcursionResult Bitten;
+			Bitten.Condition = EExcursionSurvivorCondition::Infected;
+			Bitten.RescuedSurvivors.Add(FText::AsCultureInvariant(TEXT("Ana")));
+
+			const FExcursionResult Told = CycleExcursionLink::Describe(World, Bitten);
+
+			Test->TestTrue(TEXT("The result names who went"), Told.SurvivorName.ToString() == Cycle.GetState().FindLeaver()->Name);
+			Test->TestTrue(TEXT("Bitten once, comes home"), Told.Condition == EExcursionSurvivorCondition::Infected && Told.RescuedSurvivors.Num() == 1);
+		}
+
+		// Opens every container and checks that what is in it is the campaign's.
+		int32 OpenAll() const
+		{
+			TSet<const UItemDefinition*> Known;
+
+			for (const FLootEntry& Row : UCycleConfig::Get()->Loot.LoadSynchronous()->Entries)
+			{
+				Known.Add(Row.ItemDef.LoadSynchronous());
+			}
+
+			int32 Opened = 0;
+
+			for (TActorIterator<AContainerActor> It(World); It; ++It)
+			{
+				IInteractable::Execute_Interact(*It, World->GetFirstPlayerController()->GetPawn());
+				++Opened;
+
+				for (const FInventoryEntry& Entry : It->GetItemEntries())
+				{
+					const UItemDefinition* Item = Entry.Definition.LoadSynchronous();
+
+					Test->TestTrue(FString::Printf(TEXT("%s belongs to a campaign"), *GetNameSafe(Item)), Known.Contains(Item) || Item->Category == EItemCategory::KeyItem);
+				}
+			}
+
+			return Opened;
+		}
+
+		bool Next()
+		{
+			++Step;
+			Start = FPlatformTime::Seconds();
+			return false;
+		}
+
+		bool Finish(UCycleSubsystem& Cycle)
+		{
+			Cycle.Leave();
+			UGameplayStatics::DeleteGameInSlot(Slot, 0);
+			return true;
+		}
+
+		FAutomationTestBase* Test = nullptr;
+		UWorld* World = nullptr;
+		int32 Strength = 0;
+		int32 Step = 0;
+		double Start = FPlatformTime::Seconds();
+	};
+
+	// Somebody bitten on day 1 and never treated, to the end: the real night, from
+	// the campaign and back to it.
+	class FLastNightCommand : public IAutomationLatentCommand
+	{
+	public:
+
+		virtual bool Update() override
+		{
+			FAutomationTestBase* Test = FAutomationTestFramework::Get().GetCurrentTest();
+			UWorld* World = AutomationCommon::GetAnyGameWorld();
+			UCycleSubsystem* Cycle = UCycleSubsystem::Get(World);
+
+			if (!Test || !Cycle)
+			{
+				return false;
+			}
+
+			if (FPlatformTime::Seconds() - Start > 150.0)
+			{
+				Test->AddError(FString::Printf(TEXT("Stuck at step %d"), Step));
+				return Finish(*World, *Cycle);
+			}
+
+			ACycleNightGameMode* Night = World->GetAuthGameMode<ACycleNightGameMode>();
+
+			switch (Step)
+			{
+			case 0:
+			{
+				Cycle->SetSlot(Slot);
+				Cycle->StartNew();
+
+				Ill = Cycle->GetState().Group[1].Id;
+				People = Cycle->GetState().Group.Num();
+
+				Cycle->SetTask(Ill, ECycleTask::Leave);
+				Cycle->StartDay();
+
+				FCycleExcursionResult Bitten;
+				Bitten.bBitten = true;
+				Bitten.Brought.Add(CycleItems::Food, 40);
+				Cycle->FinishExcursion(Bitten);
+
+				while (Cycle->GetState().Day < 10 && !CycleRules::TurnsTonight(*Cycle->GetState().Find(Ill)))
+				{
+					Cycle->StartNight();
+					Cycle->FinishNight(FCycleNightResult());
+
+					if (Cycle->GetState().Day == 2)
+					{
+						// Out again, ill: what the screen says of a second bite.
+						Cycle->SetTask(Ill, ECycleTask::Leave);
+						Cycle->StartDay();
+
+						FExcursionResult Second;
+						Second.Condition = EExcursionSurvivorCondition::Infected;
+						Second.RescuedSurvivors.Add(FText::AsCultureInvariant(TEXT("Ana")));
+
+						const FExcursionResult Told = CycleExcursionLink::Describe(World, Second);
+
+						Test->TestTrue(TEXT("Bitten twice, does not come home"), Told.Condition == EExcursionSurvivorCondition::Dead
+							&& Told.EndReason == EExcursionEndReason::SurvivorKilled && Told.RescuedSurvivors.IsEmpty());
+
+						Cycle->FinishExcursion(FCycleExcursionResult());
+					}
+					else
+					{
+						Cycle->StartDay();
+					}
+				}
+
+				Test->TestEqual(TEXT("Three days"), Cycle->GetState().Day, 3);
+
+				Cycle->StartNight();
+				Cycle->Travel();
+
+				++Step;
+				return false;
+			}
+
+			case 1:
+				if (!Night || Night->GetSurvivors().IsEmpty() || World->GetTimeSeconds() < 1.0)
+				{
+					return false;
+				}
+
+				Test->TestEqual(TEXT("Everybody is in the night"), Night->GetSurvivors().Num(), People);
+
+				World->GetWorldSettings()->SetTimeDilation(8.0f);
+
+				++Step;
+				return false;
+
+			case 2:
+			{
+				if (!Night)
+				{
+					return false;
+				}
+
+				const TObjectPtr<UNightSurvivorComponent>* Found = Night->GetSurvivors().FindByPredicate([this](const UNightSurvivorComponent* Each) { return Each->GetId() == Ill; });
+
+				if (!Found)
+				{
+					Test->AddError(TEXT("The infected one is not in the night"));
+					return Finish(*World, *Cycle);
+				}
+
+				bWarned |= (*Found)->IsTurning();
+
+				for (ANightZombie* Zombie : TArray<ANightZombie*>(Night->GetZombies()))
+				{
+					if (Zombie->bWasOneOfUs && !bRose)
+					{
+						bRose = true;
+						Test->TestTrue(TEXT("Rises inside"), Night->GetShelter()->GetZone(Zombie->GetFeet()) == ENightZone::Interior);
+					}
+
+					if (Zombie->IsAlive() && Zombie->GetGameTimeSinceCreation() > 2.0f)
+					{
+						Zombie->TakeRawDamage(100000.0f, TEXT("Test"));
+					}
+				}
+
+				if (!Night->IsOver())
+				{
+					return false;
+				}
+
+				Test->TestTrue(TEXT("With a warning"), bWarned);
+				Test->TestTrue(TEXT("Turned"), (*Found)->HasTurned() && bRose);
+
+				// Before the result is confirmed: who quits there loses nothing.
+				const FCycleState& State = Cycle->GetState();
+
+				Test->TestTrue(TEXT("Already in the campaign"), State.Phase == ECyclePhase::Morning && State.Day == 4);
+				Test->TestTrue(TEXT("Gone from the group"), State.Find(Ill) == nullptr && State.Group.Num() == People - 1);
+				Test->TestTrue(TEXT("And told"), State.Lines.ContainsByPredicate([](const FCycleLine& Line) { return Line.Note == ECycleNote::Turned; }));
+
+				CastChecked<ANightPlayerController>(World->GetFirstPlayerController())->Input_Confirm();
+
+				++Step;
+				return false;
+			}
+
+			case 3:
+			{
+				const ACycleShelterGameMode* Shelter = World->GetAuthGameMode<ACycleShelterGameMode>();
+
+				if (!Shelter || World->GetTimeSeconds() < 1.0)
+				{
+					return false;
+				}
+
+				Test->TestEqual(TEXT("The dawn finds the others"), Shelter->GetSurvivors().Num(), People - 1);
+
+				return Finish(*World, *Cycle);
+			}
+
+			default:
+				return true;
+			}
+		}
+
+	private:
+
+		bool Finish(UWorld& World, UCycleSubsystem& Cycle)
+		{
+			World.GetWorldSettings()->SetTimeDilation(1.0f);
+
+			Cycle.Leave();
+			UGameplayStatics::DeleteGameInSlot(Slot, 0);
+			return true;
+		}
+
+		int32 Ill = 0;
+		int32 People = 0;
+		int32 Step = 0;
+		bool bWarned = false;
+		bool bRose = false;
+		double Start = FPlatformTime::Seconds();
+	};
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCycleLastNightTest, "Nevergone.Cycle.Level.LastNight",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneCycleLastNightTest::RunTest(const FString&)
+{
+	ADD_LATENT_AUTOMATION_COMMAND(NevergoneCycleLevel::FLastNightCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FLeaveLevelCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(1.0f));
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCycleCrossTest, "Nevergone.Cycle.Level.ThereAndBack",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneCycleCrossTest::RunTest(const FString&)
+{
+	// AMyGameMode logs this as an Error whenever a level ends, and this test ends two.
+	AddExpectedErrorPlain(TEXT("GameMode EndPlay called"), EAutomationExpectedErrorFlags::Contains, 0);
+
+	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FUseTestSlotCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(NevergoneCycleLevel::FCrossCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FCleanTestSlotCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FLeaveLevelCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(1.0f));
+
+	return true;
+}
+
+#endif

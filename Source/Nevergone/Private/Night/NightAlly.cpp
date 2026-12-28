@@ -435,7 +435,7 @@ bool UNightAllyComponent::IsInDanger() const
 		const bool bLeaper = Zombie->GetType() == ENightZombieType::Leaper;
 
 		if (Distance < Config->AllyDodgeRange * (bLeaper ? 1.5f : 1.0f)
-			&& ((bLeaper && Zombie->GetState() == ENightZombieState::Leaping) || GetMode()->IsExposed(*Person)))
+			&& ((bLeaper && Zombie->GetState() == ENightZombieState::Leaping) || GetMode()->IsExposed(*Person, *Zombie)))
 		{
 			return true;
 		}

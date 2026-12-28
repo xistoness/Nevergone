@@ -133,6 +133,9 @@ public:
 	// An empty name (the default) restores the normal behaviour.
 	void SetAutomationSlotName(const FString& SlotName) { AutomationSlotName = SlotName; }
 
+	// Goes on with no save open: nothing writes to the player's slot any more.
+	void CloseSave();
+
 	// Automation only. Ends the test session: drops the active save, clears the slot
 	// name and deletes the test slot's file.
 	void EndAutomationSession();

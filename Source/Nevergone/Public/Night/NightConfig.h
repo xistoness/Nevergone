@@ -125,6 +125,12 @@ public:
 	// Share of the pistol's rate an ally keeps up.
 	UPROPERTY(EditAnywhere, Category = "People") float AllyFireRate = 0.36f;
 
+	// Somebody whose infection runs out tonight turns past this share of the
+	// horde, after this long of showing it.
+	UPROPERTY(EditAnywhere, Category = "People") float TurnAtKilledShare = 0.4f;
+
+	UPROPERTY(EditAnywhere, Category = "People", meta = (Units = "s")) float TurnWarning = 14.0f;
+
 	// A zombie that could take hold of an ally this close makes it step away.
 	UPROPERTY(EditAnywhere, Category = "People", meta = (Units = "cm")) float AllyDodgeRange = 260.0f;
 

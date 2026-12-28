@@ -101,6 +101,9 @@ void ANightPlayerController::BuildActions()
 	Add(TEXT("One"), { EKeys::One, EKeys::Gamepad_DPad_Left });
 	Add(TEXT("Two"), { EKeys::Two, EKeys::Gamepad_DPad_Up });
 	Add(TEXT("Three"), { EKeys::Three, EKeys::Gamepad_DPad_Right });
+	Add(TEXT("Four"), { EKeys::Four, EKeys::Gamepad_DPad_Down });
+	Add(TEXT("Five"), { EKeys::Five });
+	Add(TEXT("Six"), { EKeys::Six });
 	Add(TEXT("Order"), { EKeys::C, EKeys::MiddleMouseButton, EKeys::Gamepad_LeftShoulder });
 	Add(TEXT("Pause"), { EKeys::Escape, EKeys::P, EKeys::Gamepad_Special_Right }, true);
 	Add(TEXT("Confirm"), { EKeys::Enter, EKeys::Gamepad_FaceButton_Bottom }, true);
@@ -158,6 +161,9 @@ void ANightPlayerController::SetupInputComponent()
 	Pressed(TEXT("One"), [this]() { Input_Survivor(0); });
 	Pressed(TEXT("Two"), [this]() { Input_Survivor(1); });
 	Pressed(TEXT("Three"), [this]() { Input_Survivor(2); });
+	Pressed(TEXT("Four"), [this]() { Input_Survivor(3); });
+	Pressed(TEXT("Five"), [this]() { Input_Survivor(4); });
+	Pressed(TEXT("Six"), [this]() { Input_Survivor(5); });
 	Pressed(TEXT("Pause"), [this]() { Input_Pause(); });
 	Pressed(TEXT("Confirm"), [this]() { Input_Confirm(); });
 
@@ -188,7 +194,7 @@ void ANightPlayerController::BeginPlay()
 	Mode->OnGrabbed.AddUObject(this, &ANightPlayerController::HandleGrabbed);
 	Mode->OnOrderEnded.AddUObject(this, &ANightPlayerController::HandleOrderEnded);
 
-	if (Mode->GetCommandLine().Scenario == TEXT("Bot"))
+	if (Mode->GetCommandLine().Scenario == TEXT("Bot") && Mode->GetSetup().bWaves)
 	{
 		UNightBotComponent* Bot = NewObject<UNightBotComponent>(this, TEXT("NightBot"));
 
@@ -200,13 +206,18 @@ void ANightPlayerController::BeginPlay()
 // Input
 // ---------------------------------------------------------------------------
 
-bool ANightPlayerController::InputKey(const FInputKeyEventArgs& Params)
+void ANightPlayerController::NoteDevice(const FInputKeyEventArgs& Params)
 {
-	// The prompts name the keys of the device last touched.
 	if (Params.Event == IE_Pressed || FMath::Abs(Params.AmountDepressed) > 0.4f)
 	{
 		bGamepad = Params.Key.IsGamepadKey();
 	}
+
+}
+
+bool ANightPlayerController::InputKey(const FInputKeyEventArgs& Params)
+{
+	NoteDevice(Params);
 
 	return Super::InputKey(Params);
 }

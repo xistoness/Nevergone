@@ -31,9 +31,18 @@ void UExcursionResultWidget::ShowResult(const FExcursionResult& Result)
 
 	if (HeaderText)
 	{
-		HeaderText->SetText(bSurvived
-			? LOCTEXT("ExitedHeader", "Back from the excursion")
-			: LOCTEXT("KilledHeader", "The survivor did not come back"));
+		if (Result.SurvivorName.IsEmpty())
+		{
+			HeaderText->SetText(bSurvived
+				? LOCTEXT("ExitedHeader", "Back from the excursion")
+				: LOCTEXT("KilledHeader", "The survivor did not come back"));
+		}
+		else
+		{
+			HeaderText->SetText(FText::Format(bSurvived
+				? LOCTEXT("ExitedHeaderNamed", "{0} is back from the excursion")
+				: LOCTEXT("KilledHeaderNamed", "{0} did not come back"), Result.SurvivorName));
+		}
 	}
 
 	if (ConditionText)
