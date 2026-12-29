@@ -952,7 +952,8 @@ ANightZombie* UNightAllyComponent::PickTarget(bool bInSight) const
 		{
 			Score -= 10000.0f;
 		}
-		else if (Distance > Config->AllyRange)
+		// The fixed gun has a range of its own: see IsWorthTheBelt.
+		else if (!bGun && Distance > Config->AllyRange)
 		{
 			continue;
 		}

@@ -160,6 +160,42 @@ bool FNightGunLeaperTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightGunBruteTest, "Nevergone.Night.Gun.FarBruteIsShotAt", NightGunFlags)
+
+bool FNightGunBruteTest::RunTest(const FString& Parameters)
+{
+	TSharedRef<FNightStage> Stage = FNightStage::Open(*this);
+
+	Stage->Until(TEXT("the gunner is at the gun"), 5.0, [Stage]() { return GetGunner(*Stage).GetMounted() != nullptr; });
+
+	Stage->Do([Stage]()
+	{
+		Stage->Count = GetGun(*Stage).GetBelt();
+
+		Stage->Zombie = Stage->Mode().SpawnZombie(ENightZombieType::Brute, Stage->Before(*GetGunner(*Stage).Post, 22.0f));
+
+		Stage->Test.TestTrue(TEXT("Farther than an ally shoots with anything else"),
+			FVector::Dist2D(Stage->Zombie->GetFeet(), GetGunner(*Stage).GetFeet()) > Stage->Mode().GetConfig()->AllyRange);
+	});
+
+	// Kept out there, as one is by a fence.
+	Stage->Until(FString(), 4.0, [Stage]()
+	{
+		const FVector Feet = Stage->Before(*GetGunner(*Stage).Post, 22.0f);
+
+		if (Stage->Zombie.IsValid() && Stage->Zombie->IsAlive())
+		{
+			Stage->Zombie->SetActorLocation(FVector(Feet.X, Feet.Y, Stage->Zombie->GetActorLocation().Z));
+		}
+
+		return false;
+	});
+
+	Stage->Do([Stage]() { CheckSilence(*Stage, Stage->Count); });
+
+	return true;
+}
+
 // ---------------------------------------------------------------------------
 // The player at the fixed gun
 // ---------------------------------------------------------------------------
