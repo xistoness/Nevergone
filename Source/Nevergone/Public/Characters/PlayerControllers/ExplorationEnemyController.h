@@ -177,6 +177,9 @@ public:
 	// its own and must still catch; the capture states place the body.
 	static bool DoesStateWaitForDoorway(EExplorationEnemyState State);
 
+	// How long Target has to be in view: longer for somebody light on their feet.
+	float GetSecondsToConfirm(const AActor* Target) const;
+
 protected:
 
 	// How close the pawn must get to a patrol destination to count as arrived.
@@ -322,9 +325,6 @@ private:
 	// How exposed Target is to this enemy right now (1 in the open, less while
 	// it peeks out of cover): how fast the confirmation grows.
 	float ReadExposure(const AActor* Target);
-
-	// How long Target has to be in view: longer for somebody light on their feet.
-	float GetSecondsToConfirm(const AActor* Target) const;
 
 	// For the log: the confirmation is being slowed down.
 	bool bConfirmationSlowed = false;

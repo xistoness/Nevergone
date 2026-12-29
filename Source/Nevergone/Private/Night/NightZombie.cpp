@@ -512,7 +512,16 @@ bool ANightZombie::ThinkInsist(ENightZone Zone, const UNightSurvivorComponent* B
 		return false;
 	}
 
-	if (!Mode->IsShelterBreached() || !Mode->IsOpen(Zone, ENightZone::Yard) || (!OwnPost.IsValid() && Zone == ENightZone::Interior))
+	// Drawn indoors it stays there: nobody turns back from a house with people.
+	if (Zone == ENightZone::Interior)
+	{
+		bInsists = false;
+		OwnPost = nullptr;
+
+		return false;
+	}
+
+	if (!Mode->IsShelterBreached() || !Mode->IsOpen(Zone, ENightZone::Yard))
 	{
 		OwnPost = nullptr;
 

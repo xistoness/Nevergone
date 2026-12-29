@@ -219,6 +219,12 @@ void UCycleSubsystem::Leave()
 	State = FCycleState();
 	CurrentSlot = INDEX_NONE;
 
+	// Whoever plays without a campaign next has the usual pair of hands.
+	if (UInventorySubsystem* Inventory = GetGameInstance()->GetSubsystem<UInventorySubsystem>())
+	{
+		Inventory->SetExtraStrikes(0);
+	}
+
 	OnChanged.Broadcast();
 }
 

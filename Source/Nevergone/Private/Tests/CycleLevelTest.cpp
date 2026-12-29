@@ -5,6 +5,10 @@
 #include "Tests/SmokeSaveSlot.h"
 
 #include "ActorComponents/ExplorationModeComponent.h"
+#include "Audio/AnimNotify_Footstep.h"
+#include "Data/NoiseDefinition.h"
+#include "Characters/PlayerControllers/ExplorationEnemyController.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "ActorComponents/UnitStatsComponent.h"
 #include "Actors/ContainerActor.h"
 #include "Characters/CharacterBase.h"
@@ -253,6 +257,38 @@ namespace NevergoneCycleLevel
 
 		// Whoever is out this time is good with their hands: at the doors, and with
 		// what they strike with.
+		// How loud a step of this one is reported to be, from the subsystem's log.
+		float StepLoudness(APawn& Pawn) const
+		{
+			struct FListener : public FOutputDevice
+			{
+				virtual void Serialize(const TCHAR* Line, ELogVerbosity::Type, const FName&) override
+				{
+					if (FCString::Strstr(Line, TEXT("] ")) && FCString::Strstr(Line, TEXT(" emitted "))) { FParse::Value(Line, TEXT("loudness "), Loudness); }
+				}
+				virtual bool CanBeUsedOnMultipleThreads() const override { return true; }
+				float Loudness = 0.0f;
+			};
+
+			UNoiseDefinition* Noise = NewObject<UNoiseDefinition>();
+			Noise->Loudness = 10.0f;
+			Noise->MaxRange = 1.0f;
+
+			UAnimNotify_Footstep* Foot = NewObject<UAnimNotify_Footstep>();
+			CastFieldChecked<FObjectProperty>(Foot->GetClass()->FindPropertyByName(TEXT("Noise")))->SetObjectPropertyValue_InContainer(Foot, Noise);
+
+			FListener Listener;
+			const ELogVerbosity::Type Usual = LogNevergone.GetVerbosity();
+
+			LogNevergone.SetVerbosity(ELogVerbosity::Verbose);
+			GLog->AddOutputDevice(&Listener);
+			Foot->Notify(Pawn.FindComponentByClass<USkeletalMeshComponent>(), nullptr, FAnimNotifyEventReference());
+			GLog->RemoveOutputDevice(&Listener);
+			LogNevergone.SetVerbosity(Usual);
+
+			return Listener.Loudness;
+		}
+
 		void CheckHand() const
 		{
 			UCycleSubsystem* Cycle = UCycleSubsystem::Get(World);
@@ -280,6 +316,23 @@ namespace NevergoneCycleLevel
 			int32 Strikes = 0;
 			for (int32 Left = 1; Left > 0 && Strikes < 50; ++Strikes) { Inventory->WearMostWorn(Tag, Left); }
 			Test->TestEqual(TEXT("The item takes more strikes"), Strikes, Usual + Good.ExtraStrikes);
+
+			// Light on their feet: what is heard of a step, and what a zombie needs to be sure.
+			FCycleSurvivor Light;
+			Light.Dexterity = 5;
+
+			const FExcursionAptitude Lighter = CycleRules::GetAptitude(Light, Cycle->GetNumbers());
+
+			Mode->SetAptitude(Before);
+			const float UsualStep = StepLoudness(*Pawn);
+			TActorIterator<AExplorationEnemyController> Zombie(World);
+			const float UsualConfirm = Zombie ? Zombie->GetSecondsToConfirm(Pawn) : 0.0f;
+
+			Mode->SetAptitude(Lighter);
+			Test->TestTrue(TEXT("A step is heard"), UsualStep > 0.0f);
+			Test->TestEqual(TEXT("Less of it from the light one"), StepLoudness(*Pawn), UsualStep * Lighter.StepLoudness, 0.011f);
+			Test->TestTrue(TEXT("A zombie to look at them"), UsualConfirm > 0.0f);
+			Test->TestEqual(TEXT("It takes longer to be sure"), Zombie ? Zombie->GetSecondsToConfirm(Pawn) : 0.0f, UsualConfirm * Lighter.SightConfirm, 0.001f);
 
 			Mode->SetAptitude(Before);
 			Inventory->SetExtraStrikes(0);

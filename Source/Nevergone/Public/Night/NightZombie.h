@@ -137,8 +137,8 @@ private:
 	// long as there is a way to any, then another post.
 	void ThinkBrute(ENightZone Zone, UNightSurvivorComponent* Before);
 
-	// A Common that insists, with a breach open: its own post until it falls,
-	// unless somebody is at arm's length. False when it does as the others do.
+	// A Common that insists, with a breach open: the least pressed post until it
+	// falls, unless somebody is at arm's length. Once indoors it insists no more. False when it does as the others do.
 	bool ThinkInsist(ENightZone Zone, const UNightSurvivorComponent* Before);
 
 	// The nearest person for a Brute with nothing left to break and no way to

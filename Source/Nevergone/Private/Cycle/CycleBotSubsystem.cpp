@@ -152,8 +152,6 @@ void UCycleBotSubsystem::PlayMorning(UCycleSubsystem& Cycle)
 		Ids.Add(Each.Id);
 	}
 
-	// To the place with most of what is missing, and one more by themselves
-	// where it is quiet.
 	// The first of these that is still there to go to.
 	const auto Choose = [&State](std::initializer_list<const TCHAR*> Places) -> FName
 	{
@@ -168,6 +166,8 @@ void UCycleBotSubsystem::PlayMorning(UCycleSubsystem& Cycle)
 		return NAME_None;
 	};
 
+	// To the place with most of what is missing, and one more by themselves
+	// where it is quiet.
 	if (Leaver != 0)
 	{
 		const TCHAR* Wanted = State.Stock.Get(CycleItems::Food) < State.Group.Num() * 2 ? TEXT("Market") : State.Stock.Get(CycleItems::Shells) < 25

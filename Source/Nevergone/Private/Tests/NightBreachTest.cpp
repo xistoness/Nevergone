@@ -299,6 +299,10 @@ bool FNightInsistNearTest::RunTest(const FString& Parameters)
 
 	Stage->Until(TEXT("they are gone, and it goes back to its post"), 6.0, [Stage]() { return Stage->Zombie->GetTargetBarrier() == Stage->Barrier.Get(); });
 
+	Stage->Do([Stage]() { Stage->Zombie->SetActorLocation(FVector(0.0f, 0.0f, Stage->Zombie->GetActorLocation().Z)); });
+
+	Stage->Until(TEXT("once in the house it stays after people"), 3.0, [Stage]() { return !Stage->Zombie->Insists() && Stage->Zombie->GetTargetPerson() && !Stage->Zombie->GetTargetBarrier(); });
+
 	return true;
 }
 

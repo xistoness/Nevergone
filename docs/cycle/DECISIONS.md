@@ -26,7 +26,7 @@ O que o Cristopher poderia querer diferente. As mais novas em cima. As da noite 
 | Quem morre lá fora leva junto o safeguard que vestia | O Briefing: o que a pessoa levava se perde | `CycleRules`, `ComeBack` |
 | As cabeças do mapa saem da quantidade de zumbis (uma a cada 3), não da dificuldade | O desenho diz a mesma coisa que a pessoa vai encontrar jogando | `ZombiesPerHead`, em `FCycleNumbers` |
 | Em todo lugar o prédio tem 6 caixotes (4 abertos, 2 trancados), encostados em paredes sorteadas por lugar e dia, e juntos têm tudo o que o lugar tem | O `Level_01` não tem mais nenhum contêiner, e ele não muda nesta missão | `Crates`, em `FCycleNumbers`; `UCyclePlaceSubsystem` |
-| Safeguard, cantil e isca podem aparecer nos caixotes de qualquer lugar (10%, 15% e 8%), só jogando | É mais um motivo para ir você mesmo | `LT_Cycle` |
+| Safeguard, cantil e isca podem aparecer nos caixotes de qualquer lugar (10%, 15% e 8%; mais nos trancados e com Inteligência), só jogando | É mais um motivo para ir você mesmo | `LT_Cycle` |
 | Trocar quem sai por alguém mais fraco devolve ao depósito o que não cabe | A mochila é de quem sai | `CycleRules::SetTask` |
 | O remédio trata quem foi mordido há mais tempo, não quem está mais perto do fim | A escolha denunciaria o prazo | `CycleRules`, tarefa Heal |
 | Inteligência alta ainda rende um pouco mais que um dia por remédio (0,25 por ponto acima de 2) | Já era assim, e nenhuma tela mostra | `FCycleNumbers` |
