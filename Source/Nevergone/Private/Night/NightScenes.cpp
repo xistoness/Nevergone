@@ -331,6 +331,56 @@ namespace
 		Out.Add(From(TEXT("Gun_2_HotBack"), 0.1f, GunBack, Gun, []() {}));
 	}
 
+	// What the player sees at the fixed gun: straight ahead, in the four corners
+	// of what it reaches, aiming and firing.
+	void BuildGun(const FStage& Stage, TArray<FNightFrame>& Out)
+	{
+		const int32 GunPost = Stage.Mode().GetPosts().IndexOfByPredicate([](const ANightPost* Post) { return Post->Turret != nullptr; });
+
+		auto Turn = [Stage, GunPost](float Yaw, float Pitch)
+		{
+			Stage.Player().SetControlRotation(FRotator(Pitch, Stage.Post(GunPost).Turret->GetActorRotation().Yaw + Yaw, 0.0f));
+		};
+
+		Out.Add(Seen(TEXT("1_Ahead"), 1.5f, [Stage, GunPost, Turn]()
+		{
+			ANightTurret* Fixed = Stage.Post(GunPost).Turret;
+
+			Stage.Mode().SetWavesEnabled(false);
+			Stage.Mode().SetAlliesActive(false);
+
+			if (UNightSurvivorComponent* There = Fixed->GetGunner())
+			{
+				There->Dismount();
+				There->GetBody()->SetActorLocation(FVector(-150.0f, 250.0f, 92.0f));
+			}
+
+			Stage.Player().Input_Survivor(0);
+			Stage.Me().GetBody()->SetActorLocation(Fixed->GetGunnerPoint() + FVector(0.0f, 0.0f, 92.0f));
+			Stage.Me().Interact();
+
+			Stage.Horde(GunPost, 6, 9.0f, 18.0f);
+
+			Turn(0.0f, 0.0f);
+		}));
+		Out.Add(Seen(TEXT("2_LeftUp"), 0.8f, [Turn]() { Turn(-80.0f, 60.0f); }));
+		Out.Add(Seen(TEXT("3_RightUp"), 0.8f, [Turn]() { Turn(80.0f, 60.0f); }));
+		Out.Add(Seen(TEXT("4_RightDown"), 0.8f, [Turn]() { Turn(80.0f, -60.0f); }));
+		Out.Add(Seen(TEXT("5_LeftDown"), 0.8f, [Turn]() { Turn(-80.0f, -60.0f); }));
+		Out.Add(Seen(TEXT("6_Down"), 0.8f, [Turn]() { Turn(0.0f, -60.0f); }));
+		Out.Add(Seen(TEXT("7_Aiming"), 1.0f, [Stage, Turn]()
+		{
+			Turn(0.0f, -4.0f);
+
+			Stage.Player().Input_Aim(true);
+		}));
+		Out.Add(Seen(TEXT("8_Firing"), 0.4f, [Stage]()
+		{
+			Stage.Player().Input_Aim(false);
+			Stage.Player().Input_Trigger(true);
+		}));
+	}
+
 	// Each fixture from close by, the yard they light and the charge's lenses.
 	void BuildLights(const FStage& Stage, TArray<FNightFrame>& Out)
 	{
@@ -602,6 +652,10 @@ TArray<FNightFrame> NightScenes::Build(UWorld& World, const FString& Scene)
 	else if (Scene == TEXT("Scene_Defences"))
 	{
 		BuildDefences(Stage, Frames);
+	}
+	else if (Scene == TEXT("Scene_Gun"))
+	{
+		BuildGun(Stage, Frames);
 	}
 	else if (Scene == TEXT("Scene_Night"))
 	{

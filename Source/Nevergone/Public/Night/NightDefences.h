@@ -8,6 +8,7 @@
 #include "NightDefences.generated.h"
 
 class ANightZombie;
+class UCameraComponent;
 class UNightConfig;
 class UNightSurvivorComponent;
 class UMaterialInstanceDynamic;
@@ -188,6 +189,17 @@ public:
 
 	void PointAt(const FVector& Direction);
 
+	// The barrel at a point, from the axis it turns on.
+	void PointAtSpot(const FVector& Point);
+
+	// The nearest view to this one the gun can follow.
+	FRotator ClampView(const FRotator& View) const;
+
+	// Puts the lens of whoever is at it over the gun, looking that way.
+	void SetLens(const FRotator& View, bool bAiming, float DeltaTime);
+
+	const UCameraComponent* GetLens() const { return Lens; }
+
 	FVector GetMuzzle() const;
 
 	// Where the gunner stands.
@@ -207,6 +219,9 @@ private:
 
 	// On the gun: slides back with each shot and glows with the heat.
 	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UStaticMeshComponent> Barrel;
+
+	// The player's eyes while they are at it: this actor is the view target then.
+	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UCameraComponent> Lens;
 
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BarrelMaterial;
 

@@ -205,6 +205,9 @@ public:
 
 	// --- Shots and defences ---
 
+	// What a shot this way meets first, a zombie or a wall, or where its range ends.
+	FVector FindAimPoint(const FVector& Origin, const FVector& Direction, float Range) const;
+
 	// One pellet through the world. Returns how many bodies it hit.
 	int32 FireRay(const FVector& Origin, const FVector& Direction, const FVector& Muzzle, ENightWeapon Weapon, bool bTracer, UNightSurvivorComponent* By = nullptr);
 

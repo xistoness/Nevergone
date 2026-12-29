@@ -44,7 +44,10 @@ bool FNightSwitchTest::RunTest(const FString& Parameters)
 			const FString Who = FString::Printf(TEXT("Survivor %d: "), Index + 1);
 
 			TestTrue(Who + TEXT("is the one controlled"), Stage->Player().GetControlled() == &Stage->Person(Index) && Stage->Player().GetPawn() == Body);
-			TestTrue(Who + TEXT("is the one seen"), Stage->Player().GetViewTarget() == Body);
+			// Or what they see from the fixed gun, whoever is at it.
+			const AActor* Seen = Stage->Person(Index).GetMounted();
+
+			TestTrue(Who + TEXT("is the one seen"), Stage->Player().GetViewTarget() == (Seen ? Seen : Body));
 
 			const float Away = FVector::Dist(Stage->Player().PlayerCameraManager->GetCameraLocation(), Body->GetActorLocation());
 
@@ -493,10 +496,19 @@ bool FNightShotgunTest::RunTest(const FString& Parameters)
 
 			Stage->Player().Input_Aim(bAims);
 
-			// The lens is still by the time they are there.
-			Stage->LookAt(Me.GetBody()->GetActorLocation() + Stage->Post(0).GetActorForwardVector() * 450.0f);
 		});
-		Stage->Wait(1.3);
+
+		// Aiming moves the lens aside: where to look is known once it is still.
+		for (const double Seconds : { 1.0, 0.2, 0.1 })
+		{
+			Stage->Wait(Seconds);
+			Stage->Do([Stage]()
+			{
+				Stage->LookAt(Stage->Person(0).GetBody()->GetActorLocation() + Stage->Post(0).GetActorForwardVector() * 450.0f);
+			});
+		}
+
+		Stage->Wait(0.1);
 		Stage->Do([Stage, Behind]()
 		{
 			UNightSurvivorComponent& Me = Stage->Person(0);

@@ -365,8 +365,20 @@ bool UNightSurvivorComponent::Interact()
 	return false;
 }
 
+void UNightSurvivorComponent::SetUnseen(bool bUnseen)
+{
+	USkeletalMeshComponent* Skin = GetBody()->GetMesh();
+
+	Skin->SetCastHiddenShadow(true);
+
+	// Only the skin: the weapons are away already, each by its own flag.
+	Skin->SetHiddenInGame(bUnseen);
+}
+
 void UNightSurvivorComponent::Dismount()
 {
+	SetUnseen(false);
+
 	if (Mounted)
 	{
 		Mounted->Dismount();

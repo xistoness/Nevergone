@@ -12,6 +12,7 @@
 #include "Night/NightZombie.h"
 #include "Nevergone.h"
 
+#include "Camera/CameraComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -525,6 +526,9 @@ ANightTurret::ANightTurret()
 	Gun = MakePart(this, TEXT("Gun"), Yoke, nullptr);
 
 	Barrel = MakePart(this, TEXT("Barrel"), Gun, nullptr);
+
+	Lens = CreateDefaultSubobject<UCameraComponent>(TEXT("Lens"));
+	Lens->SetupAttachment(GetRootComponent());
 }
 
 void ANightTurret::OnConstruction(const FTransform& Transform)
@@ -565,6 +569,8 @@ bool ANightTurret::Mount(UNightSurvivorComponent* Who)
 	}
 
 	Gunner = Who;
+
+	Lens->SetFieldOfView(Config->TurretFov);
 
 	return true;
 }
@@ -610,17 +616,31 @@ bool ANightTurret::SpendRound(float HeatClimb)
 	return true;
 }
 
+FRotator ANightTurret::ClampView(const FRotator& View) const
+{
+	const double Base = GetActorRotation().Yaw;
+
+	return FRotator(FMath::Clamp(FRotator::NormalizeAxis(View.Pitch), Config->TurretLowest, Config->TurretHighest),
+		Base + FMath::Clamp(FMath::FindDeltaAngleDegrees(Base, View.Yaw), -Config->TurretHalfArc, Config->TurretHalfArc), 0.0);
+}
+
 FVector ANightTurret::ClampAim(const FVector& Direction) const
 {
-	const FRotator Base = GetActorRotation();
+	return ClampView(Direction.Rotation()).Vector();
+}
 
-	FRotator Aim = Direction.Rotation();
+void ANightTurret::SetLens(const FRotator& View, bool bAiming, float DeltaTime)
+{
+	const FRotator Way = ClampView(View);
 
-	Aim.Yaw = Base.Yaw + FMath::Clamp(FMath::FindDeltaAngleDegrees(Base.Yaw, Aim.Yaw), -Config->TurretHalfArc, Config->TurretHalfArc);
+	Lens->SetWorldLocationAndRotation(Yoke->GetComponentLocation() + Way.RotateVector(Config->TurretLens), Way);
 
-	Aim.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Aim.Pitch), -22.0f, 25.0f);
+	Lens->SetFieldOfView(FMath::FInterpTo(Lens->FieldOfView, bAiming ? Config->TurretAimFov : Config->TurretFov, DeltaTime, 12.0f));
+}
 
-	return Aim.Vector();
+void ANightTurret::PointAtSpot(const FVector& Point)
+{
+	PointAt(Point - Yoke->GetComponentLocation());
 }
 
 bool ANightTurret::Covers(const FVector& Point) const

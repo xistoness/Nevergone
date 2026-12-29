@@ -1126,6 +1126,28 @@ bool ANightGameMode::HasLineOfFire(const FVector& From, const FVector& To) const
 	return !GetWorld()->LineTraceTestByChannel(From, To, ECC_Visibility, Params);
 }
 
+FVector ANightGameMode::FindAimPoint(const FVector& Origin, const FVector& Direction, float Range) const
+{
+	FHitResult Wall;
+
+	float Length = GetWorld()->LineTraceSingleByChannel(Wall, Origin, Origin + Direction * Range, ECC_Visibility,
+		FCollisionQueryParams(SCENE_QUERY_STAT(NightAimPoint), false)) ? Wall.Distance : Range;
+
+	for (const ANightZombie* Zombie : Zombies)
+	{
+		float Distance = 0.0f;
+
+		bool bHead = false;
+
+		if (Zombie->IsAlive() && Zombie->TraceShot(Origin, Direction, Length, Distance, bHead))
+		{
+			Length = FMath::Min(Length, Distance);
+		}
+	}
+
+	return Origin + Direction * Length;
+}
+
 int32 ANightGameMode::FireRay(const FVector& Origin, const FVector& Direction, const FVector& Muzzle, ENightWeapon Weapon, bool bTracer, UNightSurvivorComponent* By)
 {
 	const FNightWeaponSpec& Spec = Config->GetWeapon(Weapon);

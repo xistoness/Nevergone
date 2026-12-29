@@ -134,6 +134,15 @@ private:
 
 	void UpdateCamera(float DeltaTime);
 
+	// What the player sees through: the body's lens, or the fixed gun's.
+	AActor* GetOwnView() const;
+
+	// The lens the survivor's body came with, and back to it: whoever was let go
+	// of while aiming does not keep the aim's.
+	void ReadOwnLens();
+
+	void RestoreLens(UNightSurvivorComponent& Person) const;
+
 	void OnMove(const FInputActionValue& Value);
 
 	void OnLook(const FInputActionValue& Value);
@@ -170,12 +179,15 @@ private:
 	// How long interact has been down, or negative when it is not.
 	float InteractHeld = -1.0f;
 
-	// The lens the survivor's body came with.
 	float OwnArm = 0.0f;
 
-	float OwnShoulder = 0.0f;
-
 	float OwnFov = 90.0f;
+
+	// How much further over the shoulder than the body's own lens.
+	float Shoulder = 0.0f;
+
+	// Since the view went to the fixed gun, or zero away from it.
+	float AtGun = 0.0f;
 
 	bool bOrdering = false;
 

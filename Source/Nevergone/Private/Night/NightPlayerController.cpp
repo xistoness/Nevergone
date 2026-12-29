@@ -2,6 +2,7 @@
 
 #include "Night/NightPlayerController.h"
 
+#include "ActorComponents/ExcursionCoverComponent.h"
 #include "ActorComponents/ExplorationModeComponent.h"
 #include "Characters/CharacterBase.h"
 #include "Characters/PlayerControllers/CommonControls.h"
@@ -28,6 +29,13 @@ namespace
 {
 	// Interact held this long is a repair and not a tap.
 	constexpr float HoldSeconds = 0.22f;
+
+	// The highest the view goes with nothing else to stop it.
+	constexpr float HighestLook = 80.0f;
+
+	// The gun is never turned to meet the lens nearer than this: it would point
+	// at the floor.
+	constexpr float NearestAim = 500.0f;
 }
 
 ANightPlayerController::ANightPlayerController()
@@ -245,9 +253,11 @@ void ANightPlayerController::PostProcessInput(const float DeltaTime, const bool 
 
 		FVector2D Kick = Recoil.Take(DeltaTime, Config->RecoilRise, Config->RecoilReturn);
 
-		// Looking almost straight up there is less room for it, and as much less
-		// to come back.
-		const double Room = FMath::Max(0.0, 80.0 - FRotator::NormalizeAxis(GetControlRotation().Pitch + RotationInput.Pitch));
+		// Looking almost straight up, or as high as the fixed gun goes, there is
+		// less room for it, and as much less to come back.
+		const double Highest = Controlled && Controlled->GetMounted() ? Config->TurretHighest : HighestLook;
+
+		const double Room = FMath::Max(0.0, Highest - FRotator::NormalizeAxis(GetControlRotation().Pitch + RotationInput.Pitch));
 
 		if (Kick.Y > Room)
 		{
@@ -549,6 +559,9 @@ void ANightPlayerController::TakeControl(UNightSurvivorComponent* Person, bool b
 		Input_Sprint(false);
 
 		Old->ReleaseCommands();
+		Old->SetUnseen(false);
+
+		RestoreLens(*Old);
 	}
 
 	InteractHeld = -1.0f;
@@ -559,23 +572,31 @@ void ANightPlayerController::TakeControl(UNightSurvivorComponent* Person, bool b
 
 	ACharacterBase* Body = Person->GetBody();
 
+	ANightTurret* Gun = Person->GetMounted();
+
 	// The view starts where the ally was already looking.
-	const FRotator View(0.0f, Body->GetActorRotation().Yaw, 0.0f);
+	const FRotator View = Gun ? Gun->ClampView(Person->GetAimDirection().Rotation()) : FRotator(0.0f, Body->GetActorRotation().Yaw, 0.0f);
 
 	Possess(Body);
 
 	SetControlRotation(View);
+
+	ReadOwnLens();
+
+	Shoulder = 0.0f;
+	AtGun = 0.0f;
+
+	if (Gun)
+	{
+		Gun->SetLens(View, false, 1.0f);
+	}
 
 	Look.Clear();
 	Recoil.Clear();
 
 	Person->ReleaseCommands();
 
-	SetViewTargetWithBlend(Body, bAtOnce ? 0.0f : GetMode()->GetConfig()->SwitchBlend, VTBlend_EaseInOut, 2.0f, true);
-
-	OwnArm = Body->GetCameraBoom()->TargetArmLength;
-	OwnShoulder = Body->GetCameraBoom()->SocketOffset.Y;
-	OwnFov = Body->GetFollowCamera()->FieldOfView;
+	SetViewTargetWithBlend(GetOwnView(), bAtOnce ? 0.0f : GetMode()->GetConfig()->SwitchBlend, VTBlend_EaseInOut, 2.0f, true);
 
 	SinceSwitch = 0.0f;
 
@@ -614,8 +635,48 @@ void ANightPlayerController::HandleHelpless(UNightSurvivorComponent* Person)
 	}
 }
 
+AActor* ANightPlayerController::GetOwnView() const
+{
+	if (ANightTurret* Gun = Controlled->GetMounted())
+	{
+		return Gun;
+	}
+
+	return Controlled->GetBody();
+}
+
+void ANightPlayerController::ReadOwnLens()
+{
+	const ACharacterBase* Kind = Controlled->GetBody()->GetClass()->GetDefaultObject<ACharacterBase>();
+
+	OwnArm = Kind->GetCameraBoom()->TargetArmLength;
+	OwnFov = Kind->GetFollowCamera()->FieldOfView;
+}
+
+void ANightPlayerController::RestoreLens(UNightSurvivorComponent& Person) const
+{
+	ACharacterBase* Body = Person.GetBody();
+
+	Body->GetCameraBoom()->TargetArmLength = OwnArm;
+	Body->GetFollowCamera()->SetFieldOfView(OwnFov);
+
+	if (UExcursionCoverComponent* Cover = Body->FindComponentByClass<UExcursionCoverComponent>())
+	{
+		Cover->SetExtraShoulder(0.0f);
+	}
+}
+
 void ANightPlayerController::GetAimRay(FVector& OutOrigin, FVector& OutDirection) const
 {
+	// From the gun's own lens, even while the view is still on its way there.
+	if (const ANightTurret* Gun = Controlled ? Controlled->GetMounted() : nullptr)
+	{
+		OutOrigin = Gun->GetLens()->GetComponentLocation();
+		OutDirection = Gun->GetLens()->GetForwardVector();
+
+		return;
+	}
+
 	FRotator View;
 
 	GetPlayerViewPoint(OutOrigin, View);
@@ -636,7 +697,25 @@ void ANightPlayerController::UpdateCamera(float DeltaTime)
 
 	const UNightConfig* Config = GetMode()->GetConfig();
 
-	const bool bClose = Controlled->IsAiming() && Controlled->CanAct();
+	const ANightTurret* Gun = Controlled->GetMounted();
+
+	AActor* Seen = GetViewTarget();
+
+	// Taken or left since the last frame. A view that is neither of the two is
+	// somebody else's, as in a photograph.
+	if (Seen != GetOwnView() && (Seen == Body || Seen->IsA<ANightTurret>()))
+	{
+		SetViewTargetWithBlend(GetOwnView(), Config->TurretBlend, VTBlend_EaseInOut, 2.0f, true);
+
+		Seen = GetOwnView();
+	}
+
+	AtGun = Gun && Seen == Gun ? AtGun + DeltaTime : 0.0f;
+
+	// Half way there, or the body would vanish in front of the lens.
+	Controlled->SetUnseen(AtGun > Config->TurretBlend * 0.5f);
+
+	const bool bClose = Controlled->IsAiming() && Controlled->CanAct() && !Gun;
 
 	USpringArmComponent* Boom = Body->GetCameraBoom();
 
@@ -644,8 +723,14 @@ void ANightPlayerController::UpdateCamera(float DeltaTime)
 
 	Boom->TargetArmLength = FMath::FInterpTo(Boom->TargetArmLength, bClose ? Config->AimArm : OwnArm, DeltaTime, 12.0f);
 
-	// Further over the shoulder, or the head covers what is being aimed at.
-	Boom->SocketOffset.Y = FMath::FInterpTo(Boom->SocketOffset.Y, OwnShoulder + (bClose ? Config->AimShoulder : 0.0f), DeltaTime, 12.0f);
+	// Further over the shoulder, or the head covers what is being aimed at. The
+	// walls have a say in it, so the one who keeps the camera out of them is asked.
+	Shoulder = FMath::FInterpTo(Shoulder, bClose ? Config->AimShoulder : 0.0f, DeltaTime, 12.0f);
+
+	if (UExcursionCoverComponent* Cover = Body->FindComponentByClass<UExcursionCoverComponent>())
+	{
+		Cover->SetExtraShoulder(Shoulder);
+	}
 
 	Lens->SetFieldOfView(FMath::FInterpTo(Lens->FieldOfView, bClose ? Config->AimFov : OwnFov, DeltaTime, 12.0f));
 }
@@ -699,6 +784,16 @@ void ANightPlayerController::PlayerTick(float DeltaTime)
 		}
 	}
 
+	ANightTurret* const Turret = Controlled->GetMounted();
+
+	// The view stops where the gun does, or the middle of the screen would lie.
+	if (Turret)
+	{
+		SetControlRotation(Turret->ClampView(GetControlRotation()));
+
+		Turret->SetLens(GetControlRotation(), Controlled->IsAiming(), DeltaTime);
+	}
+
 	FVector Origin;
 	FVector Direction;
 
@@ -706,9 +801,11 @@ void ANightPlayerController::PlayerTick(float DeltaTime)
 
 	Controlled->SetAimRay(Origin, Direction);
 
-	if (ANightTurret* Turret = Controlled->GetMounted())
+	if (Turret)
 	{
-		Turret->PointAt(Direction);
+		const FVector Point = Mode->FindAimPoint(Origin, Direction, Mode->GetConfig()->Turret.Range);
+
+		Turret->PointAtSpot(Origin + Direction * FMath::Max(NearestAim, float(FVector::Dist(Origin, Point))));
 
 		// Behind the grips, wherever they were when they took it.
 		const FVector Place = Turret->GetGunnerPoint();

@@ -63,6 +63,10 @@ public:
 
 	void Dismount();
 
+	// Out of the way of a lens that looks from the fixed gun; the shadow stays.
+	// Leaving the gun, for whatever reason, undoes it.
+	void SetUnseen(bool bUnseen);
+
 	// Lets go of every held command, as when the control passes on.
 	void ReleaseCommands();
 
