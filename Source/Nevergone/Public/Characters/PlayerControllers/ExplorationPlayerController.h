@@ -199,7 +199,7 @@ public:
     UPROPERTY(EditDefaultsOnly, Category = "Input|ToolRing", meta = (ToolTip = "Axis2D. The mouse delta that moves the ring's pointer, with the same modifiers as the mouse look."))
     TObjectPtr<UInputAction> ToolRingPointerInput;
 
-    UPROPERTY(EditDefaultsOnly, Category = "Input|ToolRing", meta = (ToolTip = "Axis2D. The gamepad stick position (Y up, no modifiers) that points at a slice."))
+    UPROPERTY(EditDefaultsOnly, Category = "Input|ToolRing", meta = (ToolTip = "Axis2D. The gamepad stick position that points at a slice. Needs a Negate modifier on Y alone: the engine gives the right stick upside down."))
     TObjectPtr<UInputAction> ToolRingStickInput;
 
     UPROPERTY(EditDefaultsOnly, Category = "Input|Gameplay", meta = (ToolTip = "Action for interacting with objects/NPCs. Needs a Pressed and a Released trigger for hold interactions (the door latch)."))

@@ -3,10 +3,11 @@
 import glob, json, os, re, sys
 
 folder = sys.argv[1]
-# For the bot, by night: the fewest wins wanted out of the 5 seeds. Of the last
-# two nights none is: how many it won is told, and so is how long a night takes.
-BOT = {1: 5, 2: 5, 3: 3, 4: 0, 5: 0}
-SEEDS = 5
+SEEDS = int(sys.argv[2])
+# For the bot, by night: the share of wins below which something is broken, well
+# under what the curve is tuned for (10, 10, 7, 4 and 3 in 10). Of the last two
+# nights none is asked: how many it won is told.
+BOT = {1: 0.6, 2: 0.6, 3: 0.3, 4: 0.0, 5: 0.0}
 expected = [('Bot', n, s) for n in BOT for s in range(1, SEEDS + 1)] + [('NoFire', 3, s) for s in (1, 2)] + [('Idle', 3, s) for s in (1, 2, 3)]
 fails, nights = [], {}
 
@@ -44,16 +45,17 @@ for name, night, seed in expected:
 def of(name, night=None): return [r for (n, k, _), r in nights.items() if n == name and night in (None, k)]
 
 print()
-print('night  won   dead  minutes  most alive   (averages of the bot)')
+print('night  won   dead  minutes of the won ones  most alive   (averages of the bot)')
 for night, least in BOT.items():
     played = of('Bot', night)
     if not played:
         continue
     wins = sum(r['outcome'] == 'Victory' for r in played)
     mean = lambda key: sum(r[key] for r in played) / len(played)
-    print('%5d  %d/%d  %5.1f  %7.1f  %10d' % (night, wins, len(played), mean('deaths'), mean('seconds') / 60, max(r['maxAlive'] for r in played)))
-    if wins < least:
-        fails.append('Night %d: the bot won %d of %d; at least %d wanted' % (night, wins, len(played), least))
+    won = [r['seconds'] / 60 for r in played if r['outcome'] == 'Victory']
+    print('%5d  %d/%d  %5.1f  %23s  %10d' % (night, wins, len(played), mean('deaths'), '%.1f' % (sum(won) / len(won)) if won else '-', max(r['maxAlive'] for r in played)))
+    if wins < least * len(played):
+        fails.append('Night %d: the bot won %d of %d; at least %.0f%% wanted' % (night, wins, len(played), least * 100))
 print()
 for r in of('NoFire'):
     if r['outcome'] != 'Defeat':

@@ -12,7 +12,7 @@ constexpr EAutomationTestFlags NightBruteFlags = EAutomationTestFlags::ClientCon
 
 namespace
 {
-	constexpr float Everything = 100000.0f;
+	constexpr float WholeBarricade = 100000.0f;
 
 	// Nobody shoots, and everybody stands in the middle of the house.
 	void Gather(const FNightStage& Stage)
@@ -71,7 +71,7 @@ bool FNightBruteKeepsTest::RunTest(const FString& Parameters)
 
 		for (const int32 Index : { 0, 1, 2, 4 })
 		{
-			Stage->Post(Index).Barrier->TakeHit(Everything, nullptr);
+			Stage->Post(Index).Barrier->TakeHit(WholeBarricade, nullptr);
 		}
 
 		// The only one left is on the far side.
@@ -130,7 +130,7 @@ bool FNightBruteInTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("After nobody yet"), Stage->Zombie->IsHunting() || Stage->Zombie->GetTargetPerson());
 
 		// Broken by somebody else: its post all the same.
-		Stage->Post(Index).Barrier->TakeHit(Everything, nullptr);
+		Stage->Post(Index).Barrier->TakeHit(WholeBarricade, nullptr);
 	});
 	Stage->Until(TEXT("it goes for somebody"), 3.0, [Stage]() { return Stage->Zombie->IsHunting() && Stage->Zombie->GetTargetPerson(); });
 	Stage->Until(TEXT("it is through the gap"), 6.0, [Stage]() { return IsInside(*Stage, *Stage->Zombie); });
@@ -162,7 +162,7 @@ bool FNightBruteStaysTest::RunTest(const FString& Parameters)
 	Stage->Until(TEXT("it hits the boards"), 8.0, [Stage]() { return Stage->Zombie->GetState() == ENightZombieState::Attacking; });
 	Stage->Do([Stage, Late]()
 	{
-		Stage->Post(4).Barrier->TakeHit(Everything, nullptr);
+		Stage->Post(4).Barrier->TakeHit(WholeBarricade, nullptr);
 
 		// Another that comes with the breach there already.
 		*Late = Stage->Mode().SpawnZombie(ENightZombieType::Brute, Stage->Before(Stage->Post(3), 6.0f));
@@ -202,7 +202,7 @@ bool FNightBruteBackTest::RunTest(const FString& Parameters)
 	Stage->Until(TEXT("it hits the boards"), 8.0, [Stage]() { return Stage->Zombie->GetState() == ENightZombieState::Attacking; });
 	Stage->Do([Stage]()
 	{
-		Stage->Post(0).Barrier->TakeHit(Everything, nullptr);
+		Stage->Post(0).Barrier->TakeHit(WholeBarricade, nullptr);
 
 		// Far enough to be out still when the boards are back.
 		Stage->Zombie->SetActorLocation(Stage->Before(Stage->Post(0), 7.0f) + FVector(0.0f, 0.0f, 112.0f));

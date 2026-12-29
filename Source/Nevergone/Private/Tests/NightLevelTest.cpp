@@ -453,7 +453,7 @@ bool FNightNoPauseTest::RunTest(const FString& Parameters)
 	Stage->Do([this, Stage]()
 	{
 		TestTrue(TEXT("Nobody waits for the first to be dead"), Stage->Count > 5 && Stage->Mode().GetAlive() >= Stage->Count);
-		TestTrue(TEXT("Nor for longer than between two zombies"), Stage->Mode().GetReport().Seconds - Stage->Number < 1.4f * Stage->Mode().GetConfig()->Growth.Interval + 0.5f);
+		TestTrue(TEXT("Nor for longer than between two zombies"), Stage->Mode().GetReport().Seconds - Stage->Number < 1.4f * Stage->Mode().GetConfig()->Growth.Intervals[0] + 0.5f);
 	});
 
 	return true;

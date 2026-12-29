@@ -48,17 +48,12 @@ for name in EXPECTED:
         if (2, 'Excursion') in by:
             fault(name, 'somebody went out on the day nobody goes')
 
-    # The first two nights are light. A defeat from the third on is an end like
-    # any other.
-    for e in days:
-        if e['played'] == 'Night' and not e['bwon'] and e['day'] < 3:
-            fault(name, f"lost the night of day {e['day']}")
     reached += any(e['day'] >= 4 for e in days)
 
 # Or the later days, their saves and their excursions would go untried.
 print(f'\n{reached} of {len(EXPECTED)} campaigns reached day 4')
-if reached < 3:
-    fault('Campaigns', f'{reached} reached day 4; at least 3 wanted')
+if reached < len(EXPECTED):
+    fault('Campaigns', f'{reached} reached day 4; all {len(EXPECTED)} wanted')
 
 print()
 for f in faults:

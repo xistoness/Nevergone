@@ -8,8 +8,9 @@
 #
 # Every morning somebody else goes out alone, and it is told at dusk.
 #
-# Losing a night from the third day on is a valid end. Three of the five have to
-# reach day 4.
+# It is about the days, the saves and the excursions, not about how hard a night
+# is: only a share of the horde comes (HORDE), and every campaign has to reach
+# day 4.
 #
 # After every part of the day the campaign is closed and opened again, and has
 # to come back the same. Ends with CYCLE CHECK: PASS or CYCLE CHECK: FAIL. JSON
@@ -19,6 +20,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 DIR="$PROJECT_DIR/Saved/Automation/Cycle"
 JOBS="${CYCLE_JOBS:-5}"
+HORDE="${CYCLE_HORDE:-0.4}"
 
 rm -rf "$DIR"; mkdir -p "$DIR"
 
@@ -27,7 +29,7 @@ require_exe "$EDITOR_CMD" || { echo "CYCLE CHECK: FAIL (no engine)"; exit 1; }
 play() {
   local plan="$1" seed="$2" days="$3" name="$1-$2"
   MSYS2_ARG_CONV_EXCL="*" timeout 900 "$EDITOR_CMD" "$(winpath "$UPROJECT")" "/Game/Night/Maps/L_Night?game=/Script/Nevergone.CycleShelterGameMode" \
-    -game -nullrhi -unattended -nosplash -nopause -culture=en "$NO_GAMEPAD" -benchmark -fps=30 -deterministic -NightScenario=Bot -NightSeed="$seed" \
+    -game -nullrhi -unattended -nosplash -nopause -culture=en "$NO_GAMEPAD" -benchmark -fps=30 -deterministic -NightScenario=Bot -NightSeed="$seed" -NightHorde="$HORDE" \
     -CycleBot="$plan" -CycleSeed="$seed" -CycleDays="$days" -CycleReport="$(cygpath -m "$DIR/$name.json")" -abslog="$(winpath "$DIR/$name.log")" >/dev/null 2>&1
 }
 

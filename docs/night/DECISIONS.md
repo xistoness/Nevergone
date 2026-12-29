@@ -6,8 +6,18 @@ Uma linha por escolha, a mais nova em cima. "Config" é `Content/Night/Data/DA_N
 
 | Escolha | Por quê | Onde mudar |
 |---|---|---|
-| Noites 1 a 5: 48, 54, 86, 114 e 136 zumbis (depois, mais 22 por noite). No pior momento, um zumbi a cada 1,5, 1,8, 1,25, 0,9 e 0,7 s | Sem pausa entre ondas, com os números antigos o robô perdia 3 de 5 na noite 2 e 3 de 5 na noite 3 | Config, `Growth`: `Zombies`, `WorstIntervals` |
-| As noites duram de 2 a 4 minutos, não mais de 4 a 12. A checagem não cobra mais duração, só mostra | É o efeito de tirar a pausa; o total de zumbis quase não mudou | Config, `Growth`: `Lull`, `WorstLull`, `Interval` |
+| Noites 1 a 5: 48, 54, 86, 114 e 136 zumbis, como antes (depois, mais 22 por noite). Entre dois zumbis, no começo da noite: 3,4, 3,4, 3,2, 3,3 e 3,6 s; no pior momento: 2,4, 2,3, 1,9, 2,1 e 2,8 s. Da 6 em diante, 3,4 e 2,4 s | A duração vem do intervalo. A noite 5 tem mais gente e mais especiais que a 4, mas chegando mais devagar: no ritmo da 4 o robô não vencia nenhuma | Config, `Growth`: `Zombies`, `Intervals`, `WorstIntervals` |
+| O robô perde a noite 6 sempre (0 em 10), com o preparo da noite avulsa | A curva continua crescendo a partir da 5, e o preparo dele não | Config, `Growth`: `ZombiesANight`, últimos valores das listas |
+| O Demolidor que ficou fora com a brecha fechada escolhe pelo caminho entre todos os postos de pé, inclusive o que acabou de ser reerguido | É o mais perto dele; proibir esse posto pareceria estranho | `ANightGameMode::FindPostByWay` |
+| Posto que cai com o Demolidor ainda a caminho conta como o posto dele: ele entra por ali | Ele já tinha escolhido aquele lado | `ANightZombie::ThinkBrute` |
+| Demolidor que já está dentro de casa sem alvo persegue pessoas, em vez de voltar a um posto | Sair para bater na barricada pelo outro lado não faz sentido | `ANightZombie::ThinkBrute` |
+| Com um posto escolhido, o Demolidor pode cruzar a casa se esse for o caminho mais curto | A escolha é pelo caminho | `ANightGameMode::FindPostByWay` |
+| O golpe do Demolidor não atinge ninguém através de tábuas de pé | Mesma regra do agarrão | `ANightZombie::Strike` |
+| O Demolidor também vai atrás de quem está no chão, mas espera se a pessoa estiver sendo agarrada | O golpe seguinte mata; agarrado já tem dono | `ANightGameMode::FindPrey` |
+| Ele só desiste das pessoas depois de 2 s sem caminho até ninguém | Uma porta fechando não pode mandá-lo de volta | `ANightZombie::NoWaySeconds` |
+| Travado é quem passa 12 s sem chegar 70 cm mais perto do alvo, mesmo andando. Vale para todos os tipos; quem bate numa barricada não conta | Antes só pegava quem ficava parado | Config, `StuckSeconds`; `FNightProgress` |
+| O Demolidor atordoado pela carga guarda o posto dele | O posto só muda se cair ou perder o caminho | `ANightZombie::Daze` |
+| O Saltador prefere posto com gente, mas pula também o vazio, sem bater nas tábuas | Decisão: ele salta todas as barricadas | `ANightZombie`; `NightRules::PickPost` |
 | Metade dos Saltadores da noite 3 em diante vem em dupla, do mesmo lado. Nas mesmas tábuas, o segundo espera 0,54 s para começar o aviso | Dois gritos e duas luzes ao mesmo tempo viram um só | Config, `Growth`: `LeaperPairsFrom`, `LeaperPairShare`; `ANightGameMode::CanWarn` |
 | O Saltador fica com as regras de antes: nota gente a até 9 m, e de fora só alcança quem está num posto caído (ou todos, sem nenhum posto de pé) | O Briefing manda não mexer nele; ele entra pulando, não pela brecha | Config, `LeaperChaseRange`; `ANightGameMode::IsExposed` |
 | Com zumbi dentro do abrigo, quem conserta tábuas de pé larga o martelo e atira. Quem reergue o posto caído continua | Reerguer é o que fecha a brecha | `UNightAllyComponent::UpdateOrder` |
@@ -62,4 +72,4 @@ Uma linha por escolha, a mais nova em cima. "Config" é `Content/Night/Data/DA_N
 
 ## Critérios de prova
 
-A checagem (`Scripts/night-check.sh`) tem noites `Bot` e `NoFire`. O robô joga cinco noites de cada, da 1 à 5: precisa vencer todas da 1 e da 2 e pelo menos três da 3; da 4 e da 5 só se conta quantas venceu. Acrescentei três noites `Idle` (o jogador de mãos paradas e os aliados lutando), que precisam durar mais do que as noites sem tiro nenhum. A checagem ignora uma mensagem que não é do jogo: `GetLastError=126`, do engine procurando ferramentas que não estão instaladas.
+A checagem (`Scripts/night-check.sh`) tem noites `Bot` e `NoFire`. O robô joga três noites de cada, da 1 à 5, com limites folgados (60% das noites 1 e 2 e 30% da 3; a 4 e a 5 só são contadas): ela diz que a curva não quebrou, não que está certa. Para medir a curva, `NIGHT_SEEDS=10 bash Scripts/night-check.sh`. Acrescentei três noites `Idle` (o jogador de mãos paradas e os aliados lutando), que precisam durar mais do que as noites sem tiro nenhum. A checagem ignora uma mensagem que não é do jogo: `GetLastError=126`, do engine procurando ferramentas que não estão instaladas.

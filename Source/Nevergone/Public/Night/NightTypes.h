@@ -305,10 +305,11 @@ struct NEVERGONE_API FNightGrowth
 
 	UPROPERTY(EditAnywhere) float SidesANight = 0.5f;
 
-	// Between two zombies: when the night begins, and at its worst.
-	UPROPERTY(EditAnywhere, meta = (Units = "s")) float Interval = 2.4f;
+	// Seconds between two zombies: when the night begins, and at its worst.
+	// These set how long a night takes. A longer night has room for more of them.
+	UPROPERTY(EditAnywhere) TArray<float> Intervals = { 3.4f, 3.4f, 3.2f, 3.3f, 3.6f, 3.4f };
 
-	UPROPERTY(EditAnywhere) TArray<float> WorstIntervals = { 1.5f, 1.8f, 1.25f, 0.9f, 0.7f, 0.5f };
+	UPROPERTY(EditAnywhere) TArray<float> WorstIntervals = { 2.4f, 2.3f, 1.9f, 2.1f, 2.8f, 2.4f };
 
 	// A breather after the first wave, and after the worst one. None: a wave
 	// begins as soon as the one before is all out.

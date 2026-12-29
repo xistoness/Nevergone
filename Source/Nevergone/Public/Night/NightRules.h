@@ -179,8 +179,9 @@ namespace NightRules
 	NEVERGONE_API int32 ShellBoxes(int32 Shells);
 
 	// The waves of the Nth night in a city, from 1 on. Every night is longer
-	// than the one before, with more kinds and more sides at once.
-	NEVERGONE_API TArray<FNightWave> PlanNight(const FNightGrowth& Growth, int32 Night);
+	// than the one before, with more kinds and more sides at once. Horde: the
+	// share of the zombies that comes, for the checks that want a light night.
+	NEVERGONE_API TArray<FNightWave> PlanNight(const FNightGrowth& Growth, int32 Night, float Horde = 1.0f);
 
 	// How good a spot is; a clear line to the threat is worth 100.
 	NEVERGONE_API float SpotScore(const FNightSpot& Spot);

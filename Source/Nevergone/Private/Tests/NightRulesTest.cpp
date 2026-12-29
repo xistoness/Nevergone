@@ -263,6 +263,16 @@ bool FNightWaveRulesTest::RunTest(const FString& Parameters)
 		TestTrue(Which + TEXT("never more than four sides"), Sides >= 1 && Sides <= 4);
 		TestFalse(Which + TEXT("not every kind on the first"), Night == 1 && Brutes > 0 && Leapers > 0);
 		TestTrue(Which + TEXT("every kind from the second on"), Night == 1 || (Brutes > 0 && Leapers > 0));
+		TestTrue(Which + TEXT("it tightens until the worst of it"), Waves[Waves.Num() - 2].SpawnInterval < Waves[0].SpawnInterval);
+
+		int32 Light = 0;
+
+		for (const FNightWave& Wave : NightRules::PlanNight(Config->Growth, Night, 0.5f))
+		{
+			Light += Wave.Total();
+		}
+
+		TestEqual(Which + TEXT("half a horde is half"), Light, FMath::RoundToInt(Total * 0.5f));
 
 		Before = Total;
 	}

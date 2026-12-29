@@ -2,7 +2,7 @@
 
 Dois cliques em `jogar-noite.bat`, na raiz do projeto. Ele pergunta qual noite (1 a 5; Enter é a primeira). Abre em janela, sem o editor. Na primeira vez pode demorar enquanto o Unreal prepara os materiais.
 
-**Objetivo:** matar todos os zumbis com pelo menos uma pessoa viva. Uma noite dura de 2 a 4 minutos, sem pausa entre as ondas. Não há contador: o céu clareia conforme eles morrem.
+**Objetivo:** matar todos os zumbis com pelo menos uma pessoa viva. Uma noite vencida dura uns 3 minutos nas duas primeiras, 4 a 5 na terceira, 6 na quarta e 7 a 8 na quinta, sem pausa entre as ondas. Não há contador: o céu clareia conforme eles morrem.
 
 ## Controles
 

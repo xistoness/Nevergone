@@ -101,7 +101,7 @@ void ANightGameMode::InitGame(const FString& MapName, const FString& Options, FS
 
 	bWaves = Setup.bWaves;
 
-	Waves = NightRules::PlanNight(Config->Growth, Report.Night);
+	Waves = NightRules::PlanNight(Config->Growth, Report.Night, CommandLine.Horde);
 
 	TurnAtShare = Random.FRandRange(Config->TurnEarliestShare, Config->TurnLatestShare);
 }
