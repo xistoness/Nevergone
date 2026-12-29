@@ -253,14 +253,15 @@ void UCyclePlaceSubsystem::PutContainers(const FCyclePlace& Place, const FCycleS
 
 	Shuffle(Spots, Random);
 
-	const TArray<FSpot> Chosen = Spread(Spots, Config->Numbers.Containers, 1200.0);
-	const TArray<FCycleStock> Shares = CycleRules::ShareOut(CycleRules::FindIn(Place, Who.Intelligence, Config->Numbers, Random), Chosen.Num(), Random);
+	const TArray<FSpot> Chosen = Spread(Spots, Config->Numbers.Crates.Num(), 1200.0);
+	const TArray<FCycleStock> Shares = CycleRules::ShareOut(CycleRules::FindIn(Place, Who.Intelligence, Config->Numbers, Random), MakeArrayView(Config->Numbers.Crates).Left(Chosen.Num()), Random);
 
 	const ULootTable* Extras = Config->Loot.LoadSynchronous();
 
 	for (int32 Index = 0; Index < Chosen.Num(); ++Index)
 	{
 		const FSpot& Spot = Chosen[Index];
+		const FCycleCrate& Crate = Config->Numbers.Crates[Index];
 
 		TArray<FRolledLoot> Contents;
 
@@ -281,7 +282,7 @@ void UCyclePlaceSubsystem::PutContainers(const FCyclePlace& Place, const FCycleS
 
 		for (const FLootEntry& Row : Extras ? Extras->Entries : TArray<FLootEntry>())
 		{
-			if (Random.FRand() < Row.DropChance * CycleRules::GetFindScale(Who.Intelligence, true, Config->Numbers))
+			if (Random.FRand() < Row.DropChance * CycleRules::GetFindScale(Who.Intelligence, true, Config->Numbers) * Crate.Rare)
 			{
 				Put(Row.ItemDef.LoadSynchronous(), Random.RandRange(Row.MinQuantity, Row.MaxQuantity));
 			}
@@ -296,10 +297,27 @@ void UCyclePlaceSubsystem::PutContainers(const FCyclePlace& Place, const FCycleS
 		if (Container)
 		{
 			Container->Stock(Config->Container.LoadSynchronous(), Config->Mesh(TEXT("Yard_Crate")), Config->Mesh(TEXT("Yard_Crate_Lid")), -CrateHeight, Contents);
+
+			if (Crate.Skill > 0)
+			{
+				// One strap more for each kind of lock below it: how hard it is,
+				// at a glance.
+				TSet<int32> Easier;
+
+				for (const FCycleCrate& Each : Config->Numbers.Crates)
+				{
+					if (Each.Skill > 0 && Each.Skill <= Crate.Skill)
+					{
+						Easier.Add(Each.Skill);
+					}
+				}
+
+				Container->Lock(Crate.Skill, Easier.Num(), Config->Mesh(TEXT("LockBar")), Config->Sound(TEXT("CrateLocked")), Config->Sound(TEXT("CrateUnlock")));
+			}
 		}
 	}
 
-	UE_CLOG(Chosen.Num() < Config->Numbers.Containers, LogNevergone, Warning, TEXT("[CyclePlaceSubsystem] Room for only %d containers in %s"), Chosen.Num(), *GetNameSafe(&World));
+	UE_CLOG(Chosen.Num() < Config->Numbers.Crates.Num(), LogNevergone, Warning, TEXT("[CyclePlaceSubsystem] Room for only %d containers in %s"), Chosen.Num(), *GetNameSafe(&World));
 
 	UE_LOG(LogNevergone, Log, TEXT("[CyclePlaceSubsystem] %s: %d containers, among %d walls"), *Place.Id.ToString(), Chosen.Num(), Spots.Num());
 }

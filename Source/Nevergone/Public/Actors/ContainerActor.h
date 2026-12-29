@@ -15,6 +15,7 @@ class UContainerDefinition;
 class UInteractableComponent;
 class USaveableComponent;
 class UItemDefinition;
+class USoundBase;
 class UStaticMesh;
 struct FRolledLoot;
 
@@ -56,6 +57,14 @@ public:
     // Everything a container placed by code needs. What is in it is given, so
     // opening it rolls nothing. Depth moves both meshes down to the floor.
     void Stock(UContainerDefinition* InDefinition, UStaticMesh* Body, UStaticMesh* Lid, double Depth, const TArray<FRolledLoot>& Contents);
+
+    // Shut for whoever has less Skill than this (FExcursionAptitude): it rattles
+    // and stays shut. Whoever has it opens it for good. Straps of Bar around the
+    // crate and a padlock show it. Call after Stock.
+    void Lock(int32 Skill, int32 Straps, UStaticMesh* Bar, USoundBase* Rattle, USoundBase* Unlocked);
+
+    // The Skill it asks for, or 0 when anybody can open it.
+    int32 GetLock() const { return RequiredSkill; }
 
     void OnContainerOpen();
     void OnContainerClose();
@@ -144,6 +153,27 @@ protected:
     bool bHasBeenLooted = false;
 
 private:
+
+    // Whether it opens for Interactor, with what is seen and heard either way.
+    bool TryLock(const AActor* Interactor);
+
+    // The crate shaking in somebody's hands.
+    void Shake();
+
+    int32 RequiredSkill = 0;
+
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UStaticMeshComponent>> LockParts;
+
+    UPROPERTY(Transient)
+    TObjectPtr<USoundBase> RattleSound;
+
+    UPROPERTY(Transient)
+    TObjectPtr<USoundBase> UnlockedSound;
+
+    FTimerHandle ShakeTimer;
+
+    double ShakeStart = 0.0;
 
     // Called from Interact_Implementation on the first open. Idempotent.
     void EnsureInitialized();

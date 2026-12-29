@@ -99,7 +99,7 @@ namespace NevergoneCycleLevel
 				Test->TestEqual(TEXT("With only what was packed"), CountCarried(), 1);
 				CheckHand();
 
-				Test->TestEqual(TEXT("Containers to open"), OpenAll(), Cycle->GetNumbers().Containers);
+				Test->TestEqual(TEXT("Containers to open"), OpenAll(), Cycle->GetNumbers().Crates.Num());
 				CheckPlace(*Cycle);
 
 				const FCycleStock Before = Cycle->GetState().Stock;
@@ -358,9 +358,30 @@ namespace NevergoneCycleLevel
 
 			int32 Opened = 0;
 
+			APawn* Pawn = World->GetFirstPlayerController()->GetPawn();
+			UExplorationModeComponent* Mode = Pawn->FindComponentByClass<UExplorationModeComponent>();
+
+			TArray<int32> Locks;
+
 			for (TActorIterator<AContainerActor> It(World); It; ++It)
 			{
-				IInteractable::Execute_Interact(*It, World->GetFirstPlayerController()->GetPawn());
+				if (const int32 Skill = It->GetLock(); Skill > 0)
+				{
+					Locks.Add(Skill);
+
+					FExcursionAptitude Hands;
+					Hands.Skill = Skill - 1;
+					Mode->SetAptitude(Hands);
+					IInteractable::Execute_Interact(*It, Pawn);
+					Test->TestEqual(TEXT("Shut for whoever is one short"), It->GetLock(), Skill);
+
+					Hands.Skill = Skill;
+					Mode->SetAptitude(Hands);
+				}
+
+				IInteractable::Execute_Interact(*It, Pawn);
+				Test->TestEqual(TEXT("Open, and for good"), It->GetLock(), 0);
+				Mode->SetAptitude(FExcursionAptitude());
 				++Opened;
 
 				for (const FInventoryEntry& Entry : It->GetItemEntries())
@@ -370,6 +391,9 @@ namespace NevergoneCycleLevel
 					Test->TestTrue(FString::Printf(TEXT("%s belongs to a campaign"), *GetNameSafe(Item)), Known.Contains(Item) || Item->Category == EItemCategory::KeyItem);
 				}
 			}
+
+			Locks.Sort();
+			Test->TestTrue(TEXT("Two of them locked, one more than the other"), Locks.Num() == 2 && Locks[0] < Locks[1]);
 
 			return Opened;
 		}

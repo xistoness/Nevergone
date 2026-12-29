@@ -50,6 +50,23 @@ struct NEVERGONE_API FCyclePlace
 	UPROPERTY(EditAnywhere) TMap<FName, int32> Holds;
 };
 
+// One of the crates put in a place.
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FCycleCrate
+{
+	GENERATED_BODY()
+
+	// The Skill that opens it. 0: anybody.
+	UPROPERTY(EditAnywhere) int32 Skill = 0;
+
+	// How much of the place is in it, against the others. The first of what is
+	// scarce goes to the ones with most.
+	UPROPERTY(EditAnywhere) float Share = 1.0f;
+
+	// How many times the usual chance of something rare besides (LT_Cycle).
+	UPROPERTY(EditAnywhere) float Rare = 1.0f;
+};
+
 // Every number of the campaign. All of them are to be tuned.
 USTRUCT(BlueprintType)
 struct NEVERGONE_API FCycleNumbers
@@ -122,8 +139,9 @@ struct NEVERGONE_API FCycleNumbers
 	// The six of the map.
 	UPROPERTY(EditAnywhere, Category = "City") TArray<FCyclePlace> City;
 
-	// What a place holds is shared by this many containers.
-	UPROPERTY(EditAnywhere, Category = "City") int32 Containers = 6;
+	// What a place holds is shared by these. A building with less room goes
+	// without the last ones.
+	UPROPERTY(EditAnywhere, Category = "City") TArray<FCycleCrate> Crates;
 
 	// One head on the map for every so many zombies.
 	UPROPERTY(EditAnywhere, Category = "City") int32 ZombiesPerHead = 3;
@@ -234,7 +252,7 @@ namespace CycleRules
 	NEVERGONE_API int32 CountHeads(const FCyclePlace& Place, const FCycleNumbers& Numbers);
 
 	// What each container of the building holds, the whole of it between them.
-	NEVERGONE_API TArray<FCycleStock> ShareOut(const TMap<FName, int32>& Holds, int32 Containers, FRandomStream& Random);
+	NEVERGONE_API TArray<FCycleStock> ShareOut(const TMap<FName, int32>& Holds, TConstArrayView<FCycleCrate> Crates, FRandomStream& Random);
 
 	// The people behind those names. One the campaign has already met, or with
 	// no name, is somebody else: the level has the same people in it every

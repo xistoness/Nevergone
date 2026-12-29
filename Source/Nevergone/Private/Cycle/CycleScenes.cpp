@@ -11,6 +11,8 @@
 
 #include "Actors/ContainerActor.h"
 
+#include "Components/SpotLightComponent.h"
+#include "Engine/SpotLight.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 
@@ -82,8 +84,15 @@ TArray<FNightFrame> CycleScenes::Build(UWorld& World, const FString& Scene)
 
 	if (Scene == TEXT("Out"))
 	{
-		const auto Look = [&Frames](const FString& Name, const FVector& At, const FVector& From)
+		const auto Look = [&Frames, &World](const FString& Name, const FVector& At, const FVector& From)
 		{
+			// About what the survivor's torch gives. The building is dark.
+			ASpotLight* Torch = World.SpawnActor<ASpotLight>(At + From * 1.2, (-From).Rotation());
+			Torch->SetMobility(EComponentMobility::Movable);
+			Torch->SpotLightComponent->SetIntensityUnits(ELightUnits::Candelas);
+			Torch->SpotLightComponent->SetIntensity(1500.0f);
+			Torch->SpotLightComponent->SetOuterConeAngle(40.0f);
+
 			FNightFrame& Frame = Frames.AddDefaulted_GetRef();
 			Frame.Name = Name;
 			Frame.Wait = 1.5f;

@@ -240,7 +240,7 @@ FCycleExcursionResult UCycleBotSubsystem::Imagine(const FCycleState& State)
 
 	const ULootTable* Loot = Config->Loot.LoadSynchronous();
 
-	for (int32 Container = 0; Loot && Container < Config->Numbers.Containers; ++Container)
+	for (int32 Container = 0; Loot && Container < Config->Numbers.Crates.Num(); ++Container)
 	{
 		for (const FRolledLoot& Each : Loot->Roll())
 		{

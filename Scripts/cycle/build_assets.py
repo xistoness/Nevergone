@@ -38,7 +38,8 @@ for f in sorted(os.listdir(WAVS)):
     t = unreal.AssetImportTask(); t.filename = os.path.join(WAVS, f); t.destination_path = f'{ROOT}/Audio'; t.automated = True; t.replace_existing = True; t.save = True
     tools.import_asset_tasks([t]); sounds[n] = need(f'{ROOT}/Audio/{n}')
 # In the world: the same distances as every other noise of the excursion.
-sounds['StrikeHit'].set_editor_property('attenuation_settings', need('/Game/Audio/Effects/SA_World')); EAL.save_loaded_asset(sounds['StrikeHit'])
+for n in ('StrikeHit', 'CrateLocked', 'CrateUnlock'):
+    sounds[n].set_editor_property('attenuation_settings', need('/Game/Audio/Effects/SA_World')); EAL.save_loaded_asset(sounds[n])
 log('sounds %d' % len(sounds))
 
 # --- The strike ---
@@ -84,6 +85,19 @@ for n, m in (('Research_Glassware', glass), ('RainBarrel_Water', water)):
     s = a.get_editor_property('nanite_settings'); s.enabled = False; a.set_editor_property('nanite_settings', s)
     for slot in range(len(a.static_materials)): a.set_material(slot, m)
     EAL.save_loaded_asset(a); meshes[n] = a
+
+# The straps and the padlock of a locked crate: a box, stretched by AContainerActor::Lock.
+fresh(f'{ROOT}/Meshes/SM_LockBar')
+meshes['LockBar'] = EAL.duplicate_asset('/Engine/BasicShapes/Cube', f'{ROOT}/Meshes/SM_LockBar')
+# Galvanized: light, to tell a strap from the dark wood by a torch.
+fresh(f'{ROOT}/Materials/M_CycleZinc')
+zinc = tools.create_asset('M_CycleZinc', f'{ROOT}/Materials', unreal.Material, unreal.MaterialFactoryNew())
+c = MEL.create_material_expression(zinc, unreal.MaterialExpressionConstant3Vector, -400, 0); c.set_editor_property('constant', unreal.LinearColor(0.42, 0.44, 0.45))
+MEL.connect_material_property(c, '', MP.MP_BASE_COLOR)
+for v, p, y in ((0.35, MP.MP_METALLIC, 200), (0.5, MP.MP_ROUGHNESS, 300)):
+    k = MEL.create_material_expression(zinc, unreal.MaterialExpressionConstant, -400, y); k.set_editor_property('r', v); MEL.connect_material_property(k, '', p)
+MEL.recompile_material(zinc); EAL.save_loaded_asset(zinc)
+meshes['LockBar'].set_material(0, zinc); EAL.save_loaded_asset(meshes['LockBar'])
 
 # mesh, where, yaw, solid. Fronts look along +X. The shelter is X -700..700,
 # Y -1000..1000: clear of the posts, of the depot in the middle, of the two

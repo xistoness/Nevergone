@@ -2,7 +2,9 @@
 
 #include "Actors/ContainerActor.h"
 #include "Cycle/CycleExcursionLink.h"
+#include "Nevergone.h"
 #include "ActorComponents/CombatPresenceComponent.h"
+#include "ActorComponents/ExplorationModeComponent.h"
 #include "Data/ContainerDefinition.h"
 #include "Data/LootTable.h"
 #include "Data/ItemDefinition.h"
@@ -19,6 +21,8 @@
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
 #include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
+#include "TimerManager.h"
 #include "Serialization/MemoryReader.h"
 #include "Serialization/MemoryWriter.h"
 #include "Serialization/ObjectAndNameAsStringProxyArchive.h"
@@ -117,6 +121,116 @@ void AContainerActor::Stock(UContainerDefinition* InDefinition, UStaticMesh* Bod
 }
 
 // ===========================================================================
+// The lock
+// ===========================================================================
+
+void AContainerActor::Lock(int32 Skill, int32 Straps, UStaticMesh* Bar, USoundBase* Rattle, USoundBase* Unlocked)
+{
+    RequiredSkill = Skill;
+    RattleSound = Rattle;
+    UnlockedSound = Unlocked;
+
+    const UStaticMesh* Body = ContainerMesh->GetStaticMesh();
+
+    if (!Body || !Bar)
+    {
+        return;
+    }
+
+    const FBox Box = Body->GetBoundingBox();
+    const FVector BarSize = Bar->GetBoundingBox().GetSize();
+
+    // A box of that size about that point, in the crate's own space.
+    const auto AddPart = [&](const FVector& Centre, const FVector& Size)
+    {
+        UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this);
+        // Before the mesh: given one, it goes into the navmesh at once.
+        Part->SetCanEverAffectNavigation(false);
+        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Part->SetStaticMesh(Bar);
+        Part->SetupAttachment(ContainerMesh);
+        Part->SetRelativeLocation(Centre);
+        Part->SetRelativeScale3D(Size / BarSize);
+        Part->RegisterComponent();
+        LockParts.Add(Part);
+    };
+
+    // Over the lid, which stands on the body.
+    constexpr double LidHeight = 4.0;
+    constexpr double Thick = 1.6;
+    constexpr double Wide = 6.0;
+
+    const double Top = Box.Max.Z + LidHeight;
+
+    for (int32 Index = 0; Index < Straps; ++Index)
+    {
+        const double Y = FMath::Lerp(Box.Min.Y, Box.Max.Y, (Index + 1.0) / (Straps + 1.0));
+
+        AddPart(FVector(Box.GetCenter().X, Y, Top), FVector(Box.GetSize().X + Thick * 2.0, Wide, Thick));
+        AddPart(FVector(Box.Max.X + Thick * 0.5, Y, Top * 0.5), FVector(Thick, Wide, Top));
+
+        // The padlock, hanging on it: the body and what goes through the strap.
+        AddPart(FVector(Box.Max.X + 4.0, Y, Top - 17.0), FVector(4.5, 9.0, 9.0));
+        AddPart(FVector(Box.Max.X + 4.0, Y, Top - 10.5), FVector(2.0, 6.0, 5.0));
+    }
+}
+
+bool AContainerActor::TryLock(const AActor* Interactor)
+{
+    if (RequiredSkill == 0)
+    {
+        return true;
+    }
+
+    const int32 Skill = UExplorationModeComponent::GetAptitudeOf(Interactor).Skill;
+    const bool bOpens = Skill >= RequiredSkill;
+
+    UE_LOG(LogNevergone, Log, TEXT("[ContainerActor] %s asks for Skill %d, %s has %d"),
+        *GetNameSafe(this), RequiredSkill, *GetNameSafe(Interactor), Skill);
+
+    if (USoundBase* Sound = bOpens ? UnlockedSound.Get() : RattleSound.Get())
+    {
+        UGameplayStatics::PlaySoundAtLocation(this, Sound, GetActorLocation());
+    }
+
+    if (!bOpens)
+    {
+        ShakeStart = GetWorld()->GetTimeSeconds();
+        GetWorldTimerManager().SetTimer(ShakeTimer, this, &AContainerActor::Shake, 0.016f, true);
+
+        return false;
+    }
+
+    RequiredSkill = 0;
+
+    for (UStaticMeshComponent* Part : LockParts)
+    {
+        Part->DestroyComponent();
+    }
+
+    LockParts.Reset();
+
+    return true;
+}
+
+void AContainerActor::Shake()
+{
+    constexpr double Seconds = 0.45;
+    constexpr double Degrees = 2.2;
+
+    const double Along = (GetWorld()->GetTimeSeconds() - ShakeStart) / Seconds;
+
+    const bool bOver = Along >= 1.0;
+
+    ContainerMesh->SetRelativeRotation(FRotator(0.0, bOver ? 0.0 : Degrees * (1.0 - Along) * FMath::Sin(Along * UE_TWO_PI * 5.0), 0.0));
+
+    if (bOver)
+    {
+        GetWorldTimerManager().ClearTimer(ShakeTimer);
+    }
+}
+
+// ===========================================================================
 // IInteractable
 // ===========================================================================
 
@@ -129,6 +243,11 @@ void AContainerActor::Interact_Implementation(AActor* Interactor)
     {
         UE_LOG(LogTemp, Warning, TEXT("[ContainerActor] '%s' has no Definition — ignoring interact."),
             *GetName());
+        return;
+    }
+
+    if (!TryLock(Interactor))
+    {
         return;
     }
 

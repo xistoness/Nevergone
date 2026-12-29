@@ -35,4 +35,18 @@ for at, f in ((.09, 2400), (.15, 3100), (.24, 2700), (.33, 3600)):
     n = int(at * SR); k = len(snap) - n
     snap[n:] += .25 * np.sin(2 * np.pi * f * t(sec)[:k]) * np.exp(-t(sec)[:k] / .025)
 save('ItemBreak', snap, .6)
+# A crate that does not open: the padlock against its strap, four knocks dying out.
+sec = .5
+rattle = np.zeros(len(t(sec)))
+for at, a in ((.0, 1), (.09, .8), (.17, .65), (.27, .4)):
+    n = int(at * SR); k = len(rattle) - n; x = t(sec)[:k]
+    rattle[n:] += a * (sum(np.sin(2 * np.pi * f * x) * np.exp(-x / d) for f, d in ((1850, .02), (2930, .014), (4310, .01))) * .4 + band(noise(sec), 700, 3500)[:k] * np.exp(-x / .012) + .7 * np.sin(2 * np.pi * 150 * x) * np.exp(-x / .025))
+save('CrateLocked', rattle, .5)
+# One that does: a click, the bolt, and the strap falling on the wood.
+sec = .6
+unlock = np.zeros(len(t(sec)))
+for at, a, f in ((.0, .6, 3400), (.11, .9, 2100), (.3, 1, 900)):
+    n = int(at * SR); k = len(unlock) - n; x = t(sec)[:k]
+    unlock[n:] += a * (.5 * np.sin(2 * np.pi * f * x) * np.exp(-x / .018) + band(noise(sec), f * .4, f * 2)[:k] * np.exp(-x / .02))
+save('CrateUnlock', unlock, .5)
 print('sounds:', len(os.listdir(OUT)))

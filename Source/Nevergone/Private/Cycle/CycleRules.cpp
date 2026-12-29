@@ -298,6 +298,10 @@ FCycleNumbers::FCycleNumbers()
 	Starter(TEXT("Nolan"), 1, 2, 4, 2, 2, 2, true);
 	Starter(TEXT("Elias"), 2, 2, 2, 3, 4, 2, false);
 
+	Crates.SetNum(4);
+	Crates.Add({ 3, 1.25f, 1.5f });
+	Crates.Add({ 4, 1.5f, 2.5f });
+
 	const auto Place = [this](const TCHAR* Id, const FText& Name, double X, double Y, float Difficulty, int32 Zombies, const TArray<FName>& Likely, const TMap<FName, int32>& Holds)
 	{
 		FCyclePlace& New = City.AddDefaulted_GetRef();
@@ -616,24 +620,37 @@ int32 CycleRules::CountHeads(const FCyclePlace& Place, const FCycleNumbers& Numb
 	return FMath::Clamp(FMath::DivideAndRoundUp(Place.Zombies, FMath::Max(1, Numbers.ZombiesPerHead)), 1, 3);
 }
 
-TArray<FCycleStock> CycleRules::ShareOut(const TMap<FName, int32>& Holds, int32 Containers, FRandomStream& Random)
+TArray<FCycleStock> CycleRules::ShareOut(const TMap<FName, int32>& Holds, TConstArrayView<FCycleCrate> Crates, FRandomStream& Random)
 {
 	TArray<FCycleStock> Shares;
-	Shares.SetNum(FMath::Max(0, Containers));
+	Shares.SetNum(Crates.Num());
 
-	int32 Next = 0;
+	// How full each one is, every kind counting the same, against its share.
+	TArray<float> Full;
+	Full.SetNumZeroed(Crates.Num());
 
 	for (const TPair<FName, int32>& Each : Shares.IsEmpty() ? TMap<FName, int32>() : Holds)
 	{
-		// In a few handfuls, each in the next container: none is left empty
+		// In a few handfuls, each in the emptiest: none is left with nothing
 		// while there are enough of them.
-		const int32 Handful = FMath::Max(1, FMath::DivideAndRoundUp(Each.Value, FMath::Max(1, Containers - 1)));
+		const int32 Handful = FMath::Max(1, FMath::DivideAndRoundUp(Each.Value, FMath::Max(1, Crates.Num() - 1)));
 
 		for (int32 Left = Each.Value; Left > 0;)
 		{
 			const int32 Count = FMath::Min(Left, Random.RandRange(FMath::Max(1, Handful - 1), Handful + 1));
 
-			Shares[Next++ % Shares.Num()].Add(Each.Key, Count);
+			int32 Best = 0;
+
+			for (int32 Index = 1; Index < Crates.Num(); ++Index)
+			{
+				if (Full[Index] < Full[Best] || (Full[Index] == Full[Best] && Crates[Index].Share > Crates[Best].Share))
+				{
+					Best = Index;
+				}
+			}
+
+			Shares[Best].Add(Each.Key, Count);
+			Full[Best] += static_cast<float>(Count) / Each.Value / FMath::Max(0.01f, Crates[Best].Share);
 
 			Left -= Count;
 		}

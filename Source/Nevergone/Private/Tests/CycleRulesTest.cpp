@@ -748,7 +748,7 @@ bool FCycleShareOutTest::RunTest(const FString&)
 		FCycleStock Sum;
 		int32 Empty = 0;
 
-		for (const FCycleStock& Each : CycleRules::ShareOut(Place.Holds, Numbers.Containers, Random))
+		for (const FCycleStock& Each : CycleRules::ShareOut(Place.Holds, Numbers.Crates, Random))
 		{
 			Sum.AddAll(Each);
 			Empty += Each.Items.IsEmpty() ? 1 : 0;
@@ -761,6 +761,40 @@ bool FCycleShareOutTest::RunTest(const FString&)
 
 		TestTrue(Place.Id.ToString() + TEXT(": hardly an empty one"), Empty <= 2);
 	}
+
+	// --- The locks ---
+
+	const auto OpenTo = [&Numbers](int32 Skill)
+	{
+		return Numbers.Crates.FilterByPredicate([Skill](const FCycleCrate& Each) { return Each.Skill <= Skill; }).Num();
+	};
+
+	TestTrue(TEXT("Most open for anybody"), OpenTo(1) * 2 > Numbers.Crates.Num());
+	TestTrue(TEXT("More with Skill, and the last for few"), OpenTo(2) < OpenTo(3) && OpenTo(3) < OpenTo(4) && OpenTo(4) == Numbers.Crates.Num());
+
+	// How much of the city is in each, every kind counting the same.
+	TArray<float> Parts;
+	Parts.SetNumZeroed(Numbers.Crates.Num());
+
+	for (int32 Time = 0; Time < 60; ++Time)
+	{
+		FRandomStream Random(Time);
+
+		for (const FCyclePlace& Place : Numbers.City)
+		{
+			const TArray<FCycleStock> Shares = CycleRules::ShareOut(Place.Holds, Numbers.Crates, Random);
+
+			for (int32 Index = 0; Index < Shares.Num(); ++Index)
+			{
+				for (const FCycleItem& Item : Shares[Index].Items) { Parts[Index] += static_cast<float>(Item.Count) / Place.Holds[Item.Id]; }
+			}
+		}
+	}
+
+	const float Open = (Parts[0] + Parts[1] + Parts[2] + Parts[3]) / 4.0f;
+
+	TestTrue(FString::Printf(TEXT("Better the harder it is (%.0f, %.0f, %.0f)"), Open, Parts[4], Parts[5]), Open < Parts[4] && Parts[4] < Parts[5]);
+	AddInfo(FString::Printf(TEXT("Open to anybody: %.0f%% of a place"), 400.0f * Open / (4.0f * Open + Parts[4] + Parts[5])));
 
 	return true;
 }
