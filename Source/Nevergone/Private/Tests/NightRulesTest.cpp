@@ -120,6 +120,11 @@ bool FNightTargetRulesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Common goes to the nearest post"), NightRules::PickPost(Posts, ENightZombieType::Common, 6), 0);
 	TestEqual(TEXT("Leaper goes to somebody"), NightRules::PickPost(Posts, ENightZombieType::Leaper, 6), 1);
 
+	const TArray<FNightBarrierOption> Shared = { { 100.0f, true, 2 }, { 900.0f, true, 1 }, { 500.0f, true, 1 }, { 50.0f, false, 0 } };
+
+	TestEqual(TEXT("Who insists goes to the post with the fewest, the nearest of two alike"), NightRules::PickLeastPressed(Shared), 2);
+	TestEqual(TEXT("And to none when none stands"), NightRules::PickLeastPressed(MakeArrayView(&Shared[3], 1)), int32(INDEX_NONE));
+
 	return true;
 }
 

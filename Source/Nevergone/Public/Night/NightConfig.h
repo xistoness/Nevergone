@@ -50,6 +50,13 @@ public:
 	// Zombies that fit at one barrier; the others look for the next nearest.
 	UPROPERTY(EditAnywhere, Category = "Horde") int32 AttackersPerBarrier = 5;
 
+	// Share of the Commons that go on tearing at the posts that stand after
+	// another one fell. Rolled for each as it is spawned.
+	UPROPERTY(EditAnywhere, Category = "Horde") float InsistShare = 0.4f;
+
+	// Somebody in reach this close, along the way, comes before its post.
+	UPROPERTY(EditAnywhere, Category = "Horde", meta = (Units = "cm")) float InsistPreyRange = 250.0f;
+
 	// How far a Leaper notices somebody it could grab.
 	UPROPERTY(EditAnywhere, Category = "Horde", meta = (Units = "cm")) float LeaperChaseRange = 900.0f;
 

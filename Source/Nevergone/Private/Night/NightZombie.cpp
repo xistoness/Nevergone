@@ -24,7 +24,7 @@ namespace
 	constexpr float ProgressDistance = 70.0f;
 
 	// A barrier that has just fallen is still in the navmesh for a moment: a
-	// Brute gives up on a way only after this long without one.
+	// zombie gives up on a way only after this long without one.
 	constexpr float NoWaySeconds = 2.0f;
 
 	// Bodies this close push each other apart.
@@ -85,6 +85,7 @@ void ANightZombie::Setup(ANightGameMode* InMode, ENightZombieType InType, FRando
 	Speed = Spec.Speed * (1.0f + Random.FRandRange(-Spec.SpeedVariation, Spec.SpeedVariation));
 	NextVoice = Random.FRandRange(0.5f, 5.0f);
 	ThinkIn = Random.FRandRange(0.0f, 0.25f);
+	bInsists = Type == ENightZombieType::Common && Random.FRand() < Mode->GetInsistShare();
 
 	// Paths are made for a body this wide, and the way into a post is 248 cm
 	// high: a bigger one hangs on every corner and never fits under the lintel.
@@ -416,6 +417,11 @@ void ANightZombie::Think()
 		return;
 	}
 
+	if (bInsists && ThinkInsist(Zone, Before))
+	{
+		return;
+	}
+
 	if (GetSpec().bGrabs)
 	{
 		if (Type == ENightZombieType::Leaper)
@@ -491,6 +497,53 @@ void ANightZombie::Think()
 
 	// No barrier left: whoever is alive, wherever they are.
 	TargetPerson = Mode->FindNearestLiving(Feet, nullptr);
+}
+
+bool ANightZombie::ThinkInsist(ENightZone Zone, const UNightSurvivorComponent* Before)
+{
+	// The boards it was tearing at when the first post fell are its post too.
+	const ANightBarrier* At = OwnPost.IsValid() ? OwnPost.Get() : State == ENightZombieState::Attacking ? TargetBarrier.Get() : nullptr;
+
+	if (At && At->Kind == ENightBarrierKind::Post && !At->IsStanding())
+	{
+		bInsists = false;
+		OwnPost = nullptr;
+
+		return false;
+	}
+
+	if (!Mode->IsShelterBreached() || !Mode->IsOpen(Zone, ENightZone::Yard) || (!OwnPost.IsValid() && Zone == ENightZone::Interior))
+	{
+		OwnPost = nullptr;
+
+		return false;
+	}
+
+	// Whoever it is already after gets a little further before it lets go.
+	if (UNightSurvivorComponent* Near = Mode->FindPreyWithin(*this, Config->InsistPreyRange * (Before ? 1.5f : 1.0f)))
+	{
+		TargetPerson = Near;
+
+		SetTargetBarrier(nullptr);
+
+		return true;
+	}
+
+	if (!OwnPost.IsValid() || NoWay > NoWaySeconds)
+	{
+		NoWay = 0.0f;
+
+		OwnPost = Mode->FindLeastPressedPost(*this);
+	}
+
+	if (!OwnPost.IsValid())
+	{
+		return false;
+	}
+
+	SetTargetBarrier(OwnPost.Get());
+
+	return true;
 }
 
 void ANightZombie::ThinkBrute(ENightZone Zone, UNightSurvivorComponent* Before)

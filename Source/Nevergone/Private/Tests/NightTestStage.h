@@ -51,6 +51,9 @@ public:
 
 			Mode->SetWavesEnabled(bWaves);
 
+			// Every Common alike, unless the test wants the ones that insist.
+			Mode->SetInsistShare(bWaves ? Mode->GetConfig()->InsistShare : 0.0f);
+
 			const UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(Stage->World());
 
 			return Mode->GetGameTimeSinceCreation() > 1.0f && Navigation && Navigation->GetNumRemainingBuildTasks() == 0;

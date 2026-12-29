@@ -124,6 +124,10 @@ namespace NightRules
 	// every post is down.
 	NEVERGONE_API int32 PickPost(TConstArrayView<FNightBarrierOption> Options, ENightZombieType Type, int32 MaxAttackers);
 
+	// The standing barrier with the fewest at it, the nearest of those alike: how
+	// the ones that insist on the posts share them. INDEX_NONE with none standing.
+	NEVERGONE_API int32 PickLeastPressed(TConstArrayView<FNightBarrierOption> Options);
+
 	// Whether a zombie can walk from one zone to another. One stretch of the
 	// perimeter down opens the whole yard, and one post the whole shelter.
 	NEVERGONE_API bool IsOpen(ENightZone From, ENightZone To, bool bPerimeterBreached, bool bPostBreached);

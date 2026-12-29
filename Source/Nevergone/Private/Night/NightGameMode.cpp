@@ -93,6 +93,8 @@ void ANightGameMode::InitGame(const FString& MapName, const FString& Options, FS
 		Config = NewObject<UNightConfig>(this);
 	}
 
+	InsistShare = Config->InsistShare;
+
 	bAlliesActive = CommandLine.Scenario != TEXT("NoFire");
 
 	Setup = MakeSetup();
@@ -913,6 +915,47 @@ ANightBarrier* ANightGameMode::FindPostByWay(const ANightZombie& Zombie) const
 		{
 			Best = Barrier;
 			BestLength = Length;
+		}
+	}
+
+	return Best;
+}
+
+ANightBarrier* ANightGameMode::FindLeastPressedPost(const ANightZombie& Zombie) const
+{
+	TArray<FNightBarrierOption, TInlineAllocator<16>> Options;
+
+	for (const ANightBarrier* Barrier : PostBarriers)
+	{
+		FNightBarrierOption& Option = Options.AddDefaulted_GetRef();
+
+		// Its own place in the line does not count against it.
+		Option.Attackers = Barrier->Attackers - (Barrier == Zombie.GetTargetBarrier() ? 1 : 0);
+
+		Option.bStanding = Barrier->IsStanding()
+			&& FNightMover::CanReach(Zombie, Barrier->GetAttackPoint(0, Zombie.GetSimpleCollisionRadius()), UNightNavFilter_Zombie::StaticClass(), &Option.Distance);
+	}
+
+	const int32 Index = NightRules::PickLeastPressed(Options);
+
+	return Index != INDEX_NONE ? PostBarriers[Index].Get() : nullptr;
+}
+
+UNightSurvivorComponent* ANightGameMode::FindPreyWithin(const ANightZombie& Zombie, float Range) const
+{
+	UNightSurvivorComponent* Best = nullptr;
+
+	float Least = Range;
+
+	for (UNightSurvivorComponent* Person : Survivors)
+	{
+		float Length = 0.0f;
+
+		if (FVector::Dist2D(Person->GetFeet(), Zombie.GetFeet()) < Least && Person->CanAct() && IsExposed(*Person, Zombie)
+			&& FNightMover::CanReach(Zombie, Person->GetFeet(), UNightNavFilter_Zombie::StaticClass(), &Length) && Length < Least)
+		{
+			Best = Person;
+			Least = Length;
 		}
 	}
 

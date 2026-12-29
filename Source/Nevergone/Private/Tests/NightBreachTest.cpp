@@ -187,4 +187,119 @@ bool FNightBreachAlliesTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightInsistPostTest, "Nevergone.Night.Insist.KeepsItsPost", NightBreachFlags)
+
+bool FNightInsistPostTest::RunTest(const FString& Parameters)
+{
+	TSharedRef<FNightStage> Stage = FNightStage::Open(*this);
+
+	TSharedRef<TWeakObjectPtr<ANightZombie>> Second = MakeShared<TWeakObjectPtr<ANightZombie>>();
+
+	Stage->Do([Stage, Second]()
+	{
+		Quiet(*Stage);
+
+		// Out of the way of everybody: only the posts are left to choose from.
+		for (UNightSurvivorComponent* Person : Stage->Mode().GetSurvivors())
+		{
+			Person->GetBody()->SetActorLocation(FVector(0.0f, 0.0f, 98.0f));
+		}
+
+		Stage->Mode().SetInsistShare(1.0f);
+
+		Stage->Zombie = Stage->Mode().SpawnZombie(ENightZombieType::Common, Stage->Before(Stage->Post(1), 4.0f));
+		*Second = Stage->Mode().SpawnZombie(ENightZombieType::Common, Stage->Before(Stage->Post(1), 5.0f, 1.0f));
+	});
+
+	Stage->Until(TEXT("both hit the boards of the dock"), 10.0, [Stage, Second]()
+	{
+		return Stage->Zombie->GetState() == ENightZombieState::Attacking && (*Second)->GetState() == ENightZombieState::Attacking;
+	});
+
+	Stage->Do([Stage]() { Stage->Post(4).Barrier->TakeHit(Everything, nullptr); });
+
+	Stage->Until(TEXT("each has a post of its own"), 2.0, [Stage, Second]()
+	{
+		return Stage->Zombie->GetTargetBarrier() && (*Second)->GetTargetBarrier() && Stage->Zombie->GetTargetBarrier() != (*Second)->GetTargetBarrier();
+	});
+
+	Stage->Do([Stage]() { Stage->Barrier = Stage->Zombie->GetTargetBarrier(); });
+	Stage->Wait(4.0);
+
+	Stage->Do([this, Stage]()
+	{
+		TestTrue(TEXT("With the annex down it stays at its own post"), Stage->Zombie->GetTargetBarrier() == Stage->Barrier.Get() && Stage->Barrier->IsStanding());
+		TestNull(TEXT("After nobody"), Stage->Zombie->GetTargetPerson());
+
+		Stage->Barrier->TakeHit(Everything, nullptr);
+	});
+
+	Stage->Until(TEXT("its post is down, and it goes after people"), 3.0, [Stage]() { return Stage->Zombie->GetTargetPerson() != nullptr; });
+
+	Stage->Do([this, Stage, Second]()
+	{
+		TestFalse(TEXT("As any other from now on"), Stage->Zombie->Insists());
+		TestTrue(TEXT("The other one keeps to its post"), (*Second)->Insists() && !(*Second)->GetTargetPerson());
+
+		for (ANightBarrier* Barrier : Stage->Mode().GetPostBarriers())
+		{
+			// Its own last: there is no post to go to by then.
+			if (Barrier != (*Second)->GetTargetBarrier())
+			{
+				Barrier->TakeHit(Everything, nullptr);
+			}
+		}
+
+		(*Second)->GetTargetBarrier()->TakeHit(Everything, nullptr);
+	});
+
+	Stage->Until(TEXT("with no post left it goes after people too"), 3.0, [Second]() { return (*Second)->GetTargetPerson() != nullptr; });
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightInsistNearTest, "Nevergone.Night.Insist.TurnsToWhoeverIsNear", NightBreachFlags)
+
+bool FNightInsistNearTest::RunTest(const FString& Parameters)
+{
+	TSharedRef<FNightStage> Stage = FNightStage::Open(*this);
+
+	Stage->Do([Stage]()
+	{
+		Quiet(*Stage);
+
+		Stage->Mode().SetInsistShare(1.0f);
+		Stage->Post(4).Barrier->TakeHit(Everything, nullptr);
+
+		Stage->Zombie = Stage->Mode().SpawnZombie(ENightZombieType::Common, Stage->Before(Stage->Post(1), 4.0f));
+	});
+
+	Stage->Until(TEXT("it hits the boards of a post"), 25.0, [Stage]() { return Stage->Zombie->GetState() == ENightZombieState::Attacking; });
+
+	Stage->Do([this, Stage]()
+	{
+		Stage->Barrier = Stage->Zombie->GetTargetBarrier();
+
+		TestNull(TEXT("Whoever is behind whole boards is not near"), Stage->Zombie->GetTargetPerson());
+
+		// Beside it, out in the yard. The one it was not after a moment ago.
+		const FVector Side = Stage->Zombie->GetFeet() + Stage->Barrier->GetActorForwardVector() * 190.0f;
+
+		Stage->Person(0).GetBody()->SetActorLocation(FVector(Side.X, Side.Y, 98.0f));
+	});
+
+	Stage->Until(TEXT("it goes for somebody beside it"), 2.0, [Stage]() { return Stage->Zombie->GetTargetPerson() == &Stage->Person(0); });
+
+	Stage->Do([this, Stage]()
+	{
+		TestTrue(TEXT("Its post still stands"), Stage->Barrier->IsStanding());
+
+		Stage->Person(0).GetBody()->SetActorLocation(FVector(0.0f, 0.0f, 98.0f));
+	});
+
+	Stage->Until(TEXT("they are gone, and it goes back to its post"), 6.0, [Stage]() { return Stage->Zombie->GetTargetBarrier() == Stage->Barrier.Get(); });
+
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

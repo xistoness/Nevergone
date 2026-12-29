@@ -94,6 +94,11 @@ public:
 	// Share of the horde dead at which whoever is due begins to turn.
 	void SetTurnAtShare(float Share) { TurnAtShare = Share; }
 
+	// Share of the Commons that insist on the posts.
+	void SetInsistShare(float Share) { InsistShare = Share; }
+
+	float GetInsistShare() const { return InsistShare; }
+
 	// Zombies of this wave still to come.
 	int32 GetWaiting() const { return Queue.Num(); }
 
@@ -155,6 +160,13 @@ public:
 	// nearest in a straight line when there is a way to none. Null with every
 	// post down.
 	ANightBarrier* FindPostByWay(const ANightZombie& Zombie) const;
+
+	// The standing post with the fewest zombies at it that this one can walk to,
+	// the shortest way first among those alike. Null with none.
+	ANightBarrier* FindLeastPressedPost(const ANightZombie& Zombie) const;
+
+	// The nearest person this zombie could get its hands on within that long a way.
+	UNightSurvivorComponent* FindPreyWithin(const ANightZombie& Zombie, float Range) const;
 
 	// The nearest person within a Leaper's reach.
 	UNightSurvivorComponent* FindLeaperPrey(const ANightZombie& Zombie) const;
@@ -285,6 +297,8 @@ private:
 
 	// Share of the horde dead at which whoever is due begins to turn.
 	float TurnAtShare = 1.0f;
+
+	float InsistShare = 0.0f;
 
 	UPROPERTY(Transient) TArray<TObjectPtr<ANightZombie>> Zombies;
 

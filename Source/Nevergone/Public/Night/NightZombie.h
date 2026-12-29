@@ -118,6 +118,9 @@ public:
 	// After people for good: the post this Brute was at has fallen.
 	bool IsHunting() const { return bHunting; }
 
+	// A Common that goes on at the posts that stand, whatever fell elsewhere.
+	bool Insists() const { return bInsists; }
+
 	// Longest time it got no nearer to its target, for the report.
 	float LongestIdle = 0.0f;
 
@@ -133,6 +136,10 @@ private:
 	// What a Brute does next: its own post until it falls, then people for as
 	// long as there is a way to any, then another post.
 	void ThinkBrute(ENightZone Zone, UNightSurvivorComponent* Before);
+
+	// A Common that insists, with a breach open: its own post until it falls,
+	// unless somebody is at arm's length. False when it does as the others do.
+	bool ThinkInsist(ENightZone Zone, const UNightSurvivorComponent* Before);
 
 	// The nearest person for a Brute with nothing left to break and no way to
 	// anybody.
@@ -233,6 +240,11 @@ private:
 
 	// Whether it is getting anywhere.
 	FNightProgress Progress;
+
+	bool bInsists = false;
+
+	// The post it chose to insist on, kept while somebody draws it away.
+	TWeakObjectPtr<ANightBarrier> OwnPost;
 
 	bool bHunting = false;
 

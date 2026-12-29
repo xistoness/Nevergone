@@ -134,6 +134,24 @@ int32 NightRules::PickPost(TConstArrayView<FNightBarrierOption> Options, ENightZ
 	return Best;
 }
 
+int32 NightRules::PickLeastPressed(TConstArrayView<FNightBarrierOption> Options)
+{
+	int32 Best = INDEX_NONE;
+
+	for (int32 Index = 0; Index < Options.Num(); ++Index)
+	{
+		const FNightBarrierOption& Option = Options[Index];
+
+		if (Option.bStanding && (Best == INDEX_NONE || Option.Attackers < Options[Best].Attackers
+			|| (Option.Attackers == Options[Best].Attackers && Option.Distance < Options[Best].Distance)))
+		{
+			Best = Index;
+		}
+	}
+
+	return Best;
+}
+
 bool NightRules::IsOpen(ENightZone From, ENightZone To, bool bPerimeterBreached, bool bPostBreached)
 {
 	const auto Crosses = [From, To](ENightZone Side) { return (From == Side) != (To == Side); };
