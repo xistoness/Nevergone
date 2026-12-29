@@ -277,6 +277,10 @@ struct NEVERGONE_API FNightGrowth
 
 	UPROPERTY(EditAnywhere) float WavesANight = 1.0f;
 
+	// Between two waves there is a lull: more waves than this only make a
+	// night longer, once it takes all it may.
+	UPROPERTY(EditAnywhere) int32 MostWaves = 11;
+
 	// Night by night, and so many more for each one past the end of the list.
 	// The second is still a light one: the pressure tightens from the third on.
 	UPROPERTY(EditAnywhere) TArray<int32> Zombies = { 48, 54, 86, 126, 136, 230, 198, 198 };

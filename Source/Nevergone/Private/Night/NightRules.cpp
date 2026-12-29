@@ -292,7 +292,7 @@ TArray<FNightWave> NightRules::PlanNight(const FNightGrowth& Growth, int32 Night
 {
 	const float Past = FMath::Max(0, Night - 1);
 
-	const int32 Count = FMath::Max(2, FMath::RoundToInt(Growth.Waves + Growth.WavesANight * Past));
+	const int32 Count = FMath::Clamp(FMath::RoundToInt(Growth.Waves + Growth.WavesANight * Past), 2, FMath::Max(2, Growth.MostWaves));
 	const int32 Listed = Growth.Zombies.Num();
 	const int32 Whole = (Listed > 0 ? Growth.Zombies[FMath::Clamp(Night - 1, 0, Listed - 1)] : 0) + FMath::Max(0, Night - Listed) * Growth.ZombiesANight;
 	const int32 Total = FMath::Max(Count, FMath::RoundToInt(Whole * Horde));
