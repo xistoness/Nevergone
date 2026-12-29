@@ -94,7 +94,6 @@ void ATowerFloorGameMode::BeginPlay()
 
 void ATowerFloorGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	UE_LOG(LogTemp, Error, TEXT("GameMode EndPlay called!"));
 	if (UMyGameInstance* MyGI = GetGameInstance<UMyGameInstance>())
 	{
 		if (UGameContextManager* ContextManager = MyGI->GetSubsystem<UGameContextManager>())

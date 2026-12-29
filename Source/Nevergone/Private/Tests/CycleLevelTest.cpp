@@ -570,9 +570,6 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCycleCrossTest, "Nevergone.Cycle.Leve
 
 bool FNevergoneCycleCrossTest::RunTest(const FString&)
 {
-	// AMyGameMode logs this as an Error whenever a level ends, and this test ends two.
-	AddExpectedErrorPlain(TEXT("GameMode EndPlay called"), EAutomationExpectedErrorFlags::Contains, 0);
-
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FUseTestSlotCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneCycleLevel::FCrossCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FCleanTestSlotCommand());

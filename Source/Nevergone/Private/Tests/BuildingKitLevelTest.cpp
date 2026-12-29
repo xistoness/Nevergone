@@ -477,9 +477,6 @@ bool FNevergoneBuildingKitTest::RunTest(const FString& Parameters)
 		return false;
 	}
 
-	// AMyGameMode logs this as an Error whenever a level ends, and this test ends one.
-	AddExpectedErrorPlain(TEXT("GameMode EndPlay called"), EAutomationExpectedErrorFlags::Contains, 0);
-
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FUseTestSlotCommand());
 
 	// Without a window a frame lasts half a millisecond, and in steps so short the

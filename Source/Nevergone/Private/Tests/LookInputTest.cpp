@@ -350,9 +350,6 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneLookExcursionTest, "Nevergone.Interfa
 
 bool FNevergoneLookExcursionTest::RunTest(const FString&)
 {
-	// AMyGameMode logs this as an Error whenever a level ends.
-	AddExpectedErrorPlain(TEXT("GameMode EndPlay called"), EAutomationExpectedErrorFlags::Contains, 0);
-
 	AutomationOpenMap(TEXT("/Game/Blueprints/Level/LevelPrototype/Level_01/Level_01"), true);
 
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FUseTestSlotCommand());

@@ -344,9 +344,6 @@ bool FNevergoneFollowerCoverLevelTest::RunTest(const FString&)
 		return false;
 	}
 
-	// AMyGameMode logs this as an Error whenever a level ends, and this test ends one.
-	AddExpectedErrorPlain(TEXT("GameMode EndPlay called"), EAutomationExpectedErrorFlags::Contains, 0);
-
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FUseTestSlotCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(3.0f));
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneFollowerCover::FCheckCommand());
