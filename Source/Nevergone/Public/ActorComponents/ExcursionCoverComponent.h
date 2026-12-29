@@ -157,6 +157,10 @@ public:
 	// follows gradually, in cover and while it blends out. Does nothing after.
 	void NotifyHalfHeightChanged(float ScaledChange);
 
+	// The boom's offset is written only here. Whoever wants the camera further
+	// over the shoulder, as while aiming at night, asks for it.
+	void SetExtraShoulder(float Right) { ExtraShoulder = Right; }
+
 	// True from the moment the survivor is in cover, switching included.
 	bool IsInCover() const { return bInCover; }
 
@@ -534,6 +538,11 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "1.0", Units = "cm"))
 	float ShoulderClearanceRadius = 20.0f;
 
+	// Out of cover, how far up the camera goes at most to pass over a wall just
+	// lower than itself, instead of being pushed in by it.
+	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "0.0", Units = "cm"))
+	float LowWallLift = 25.0f;
+
 	// How fast the shoulder goes back out when the room opens up again, as a
 	// share of the whole offset per second. Closing in is immediate.
 	UPROPERTY(EditDefaultsOnly, Category = "Cover|Camera", meta = (ClampMin = "0.1"))
@@ -671,6 +680,9 @@ private:
 	// A falling or rolling physics body.
 	bool IsSurfaceMoving(UPrimitiveComponent* Component) const;
 
+	UFUNCTION()
+	void HandleControllerChanged(APawn* Pawn, AController* OldController, AController* NewController);
+
 	// Every movement update of the character, whoever drives it.
 	UFUNCTION()
 	void HandleMovementUpdated(float DeltaSeconds, FVector OldLocation, FVector OldVelocity);
@@ -737,11 +749,25 @@ private:
 	// the world.
 	FVector GetWantedCoverShift(const USpringArmComponent& Boom) const;
 
-	// The share (0 to 1) of Shoulder (from the pivot, in the world) the walls
-	// leave, by a sweep. With bFitRoom the clearance shrinks to what fits at the
-	// pivot, down to the arm's own probe: pressed against a wall there is no
-	// more than the body's radius.
-	float FindFreeShoulderFraction(const USpringArmComponent& Boom, const FVector& Shoulder, bool bFitRoom) const;
+	// In cover: the share (0 to 1) of Shoulder (from the pivot, in the world) the
+	// walls leave, by a sweep. The clearance shrinks to what fits at the pivot,
+	// down to the arm's own probe: pressed against a wall there is no more than
+	// the body's radius.
+	float FindFreeShoulderFraction(const USpringArmComponent& Boom, const FVector& Shoulder) const;
+
+	// The share of the way from one point to the other that a ball of this radius
+	// goes before it meets something the camera cannot be in. All of it when it is
+	// already in something at the start.
+	float SweepCamera(const USpringArmComponent& Boom, const FVector& From, const FVector& To, float Radius) const;
+
+	// Out of cover: the share of Side the walls leave from Pivot. The clearance is
+	// as thin as the arm's probe, so that what is lower than the camera does not
+	// count, and it fits the room there is.
+	float FindFreeSideFraction(const USpringArmComponent& Boom, const FVector& Pivot, const FVector& Side) const;
+
+	// Out of cover: the least lift, up to LowWallLift, that takes the camera and
+	// its arm over what is in the way. Zero when no lift would.
+	float FindLowWallLift(const USpringArmComponent& Boom, const FVector& Pivot, const FVector& Side) const;
 
 	void RestoreCameraNow();
 
@@ -865,6 +891,21 @@ private:
 
 	// The share of the shoulder offset the walls leave (0 to 1).
 	float ShoulderFraction = 1.0f;
+
+	// And of the camera's own height, that a ceiling leaves.
+	float HeightFraction = 1.0f;
+
+	// How far beside the body the arm hangs: less next to a wall on that side.
+	float PivotFraction = 1.0f;
+
+	// What there is of its own side, giving up slowly the room it likes to have.
+	float SideFraction = 1.0f;
+
+	// How far up it is, to pass over a low wall.
+	float WallLift = 0.0f;
+
+	// More to the right than the boom's own offset, asked for by SetExtraShoulder.
+	float ExtraShoulder = 0.0f;
 
 	// For the log: the shoulder is being cut short.
 	bool bShoulderClamped = false;

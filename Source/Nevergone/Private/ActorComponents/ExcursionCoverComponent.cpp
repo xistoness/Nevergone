@@ -94,6 +94,9 @@ namespace
 
 	constexpr float ClearanceMargin = 2.0f;
 
+	// How finely the least lift over a low wall is looked for, by halves.
+	constexpr int32 LiftSteps = 5;
+
 	// How much a held stick may turn and still be the same one, in degrees.
 	constexpr float SameStickAngle = 30.0f;
 
@@ -129,6 +132,7 @@ void UExcursionCoverComponent::BeginPlay()
 	if (ACharacter* Character = GetCharacter())
 	{
 		Character->OnCharacterMovementUpdated.AddDynamic(this, &UExcursionCoverComponent::HandleMovementUpdated);
+		Character->ReceiveControllerChangedDelegate.AddDynamic(this, &UExcursionCoverComponent::HandleControllerChanged);
 	}
 
 	// The first tick finds out whether the camera has a shoulder offset to keep
@@ -143,6 +147,7 @@ void UExcursionCoverComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (ACharacter* Character = GetCharacter())
 	{
 		Character->OnCharacterMovementUpdated.RemoveDynamic(this, &UExcursionCoverComponent::HandleMovementUpdated);
+		Character->ReceiveControllerChangedDelegate.RemoveDynamic(this, &UExcursionCoverComponent::HandleControllerChanged);
 	}
 
 	ReleaseCameraBlocks();
@@ -576,6 +581,12 @@ void UExcursionCoverComponent::FindSpotsAround(const FVector& Center, float Radi
 			OutSpots.Add(Spot);
 		}
 	}
+}
+
+void UExcursionCoverComponent::HandleControllerChanged(APawn* Pawn, AController* OldController, AController* NewController)
+{
+	// The player's camera may be this body's from now on, or no longer.
+	SetComponentTickEnabled(true);
 }
 
 void UExcursionCoverComponent::HandleMovementUpdated(float DeltaSeconds, FVector OldLocation, FVector OldVelocity)
@@ -2072,6 +2083,14 @@ void UExcursionCoverComponent::BeginCamera(const USpringArmComponent& Boom)
 
 	ShoulderFraction = 1.0f;
 
+	HeightFraction = 1.0f;
+
+	PivotFraction = 1.0f;
+
+	SideFraction = 1.0f;
+
+	WallLift = 0.0f;
+
 	bShoulderClamped = false;
 
 	bCameraActive = true;
@@ -2147,7 +2166,7 @@ void UExcursionCoverComponent::UpdateCamera(float DeltaTime)
 
 	const FRotator View = Boom->GetTargetRotation();
 
-	const FVector BaseShoulder = View.RotateVector(BaseSocketOffset);
+	const FVector BaseShoulder = View.RotateVector(BaseSocketOffset + FVector(0.0, ExtraShoulder, 0.0));
 
 	if (!bInCover
 		&& CoverCameraWeight * (ToBodyAxis.Size() + FVector::Dist(CoverShift, BaseShoulder)) <= CameraSnapTolerance)
@@ -2159,8 +2178,59 @@ void UExcursionCoverComponent::UpdateCamera(float DeltaTime)
 
 	Boom->TargetOffset = BaseTargetOffset + ToBodyAxis * CoverCameraWeight + FVector(0.0, 0.0, StanceLift);
 
+	// The camera's own height and side are two things: a wall beside the body
+	// takes the side, never the height. The pivot itself goes up, inside the
+	// body, and only the side is left to keep out of the walls.
+	const float OwnWeight = 1.0f - CoverCameraWeight;
+
+	const FVector OwnSide = Flat(BaseShoulder);
+
+	float OwnFree = 1.0f;
+
+	if (OwnWeight > 0.0f)
+	{
+		FVector Pivot = Boom->GetComponentLocation() + Boom->TargetOffset;
+
+		// The arm may hang beside the body.
+		const FVector Aside = ToBodyAxis * -OwnWeight;
+
+		const FVector Axis = Pivot - Aside;
+
+		HeightFraction = CoverRules::NextShoulderFraction(HeightFraction,
+			BaseShoulder.Z > 0.0 ? SweepCamera(*Boom, Axis, Axis + FVector(0.0, 0.0, BaseShoulder.Z), Boom->ProbeSize) : 1.0f,
+			DeltaTime, ShoulderRecoverSpeed);
+
+		Pivot.Z += BaseShoulder.Z * HeightFraction;
+
+		// Up at once, or the wall would push the camera in first; down slowly.
+		const float Lift = FindLowWallLift(*Boom, Pivot, OwnSide);
+
+		WallLift = Lift > WallLift ? Lift : FMath::FInterpTo(WallLift, Lift, DeltaTime, CameraBlendSpeed);
+
+		Pivot.Z += WallLift;
+
+		// A wall on that side would have it inside: then it comes in towards the
+		// body, as far as it takes.
+		PivotFraction = CoverRules::NextShoulderFraction(PivotFraction,
+			SweepCamera(*Boom, Pivot - Aside, Pivot, Boom->ProbeSize + ClearanceMargin), DeltaTime, ShoulderRecoverSpeed);
+
+		Pivot -= Aside * (1.0f - PivotFraction);
+
+		Boom->TargetOffset -= Aside * (1.0f - PivotFraction);
+
+		// The room it likes to have is given up little by little: how much of it
+		// fits changes from one spot to the next. The wall itself is not waited for.
+		SideFraction = FMath::FInterpConstantTo(SideFraction, FindFreeSideFraction(*Boom, Pivot, OwnSide), DeltaTime, ShoulderRecoverSpeed);
+
+		SideFraction = FMath::Min(SideFraction, SweepCamera(*Boom, Pivot, Pivot + OwnSide, Boom->ProbeSize));
+
+		OwnFree = SideFraction;
+
+		Boom->TargetOffset.Z += (BaseShoulder.Z * HeightFraction + WallLift) * OwnWeight;
+	}
+
 	// The arm length stays what it is: only the shoulder moves.
-	FVector Shoulder = FMath::Lerp(BaseShoulder, CoverShift, CoverCameraWeight);
+	FVector Shoulder = FMath::Lerp(OwnSide, CoverShift, CoverCameraWeight);
 
 	// Down is inside the body: the pivot goes there itself. Swept next to the
 	// furniture it would catch on whatever sticks out of it, at a different
@@ -2181,13 +2251,13 @@ void UExcursionCoverComponent::UpdateCamera(float DeltaTime)
 		Shoulder -= Contact.Normal * FMath::Min(FVector::DotProduct(Shoulder, Contact.Normal), 0.0);
 	}
 
-	// The cover's clearance fits the room next to the wall. It blends with the
-	// rest: leaving the cover beside the wall must not take the shoulder at once.
-	float Free = FindFreeShoulderFraction(*Boom, Shoulder, false);
+	// Leaving the cover beside the wall must not take the shoulder at once: what
+	// is free of each blends with the rest.
+	float Free = OwnFree;
 
-	if (Free < 1.0f && CoverCameraWeight > 0.0f)
+	if (CoverCameraWeight > 0.0f)
 	{
-		Free = FMath::Lerp(Free, FindFreeShoulderFraction(*Boom, Shoulder, true), CoverCameraWeight);
+		Free = FMath::Lerp(Free, FindFreeShoulderFraction(*Boom, Shoulder), CoverCameraWeight);
 	}
 
 	// What the walls leave of the shoulder: less is taken at once, more slowly.
@@ -2325,8 +2395,107 @@ FVector UExcursionCoverComponent::GetWantedCoverShift(const USpringArmComponent&
 		+ View.GetUnitAxis(EAxis::X) * CoverSocketOffset.X;
 }
 
-float UExcursionCoverComponent::FindFreeShoulderFraction(const USpringArmComponent& Boom, const FVector& Shoulder,
-	bool bFitRoom) const
+float UExcursionCoverComponent::SweepCamera(const USpringArmComponent& Boom, const FVector& From, const FVector& To, float Radius) const
+{
+	FHitResult Hit;
+
+	const bool bHit = GetWorld()->SweepSingleByChannel(Hit, From, To, FQuat::Identity, Boom.ProbeChannel,
+		FCollisionShape::MakeSphere(Radius), FCollisionQueryParams(SCENE_QUERY_STAT(CameraProbe), false, GetOwner()));
+
+	// Already inside something at the start: nothing to learn from it.
+	return bHit && !Hit.bStartPenetrating ? static_cast<float>(Hit.Time) : 1.0f;
+}
+
+float UExcursionCoverComponent::FindFreeSideFraction(const USpringArmComponent& Boom, const FVector& Pivot, const FVector& Side) const
+{
+	const UWorld* World = GetWorld();
+
+	if (!World || Side.IsNearlyZero())
+	{
+		return 1.0f;
+	}
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(CameraSideProbe), false, GetOwner());
+
+	const FQuat Turn = Side.ToOrientationQuat();
+
+	const float Least = FMath::Min(Boom.ProbeSize, ShoulderClearanceRadius);
+
+	const float MinStep = (ShoulderClearanceRadius - Least) / ClearanceSteps;
+
+	float Radius = ShoulderClearanceRadius;
+
+	for (int32 Step = 0; Step <= ClearanceSteps; ++Step)
+	{
+		FHitResult Hit;
+
+		if (!World->SweepSingleByChannel(Hit, Pivot, Pivot + Side, Turn, Boom.ProbeChannel,
+			FCollisionShape::MakeBox(FVector(Radius, Radius, Least)), Params))
+		{
+			return 1.0f;
+		}
+
+		if (!Hit.bStartPenetrating)
+		{
+			return static_cast<float>(Hit.Time);
+		}
+
+		if (Radius <= Least)
+		{
+			break;
+		}
+
+		Radius = CoverRules::FitClearance(Radius, Hit.PenetrationDepth + ClearanceMargin, MinStep, Least);
+	}
+
+	return 0.0f;
+}
+
+float UExcursionCoverComponent::FindLowWallLift(const USpringArmComponent& Boom, const FVector& Pivot, const FVector& Side) const
+{
+	const UWorld* World = GetWorld();
+
+	if (!World || LowWallLift <= 0.0f)
+	{
+		return 0.0f;
+	}
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(CameraLiftProbe), false, GetOwner());
+
+	const FVector Arm = Boom.GetTargetRotation().Vector() * -Boom.TargetArmLength;
+
+	const float WholeSide = FindFreeSideFraction(Boom, Pivot + FVector(0.0, 0.0, LowWallLift), Side);
+
+	// As free from this high as from the highest there is, and the arm too.
+	const auto Passes = [&](float Lift)
+	{
+		const FVector From = Pivot + FVector(0.0, 0.0, Lift);
+
+		return !World->SweepTestByChannel(From, From + Side * WholeSide + Arm, FQuat::Identity, Boom.ProbeChannel,
+				FCollisionShape::MakeSphere(Boom.ProbeSize + ClearanceMargin), Params)
+			&& FindFreeSideFraction(Boom, From, Side) >= WholeSide - 0.01f;
+	};
+
+	if (Passes(0.0f) || !Passes(LowWallLift))
+	{
+		return 0.0f;
+	}
+
+	float Low = 0.0f;
+
+	float High = LowWallLift;
+
+	for (int32 Step = 0; Step < LiftSteps; ++Step)
+	{
+		const float Middle = (Low + High) * 0.5f;
+
+		(Passes(Middle) ? High : Low) = Middle;
+	}
+
+	return High;
+}
+
+float UExcursionCoverComponent::FindFreeShoulderFraction(const USpringArmComponent& Boom, const FVector& Shoulder) const
 {
 	const UWorld* World = GetWorld();
 
@@ -2361,7 +2530,7 @@ float UExcursionCoverComponent::FindFreeShoulderFraction(const USpringArmCompone
 			return static_cast<float>(Hit.Time);
 		}
 
-		if (!bFitRoom || Radius <= Least)
+		if (Radius <= Least)
 		{
 			break;
 		}
