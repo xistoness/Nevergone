@@ -710,6 +710,74 @@ bool FCycleOutingsTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCycleVisitTest, "Nevergone.Cycle.Rules.OneVisitEach", CycleFlags)
+
+bool FCycleVisitTest::RunTest(const FString&)
+{
+	FCycleNumbers Numbers;
+	Numbers.StartFood = 500;
+
+	// Quiet everywhere, but in the last one nobody comes back from alone.
+	for (FCyclePlace& Each : Numbers.City) { Each.Difficulty = 0.0f; }
+	const FName Deadly = Numbers.City.Last().Id;
+	Numbers.City.Last().Difficulty = 100.0f;
+	Numbers.DeathShare = 1.0f;
+
+	const auto Sleep = [&Numbers](FCycleState& State)
+	{
+		CycleRules::StartNight(State);
+		CycleRules::ApplyNight(State, QuietNight(State), Numbers);
+	};
+
+	FCycleState State = CycleRules::NewCampaign(Numbers, 5);
+	const int32 A = State.Group[0].Id, B = State.Group[1].Id, C = State.Group[2].Id;
+
+	// --- Spent on coming back, and only then ---
+
+	CycleRules::Send(State, A, TEXT("School"), Numbers);
+	CycleRules::Send(State, B, TEXT("Market"), Numbers);
+	CycleRules::Send(State, C, Deadly, Numbers);
+	CycleRules::StartDay(State, Numbers);
+
+	TestTrue(TEXT("Nobody is back yet"), State.Visited.IsEmpty());
+
+	FCycleState Lost = State;
+	FCycleExcursionResult Death;
+	Death.bDied = true;
+	CycleRules::ApplyExcursion(Lost, Death, Numbers);
+	TestTrue(TEXT("The player died there: still to visit"), !CycleRules::IsVisited(Lost, TEXT("School")) && CycleRules::IsVisited(Lost, TEXT("Market")));
+
+	FCycleExcursionResult Bitten;
+	Bitten.bBitten = true;
+	CycleRules::ApplyExcursion(State, Bitten, Numbers);
+	TestTrue(TEXT("Back, even bitten: visited"), CycleRules::IsVisited(State, TEXT("School")));
+	TestTrue(TEXT("Visited by themselves too"), CycleRules::IsVisited(State, TEXT("Market")));
+	TestFalse(TEXT("Not where somebody died alone"), CycleRules::IsVisited(State, Deadly) || State.Find(C));
+
+	Sleep(State);
+	TestTrue(TEXT("Still so the next day"), State.Visited.Num() == 2);
+	TestFalse(TEXT("Nobody goes again"), CycleRules::Send(State, B, TEXT("School"), Numbers));
+	TestTrue(TEXT("And stays with nothing to do"), State.Find(B)->Task == ECycleTask::Rest);
+	TestTrue(TEXT("Elsewhere they do"), CycleRules::Send(State, B, TEXT("Houses"), Numbers));
+
+	// --- All six, and all six again ---
+
+	FCycleState Long = CycleRules::NewCampaign(Numbers, 5);
+
+	for (int32 Index = 0; Index < Numbers.City.Num(); ++Index)
+	{
+		TestTrue(TEXT("One a day"), CycleRules::Send(Long, A, Numbers.City[Index].Id, Numbers));
+		CycleRules::StartDay(Long, Numbers);
+		CycleRules::ApplyExcursion(Long, FCycleExcursionResult(), Numbers);
+		TestEqual(TEXT("Each stays visited until the day is over"), Long.Visited.Num(), Index + 1);
+		Sleep(Long);
+	}
+
+	TestTrue(TEXT("The next day they are all back"), Long.Visited.IsEmpty() && CycleRules::Send(Long, A, Numbers.City[0].Id, Numbers));
+
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCycleMendTest, "Nevergone.Cycle.Rules.OutWithNoPlace", CycleFlags)
 
 bool FCycleMendTest::RunTest(const FString&)
@@ -723,10 +791,12 @@ bool FCycleMendTest::RunTest(const FString&)
 		CycleRules::Send(State, State.Group[0].Id, TEXT("School"), Numbers);
 		CycleRules::StartDay(State, Numbers);
 
+		State.Visited.Add(TEXT("Castle"));
 		State.Group[0].Place = bOld ? NAME_None : FName(TEXT("Castle"));
 		State.Controlled = bOld ? 0 : State.Controlled;
 
 		TestTrue(TEXT("Mended"), CycleRules::Mend(State, Numbers));
+		TestTrue(TEXT("Nobody was ever there"), State.Visited.IsEmpty());
 		TestTrue(TEXT("Somebody is out, somewhere"), State.FindLeaver() && CycleRules::FindPlace(State.FindLeaver()->Place, Numbers));
 		TestTrue(TEXT("And can come back"), CycleRules::ApplyExcursion(State, FCycleExcursionResult(), Numbers));
 		TestFalse(TEXT("Nothing left to mend"), CycleRules::Mend(State, Numbers));
@@ -844,6 +914,8 @@ bool FCycleSaveTest::RunTest(const FString&)
 	Night.Barriers = { { TEXT("Wall"), false, 0.25f } };
 	CycleRules::ApplyNight(State, Night, Numbers);
 	Check(State, TEXT("Dawn"));
+
+	TestEqual(TEXT("With where they have been"), State.Visited.Num(), 2);
 
 	return true;
 }

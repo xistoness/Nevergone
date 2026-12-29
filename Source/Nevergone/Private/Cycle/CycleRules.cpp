@@ -235,6 +235,12 @@ namespace
 			return;
 		}
 
+		// Whoever does not come back tells nobody what is there.
+		if (!Who->Place.IsNone())
+		{
+			State.Visited.AddUnique(Who->Place);
+		}
+
 		if (bBitten)
 		{
 			CycleRules::Bite(State, Id, Numbers);
@@ -268,6 +274,17 @@ namespace
 		}
 
 		State.Outings.Reset();
+	}
+
+	// Provisional, until the shelter can move to another city: with every place
+	// visited, all of them are there again. This function and its one call are
+	// the whole of the rule.
+	void RenewCity(FCycleState& State, const FCycleNumbers& Numbers)
+	{
+		if (!Numbers.City.ContainsByPredicate([&State](const FCyclePlace& Each) { return !CycleRules::IsVisited(State, Each.Id); }))
+		{
+			State.Visited.Reset();
+		}
 	}
 
 	void EndCampaignIfAlone(FCycleState& State)
@@ -371,11 +388,16 @@ const FCyclePlace* CycleRules::FindPlace(FName Place, const FCycleNumbers& Numbe
 	return Numbers.City.FindByPredicate([Place](const FCyclePlace& Each) { return Each.Id == Place; });
 }
 
+bool CycleRules::IsVisited(const FCycleState& State, FName Place)
+{
+	return State.Visited.Contains(Place);
+}
+
 bool CycleRules::Send(FCycleState& State, int32 Survivor, FName Place, const FCycleNumbers& Numbers)
 {
 	FCycleSurvivor* Who = State.Find(Survivor);
 
-	if (State.Phase != ECyclePhase::Morning || !Who || !FindPlace(Place, Numbers))
+	if (State.Phase != ECyclePhase::Morning || !Who || !FindPlace(Place, Numbers) || IsVisited(State, Place))
 	{
 		return false;
 	}
@@ -930,7 +952,8 @@ namespace
 
 bool CycleRules::Mend(FCycleState& State, const FCycleNumbers& Numbers)
 {
-	bool bMended = false;
+	// Places that are no more do not count.
+	bool bMended = State.Visited.RemoveAll([&Numbers](FName Each) { return !FindPlace(Each, Numbers); }) > 0;
 
 	for (FCycleSurvivor& Each : State.Group)
 	{
@@ -1191,6 +1214,8 @@ bool CycleRules::ApplyNight(FCycleState& State, const FCycleNightResult& Result,
 
 	++State.Day;
 	State.Phase = ECyclePhase::Morning;
+
+	RenewCity(State, Numbers);
 
 	EndCampaignIfAlone(State);
 

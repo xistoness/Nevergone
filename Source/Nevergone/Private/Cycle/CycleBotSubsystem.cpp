@@ -147,10 +147,26 @@ void UCycleBotSubsystem::PlayMorning(UCycleSubsystem& Cycle)
 
 	// To the place with most of what is missing, and one more by themselves
 	// where it is quiet.
+	// The first of these that is still there to go to.
+	const auto Choose = [&State](std::initializer_list<const TCHAR*> Places) -> FName
+	{
+		for (const TCHAR* Each : Places)
+		{
+			if (!CycleRules::IsVisited(State, Each) && !State.FindAt(Each))
+			{
+				return Each;
+			}
+		}
+
+		return NAME_None;
+	};
+
 	if (Leaver != 0)
 	{
-		Cycle.Send(Leaver, State.Stock.Get(CycleItems::Food) < State.Group.Num() * 2 ? TEXT("Market") : State.Stock.Get(CycleItems::Shells) < 25
-			? TEXT("PoliceStation") : bIllAny && State.Stock.Get(CycleItems::Medicine) == 0 ? TEXT("Pharmacy") : TEXT("Workshop"));
+		const TCHAR* Wanted = State.Stock.Get(CycleItems::Food) < State.Group.Num() * 2 ? TEXT("Market") : State.Stock.Get(CycleItems::Shells) < 25
+			? TEXT("PoliceStation") : bIllAny && State.Stock.Get(CycleItems::Medicine) == 0 ? TEXT("Pharmacy") : TEXT("Workshop");
+
+		Cycle.Send(Leaver, Choose({ Wanted, TEXT("PoliceStation"), TEXT("Workshop"), TEXT("Market"), TEXT("Pharmacy"), TEXT("Houses"), TEXT("School") }));
 	}
 
 	int32 Alone = 0;
@@ -163,9 +179,17 @@ void UCycleBotSubsystem::PlayMorning(UCycleSubsystem& Cycle)
 		}
 	}
 
+	const FName Quiet = Choose({ TEXT("School"), TEXT("Houses"), TEXT("Workshop"), TEXT("Market"), TEXT("Pharmacy"), TEXT("PoliceStation") });
+
+	if (Quiet.IsNone())
+	{
+		// Every place left has somebody going.
+		Alone = 0;
+	}
+
 	if (Alone != 0)
 	{
-		Cycle.Send(Alone, State.Day % 2 ? TEXT("School") : TEXT("Houses"));
+		Cycle.Send(Alone, Quiet);
 
 		// On the day the story stays in, the player does too.
 		if (State.Controlled == Alone)

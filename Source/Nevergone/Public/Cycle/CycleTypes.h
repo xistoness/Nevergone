@@ -295,6 +295,9 @@ struct NEVERGONE_API FCycleState
 	// Of everybody else who is out.
 	UPROPERTY(SaveGame) TArray<FCycleOuting> Outings;
 
+	// Places somebody came back from. Nobody goes twice.
+	UPROPERTY(SaveGame) TArray<FName> Visited;
+
 	UPROPERTY(SaveGame) int32 Shotguns = 0;
 
 	// Empty until the first night: everything is whole.

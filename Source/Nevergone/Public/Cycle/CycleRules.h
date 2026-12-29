@@ -208,8 +208,11 @@ namespace CycleRules
 
 	NEVERGONE_API const FCyclePlace* FindPlace(FName Place, const FCycleNumbers& Numbers);
 
+	// Somebody has been there and come back: there is nothing left to go for.
+	NEVERGONE_API bool IsVisited(const FCycleState& State, FName Place);
+
 	// Sends this person there; whoever was going stays. The first one sent is
-	// the one the player goes as.
+	// the one the player goes as. Never to a place already visited.
 	NEVERGONE_API bool Send(FCycleState& State, int32 Survivor, FName Place, const FCycleNumbers& Numbers);
 
 	// The player goes as this person, or, again, as nobody.

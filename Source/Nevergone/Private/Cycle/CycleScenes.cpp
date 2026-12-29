@@ -152,6 +152,10 @@ TArray<FNightFrame> CycleScenes::Build(UWorld& World, const FString& Scene)
 		Screen(TEXT("1_Summary"), ECycleScreen::Summary);
 		Screen(TEXT("2_Board"), ECycleScreen::Board);
 
+		// With yesterday's place crossed out.
+		Screen(TEXT("2_Map"), ECycleScreen::None);
+		Frames.Last().Before = [Menu]() { Menu->Open(ECycleScreen::Board); Menu->Hover(1, 0); Menu->Use(); };
+
 		Screen(TEXT("3_Result"), ECycleScreen::None);
 		Frames.Last().Before = [Menu]()
 		{

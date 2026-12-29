@@ -147,6 +147,9 @@ struct FCycleSpot
 	TArray<FName> Likely;
 
 	int32 Heads = 1;
+
+	// Crossed out, and nobody can be sent there.
+	bool bVisited = false;
 };
 
 struct FCycleHint

@@ -498,6 +498,18 @@ void FCycleScreens::DrawMap(FInterfacePen& Pen, const UCycleMenu& Menu)
 			Pen.Over();
 		}
 
+		// Been there: faded, with a cross over it, and nothing else to know.
+		if (Spot.bVisited)
+		{
+			const float Wide = Pen.Measure(Spot.Name, NameSize);
+
+			Pen.Pen(Spot.Name, X, Y - Rise(NameSize), NameSize, Style.MapInk.CopyWithNewOpacity(0.65f));
+			Pen.Over();
+			Pen.Stroke(FVector2D(X - 14.0f, Y - 26.0f), FVector2D(X + Wide + 14.0f, Y + 26.0f), 7.0f, Style.Blood);
+			Pen.Stroke(FVector2D(X - 10.0f, Y + 28.0f), FVector2D(X + Wide + 10.0f, Y - 24.0f), 7.0f, Style.Blood);
+			continue;
+		}
+
 		Pen.Pen(Spot.Name, X, Y - Rise(NameSize), NameSize, Style.MapInk);
 
 		float Tag = X;

@@ -183,7 +183,7 @@ void UCycleMenu::Go(const FVector2D& Way)
 		const double Aside = FMath::Abs(To | FVector2D(-Way.Y, Way.X));
 
 		// Straight ahead counts for more than near.
-		if (Row != Cursor && Ahead > 20.0 && Aside < Ahead * 2.2 && (Best == INDEX_NONE || Ahead + Aside * 1.6 < Least))
+		if (Row != Cursor && Rows[Row].bEnabled && Ahead > 20.0 && Aside < Ahead * 2.2 && (Best == INDEX_NONE || Ahead + Aside * 1.6 < Least))
 		{
 			Best = Row;
 			Least = Ahead + Aside * 1.6;
@@ -890,7 +890,13 @@ void UCycleMenu::OpenMap(int32 Survivor)
 	const TArray<FCyclePlace>& City = Cycle->GetNumbers().City;
 
 	// Where they are going, or somewhere nobody is.
-	Cursor = FMath::Max(0, City.IndexOfByPredicate([&](const FCyclePlace& Each) { return bOut ? Each.Id == Who->Place : !State.FindAt(Each.Id); }));
+	Cursor = City.IndexOfByPredicate([&](const FCyclePlace& Each) { return bOut ? Each.Id == Who->Place : !State.FindAt(Each.Id) && !CycleRules::IsVisited(State, Each.Id); });
+
+	if (Cursor == INDEX_NONE)
+	{
+		// Somebody goes to each one left: any of those.
+		Cursor = FMath::Max(0, City.IndexOfByPredicate([&State](const FCyclePlace& Each) { return !CycleRules::IsVisited(State, Each.Id); }));
+	}
 
 	Write();
 }
@@ -910,7 +916,9 @@ void UCycleMenu::WriteMap()
 
 	for (const FCyclePlace& Place : Numbers.City)
 	{
-		Spots.Add({ Place.Name, Place.Map, Place.Likely, CycleRules::CountHeads(Place, Numbers) });
+		const bool bVisited = CycleRules::IsVisited(State, Place.Id);
+
+		Spots.Add({ Place.Name, Place.Map, Place.Likely, CycleRules::CountHeads(Place, Numbers), bVisited });
 
 		const FCycleSurvivor* There = State.FindAt(Place.Id);
 
@@ -944,6 +952,7 @@ void UCycleMenu::WriteMap()
 			}
 		});
 
+		Row.bEnabled = !bVisited;
 		Row.Survivor = There ? There->Id : 0;
 		Row.bMine = There && There->Id == State.Controlled;
 		Row.bAlarm = There && There->bInfected;

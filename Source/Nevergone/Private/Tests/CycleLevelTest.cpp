@@ -168,6 +168,7 @@ namespace NevergoneCycleLevel
 				FCycleNightResult Night;
 				Night.ShellsLeft = 5;
 				Cycle->FinishNight(Night);
+				Test->TestFalse(TEXT("Not to the same place again"), Cycle->Send(Cycle->GetState().Group[0].Id, TEXT("School")));
 				Cycle->Send(Cycle->GetState().Group[0].Id, TEXT("PoliceStation"));
 				Cycle->StartDay();
 				return Next();
@@ -470,7 +471,7 @@ namespace NevergoneCycleLevel
 					if (Cycle->GetState().Day == 2)
 					{
 						// Out again, ill: what the screen says of a second bite.
-						Cycle->Send(Ill, TEXT("School"));
+						Cycle->Send(Ill, TEXT("Market"));
 						Cycle->StartDay();
 
 						FExcursionResult Second;
