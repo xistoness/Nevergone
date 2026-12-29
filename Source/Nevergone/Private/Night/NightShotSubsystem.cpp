@@ -7,9 +7,11 @@
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#include "DynamicRHI.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "RHIStats.h"
 #include "UnrealClient.h"
 
 namespace
@@ -64,7 +66,7 @@ void UNightShotSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 			FNightFrame& Frame = Frames.AddDefaulted_GetRef();
 
 			Frame.Name = Name;
-			Frame.Wait = PerShotSeconds;
+			Frame.Wait = FMath::Max(PerShotSeconds, Line.ShotSeconds);
 			Frame.Before = [this, Camera = TWeakObjectPtr<ACameraActor>(*It)]()
 			{
 				GetWorld()->GetFirstPlayerController()->SetViewTarget(Camera.Get());
@@ -95,6 +97,39 @@ void UNightShotSubsystem::Look(const FNightFrame& Frame)
 	}
 }
 
+void UNightShotSubsystem::ReportFrames(const FString& Name)
+{
+	if (FNightCommandLine::Read().ShotSeconds > 0.0f && !FrameMs.IsEmpty())
+	{
+		auto Mean = [](const TArray<float>& Values)
+		{
+			float Sum = 0.0f;
+
+			for (const float Value : Values)
+			{
+				Sum += Value;
+			}
+
+			return Sum / Values.Num();
+		};
+
+		const float Average = Mean(FrameMs);
+
+		FrameMs.Sort();
+
+		FTextureMemoryStats Memory;
+
+		RHIGetTextureMemoryStats(Memory);
+
+		UE_LOG(LogNevergone, Log, TEXT("[NightShotSubsystem] Frames %s: %d, %.2f ms, p99 %.2f ms, GPU %.2f ms, textures %.0f MB"),
+			*Name, FrameMs.Num(), Average, FrameMs[FMath::Min(FrameMs.Num() - 1, FrameMs.Num() * 99 / 100)], Mean(GpuMs),
+			(Memory.StreamingMemorySize + Memory.NonStreamingMemorySize) / (1024.0 * 1024.0));
+	}
+
+	FrameMs.Reset();
+	GpuMs.Reset();
+}
+
 void UNightShotSubsystem::Begin()
 {
 	if (Lens)
@@ -108,6 +143,17 @@ void UNightShotSubsystem::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 
 	Wait -= DeltaTime;
+
+	const double Now = FPlatformTime::Seconds();
+
+	// Nothing of the first moments: the view has just moved.
+	if (bBegun && !bRequested && Frames.IsValidIndex(Index) && Frames[Index].Wait - Wait > 1.0f)
+	{
+		FrameMs.Add(static_cast<float>((Now - LastFrame) * 1000.0));
+		GpuMs.Add(static_cast<float>(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles(0))));
+	}
+
+	LastFrame = Now;
 
 	// Kept there: a grab would hand the view to somebody else.
 	if (bBegun && Frames.IsValidIndex(Index) && Frames[Index].Eye.IsSet())
@@ -165,6 +211,8 @@ void UNightShotSubsystem::Tick(float DeltaTime)
 
 	if (!bRequested)
 	{
+		ReportFrames(Frame.Name);
+
 		const FString File = Folder / (Frame.Name + TEXT(".png"));
 
 		FScreenshotRequest::RequestScreenshot(File, Frame.bWidgets, false);

@@ -15,6 +15,7 @@
 //   -NightReport=<file.json>                     write the result and quit
 //   -NightShots=<folder>                         photograph the level and quit
 //   -NightShotSet=<name>                         which list of photographs
+//   -NightShotSeconds=<n>                        look that long, and log what a frame costs
 // ---------------------------------------------------------------------------
 struct NEVERGONE_API FNightCommandLine
 {
@@ -32,6 +33,8 @@ struct NEVERGONE_API FNightCommandLine
 	FString ShotFolder;
 
 	FString ShotSet;
+
+	float ShotSeconds = 0.0f;
 
 	static FNightCommandLine Read();
 };

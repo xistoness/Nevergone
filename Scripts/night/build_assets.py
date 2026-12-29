@@ -144,5 +144,5 @@ da.set_editor_property('anims', anims); da.set_editor_property('sounds', sounds)
 for prop, mesh in (('strength', '/Game/Man/Mesh/Full/SK_Man_Full_04'), ('dexterity', '/Game/Urban_Nomad/Mesh/SKM_Urban_Nomad'), ('skill', '/Game/Man/Mesh/Full/SK_Man_Full_03')):
     v = da.get_editor_property(prop); v.set_editor_property('mesh', need(mesh)); da.set_editor_property(prop, v)
 EAL.save_loaded_asset(da)
-g = da.get_editor_property('growth'); log('DA first night %d zombies, %d more each night' % (g.get_editor_property('zombies'), g.get_editor_property('zombies_a_night')))
+g = da.get_editor_property('growth'); log('DA zombies by night %s, then %d more each night' % (list(g.get_editor_property('zombies')), g.get_editor_property('zombies_a_night')))
 log('DONE')

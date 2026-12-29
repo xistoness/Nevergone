@@ -1,0 +1,83 @@
+# What the building kit brings from Asset Production/3D Assets, one entry per
+# folder. Read by import_kit.py. No engine here: check_plan.py reads it too.
+#
+#   SURFACES   the pilot's repeating textures, one material each
+#   PILOT      pieces that take surfaces, up to three slots, UCX_ in the file
+#   PROPS      whole folders: every SM_*.fbx in them, one material per folder
+#   SOLID      the plain shape of what bodies bump into, where the manual asks
+#              for one: BOX (the whole piece) or a list of boxes, each
+#              (x0, x1, y0, y1, z0, z1). What is not here has no collision.
+ROOT = '/Game/Cycle/BuildingKit'
+PROPS_ROOT = ROOT + '/Props'
+
+SURFACES = ['Brick', 'Plaster', 'Concrete', 'FloorTile', 'FloorWood', 'Ceiling', 'RoofTile', 'Metal', 'Rubble', 'Corrugated']
+
+WALL = ('Brick', 'Plaster', 'Brick')
+SLAB = ('FloorTile', 'Ceiling', 'Concrete')
+PILOT = {
+    'Environment/Building': {
+        'Wall_300': WALL, 'Wall_Door': WALL, 'Wall_Shopfront': WALL, 'Wall_Post': ('Plaster',),
+        'Floor_300': SLAB, 'Floor_Hole': SLAB, 'Stairs': ('Concrete',),
+        'Roof_300': ('RoofTile', 'Ceiling', 'Concrete'), 'Collapse_300': ('Concrete', 'Rubble')},
+    # Their own texture, not a surface.
+    'Environment/Doors/Openings': {'ShopWindow_Frame': None, 'ShopWindow_Glass': None, 'ShopWindow_GlassBroken': None},
+}
+
+PROPS = ['Environment/Doors/RoomDoors'] + ['Environment/Props/' + n for n in (
+    'Kitchen', 'Storage', 'Office', 'Shop', 'Clinic', 'Industry', 'Yard', 'Street', 'Living', 'Knockables',
+    'Bedroom', 'Bathroom', 'Police', 'Garage', 'Lab', 'Warehouse')] + ['Vehicles/Sedan', 'Environment/Structures/Fences']
+
+DECALS = ['Arrow', 'Bullets', 'Crack', 'Cross', 'Damp', 'Drop', 'Eye', 'House', 'Leaves', 'Oil', 'Peel', 'Rust', 'Shatter', 'Soot', 'Tyre']
+
+# The kinds of material, by the end of the mesh's name (3D Assets/MANUAL.md).
+SEE_THROUGH = ('_Glass', '_GlassBroken', '_Water', '_Bottle')
+WIRE = ('_Mesh', '_MeshTorn')
+# How bright. Nothing here lights the room: that is a light's work.
+SHINES = {'Monitor_Screen': 0.0, 'TV_Screen': 0.0, 'ControlDesk_Lamps': 0.6, 'Vending_Glow': 0.8, 'Cooler_Glow': 0.8, 'StreetLamp_Lens': 0.8, 'FloorLamp_Shade': 0.5}
+
+BOX = 'BOX'
+SOLID = {n: BOX for n in '''
+    RoomDoor_Planks Window_Planks
+    Fridge Stove Counter CounterSink WallCupboard MedCabinet
+    Locker FileCabinet MetalShelf Toolbox
+    OfficeChair Monitor Computer Bookcase Copier WaterCooler
+    Gondola ShopCounter Till Vending Cooler FuelPump
+    ClinicBed IVStand Wheelchair MedTrolley PrivacyScreen FirstAid
+    Pipe_Straight Pipe_Half Pipe_Elbow Pipe_Tee Pipe_Valve ControlDesk Tank Ladder StepLadder HandTruck
+    Yard_Pallet Yard_Tyre Yard_Spool Yard_Cylinder Yard_Crate Yard_Bin
+    Hydrant SignPost ShoppingCart PowerBox
+    TV TVStand WoodChair PlantPot CanStack Can TrafficCone MopBucket
+    Wardrobe Dresser Nightstand Toilet Basin Washer
+    Cell_150 Cell_300 Cell_Post Cell_Door GunLocker EvidenceRack FrontDesk_Gate CellBunk
+    ToolCart Compressor Engine TyreRack
+    SchoolDesk Blackboard LabBench LabStool Centrifuge SampleFreezer
+    Rack_Beams CardBox_A CardBox_B CardBox_Open BoxPallet
+    SlatScreen Fence_Post Fence_Gate Fence_300_Mesh Fence_150_Mesh'''.split()}
+SOLID.update({
+    # Whole, it stops a body; broken, it does not.
+    'ShopWindow_Glass': [(-2, 2, -124, 124, 5, 205)],
+    'Desk': [(-36, 36, -71, 70, 70, 76), (-36, 36, -60, -20, 0, 70)],
+    'StreetBench': [(-35, 20, -80, 79, 0, 45), (-35, -20, -80, 79, 45, 89)],
+    'StreetLamp': [(-14, 14, -14, 14, 0, 586)],
+    'Dumpster': [(-58, 60, -98, 98, 0, 128)],
+    'Sofa': [(-45, 40, -104, 104, 0, 45), (-45, -15, -104, 104, 45, 83)],
+    'Armchair': [(-45, 40, -45, 45, 0, 45), (-45, -15, -45, 45, 45, 83)],
+    'CoffeeTable': [(-29, 29, -56, 56, 0, 42)],
+    'DiningTable': [(-42, 42, -75, 74, 68, 75)],
+    'FloorLamp': [(-14, 14, -14, 14, 0, 166)],
+    'Mop': [(-5, 5, -5, 5, 0, 144)],
+    'Bed': [(-108, 107, -84, 84, 0, 52), (-108, -96, -84, 84, 52, 111)],
+    'Bathtub': [(-39, 39, -89, 85, 0, 14), (-39, -30, -89, 85, 14, 60), (30, 39, -89, 85, 14, 60), (-30, 30, -89, -78, 14, 60), (-30, 30, 76, 85, 14, 60)],
+    'Cell_Frame': [(-9, 2, 2, 5, 0, 237), (-9, 2, 101, 198, 0, 237), (-9, 2, 5, 101, 217, 237)],
+    'FrontDesk': [(10, 41, -110, 110, 0, 113), (-37, 10, -110, 110, 0, 75)],
+    'CarLift': [(-24, 28, -173, -140, 0, 292), (-24, 28, 132, 165, 0, 292), (-24, 28, -140, 132, 275, 292)],
+    'EngineHoist': [(-58, 86, -43, 43, 0, 20), (-58, -30, -12, 12, 20, 179)],
+    'FumeHood': [(-41, 41, -75, 75, 0, 90), (-41, 41, -75, -66, 90, 232), (-41, 41, 66, 75, 90, 232), (-41, 41, -66, 66, 180, 232), (-41, -30, -66, 66, 90, 180)],
+    'Rack_Upright': [(-57, -45, -7, 7, 0, 380), (45, 57, -7, 7, 0, 380)],
+    'Forklift': [(-110, 60, -58, 58, 0, 105), (-70, 60, -50, 50, 105, 209)],
+    'Sedan_Body': [(-234, 235, -92, 92, 12, 96), (-130, 75, -75, 75, 96, 142)],
+    # Taller than it is: at 45 the navmesh would go over it, and a body does not.
+    'PalletJack': [(-60, 78, -26, 26, 0, 60)],
+    'Fence_300_MeshTorn': [(1, 3, 6, 100, 4, 214), (1, 3, 200, 292, 4, 214)],
+    'Scaffold': [(-104, 104, -55, 56, 170, 178), (-104, -96, -55, 56, 0, 204), (96, 104, -55, 56, 0, 204)],
+})

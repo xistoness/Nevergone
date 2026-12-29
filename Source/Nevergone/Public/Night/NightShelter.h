@@ -36,6 +36,9 @@ public:
 
 	// Half the size of the navmesh, around the origin.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Night") FVector NavExtent = FVector(7400.0, 7400.0, 600.0);
+
+	// The navmesh's grain: width and height of a cell, in cm. None: the project's.
+	UPROPERTY(EditAnywhere, Category = "Night") FVector2D NavCell = FVector2D::ZeroVector;
 };
 
 // A side the horde arrives from.

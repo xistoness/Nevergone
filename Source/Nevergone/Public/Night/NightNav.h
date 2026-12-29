@@ -65,7 +65,7 @@ public:
 
 	ANightNavBounds(const FObjectInitializer& ObjectInitializer);
 
-	static ANightNavBounds* Spawn(UWorld& World, const FVector& Extent);
+	static ANightNavBounds* Spawn(UWorld& World, const FVector& Extent, const FVector2D& Cell = FVector2D::ZeroVector);
 
 private:
 

@@ -59,7 +59,7 @@ void ANightShelter::BeginPlay()
 {
 	Super::BeginPlay();
 
-	ANightNavBounds::Spawn(*GetWorld(), NavExtent);
+	ANightNavBounds::Spawn(*GetWorld(), NavExtent, NavCell);
 }
 
 ENightZone ANightShelter::GetZone(const FVector& Point) const

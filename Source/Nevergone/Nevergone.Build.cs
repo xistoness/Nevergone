@@ -33,6 +33,8 @@ public class Nevergone : ModuleRules
 			// Night report written as JSON
 			"Json",
 			"JsonUtilities",
+			// Frame cost of the photographed cameras
+			"RHI",
 			// Fonts of the night HUD
 			"SlateCore",
 			"EngineSettings",

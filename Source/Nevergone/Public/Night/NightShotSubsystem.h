@@ -16,6 +16,7 @@ class ACameraActor;
 // for the level to settle, looks through every camera actor whose tags start
 // with "Shot." (and match -NightShotSet, when given), saves one PNG each and
 // quits. A set called Scene_<name> is an arranged scene of NightScenes instead.
+// With -NightShotSeconds it also looks that long and logs what a frame costs.
 // Without the flag it is never created.
 // ---------------------------------------------------------------------------
 UCLASS()
@@ -45,6 +46,15 @@ private:
 	void Look(const FNightFrame& Frame);
 
 	void Begin();
+
+	// With -NightShotSeconds: what the frames cost while one camera looked.
+	void ReportFrames(const FString& Name);
+
+	TArray<float> FrameMs;
+
+	TArray<float> GpuMs;
+
+	double LastFrame = 0.0;
 
 	TArray<FNightFrame> Frames;
 

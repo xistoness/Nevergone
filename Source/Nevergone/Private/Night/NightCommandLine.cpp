@@ -18,6 +18,7 @@ FNightCommandLine FNightCommandLine::Read()
 	FParse::Value(Line, TEXT("NightReport="), Out.ReportPath);
 	FParse::Value(Line, TEXT("NightShots="), Out.ShotFolder);
 	FParse::Value(Line, TEXT("NightShotSet="), Out.ShotSet);
+	FParse::Value(Line, TEXT("NightShotSeconds="), Out.ShotSeconds);
 
 	return Out;
 }

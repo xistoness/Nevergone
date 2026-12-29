@@ -189,7 +189,7 @@ ANightNavBounds::ANightNavBounds(const FObjectInitializer& ObjectInitializer)
 	Bounds->SetCanEverAffectNavigation(false);
 }
 
-ANightNavBounds* ANightNavBounds::Spawn(UWorld& World, const FVector& Extent)
+ANightNavBounds* ANightNavBounds::Spawn(UWorld& World, const FVector& Extent, const FVector2D& Cell)
 {
 	UNavigationSystemV1* System = FNavigationSystem::GetCurrent<UNavigationSystemV1>(&World);
 
@@ -210,6 +210,17 @@ ANightNavBounds* ANightNavBounds::Spawn(UWorld& World, const FVector& Extent)
 	}
 
 	Mesh->SetConfig(System->GetDefaultSupportedAgentConfig());
+
+	if (Cell.X > 0.0 && Cell.Y > 0.0)
+	{
+		for (int32 Index = 0; Index < static_cast<int32>(ENavigationDataResolution::MAX); ++Index)
+		{
+			const ENavigationDataResolution Resolution = static_cast<ENavigationDataResolution>(Index);
+
+			Mesh->SetCellSize(Resolution, static_cast<float>(Cell.X));
+			Mesh->SetCellHeight(Resolution, static_cast<float>(Cell.Y));
+		}
+	}
 
 	Mesh->FinishSpawning(FTransform::Identity);
 
