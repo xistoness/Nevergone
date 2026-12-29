@@ -57,11 +57,11 @@ for room in places():
             under = [0 if 'on' not in it else None] + [t1 for q, (f2, _, t1) in zip(all_of_it, shape) if q['item'] != p['item'] and depth(foot, f2) > 4]
             low = min(b for q, (_, b, _) in zip(all_of_it, shape) if q['item'] == p['item'])
             if p['piece'] not in HUNG and min(abs(low - u) for u in under if u is not None) > 9: said('%s stands on nothing at %.0f' % (p['piece'], low))
-        if 'z' in it and p is first and 'wall' not in it and not any('holds' in o for o in items): said('%s hangs on nothing' % p['piece'])
+        if 'z' in it and p is first and 'wall' not in it and not any(q['item'] != p['item'] and q['piece'].split('_')[0] == p['piece'].split('_')[0] and depth(foot, f2) > -TOUCH and min(z1, t1) - max(z0, t0) > -TOUCH for q, (f2, t0, t1) in zip(all_of_it, shape)): said('%s hangs on nothing' % p['piece'])
     for a in range(len(all_of_it)):
         for b in range(a):
             p, q = all_of_it[a], all_of_it[b]
-            if p['item'] == q['item'] or p['of'] == q['item'] or q['of'] == p['item'] or 'holds' in items[p['item']] or 'holds' in items[q['item']] or frozenset((p['piece'], q['piece'])) in TUCKED: continue
+            if p['item'] == q['item'] or p['of'] == q['item'] or q['of'] == p['item'] or frozenset((p['piece'], q['piece'])) in TUCKED: continue
             family = lambda r: (r['piece'].split('_')[0])
             if family(p) == family(q) and family(p) in ('Rack', 'Pipe', 'Cell', 'Fence', 'Sedan'): continue
             if {family(p), family(q)} == {'CarLift', 'Sedan'}: continue

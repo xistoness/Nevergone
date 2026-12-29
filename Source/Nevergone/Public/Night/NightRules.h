@@ -60,7 +60,8 @@ struct NEVERGONE_API FNightProgress
 	// No way to be had: only time goes by.
 	void Wait(float DeltaTime);
 
-	// The target went this much farther, or nearer: not the body's doing.
+	// The target went this much farther, or nearer: not the body's doing. Nothing
+	// when it is not the one of the last Walk.
 	void Shift(uint32 Target, float By);
 
 	void Restart();
@@ -78,6 +79,8 @@ private:
 	};
 
 	TMap<uint32, FKnown> Known;
+
+	uint32 Last = 0;
 
 	float Clock = 0.0f;
 };

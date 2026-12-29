@@ -24,6 +24,7 @@ void FNightProgress::Walk(uint32 Target, float Left, float Step, float Memory, f
 	}
 
 	Its->Seen = Clock;
+	Last = Target;
 
 	if (Left < Its->Least - Step)
 	{
@@ -41,7 +42,8 @@ void FNightProgress::Wait(float DeltaTime)
 
 void FNightProgress::Shift(uint32 Target, float By)
 {
-	if (FKnown* Its = Known.Find(Target))
+	// To the one it was not after a moment ago, By is how far apart the two are.
+	if (FKnown* Its = Target == Last ? Known.Find(Target) : nullptr)
 	{
 		Its->Least += By;
 	}
@@ -52,6 +54,8 @@ void FNightProgress::Restart()
 	Idle = 0.0f;
 
 	Known.Reset();
+
+	Last = 0;
 }
 
 float NightRules::ShotDamage(const FNightWeaponSpec& Weapon, ENightZombieType Type, float Distance, bool bHead)

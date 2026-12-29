@@ -59,6 +59,25 @@ bool FNightProgressTest::RunTest(const FString& Parameters)
 
 	TestTrue(FString::Printf(TEXT("Between two targets it is not: %.1f s"), Torn.Idle), Torn.Idle > 7.0f);
 
+	// Nor when the way is measured anew at each change: the next target being
+	// farther than the last is not that target walking away.
+	FNightProgress Measured;
+
+	for (int32 Index = 0; Index < 100; ++Index)
+	{
+		const float Off = FMath::Abs((Index % 20) - 10) * 20.0f;
+		const bool bOne = Index / 10 % 2 != 0;
+
+		if (Index % 10 == 0)
+		{
+			Measured.Shift(bOne ? One : Other, 400.0f);
+		}
+
+		Measured.Walk(bOne ? One : Other, 1000.0f + (bOne ? -Off : Off), 70.0f, 12.0f, 0.1f);
+	}
+
+	TestTrue(FString::Printf(TEXT("Nor with the way measured anew: %.1f s"), Measured.Idle), Measured.Idle > 7.0f);
+
 	// The one it is after runs as fast as it does.
 	FNightProgress Chase;
 

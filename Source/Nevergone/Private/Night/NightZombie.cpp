@@ -503,11 +503,18 @@ void ANightZombie::ThinkBrute(ENightZone Zone, UNightSurvivorComponent* Before)
 	if (!bHunting && ((bPost && !Own->IsStanding()) || (!Own && Zone == ENightZone::Interior)))
 	{
 		bHunting = true;
-		NoWay = 0.0f;
+		NobodyFor = 0.0f;
 
-		++Mode->GetReport().BrutesInside;
+		// Each one is told of once: with every post down and nobody in reach it
+		// gives up and goes in again at each thought.
+		if (!bBeenInside)
+		{
+			bBeenInside = true;
 
-		UE_LOG(LogNevergone, Log, TEXT("[NightZombie] %s goes in after people by %s"), *GetNameSafe(this), *GetNameSafe(Own));
+			++Mode->GetReport().BrutesInside;
+
+			UE_LOG(LogNevergone, Log, TEXT("[NightZombie] %s goes in after people by %s"), *GetNameSafe(this), *GetNameSafe(Own));
+		}
 	}
 
 	if (bHunting)
@@ -516,7 +523,7 @@ void ANightZombie::ThinkBrute(ENightZone Zone, UNightSurvivorComponent* Before)
 
 		if (TargetPerson.IsValid())
 		{
-			NoWay = 0.0f;
+			NobodyFor = 0.0f;
 
 			SetTargetBarrier(nullptr);
 
@@ -533,11 +540,11 @@ void ANightZombie::ThinkBrute(ENightZone Zone, UNightSurvivorComponent* Before)
 		// navmesh knows of it.
 		if (Mode->HasWayToSomebody(*this))
 		{
-			NoWay = 0.0f;
+			NobodyFor = 0.0f;
 			return;
 		}
 
-		if ((bPost && !Own->IsStanding()) && NoWay < NoWaySeconds)
+		if ((bPost && !Own->IsStanding()) && NobodyFor < NoWaySeconds)
 		{
 			return;
 		}
@@ -547,8 +554,6 @@ void ANightZombie::ThinkBrute(ENightZone Zone, UNightSurvivorComponent* Before)
 		SetTargetBarrier(nullptr);
 
 		Own = nullptr;
-
-		UE_LOG(LogNevergone, Log, TEXT("[NightZombie] %s has no way to anybody"), *GetNameSafe(this));
 	}
 
 	if (Zone == ENightZone::Outside)
@@ -572,7 +577,10 @@ void ANightZombie::ThinkBrute(ENightZone Zone, UNightSurvivorComponent* Before)
 
 		SetTargetBarrier(Mode->FindPostByWay(*this));
 
-		UE_LOG(LogNevergone, Log, TEXT("[NightZombie] %s takes %s"), *GetNameSafe(this), *GetNameSafe(TargetBarrier.Get()));
+		if (TargetBarrier.IsValid())
+		{
+			UE_LOG(LogNevergone, Log, TEXT("[NightZombie] %s takes %s"), *GetNameSafe(this), *GetNameSafe(TargetBarrier.Get()));
+		}
 	}
 
 	if (!TargetBarrier.IsValid())
@@ -834,6 +842,8 @@ void ANightZombie::Move(float DeltaSeconds)
 			return;
 		}
 	}
+
+	NobodyFor += DeltaSeconds;
 
 	FVector Direction = FVector::ZeroVector;
 

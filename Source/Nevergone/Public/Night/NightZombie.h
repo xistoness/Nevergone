@@ -236,6 +236,11 @@ private:
 
 	bool bHunting = false;
 
+	bool bBeenInside = false;
+
+	// Hunting, how long it has walked with a way to nobody.
+	float NobodyFor = 0.0f;
+
 	// How long there has been no way to anybody, or to its post.
 	float NoWay = 0.0f;
 };

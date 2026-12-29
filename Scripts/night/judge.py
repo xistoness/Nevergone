@@ -30,6 +30,9 @@ for name, night, seed in expected:
         fails.append('%s: ended as %s' % (key, r['outcome']))
     if r['longestIdle'] > 30:
         fails.append('%s: a zombie was idle for %.0f s' % (key, r['longestIdle']))
+    # The net is for the odd one: many caught in one night are walking nowhere.
+    if r['repositioned'] > 3:
+        fails.append('%s: %d zombies were stuck and had to be moved' % (key, r['repositioned']))
     # Allies move inside their post: off it only on the way there, and never held.
     if r['longestAllyAway'] > 8:
         fails.append('%s: an ally with no order was off the post for %.0f s' % (key, r['longestAllyAway']))

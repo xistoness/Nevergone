@@ -84,7 +84,7 @@ Quando o Briefing disser "Missão", o Code trabalha sem aprovação de plano e s
 Preenchidos na sessão de calibração com a forma exata que funcionou no shell:
 
 - Build: `bash Scripts/build.sh` (alvo `NevergoneEditor Win64 Development`; recusa rodar com o editor aberto; ~25 s incremental, ~3 min completo)
-- Testes: `bash Scripts/test.sh` (todos os `Nevergone.*`, smoke e noite incluídos; ~5 min, rode em segundo plano. Os testes da noite precisam de `Content/Night/`, que está fora do Git: num clone novo, recrie os assets antes)
+- Testes: `bash Scripts/test.sh` (todos os `Nevergone.*`, smoke e noite incluídos; ~5 min, rode em segundo plano. Os testes da noite precisam de `Content/Night/`, que está fora do Git: num clone novo, recrie os assets antes. O `Nevergone.Building.Visit` precisa dos mapas do prédio de teste, abaixo)
 - Smoke test: `bash Scripts/smoke.sh` (só `Nevergone.Smoke.*`: boot + menu + Level_01, e Level_01 direto)
 - Testes da noite: `bash Scripts/night-test.sh [filtro]` (só `Nevergone.Night.*`).
 - Noite de ponta a ponta: `bash Scripts/night-check.sh` (20 noites aceleradas, sem renderização; ~2 min; o robô joga três de cada, da 1 à 5, com limites folgados: diz que a curva não quebrou, não que está certa. Para medir a curva, `NIGHT_SEEDS=10` na frente; JSON e logs em `Saved/Automation/Night/`).
@@ -95,7 +95,7 @@ Preenchidos na sessão de calibração com a forma exata que funcionou no shell:
 - Ciclo de ponta a ponta: `bash Scripts/cycle-check.sh` (cinco campanhas do robô, com as noites jogadas e as excursões simuladas; ~1 min; cobre saves, mapa e excursões, não a dificuldade: só 40% da horda vem, por `-NightHorde`, e todas precisam chegar ao dia 4).
 - Screenshots das telas, do abrigo e do prédio com contêineres: `bash Scripts/cycle-shot.sh Morning|Dusk|Dawn|Out`.
 - Recriar os assets de `Content/Interface/`: `python Scripts/interface/make_textures.py`, `bash Scripts/interface/run-py.sh build_assets.py` (lê `../Asset Production/Interface`).
-- Prédio de teste do kit (`/Game/Cycle/BuildingKit/Maps/L_BuildingTest`, com móveis; `L_BuildingTest_Night`, de noite; `L_BuildingShell`, vazio): `python Scripts/building/check_plan.py` confere planta e móveis sem o Unreal; `bash Scripts/building/run-py.sh import_kit.py` importa as peças e grava `pieces.json`; depois `build_map.py` e `furnish_map.py`, pelo mesmo `run-py.sh`. Móveis por tipo de cômodo em `Scripts/building/rooms.json`. Imagens pelo `shot.sh` (prefixos `Kit_`, `Room_`, `Above_`, `Street`, `Alley`, e `Repeat_` no vazio).
+- Prédio de teste do kit (`/Game/Cycle/BuildingKit/Maps/L_BuildingTest`, com móveis; `L_BuildingTest_Night`, de noite; `L_BuildingShell`, vazio): `python Scripts/building/check_plan.py` confere planta e móveis sem o Unreal; `bash Scripts/building/run-py.sh import_kit.py` importa as peças e grava `pieces.json`; depois `build_map.py` e `furnish_map.py`, pelo mesmo `run-py.sh` (os assets da noite precisam existir antes). Móveis por tipo de cômodo em `Scripts/building/rooms.json`. Imagens pelo `shot.sh` (prefixos `Kit_`, `Room_`, `Above_`, `Street`, `Alley`, e `Repeat_` no vazio).
 - Tempo por quadro do prédio, vazio e mobiliado: `bash Scripts/building-perf.sh` (~2 min; rode sozinho).
 - Jogar um dia completo: `jogar-dia.bat` na raiz (controles em `docs/cycle/PLAY.md`).
 - Recriar os assets de `Content/Cycle/`, depois dos da noite: `python Scripts/cycle/make_sounds.py`, `bash Scripts/cycle/run-py.sh build_assets.py`.

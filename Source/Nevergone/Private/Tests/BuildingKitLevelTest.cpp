@@ -64,6 +64,20 @@ namespace NevergoneBuildingKit
 		float Rate = 0.0f;
 	};
 
+	// Leaves the building while this test still listens: its end is an Error, and
+	// it would be counted against whatever runs next.
+	class FLeaveCommand : public IAutomationLatentCommand
+	{
+	public:
+
+		virtual bool Update() override
+		{
+			GEngine->Exec(AutomationCommon::GetAnyGameWorld(), TEXT("Open /Game/Blueprints/Level/MainMenu/Level_MainMenu"));
+
+			return true;
+		}
+	};
+
 	// A visitor that walks by the navmesh with the real survivor: to every room,
 	// up and down the stairs, and into the collapse, which must hold.
 	class FVisitCommand : public IAutomationLatentCommand
@@ -463,12 +477,18 @@ bool FNevergoneBuildingKitTest::RunTest(const FString& Parameters)
 		return false;
 	}
 
+	// AMyGameMode logs this as an Error whenever a level ends, and this test ends one.
+	AddExpectedErrorPlain(TEXT("GameMode EndPlay called"), EAutomationExpectedErrorFlags::Contains, 0);
+
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FUseTestSlotCommand());
+
 	// Without a window a frame lasts half a millisecond, and in steps so short the
 	// engine's character does not get onto a slope. As in a game, then.
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneBuildingKit::FFrameRateCommand(60.0f));
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneBuildingKit::FVisitCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneBuildingKit::FFrameRateCommand(0.0f));
+	ADD_LATENT_AUTOMATION_COMMAND(NevergoneBuildingKit::FLeaveCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(3.0f));
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FCleanTestSlotCommand());
 
 	return true;
