@@ -419,7 +419,15 @@ void UCyclePlaceSubsystem::PutZombies(const FCyclePlace& Place, const ARecastNav
 		}
 
 		UClass* Kind = Kinds[There.Num() % Kinds.Num()];
-		const double Half = Kind->GetDefaultObject<AExplorationEnemyCharacter>()->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+		const AExplorationEnemyCharacter* Body = Kind->GetDefaultObject<AExplorationEnemyCharacter>();
+
+		FVector Where = Spot.Where + FVector(0.0, 0.0, Body->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.0);
+
+		// Asked first: the engine warns of each one that does not fit.
+		if (!World.FindTeleportSpot(Body, Where, Spot.Facing))
+		{
+			continue;
+		}
 
 		FActorSpawnParameters Parameters;
 		// Their looks come from the name. Each its own, also after one that did
@@ -427,7 +435,7 @@ void UCyclePlaceSubsystem::PutZombies(const FCyclePlace& Place, const ARecastNav
 		Parameters.Name = *FString::Printf(TEXT("CycleZombie_%s_%d_%d"), *Place.Id.ToString(), UCycleSubsystem::Get(&World)->GetState().Day, ++Tried);
 		Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding;
 
-		AExplorationEnemyCharacter* Zombie = World.SpawnActor<AExplorationEnemyCharacter>(Kind, Spot.Where + FVector(0.0, 0.0, Half + 4.0), Spot.Facing, Parameters);
+		AExplorationEnemyCharacter* Zombie = World.SpawnActor<AExplorationEnemyCharacter>(Kind, Where, Spot.Facing, Parameters);
 
 		if (Zombie)
 		{
