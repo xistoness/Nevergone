@@ -20,8 +20,12 @@
 
 namespace
 {
-	// How far it has to get from its anchor to count as moving.
+	// How much nearer to its target it has to get to count as getting anywhere.
 	constexpr float ProgressDistance = 70.0f;
+
+	// A barrier that has just fallen is still in the navmesh for a moment: a
+	// Brute gives up on a way only after this long without one.
+	constexpr float NoWaySeconds = 2.0f;
 
 	// Bodies this close push each other apart.
 	constexpr float PersonalSpace = 85.0f;
@@ -81,7 +85,6 @@ void ANightZombie::Setup(ANightGameMode* InMode, ENightZombieType InType, FRando
 	Speed = Spec.Speed * (1.0f + Random.FRandRange(-Spec.SpeedVariation, Spec.SpeedVariation));
 	NextVoice = Random.FRandRange(0.5f, 5.0f);
 	ThinkIn = Random.FRandRange(0.0f, 0.25f);
-	Anchor = GetActorLocation();
 
 	// Paths are made for a body this wide, and the way into a post is 248 cm
 	// high: a bigger one hangs on every corner and never fits under the lintel.
@@ -248,6 +251,9 @@ void ANightZombie::Reconsider()
 {
 	ThinkIn = 0.0f;
 	PreyIn = 0.0f;
+
+	// The ways changed for everybody.
+	Progress.Restart();
 }
 
 void ANightZombie::Daze(const FVector& Direction)
@@ -257,8 +263,7 @@ void ANightZombie::Daze(const FVector& Direction)
 		return;
 	}
 
-	SetTargetBarrier(nullptr);
-
+	// Its post stays its post.
 	TargetPerson = nullptr;
 	Drawn = nullptr;
 	DrawnLeft = 0.0f;
@@ -330,8 +335,12 @@ void ANightZombie::SetState(ENightZombieState NewState)
 
 	State = NewState;
 	StateTime = 0.0f;
-	Idle = 0.0f;
-	Anchor = GetActorLocation();
+
+	// Being shot is no way of getting anywhere.
+	if (Old != ENightZombieState::Staggered && State != ENightZombieState::Staggered)
+	{
+		Progress.Restart();
+	}
 
 	// The light of a crouch goes out with it.
 	if (Old == ENightZombieState::Crouching)
@@ -401,6 +410,12 @@ void ANightZombie::Think()
 
 	TargetPerson = nullptr;
 
+	if (Type == ENightZombieType::Brute)
+	{
+		ThinkBrute(Zone, Before);
+		return;
+	}
+
 	if (GetSpec().bGrabs)
 	{
 		if (Type == ENightZombieType::Leaper)
@@ -462,7 +477,7 @@ void ANightZombie::Think()
 	}
 
 	const int32 Index = Zone == ENightZone::Outside
-		? NightRules::PickPerimeter(Options, Type == ENightZombieType::Brute ? MAX_int32 : Config->AttackersPerBarrier)
+		? NightRules::PickPerimeter(Options, Config->AttackersPerBarrier)
 		: NightRules::PickPost(Options, Type, Config->AttackersPerBarrier);
 
 	ANightBarrier* Picked = Index != INDEX_NONE ? Barriers[Index].Get() : nullptr;
@@ -474,21 +489,123 @@ void ANightZombie::Think()
 		return;
 	}
 
-	// No barrier left: whoever is alive, wherever they are. A Brute does not
-	// change its mind at every step.
-	if (Type != ENightZombieType::Brute)
+	// No barrier left: whoever is alive, wherever they are.
+	TargetPerson = Mode->FindNearestLiving(Feet, nullptr);
+}
+
+void ANightZombie::ThinkBrute(ENightZone Zone, UNightSurvivorComponent* Before)
+{
+	ANightBarrier* Own = TargetBarrier.Get();
+
+	const bool bPost = Own && Own->Kind == ENightBarrierKind::Post;
+
+	// Its own post, whoever broke it. Another one down is no business of its.
+	if (!bHunting && ((bPost && !Own->IsStanding()) || (!Own && Zone == ENightZone::Interior)))
 	{
-		TargetPerson = Mode->FindNearestLiving(Feet, nullptr);
-		return;
+		bHunting = true;
+		NoWay = 0.0f;
+
+		++Mode->GetReport().BrutesInside;
+
+		UE_LOG(LogNevergone, Log, TEXT("[NightZombie] %s goes in after people by %s"), *GetNameSafe(this), *GetNameSafe(Own));
 	}
 
-	TargetPerson = Before;
-	TargetPerson = PickVictim();
-
-	if (TargetPerson.IsValid() && TargetPerson != Before)
+	if (bHunting)
 	{
-		UE_LOG(LogNevergone, Log, TEXT("[NightZombie] %s goes for %s"), *GetNameSafe(this), *GetNameSafe(TargetPerson->GetOwner()));
+		TargetPerson = FindVictim(Before);
+
+		if (TargetPerson.IsValid())
+		{
+			NoWay = 0.0f;
+
+			SetTargetBarrier(nullptr);
+
+			if (TargetPerson != Before)
+			{
+				UE_LOG(LogNevergone, Log, TEXT("[NightZombie] %s goes for %s"), *GetNameSafe(this), *GetNameSafe(TargetPerson->GetOwner()));
+			}
+
+			return;
+		}
+
+		// Another zombie holds the only one it could reach: it waits for them.
+		// With no way at all it goes on through the gap for a moment, until the
+		// navmesh knows of it.
+		if (Mode->HasWayToSomebody(*this))
+		{
+			NoWay = 0.0f;
+			return;
+		}
+
+		if ((bPost && !Own->IsStanding()) && NoWay < NoWaySeconds)
+		{
+			return;
+		}
+
+		bHunting = false;
+
+		SetTargetBarrier(nullptr);
+
+		Own = nullptr;
+
+		UE_LOG(LogNevergone, Log, TEXT("[NightZombie] %s has no way to anybody"), *GetNameSafe(this));
 	}
+
+	if (Zone == ENightZone::Outside)
+	{
+		TArray<FNightBarrierOption, TInlineAllocator<16>> Options;
+
+		for (const ANightBarrier* Barrier : Mode->GetPerimeter())
+		{
+			Options.Add({ Barrier->DistanceTo(GetFeet()), Barrier->IsStanding() });
+		}
+
+		// It does not mind the crowd.
+		const int32 Index = NightRules::PickPerimeter(Options, MAX_int32);
+
+		SetTargetBarrier(Options.IsValidIndex(Index) ? Mode->GetPerimeter()[Index].Get() : nullptr);
+	}
+	else if (!Own || Own->Kind != ENightBarrierKind::Post || NoWay > NoWaySeconds)
+	{
+		// Chosen once, by the way there and not in a straight line.
+		NoWay = 0.0f;
+
+		SetTargetBarrier(Mode->FindPostByWay(*this));
+
+		UE_LOG(LogNevergone, Log, TEXT("[NightZombie] %s takes %s"), *GetNameSafe(this), *GetNameSafe(TargetBarrier.Get()));
+	}
+
+	if (!TargetBarrier.IsValid())
+	{
+		// Nothing left to break.
+		TargetPerson = FindVictim(Before);
+
+		if (!TargetPerson.IsValid())
+		{
+			TargetPerson = Before;
+			TargetPerson = PickVictim();
+		}
+	}
+}
+
+UNightSurvivorComponent* ANightZombie::FindVictim(UNightSurvivorComponent* Before)
+{
+	if (UNightSurvivorComponent* By = Drawn.Get(); By && DrawnLeft > 0.0f && By->IsAlive() && !By->IsGrabbed()
+		&& FNightMover::CanReach(*this, By->GetFeet(), UNightNavFilter_Zombie::StaticClass()))
+	{
+		return By;
+	}
+
+	const ANightShelter& Shelter = *Mode->GetShelter();
+
+	if (PreyIn > 0.0f && Before && Before->IsAlive() && !Before->IsGrabbed() && Mode->IsOpen(Shelter.GetZone(GetFeet()), Shelter.GetZone(Before->GetFeet())))
+	{
+		return Before;
+	}
+
+	PreyIn = Config->PreySeconds * FMath::FRandRange(0.7f, 1.3f);
+
+	return Mode->FindPrey(*this, Before);
 }
 
 void ANightZombie::SetTargetBarrier(ANightBarrier* Barrier)
@@ -658,13 +775,6 @@ void ANightZombie::Tick(float DeltaSeconds)
 		return;
 	}
 
-	// Somebody came to the empty post a Leaper was tearing at: it jumps now.
-	if (const ANightBarrier* Boards = TargetBarrier.Get(); State == ENightZombieState::Attacking && Type == ENightZombieType::Leaper
-		&& Boards && Boards->Post && Boards->IsStanding() && Mode->FindOccupant(*Boards->Post))
-	{
-		SetState(ENightZombieState::Moving);
-	}
-
 	if (State == ENightZombieState::Attacking)
 	{
 		AttackBarrier(DeltaSeconds);
@@ -696,10 +806,10 @@ void ANightZombie::Move(float DeltaSeconds)
 
 		const float Distance = Barrier->DistanceTo(Feet);
 
-		// Over the outer line anywhere, and over the boards of whoever is there.
+		// Over every one of them: it never stops to tear at boards.
 		const bool bPerimeter = Barrier->Kind == ENightBarrierKind::Perimeter;
 
-		if (Type == ENightZombieType::Leaper && (bPerimeter || (Barrier->Post && Mode->FindOccupant(*Barrier->Post))))
+		if (Type == ENightZombieType::Leaper)
 		{
 			// Straight at the opening, never along the wall beside it.
 			const FVector Local = GetFeet() - Barrier->GetActorLocation();
@@ -730,6 +840,12 @@ void ANightZombie::Move(float DeltaSeconds)
 	if (Mover.UpdatePath(*this, Goal, UNightNavFilter_Zombie::StaticClass()))
 	{
 		Direction = Mover.Steer(*this);
+
+		NoWay = 0.0f;
+	}
+	else
+	{
+		NoWay += DeltaSeconds;
 	}
 
 	// Off the navmesh or at the last step: straight there.
@@ -910,6 +1026,7 @@ bool ANightZombie::TryWindUp()
 	const UNightSurvivorComponent* Person = TargetPerson.Get();
 
 	if (!Person || State != ENightZombieState::Moving || FVector::Dist2D(Person->GetFeet(), GetFeet()) > Config->BlowReach * 0.75f
+		|| !Mode->IsExposed(*Person, *this)
 		|| !Mode->HasLineOfFire(GetChestLocation(), Person->GetFeet() + FVector(0.0f, 0.0f, 60.0f)))
 	{
 		return false;
@@ -930,7 +1047,8 @@ void ANightZombie::Strike()
 
 	for (UNightSurvivorComponent* Person : TArray<TObjectPtr<UNightSurvivorComponent>>(Mode->GetSurvivors()))
 	{
-		if (Person->IsAlive() && IsBlowOver(Person->GetFeet())
+		// Never through whole boards: it passes standing posts on its way in.
+		if (Person->IsAlive() && IsBlowOver(Person->GetFeet()) && Mode->IsExposed(*Person, *this)
 			&& Mode->HasLineOfFire(GetChestLocation(), Person->GetFeet() + FVector(0.0f, 0.0f, 60.0f)))
 		{
 			Person->TakeBlow(*this);
@@ -1004,8 +1122,7 @@ void ANightZombie::Relocate(const FVector& Where)
 
 	SetState(ENightZombieState::Moving);
 
-	Idle = 0.0f;
-	Anchor = GetActorLocation();
+	Progress.Restart();
 }
 
 void ANightZombie::UpdateStuck(float DeltaSeconds)
@@ -1015,19 +1132,31 @@ void ANightZombie::UpdateStuck(float DeltaSeconds)
 	const bool bWaits = Prey && Prey->IsGrabbed() && FVector::DistSquared2D(Prey->GetFeet(), GetFeet()) < FMath::Square(300.0f);
 
 	// Nor is hitting something being stuck.
-	if (bWaits || State != ENightZombieState::Moving || FVector::DistSquared2D(GetActorLocation(), Anchor) > FMath::Square(ProgressDistance))
+	if (bWaits || State != ENightZombieState::Moving)
 	{
-		Anchor = GetActorLocation();
-		Idle = 0.0f;
+		Progress.Restart();
 
 		return;
 	}
 
-	Idle += DeltaSeconds;
+	const UObject* Target = Prey ? static_cast<const UObject*>(Prey) : TargetBarrier.Get();
 
-	LongestIdle = FMath::Max(LongestIdle, Idle);
+	const uint32 Name = Target ? Target->GetUniqueID() : 0;
 
-	if (Idle > Config->StuckSeconds)
+	Progress.Shift(Name, Mover.TakeShift());
+
+	if (float Left = 0.0f; Target && Mover.GetLeft(*this, Left))
+	{
+		Progress.Walk(Name, Left, ProgressDistance, Config->StuckSeconds, DeltaSeconds);
+	}
+	else
+	{
+		Progress.Wait(DeltaSeconds);
+	}
+
+	LongestIdle = FMath::Max(LongestIdle, Progress.Idle);
+
+	if (Progress.Idle > Config->StuckSeconds)
 	{
 		FVector Goal = FVector::ZeroVector;
 

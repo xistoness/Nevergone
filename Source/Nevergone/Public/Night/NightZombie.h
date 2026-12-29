@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "Night/NightNav.h"
+#include "Night/NightRules.h"
 #include "Night/NightTypes.h"
 #include "NightZombie.generated.h"
 
@@ -114,7 +115,10 @@ public:
 
 	float GetHealth() const { return Health; }
 
-	// Longest time it stood idle, for the report.
+	// After people for good: the post this Brute was at has fallen.
+	bool IsHunting() const { return bHunting; }
+
+	// Longest time it got no nearer to its target, for the report.
 	float LongestIdle = 0.0f;
 
 	// It was one of the group, and is already inside.
@@ -126,8 +130,16 @@ private:
 
 	void Think();
 
-	// The nearest person for a Brute with nothing left to break.
+	// What a Brute does next: its own post until it falls, then people for as
+	// long as there is a way to any, then another post.
+	void ThinkBrute(ENightZone Zone, UNightSurvivorComponent* Before);
+
+	// The nearest person for a Brute with nothing left to break and no way to
+	// anybody.
 	UNightSurvivorComponent* PickVictim() const;
+
+	// Who a hunting Brute goes for: who drew it, or the nearest by the way.
+	UNightSurvivorComponent* FindVictim(UNightSurvivorComponent* Before);
 
 	// Keeps the attackers' count of both barriers right.
 	void SetTargetBarrier(ANightBarrier* Barrier);
@@ -219,8 +231,11 @@ private:
 
 	FVector LeapTo = FVector::ZeroVector;
 
-	// Where it last made progress, and how long ago.
-	FVector Anchor = FVector::ZeroVector;
+	// Whether it is getting anywhere.
+	FNightProgress Progress;
 
-	float Idle = 0.0f;
+	bool bHunting = false;
+
+	// How long there has been no way to anybody, or to its post.
+	float NoWay = 0.0f;
 };

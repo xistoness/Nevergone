@@ -144,8 +144,17 @@ public:
 	TArray<float> GetPressure() const;
 
 	// The nearest person this zombie can walk to, along the way there. Stays
-	// with Current unless another is much nearer.
+	// with Current unless another is much nearer. A Brute goes for whoever is on
+	// the ground too.
 	UNightSurvivorComponent* FindPrey(const ANightZombie& Zombie, const UNightSurvivorComponent* Current) const;
+
+	// Whether there is a way to anybody alive, held by another zombie or not.
+	bool HasWayToSomebody(const ANightZombie& Zombie) const;
+
+	// The standing post with the shortest way there, among all of them. The
+	// nearest in a straight line when there is a way to none. Null with every
+	// post down.
+	ANightBarrier* FindPostByWay(const ANightZombie& Zombie) const;
 
 	// The nearest person within a Leaper's reach.
 	UNightSurvivorComponent* FindLeaperPrey(const ANightZombie& Zombie) const;
@@ -286,6 +295,12 @@ private:
 	UPROPERTY(Transient) FNightSetup Setup;
 
 	FNightReport Report;
+
+	// How long each post that stands has had nobody at it since the first one
+	// fell.
+	void UpdateQuiet(float DeltaSeconds);
+
+	TArray<float> Quiet;
 
 	// Real milliseconds of every frame of the night.
 	TArray<float> FrameMs;

@@ -56,7 +56,8 @@ public:
 	// How often a zombie on its way to somebody looks whether another is nearer.
 	UPROPERTY(EditAnywhere, Category = "Horde", meta = (Units = "s")) float PreySeconds = 1.0f;
 
-	// Without progress for this long, a zombie is moved to another arrival.
+	// This long without getting any nearer to its target, walking or not, and a
+	// zombie is moved to another arrival.
 	UPROPERTY(EditAnywhere, Category = "Horde", meta = (Units = "s")) float StuckSeconds = 12.0f;
 
 	UPROPERTY(EditAnywhere, Category = "Horde", meta = (Units = "s")) float LeapSeconds = 0.85f;

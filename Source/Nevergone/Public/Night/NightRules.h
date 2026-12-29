@@ -44,6 +44,44 @@ private:
 	float Wait = 0.0f;
 };
 
+// ---------------------------------------------------------------------------
+// FNightProgress
+//
+// Whether a body gets anywhere. Walking is not enough: what counts is the way
+// left to its target getting shorter than it ever was since the last time it
+// did, so going back and forth between two targets is not getting anywhere.
+// ---------------------------------------------------------------------------
+struct NEVERGONE_API FNightProgress
+{
+	// Left is the way still to go to Target; Step, how much shorter it has to
+	// get to count. A target left alone for Memory seconds is a new one.
+	void Walk(uint32 Target, float Left, float Step, float Memory, float DeltaTime);
+
+	// No way to be had: only time goes by.
+	void Wait(float DeltaTime);
+
+	// The target went this much farther, or nearer: not the body's doing.
+	void Shift(uint32 Target, float By);
+
+	void Restart();
+
+	float Idle = 0.0f;
+
+private:
+
+	struct FKnown
+	{
+		// The least that was ever left to it.
+		float Least = 0.0f;
+
+		float Seen = 0.0f;
+	};
+
+	TMap<uint32, FKnown> Known;
+
+	float Clock = 0.0f;
+};
+
 // A spot of a post an ally could fight from.
 struct FNightSpot
 {
@@ -78,8 +116,9 @@ namespace NightRules
 	NEVERGONE_API int32 PickPerimeter(TConstArrayView<FNightBarrierOption> Options, int32 MaxAttackers);
 
 	// The post a zombie inside the yard goes for, among the barriers still
-	// standing: the nearest one, or for a leaper the nearest manned one.
-	// INDEX_NONE when every post is down.
+	// standing: the nearest one, or for a leaper the nearest manned one. A Brute
+	// chooses by the way there (ANightGameMode::FindPostByWay). INDEX_NONE when
+	// every post is down.
 	NEVERGONE_API int32 PickPost(TConstArrayView<FNightBarrierOption> Options, ENightZombieType Type, int32 MaxAttackers);
 
 	// Whether a zombie can walk from one zone to another. One stretch of the

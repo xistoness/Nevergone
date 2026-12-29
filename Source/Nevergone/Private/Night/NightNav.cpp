@@ -79,6 +79,10 @@ bool FNightMover::UpdatePath(const ACharacter& Body, const FVector& Goal, TSubcl
 		return bComplete;
 	}
 
+	float Before = 0.0f;
+
+	const bool bMoved = GetLeft(Body, Before) && FVector::DistSquared(Goal, PathGoal) > 1.0f;
+
 	PathTime = Now;
 	PathGoal = Goal;
 	Points.Reset();
@@ -99,7 +103,42 @@ bool FNightMover::UpdatePath(const ACharacter& Body, const FVector& Goal, TSubcl
 		Next = FMath::Min(1, Points.Num() - 1);
 	}
 
+	if (float After = 0.0f; bMoved && GetLeft(Body, After))
+	{
+		Shift += After - Before;
+	}
+
 	return bComplete;
+}
+
+bool FNightMover::GetLeft(const ACharacter& Body, float& OutLeft) const
+{
+	if (!bComplete || Points.IsEmpty())
+	{
+		return false;
+	}
+
+	OutLeft = 0.0f;
+
+	FVector From = Body.GetActorLocation();
+
+	for (int32 Index = FMath::Min(Next, Points.Num() - 1); Index < Points.Num(); ++Index)
+	{
+		OutLeft += FVector::Dist2D(From, Points[Index]);
+
+		From = Points[Index];
+	}
+
+	return true;
+}
+
+float FNightMover::TakeShift()
+{
+	const float Taken = Shift;
+
+	Shift = 0.0f;
+
+	return Taken;
 }
 
 FVector FNightMover::Steer(const ACharacter& Body)
@@ -120,6 +159,7 @@ void FNightMover::Reset()
 	Next = 0;
 	PathTime = -1000.0f;
 	bComplete = false;
+	Shift = 0.0f;
 }
 
 bool FNightMover::CanReach(const ACharacter& Body, const FVector& Goal, TSubclassOf<UNavigationQueryFilter> Filter, float* OutLength)

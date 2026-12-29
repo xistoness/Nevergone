@@ -32,9 +32,12 @@ void ANightBurst::AddBit(UStaticMesh* Mesh, UMaterialInterface* Material, const 
 {
 	UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this);
 
-	Part->SetStaticMesh(Mesh);
-	Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	// Before the mesh: giving a component one enters it in the navmesh there and
+	// then, and what is not registered yet is never taken out. Every tracer of
+	// the night stayed there as a wall nobody saw.
 	Part->SetCanEverAffectNavigation(false);
+	Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Part->SetStaticMesh(Mesh);
 	Part->SetCastShadow(false);
 
 	// Without one the mesh wears its own.
@@ -288,10 +291,11 @@ void NightEffects::DressBrute(ACharacter& Body, const UNightConfig& Config)
 	{
 		UStaticMeshComponent* Plate = NewObject<UStaticMeshComponent>(&Body);
 
+		// In this order: see ANightBurst::AddBit.
+		Plate->SetCanEverAffectNavigation(false);
+		Plate->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Plate->SetStaticMesh(Config.Mesh(TEXT("Cube")));
 		Plate->SetMaterial(0, Config.Material(TEXT("Metal")));
-		Plate->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Plate->SetCanEverAffectNavigation(false);
 		Plate->SetupAttachment(Body.GetMesh(), Bone);
 		Plate->SetUsingAbsoluteScale(true);
 		Plate->SetRelativeTransform(Where);

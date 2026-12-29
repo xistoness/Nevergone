@@ -130,10 +130,11 @@ void UNightSurvivorComponent::BuildWeapons()
 		UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(Owner);
 
 		Part->SetupAttachment(Root);
+		// In this order: see ANightBurst::AddBit.
+		Part->SetCanEverAffectNavigation(false);
+		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Part->SetStaticMesh(Config->Mesh(Mesh));
 		Part->SetRelativeTransform(Where);
-		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Part->SetCanEverAffectNavigation(false);
 
 		Part->RegisterComponent();
 

@@ -31,6 +31,52 @@ bool FNightDamageTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightProgressTest, "Nevergone.Night.Rules.WalkingIsNotGettingThere", NightRulesFlags)
+
+bool FNightProgressTest::RunTest(const FString& Parameters)
+{
+	constexpr uint32 One = 1;
+	constexpr uint32 Other = 2;
+
+	FNightProgress Straight;
+
+	for (int32 Index = 0; Index < 100; ++Index)
+	{
+		Straight.Walk(One, 2000.0f - Index * 20.0f, 70.0f, 12.0f, 0.1f);
+	}
+
+	TestTrue(TEXT("Walking there is getting there"), Straight.Idle < 0.5f);
+
+	// Two metres towards one, two metres back towards the other.
+	FNightProgress Torn;
+
+	for (int32 Index = 0; Index < 100; ++Index)
+	{
+		const float Off = FMath::Abs((Index % 20) - 10) * 20.0f;
+
+		Torn.Walk(Index / 10 % 2 ? One : Other, 1000.0f + (Index / 10 % 2 ? -Off : Off), 70.0f, 12.0f, 0.1f);
+	}
+
+	TestTrue(FString::Printf(TEXT("Between two targets it is not: %.1f s"), Torn.Idle), Torn.Idle > 7.0f);
+
+	// The one it is after runs as fast as it does.
+	FNightProgress Chase;
+
+	for (int32 Index = 0; Index < 100; ++Index)
+	{
+		Chase.Shift(One, 30.0f);
+		Chase.Walk(One, 500.0f, 70.0f, 12.0f, 0.1f);
+	}
+
+	TestTrue(TEXT("Nor is a chase being stuck"), Chase.Idle < 0.5f);
+
+	Chase.Wait(3.0f);
+
+	TestTrue(TEXT("Having no way is"), Chase.Idle >= 3.0f);
+
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightTargetRulesTest, "Nevergone.Night.Rules.BarrierChoice", NightRulesFlags)
 
 bool FNightTargetRulesTest::RunTest(const FString& Parameters)

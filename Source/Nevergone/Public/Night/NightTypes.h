@@ -14,10 +14,11 @@ enum class ENightZombieType : uint8
 	// Goes for the nearest barrier, and grabs whoever is exposed.
 	Common,
 
-	// Tough and slow. Ignores people and tears barriers down.
+	// Tough and slow. Ignores people and tears down the post it chose, then goes
+	// in by it after them.
 	Brute,
 
-	// Jumps the perimeter and goes straight for a manned post.
+	// Jumps every barrier, a manned post's before any other.
 	Leaper,
 };
 

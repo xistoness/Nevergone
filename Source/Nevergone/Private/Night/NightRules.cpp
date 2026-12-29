@@ -12,6 +12,48 @@ void FNightCadence::Advance(float DeltaTime, bool bHeld)
 	}
 }
 
+void FNightProgress::Walk(uint32 Target, float Left, float Step, float Memory, float DeltaTime)
+{
+	Wait(DeltaTime);
+
+	FKnown* Its = Known.Find(Target);
+
+	if (!Its || Clock - Its->Seen > Memory)
+	{
+		Its = &Known.Add(Target, { Left, Clock });
+	}
+
+	Its->Seen = Clock;
+
+	if (Left < Its->Least - Step)
+	{
+		Its->Least = Left;
+
+		Idle = 0.0f;
+	}
+}
+
+void FNightProgress::Wait(float DeltaTime)
+{
+	Clock += DeltaTime;
+	Idle += DeltaTime;
+}
+
+void FNightProgress::Shift(uint32 Target, float By)
+{
+	if (FKnown* Its = Known.Find(Target))
+	{
+		Its->Least += By;
+	}
+}
+
+void FNightProgress::Restart()
+{
+	Idle = 0.0f;
+
+	Known.Reset();
+}
+
 float NightRules::ShotDamage(const FNightWeaponSpec& Weapon, ENightZombieType Type, float Distance, bool bHead)
 {
 	if (Distance > Weapon.Range)
@@ -59,12 +101,12 @@ int32 NightRules::PickPost(TConstArrayView<FNightBarrierOption> Options, ENightZ
 	int32 Best = INDEX_NONE;
 
 	// Lower is better: a manned post first for a leaper, then room, then
-	// distance. A brute never minds the crowd.
+	// distance.
 	auto Rank = [&](const FNightBarrierOption& Option)
 	{
 		float Value = Option.Distance;
 
-		if (Type != ENightZombieType::Brute && Option.Attackers >= MaxAttackers)
+		if (Option.Attackers >= MaxAttackers)
 		{
 			Value += 1.0e5f;
 		}

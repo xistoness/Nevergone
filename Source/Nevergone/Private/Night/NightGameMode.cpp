@@ -34,6 +34,9 @@ namespace
 
 	constexpr float UseReach = 170.0f;
 
+	// A post with no zombie this close, and none on its way, is left alone.
+	constexpr float QuietRange = 1000.0f;
+
 	template <typename T>
 	void GatherActors(UWorld* World, TArray<TObjectPtr<T>>& Out)
 	{
@@ -435,6 +438,8 @@ void ANightGameMode::Tick(float DeltaSeconds)
 
 	UpdateTurning(DeltaSeconds);
 
+	UpdateQuiet(DeltaSeconds);
+
 	CheckEnd();
 
 	if (!IsOver() && !CommandLine.ReportPath.IsEmpty() && Report.Seconds > NeverEnding)
@@ -443,6 +448,40 @@ void ANightGameMode::Tick(float DeltaSeconds)
 			WaveIndex, GetAlive(), Queue.Num());
 
 		EndNight(ENightOutcome::Defeat);
+	}
+}
+
+void ANightGameMode::UpdateQuiet(float DeltaSeconds)
+{
+	if (!Report.PostBarriersLost)
+	{
+		return;
+	}
+
+	Quiet.SetNumZeroed(PostBarriers.Num());
+
+	for (int32 Index = 0; Index < PostBarriers.Num(); ++Index)
+	{
+		const ANightBarrier* Barrier = PostBarriers[Index];
+
+		if (!Barrier->IsStanding())
+		{
+			Quiet[Index] = 0.0f;
+
+			continue;
+		}
+
+		const bool bPressed = Zombies.ContainsByPredicate([&](const ANightZombie* Zombie)
+		{
+			return Zombie->IsAlive() && (Zombie->GetTargetBarrier() == Barrier
+				|| (Barrier->DistanceTo(Zombie->GetFeet()) < QuietRange && Shelter->GetZone(Zombie->GetFeet()) != ENightZone::Interior));
+		});
+
+		Quiet[Index] = bPressed ? 0.0f : Quiet[Index] + DeltaSeconds;
+
+		Report.PostSeconds += DeltaSeconds;
+		Report.QuietPostSeconds += bPressed ? 0.0f : DeltaSeconds;
+		Report.LongestQuietPost = FMath::Max(Report.LongestQuietPost, Quiet[Index]);
 	}
 }
 
@@ -802,6 +841,8 @@ UNightSurvivorComponent* ANightGameMode::FindPrey(const ANightZombie& Zombie, co
 {
 	const ENightZone From = Shelter->GetZone(Zombie.GetFeet());
 
+	const bool bBrute = Zombie.GetType() == ENightZombieType::Brute;
+
 	UNightSurvivorComponent* Best = nullptr;
 	UNightSurvivorComponent* Kept = nullptr;
 
@@ -814,7 +855,7 @@ UNightSurvivorComponent* ANightGameMode::FindPrey(const ANightZombie& Zombie, co
 
 		// The navmesh is asked only for how long the way is, and only when there
 		// is one.
-		if (!Person->CanAct() || !IsOpen(From, Shelter->GetZone(Person->GetFeet()))
+		if (!(bBrute ? Person->IsAlive() && !Person->IsGrabbed() : Person->CanAct()) || !IsOpen(From, Shelter->GetZone(Person->GetFeet()))
 			|| !FNightMover::CanReach(Zombie, Person->GetFeet(), UNightNavFilter_Zombie::StaticClass(), &Length))
 		{
 			continue;
@@ -834,6 +875,48 @@ UNightSurvivorComponent* ANightGameMode::FindPrey(const ANightZombie& Zombie, co
 	}
 
 	return Kept && !NightRules::ShouldChangePrey(KeptLength, BestLength) ? Kept : Best;
+}
+
+bool ANightGameMode::HasWayToSomebody(const ANightZombie& Zombie) const
+{
+	const ENightZone From = Shelter->GetZone(Zombie.GetFeet());
+
+	return Survivors.ContainsByPredicate([&](const UNightSurvivorComponent* Person)
+	{
+		return Person->IsAlive() && IsOpen(From, Shelter->GetZone(Person->GetFeet()))
+			&& FNightMover::CanReach(Zombie, Person->GetFeet(), UNightNavFilter_Zombie::StaticClass());
+	});
+}
+
+ANightBarrier* ANightGameMode::FindPostByWay(const ANightZombie& Zombie) const
+{
+	ANightBarrier* Best = nullptr;
+
+	float BestLength = UE_BIG_NUMBER;
+
+	for (ANightBarrier* Barrier : PostBarriers)
+	{
+		if (!Barrier->IsStanding())
+		{
+			continue;
+		}
+
+		float Length = 0.0f;
+
+		// Any way there is beats none.
+		if (!FNightMover::CanReach(Zombie, Barrier->GetAttackPoint(0, Zombie.GetSimpleCollisionRadius()), UNightNavFilter_Zombie::StaticClass(), &Length))
+		{
+			Length = 1.0e6f + Barrier->DistanceTo(Zombie.GetFeet());
+		}
+
+		if (Length < BestLength)
+		{
+			Best = Barrier;
+			BestLength = Length;
+		}
+	}
+
+	return Best;
 }
 
 UNightSurvivorComponent* ANightGameMode::FindLeaperPrey(const ANightZombie& Zombie) const

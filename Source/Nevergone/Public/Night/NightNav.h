@@ -91,6 +91,12 @@ struct NEVERGONE_API FNightMover
 
 	bool HasPath() const { return Points.IsValidIndex(Next); }
 
+	// The way still to go along the path, and false when there is none.
+	bool GetLeft(const ACharacter& Body, float& OutLeft) const;
+
+	// How much longer the way got since the last call because the goal moved.
+	float TakeShift();
+
 	// Whether a complete path exists, without keeping it.
 	static bool CanReach(const ACharacter& Body, const FVector& Goal, TSubclassOf<UNavigationQueryFilter> Filter,
 		float* OutLength = nullptr);
@@ -106,4 +112,6 @@ private:
 	float PathTime = -1000.0f;
 
 	bool bComplete = false;
+
+	float Shift = 0.0f;
 };

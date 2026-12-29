@@ -90,7 +90,19 @@ struct NEVERGONE_API FNightReport
 	// Zombies moved because they stopped getting anywhere.
 	UPROPERTY() int32 Repositioned = 0;
 
-	// The longest a zombie stood still doing nothing.
+	// Brutes that went in after people by the post they were at.
+	UPROPERTY() int32 BrutesInside = 0;
+
+	// From the first post lost on: time added up over every post that stands,
+	// the part of it with no zombie near or on its way, and the longest a post
+	// went without one.
+	UPROPERTY() float PostSeconds = 0.0f;
+
+	UPROPERTY() float QuietPostSeconds = 0.0f;
+
+	UPROPERTY() float LongestQuietPost = 0.0f;
+
+	// The longest a zombie went without getting any nearer to its target.
 	UPROPERTY() float LongestIdle = 0.0f;
 
 	// The longest an ally with no order was off the ground of its own post,

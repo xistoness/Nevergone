@@ -36,10 +36,11 @@ UStaticMeshComponent* ACycleProps::AddPart(const UCycleConfig& Config, FName Mes
 {
 	UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this);
 	Part->SetupAttachment(GetRootComponent());
+	// Before the mesh, which enters the component in the navmesh.
+	Part->SetCanEverAffectNavigation(bSolid);
+	Part->SetCollisionProfileName(bSolid ? TEXT("BlockAll") : TEXT("NoCollision"));
 	Part->SetStaticMesh(Config.Mesh(Mesh));
 	Part->SetRelativeTransform(Where);
-	Part->SetCollisionProfileName(bSolid ? TEXT("BlockAll") : TEXT("NoCollision"));
-	Part->SetCanEverAffectNavigation(bSolid);
 	Part->RegisterComponent();
 
 	return Part;
