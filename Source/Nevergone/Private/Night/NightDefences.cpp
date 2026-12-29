@@ -60,9 +60,10 @@ namespace
 		UStaticMeshComponent* Part = Owner->CreateDefaultSubobject<UStaticMeshComponent>(Name);
 
 		Part->SetupAttachment(Parent);
-		Part->SetStaticMesh(Mesh);
-		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		// In this order: see ANightBurst::AddBit.
 		Part->SetCanEverAffectNavigation(false);
+		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Part->SetStaticMesh(Mesh);
 
 		return Part;
 	}

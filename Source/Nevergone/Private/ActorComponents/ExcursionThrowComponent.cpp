@@ -336,6 +336,8 @@ void UExcursionThrowComponent::EnsureArcComponents()
 	if (!ArcMarkers && ArcMarkerMesh)
 	{
 		ArcMarkers = NewObject<UInstancedStaticMeshComponent>(Owner, TEXT("ThrowArcMarkers"));
+		// Before the mesh: given one, it goes into the navmesh at once.
+		ArcMarkers->SetCanEverAffectNavigation(false);
 		ArcMarkers->SetStaticMesh(ArcMarkerMesh);
 		ArcMarkers->SetMobility(EComponentMobility::Movable);
 		ArcMarkers->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -351,6 +353,7 @@ void UExcursionThrowComponent::EnsureArcComponents()
 	if (!LandingMarker && LandingMarkerMesh)
 	{
 		LandingMarker = NewObject<UStaticMeshComponent>(Owner, TEXT("ThrowLandingMarker"));
+		LandingMarker->SetCanEverAffectNavigation(false);
 		LandingMarker->SetStaticMesh(LandingMarkerMesh);
 		LandingMarker->SetMobility(EComponentMobility::Movable);
 		LandingMarker->SetCollisionEnabled(ECollisionEnabled::NoCollision);

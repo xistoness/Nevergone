@@ -424,6 +424,8 @@ void UExcursionCommandComponent::EnsureMarkerComponent()
 	}
 
 	Marker = NewObject<UStaticMeshComponent>(Owner, TEXT("CommandMarker"));
+	// Before the mesh: given one, it goes into the navmesh at once.
+	Marker->SetCanEverAffectNavigation(false);
 	Marker->SetStaticMesh(Mesh);
 	Marker->SetMobility(EComponentMobility::Movable);
 	Marker->SetCollisionEnabled(ECollisionEnabled::NoCollision);

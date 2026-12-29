@@ -98,6 +98,8 @@ void AContainerActor::Stock(UContainerDefinition* InDefinition, UStaticMesh* Bod
     if (Lid && Body)
     {
         UStaticMeshComponent* Top = NewObject<UStaticMeshComponent>(this, TEXT("LidMesh"));
+        // Before the mesh: given one, it goes into the navmesh at once.
+        Top->SetCanEverAffectNavigation(false);
         Top->SetStaticMesh(Lid);
         Top->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Top->SetupAttachment(ContainerMesh);
