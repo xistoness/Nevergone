@@ -11,7 +11,8 @@ class USoundBase;
 UENUM(BlueprintType)
 enum class ENightZombieType : uint8
 {
-	// Goes for the nearest barrier, and grabs whoever is exposed.
+	// Goes for the nearest barrier, and grabs whoever is exposed. Some go on at
+	// the posts that stand after another one fell (UNightConfig::InsistShare).
 	Common,
 
 	// Tough and slow. Ignores people and tears down the post it chose, then goes
@@ -278,7 +279,7 @@ struct NEVERGONE_API FNightGrowth
 
 	// Night by night, and so many more for each one past the end of the list.
 	// The second is still a light one: the pressure tightens from the third on.
-	UPROPERTY(EditAnywhere) TArray<int32> Zombies = { 48, 54, 86, 114, 136 };
+	UPROPERTY(EditAnywhere) TArray<int32> Zombies = { 48, 54, 86, 126, 136 };
 
 	UPROPERTY(EditAnywhere) int32 ZombiesANight = 22;
 
@@ -307,9 +308,9 @@ struct NEVERGONE_API FNightGrowth
 
 	// Seconds between two zombies: when the night begins, and at its worst.
 	// These set how long a night takes. A longer night has room for more of them.
-	UPROPERTY(EditAnywhere) TArray<float> Intervals = { 3.4f, 3.4f, 3.2f, 3.3f, 3.6f, 3.4f };
+	UPROPERTY(EditAnywhere) TArray<float> Intervals = { 3.4f, 3.4f, 3.2f, 3.2f, 3.6f, 3.4f };
 
-	UPROPERTY(EditAnywhere) TArray<float> WorstIntervals = { 2.4f, 2.3f, 1.9f, 2.1f, 2.8f, 2.4f };
+	UPROPERTY(EditAnywhere) TArray<float> WorstIntervals = { 2.4f, 2.3f, 1.9f, 1.85f, 2.8f, 2.4f };
 
 	// A breather after the first wave, and after the worst one. None: a wave
 	// begins as soon as the one before is all out.
