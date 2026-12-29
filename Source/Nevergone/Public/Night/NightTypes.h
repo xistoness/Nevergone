@@ -279,9 +279,9 @@ struct NEVERGONE_API FNightGrowth
 
 	// Night by night, and so many more for each one past the end of the list.
 	// The second is still a light one: the pressure tightens from the third on.
-	UPROPERTY(EditAnywhere) TArray<int32> Zombies = { 48, 54, 86, 126, 136 };
+	UPROPERTY(EditAnywhere) TArray<int32> Zombies = { 48, 54, 86, 126, 136, 230, 198, 198 };
 
-	UPROPERTY(EditAnywhere) int32 ZombiesANight = 22;
+	UPROPERTY(EditAnywhere) int32 ZombiesANight = 6;
 
 	// Share of the zombies that are of each special kind. The first night has
 	// no brutes: people meet one new thing at a time.
@@ -290,7 +290,7 @@ struct NEVERGONE_API FNightGrowth
 	UPROPERTY(EditAnywhere) float BruteShareANight = 0.0167f;
 
 	// Night by night, as every list here: past its end, the last one.
-	UPROPERTY(EditAnywhere) TArray<float> LeaperShares = { 0.04f, 0.05f, 0.10f, 0.13f, 0.16f };
+	UPROPERTY(EditAnywhere) TArray<float> LeaperShares = { 0.04f, 0.05f, 0.10f, 0.13f, 0.16f, 0.18f, 0.2f, 0.2f };
 
 	// From this night on some of the leapers come two at a time, in the middle
 	// of a wave: this share of them.
@@ -308,9 +308,13 @@ struct NEVERGONE_API FNightGrowth
 
 	// Seconds between two zombies: when the night begins, and at its worst.
 	// These set how long a night takes. A longer night has room for more of them.
-	UPROPERTY(EditAnywhere) TArray<float> Intervals = { 3.4f, 3.4f, 3.2f, 3.2f, 3.6f, 3.4f };
+	UPROPERTY(EditAnywhere) TArray<float> Intervals = { 3.4f, 3.4f, 3.2f, 3.2f, 3.6f, 2.62f, 3.0f, 3.0f };
 
-	UPROPERTY(EditAnywhere) TArray<float> WorstIntervals = { 2.4f, 2.3f, 1.9f, 1.85f, 2.8f, 2.4f };
+	UPROPERTY(EditAnywhere) TArray<float> WorstIntervals = { 2.4f, 2.3f, 1.9f, 1.85f, 2.8f, 1.6f, 2.08f, 2.08f };
+
+	// Past the end of those lists, so much of the last one for each night: more
+	// of them in the same time, because no night should take longer than this.
+	UPROPERTY(EditAnywhere) float IntervalANight = 0.97f;
 
 	// A breather after the first wave, and after the worst one. None: a wave
 	// begins as soon as the one before is all out.
@@ -353,6 +357,40 @@ struct NEVERGONE_API FNightPerson
 
 	// Will not last the night: becomes one of them, among the others.
 	UPROPERTY() bool bTurns = false;
+};
+
+// ---------------------------------------------------------------------------
+// FNightPrep
+//
+// What a group has on the eve of a night, for a night opened by itself.
+// ---------------------------------------------------------------------------
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FNightPrep
+{
+	GENERATED_BODY()
+
+	// From this night on.
+	UPROPERTY(EditAnywhere) int32 Night = 1;
+
+	// The three of the profiles first, then people good at nothing.
+	UPROPERTY(EditAnywhere) int32 People = 3;
+
+	UPROPERTY(EditAnywhere) int32 Shotguns = 3;
+
+	UPROPERTY(EditAnywhere) int32 Shells = 0;
+
+	UPROPERTY(EditAnywhere) int32 Material = 0;
+
+	// Worn, and then in the depot.
+	UPROPERTY(EditAnywhere) int32 Safeguards = 0;
+
+	// Share of their health the barriers begin with.
+	UPROPERTY(EditAnywhere) float Posts = 1.0f;
+
+	UPROPERTY(EditAnywhere) float Perimeter = 1.0f;
+
+	// The actors of the traps and charges that are mounted.
+	UPROPERTY(EditAnywhere) TArray<FName> Defences;
 };
 
 // ---------------------------------------------------------------------------

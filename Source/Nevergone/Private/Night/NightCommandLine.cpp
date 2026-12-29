@@ -15,6 +15,10 @@ FNightCommandLine FNightCommandLine::Read()
 	FParse::Value(Line, TEXT("NightSeed="), Out.Seed);
 	FParse::Value(Line, TEXT("NightNumber="), Out.Night);
 	FParse::Value(Line, TEXT("NightHorde="), Out.Horde);
+
+	FString Prep;
+	Out.bGoodPrep = FParse::Value(Line, TEXT("NightPrep="), Prep) && Prep == TEXT("Good");
+
 	FParse::Value(Line, TEXT("NightReport="), Out.ReportPath);
 	FParse::Value(Line, TEXT("NightShots="), Out.ShotFolder);
 	FParse::Value(Line, TEXT("NightShotSet="), Out.ShotSet);

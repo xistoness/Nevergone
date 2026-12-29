@@ -117,6 +117,10 @@ public:
 	// Of the night by itself: one each, and the rest in the depot.
 	UPROPERTY(EditAnywhere, Category = "Shelter") int32 StartSafeguards = 4;
 
+	// What a campaign played well has on the eve of these nights, measured with
+	// -CycleBot=Good. Only for opening one of them by itself (-NightPrep=Good).
+	UPROPERTY(EditAnywhere, Category = "Shelter") TArray<FNightPrep> GoodPreps;
+
 	// One unit of material gives back this share of a barrier's health.
 	UPROPERTY(EditAnywhere, Category = "Shelter") float RepairFraction = 0.34f;
 

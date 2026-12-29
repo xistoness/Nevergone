@@ -1,8 +1,8 @@
 # Como jogar a noite
 
-Dois cliques em `jogar-noite.bat`, na raiz do projeto. Ele pergunta qual noite (1 a 5; Enter é a primeira). Abre em janela, sem o editor. Na primeira vez pode demorar enquanto o Unreal prepara os materiais.
+Dois cliques em `jogar-noite.bat`, na raiz do projeto. Ele pergunta qual noite (1 a 8; Enter é a primeira). Da 6 em diante pergunta também o preparo: `G` começa com o que uma campanha bem jogada tem nessa véspera (6 pessoas, 2 escopetas, barricadas gastas); Enter, com o de sempre, que perde. Abre em janela, sem o editor. Na primeira vez pode demorar enquanto o Unreal prepara os materiais.
 
-**Objetivo:** matar todos os zumbis com pelo menos uma pessoa viva. Uma noite vencida dura uns 3 minutos nas duas primeiras, 4 a 5 na terceira, 6 na quarta e 7 a 8 na quinta, sem pausa entre as ondas. Não há contador: o céu clareia conforme eles morrem.
+**Objetivo:** matar todos os zumbis com pelo menos uma pessoa viva. Uma noite vencida dura uns 3 minutos nas duas primeiras, 4 a 5 na terceira, 6 na quarta, 7 a 8 na quinta e perto de 9 da sexta em diante, sem pausa entre as ondas. Não há contador: o céu clareia conforme eles morrem.
 
 ## Controles
 

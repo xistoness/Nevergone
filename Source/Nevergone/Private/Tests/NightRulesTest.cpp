@@ -241,8 +241,9 @@ bool FNightWaveRulesTest::RunTest(const FString& Parameters)
 	FRandomStream Random(3);
 
 	int32 Before = 0;
+	float SpecialBefore = 0.0f;
 
-	for (int32 Night = 1; Night <= 8; ++Night)
+	for (int32 Night = 1; Night <= 12; ++Night)
 	{
 		const TArray<FNightWave> Waves = NightRules::PlanNight(Config->Growth, Night);
 
@@ -278,10 +279,23 @@ bool FNightWaveRulesTest::RunTest(const FString& Parameters)
 
 		AddInfo(FString::Printf(TEXT("%s%d zombies in %d waves, %d brutes, %d leapers, %d sides"), *Which, Total, Waves.Num(), Brutes, Leapers, Sides));
 
-		const float Leaping[] = { 0.04f, 0.05f, 0.10f, 0.13f, 0.16f };
+		const float Leaping[] = { 0.04f, 0.05f, 0.10f, 0.13f, 0.16f, 0.18f, 0.20f };
 
-		TestEqual(Which + TEXT("the leapers it should have"), float(Leapers) / Total, Leaping[FMath::Min(Night, 5) - 1], 0.01f);
-		TestTrue(Which + TEXT("more than the one before"), Total > Before);
+		TestEqual(Which + TEXT("the leapers it should have"), float(Leapers) / Total, Leaping[FMath::Min(Night, 7) - 1], 0.01f);
+
+		// Up to the sixth there are more each night. From there on a night takes
+		// all it may, and what grows is how many of them are special.
+		const float Special = float(Brutes + Leapers) / Total;
+
+		TestTrue(Which + TEXT("more than the one before"), Night > 6 || Total > Before);
+		TestTrue(Which + TEXT("more of the special ones"), Night <= 6 || Special > SpecialBefore || Special > 0.39f);
+
+		float Minutes = 0.0f;
+		for (const FNightWave& Wave : Waves) { Minutes += Wave.Total() * Wave.SpawnInterval / 60.0f; }
+
+		TestTrue(FString::Printf(TEXT("%sall out in time for nine minutes (%.1f)"), *Which, Minutes), Minutes < 9.0f);
+
+		SpecialBefore = Special;
 		TestTrue(Which + TEXT("it grows before it thins out"), PeakAt == Waves.Num() - 2);
 		TestTrue(Which + TEXT("the last ones are few"), Waves.Last().Total() < Peak / 2);
 		TestTrue(Which + TEXT("never more than four sides"), Sides >= 1 && Sides <= 4);
@@ -300,6 +314,10 @@ bool FNightWaveRulesTest::RunTest(const FString& Parameters)
 
 		Before = Total;
 	}
+
+	const auto PrepOf = [Config](int32 Night) { const FNightPrep* Prep = NightRules::FindPrep(Config->GoodPreps, Night); return Prep ? Prep->Night : 0; };
+
+	TestTrue(TEXT("What a good campaign has: from the sixth night on, and the last one after that"), PrepOf(5) == 0 && PrepOf(6) == 6 && PrepOf(8) == 8 && PrepOf(20) == 8);
 
 	FNightWave Paired;
 

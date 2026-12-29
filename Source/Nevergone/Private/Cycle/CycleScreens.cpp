@@ -260,7 +260,7 @@ void FCycleScreens::DrawBoard(FInterfacePen& Pen, const UCycleMenu& Menu)
 		if (Row.bGuarded)
 		{
 			// A shield, after the name.
-			const FVector2D Where(Names - 22.0f, At);
+			const FVector2D Where(Names - 7.0f, At);
 			const FVector2D Shield[] = { Where + FVector2D(-15.0, -18.0), Where + FVector2D(15.0, -17.0), Where + FVector2D(14.0, 3.0), Where + FVector2D(0.0, 20.0), Where + FVector2D(-14.0, 3.0), Where + FVector2D(-15.0, -19.0) };
 
 			Pen.Stroke(MakeArrayView(Shield), 5.0f, Colour);

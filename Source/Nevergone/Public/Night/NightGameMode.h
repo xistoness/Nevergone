@@ -241,6 +241,9 @@ protected:
 	// each post, and everything whole.
 	virtual FNightSetup MakeSetup() const;
 
+	// With this instead of what the night by itself begins with.
+	void Prepare(FNightSetup& Made, const FNightPrep& Prep) const;
+
 	// The level is gathered and nobody is in it yet.
 	virtual void DressLevel() {}
 

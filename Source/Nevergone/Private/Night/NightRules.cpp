@@ -273,6 +273,21 @@ namespace
 	}
 }
 
+const FNightPrep* NightRules::FindPrep(TConstArrayView<FNightPrep> Preps, int32 Night)
+{
+	const FNightPrep* Best = nullptr;
+
+	for (const FNightPrep& Each : Preps)
+	{
+		if (Each.Night <= Night && (!Best || Each.Night > Best->Night))
+		{
+			Best = &Each;
+		}
+	}
+
+	return Best;
+}
+
 TArray<FNightWave> NightRules::PlanNight(const FNightGrowth& Growth, int32 Night, float Horde)
 {
 	const float Past = FMath::Max(0, Night - 1);
@@ -287,8 +302,10 @@ TArray<FNightWave> NightRules::PlanNight(const FNightGrowth& Growth, int32 Night
 
 	const int32 Sides = FMath::Clamp(FMath::FloorToInt(Growth.Sides + Growth.SidesANight * Past), 1, 4);
 
-	const float First = OfNight(Growth.Intervals, Night, 3.0f);
-	const float Worst = OfNight(Growth.WorstIntervals, Night, First);
+	const float Tighter = FMath::Pow(Growth.IntervalANight, static_cast<float>(FMath::Max(0, Night - Growth.Intervals.Num())));
+
+	const float First = OfNight(Growth.Intervals, Night, 3.0f) * Tighter;
+	const float Worst = OfNight(Growth.WorstIntervals, Night, First) * Tighter;
 
 	TArray<FNightWave> Waves;
 

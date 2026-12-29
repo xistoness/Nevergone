@@ -10,5 +10,11 @@ if not exist "%EDITOR%" (
   exit /b 1
 )
 set "NIGHT=1"
-set /p "NIGHT=Which night, 1 to 5? [1] "
-start "" "%EDITOR%" "%~dp0Nevergone.uproject" /Game/Night/Maps/L_Night -game -windowed -ResX=1600 -ResY=900 -nosplash -culture=en -NightNumber=%NIGHT% %*
+set /p "NIGHT=Which night, 1 to 8? [1] "
+set "PREP="
+if %NIGHT% GEQ 6 (
+  echo From night 6 on: G starts with what a well played campaign has by then.
+  set /p "PREP=Preparation, G for good or Enter for the usual one? "
+)
+if /i "%PREP%"=="G" (set "PREP=-NightPrep=Good") else (set "PREP=")
+start "" "%EDITOR%" "%~dp0Nevergone.uproject" /Game/Night/Maps/L_Night -game -windowed -ResX=1600 -ResY=900 -nosplash -culture=en -NightNumber=%NIGHT% %PREP% %*

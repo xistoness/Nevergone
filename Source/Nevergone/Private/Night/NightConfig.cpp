@@ -41,6 +41,12 @@ namespace
 
 UNightConfig::UNightConfig()
 {
+	const TArray<FName> Mounted = { TEXT("Trap_South"), TEXT("Charge_East"), TEXT("Charge_South") };
+
+	GoodPreps.Add({ 6, 6, 2, 58, 5, 4, 0.63f, 0.3f, Mounted });
+	GoodPreps.Add({ 7, 6, 2, 45, 5, 3, 0.28f, 0.2f, Mounted });
+	GoodPreps.Add({ 8, 6, 2, 24, 4, 3, 0.05f, 0.2f, Mounted });
+
 	Common.Health = 130.0f;
 
 	Brute.Health = 1000.0f;

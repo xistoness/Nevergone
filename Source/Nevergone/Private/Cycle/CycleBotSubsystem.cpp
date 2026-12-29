@@ -107,6 +107,13 @@ void UCycleBotSubsystem::PlayMorning(UCycleSubsystem& Cycle)
 {
 	const FCycleState& State = Cycle.GetState();
 
+	if (Report.Plan == TEXT("Good"))
+	{
+		AssignWell(Cycle);
+		PlayDay(Cycle, State.Group.FilterByPredicate([&State](const FCycleSurvivor& Each) { return Each.Task == ECycleTask::Leave && Each.Id != State.Controlled; }).Num());
+		return;
+	}
+
 	const int32 Day = State.Day;
 
 	const bool bGoes = Report.Plan == TEXT("Story") ? Day != 2 : State.Group.Num() > 1 || State.Stock.Get(CycleItems::Food) == 0;
@@ -224,10 +231,109 @@ void UCycleBotSubsystem::PlayMorning(UCycleSubsystem& Cycle)
 		Cycle.ToggleSafeguard(Alone);
 	}
 
+	PlayDay(Cycle, Alone != 0 ? 1 : 0);
+}
+
+void UCycleBotSubsystem::AssignWell(UCycleSubsystem& Cycle) const
+{
+	const FCycleState& State = Cycle.GetState();
+	const FCycleNumbers& Numbers = Cycle.GetNumbers();
+
+	TArray<FCycleSurvivor> Well = State.Group.FilterByPredicate([](const FCycleSurvivor& Each) { return !Each.bInfected; });
+
+	const bool bIll = Well.Num() < State.Group.Num();
+	const bool bHungry = State.Stock.Get(CycleItems::Food) < State.Group.Num() * 2;
+
+	// What is missing most, then what every night spends.
+	TArray<FName> Wanted;
+
+	if (bHungry)
+	{
+		Wanted.Append({ TEXT("Market"), TEXT("Houses") });
+	}
+
+	if (bIll && State.Stock.Get(CycleItems::Medicine) == 0)
+	{
+		Wanted.Add(TEXT("Pharmacy"));
+	}
+
+	Wanted.Append({ TEXT("PoliceStation"), TEXT("Market"), TEXT("Workshop"), TEXT("Pharmacy"), TEXT("Houses"), TEXT("School") });
+
+	const auto IsFree = [&State](FName Place) { return !CycleRules::IsVisited(State, Place) && !State.FindAt(Place); };
+
+	// The player goes as whoever opens the most and carries the most.
+	Well.Sort([&Numbers](const FCycleSurvivor& A, const FCycleSurvivor& B)
+	{
+		return CycleRules::GetOpenShare(A.Skill, Numbers) * 10.0f + A.Strength > CycleRules::GetOpenShare(B.Skill, Numbers) * 10.0f + B.Strength;
+	});
+
+	if (const FName* Place = Well.IsEmpty() ? nullptr : Wanted.FindByPredicate(IsFree))
+	{
+		Cycle.Send(Well[0].Id, *Place);
+		Cycle.Pack(CycleItems::Safeguard);
+		Well.RemoveAt(0);
+	}
+
+	// Two more by themselves, the lightest on their feet, where it is quietest,
+	// and never without a safeguard. Somebody always stays.
+	Well.Sort([](const FCycleSurvivor& A, const FCycleSurvivor& B) { return A.Dexterity > B.Dexterity; });
+
+	for (int32 Index = 0; Index < FMath::Min(2, Well.Num() - 1); ++Index)
+	{
+		const FCyclePlace* Quietest = nullptr;
+
+		for (const FCyclePlace& Each : Numbers.City)
+		{
+			if (IsFree(Each.Id) && (!Quietest || Each.Difficulty < Quietest->Difficulty))
+			{
+				Quietest = &Each;
+			}
+		}
+
+		const int32 Id = Well[Index].Id;
+
+		if (Quietest && (State.Find(Id)->bSafeguard || Cycle.ToggleSafeguard(Id)))
+		{
+			Cycle.Send(Id, Quietest->Id);
+		}
+	}
+
+	// The others at home.
+	float Damage = 0.0f;
+
+	for (const FCycleBarrier& Barrier : State.Barriers)
+	{
+		Damage += 1.0f - Barrier.Integrity;
+	}
+
+	bool bHealing = !bIll || State.Stock.Get(CycleItems::Medicine) == 0;
+
+	for (const FCycleSurvivor& Each : TArray<FCycleSurvivor>(State.Group))
+	{
+		if (Each.Task == ECycleTask::Leave)
+		{
+			continue;
+		}
+
+		const ECycleTask Task = !bHealing ? ECycleTask::Heal : Damage > 0.2f && State.Stock.Get(CycleItems::Material) > 0 ? ECycleTask::Repair : ECycleTask::Research;
+
+		bHealing = true;
+		Damage -= Task == ECycleTask::Repair ? 2.0f : 0.0f;
+
+		Cycle.SetTask(Each.Id, Task);
+	}
+}
+
+void UCycleBotSubsystem::PlayDay(UCycleSubsystem& Cycle, int32 Alone)
+{
+	const FCycleState& State = Cycle.GetState();
+
+	const int32 Day = State.Day;
+
 	Cycle.StartDay();
 	CheckSave();
 
-	Note(TEXT("Morning"), Day).Alone = Alone != 0 ? 1 : 0;
+	Note(TEXT("Morning"), Day).Alone = Alone;
 
 	if (State.Phase == ECyclePhase::Excursion)
 	{
@@ -243,13 +349,14 @@ FCycleExcursionResult UCycleBotSubsystem::Imagine(const FCycleState& State)
 	const UCycleConfig* Config = UCycleConfig::Get();
 
 	const bool bStory = Report.Plan == TEXT("Story");
+	const bool bGood = Report.Plan == TEXT("Good");
 
 	FCycleExcursionResult Result;
 
 	Result.Brought = State.Backpack;
 
 	// Caught: the safeguard goes first, as it does out there.
-	const bool bCaught = bStory ? State.Day == 1 || State.Day == 3 : Random.FRand() < 0.35f;
+	const bool bCaught = bStory ? State.Day == 1 || State.Day == 3 : Random.FRand() < (bGood ? 0.15f : 0.35f);
 
 	const bool bSaved = bCaught && !bStory && Result.Brought.Take(CycleItems::Safeguard, 1).Count > 0;
 
@@ -287,7 +394,7 @@ FCycleExcursionResult UCycleBotSubsystem::Imagine(const FCycleState& State)
 		}
 	}
 
-	if (bStory ? State.Day == 1 : Random.FRand() < 0.3f)
+	if (bStory ? State.Day == 1 : Random.FRand() < (bGood ? 0.5f : 0.3f))
 	{
 		Result.Rescued = CycleRules::MakeRescued(State, { FString() });
 	}
@@ -392,14 +499,26 @@ FCycleBotEntry& UCycleBotSubsystem::Note(const TCHAR* Played, int32 Day)
 	Entry.Safeguards = State.Stock.Get(CycleItems::Safeguard);
 	Entry.Mounted = State.Mounted.Num();
 
-	float Sum = 0.0f;
-
-	for (const FCycleBarrier& Barrier : State.Barriers)
+	for (const FCycleSurvivor& Each : State.Group)
 	{
-		Sum += Barrier.Integrity;
+		Entry.Worn += Each.bSafeguard ? 1 : 0;
+		Entry.Armed += Each.bShotgun ? 1 : 0;
 	}
 
-	Entry.Barriers = State.Barriers.IsEmpty() ? 1.0f : Sum / State.Barriers.Num();
+	const auto Average = [](const TArray<FCycleBarrier>& Barriers)
+	{
+		float Sum = 0.0f;
+
+		for (const FCycleBarrier& Barrier : Barriers)
+		{
+			Sum += Barrier.Integrity;
+		}
+
+		return Barriers.IsEmpty() ? 1.0f : Sum / Barriers.Num();
+	};
+
+	Entry.Barriers = Average(State.Barriers);
+	Entry.Posts = Average(State.Barriers.FilterByPredicate([](const FCycleBarrier& Each) { return Each.bPost; }));
 
 	for (const FCycleLine& Line : State.Lines)
 	{

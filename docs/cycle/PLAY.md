@@ -6,8 +6,8 @@ Dois cliques em `jogar-dia.bat`, na raiz do projeto. Abre em janela, sem o edito
 
 ## O dia
 
-1. **Manhã.** Você acorda no abrigo. Vá ao quadro de tarefas, na parede sul, e aperte `E` (X no controle). Cada pessoa recebe uma tarefa; quem fica sem nenhuma descansa.
-2. **Mapa.** A coluna Go out abre o mapa da cidade. Ponha cada pessoa num lugar, uma por lugar, e marque com Control quem você joga (começa sendo a primeira que você manda; aperte de novo para não jogar ninguém). O marca-texto diz o que é provável achar; as cabeças, de uma a três, quantos zumbis há.
+1. **Manhã.** Você acorda no abrigo. Vá ao quadro de tarefas, na parede sul, e aperte `E` (X no controle). Cada pessoa recebe uma tarefa; quem fica sem nenhuma descansa. `F` (Y) dá ou tira um safeguard: o escudo ao lado do nome mostra quem tem.
+2. **Mapa.** A coluna Go out abre o mapa da cidade. Ponha cada pessoa num lugar, uma por lugar, e marque com Control quem você joga (começa sendo a primeira que você manda; aperte de novo para não jogar ninguém). O marca-texto diz o que é provável achar; as cabeças, de uma a três, quantos zumbis há. Um lugar de onde alguém voltou fica riscado e não pode ser escolhido de novo; depois do sexto, todos voltam na manhã seguinte.
 3. **Excursão.** Quem você controla leva a mochila montada no quadro. O prédio é sempre o mesmo, com os recursos e os zumbis do lugar escolhido. Os outros saem sozinhos, e você só sabe deles na volta. Se você não joga ninguém, o resultado vem direto. Tudo o que estiver na mochila na saída vai para o depósito.
 4. **Preparação.** De volta ao abrigo, o resumo diz o que o dia rendeu. A pé, monte armadilhas e cargas no pátio (`E`) e escolha arma e posto de cada pessoa: falando com ela, ou pelo nome no quadro, que é onde está quem você controla. O quadro começa a noite.
 5. **Noite.** Os controles são os da noite (`docs/night/PLAY.md`). O número do dia é a dificuldade.
@@ -17,7 +17,7 @@ Dois cliques em `jogar-dia.bat`, na raiz do projeto. Abre em janela, sem o edito
 
 | Tarefa | Faz | Atributo |
 |---|---|---|
-| Go out | Manda a pessoa a um lugar da cidade. Pode ir ninguém ou todos | Jogando: Força diminui a chance de morrer numa captura. Sozinha: Destreza diminui o risco e Força aumenta o que volta |
+| Go out | Manda a pessoa a um lugar da cidade. Pode ir ninguém ou todos | Todos os quatro, abaixo |
 | Repair | Conserta barricadas com material, as dos postos primeiro | Força |
 | Vehicle | Trancada | |
 | Treat | Um remédio dá mais um dia ou mais a um infectado | Inteligência |
@@ -29,7 +29,9 @@ Dois cliques em `jogar-dia.bat`, na raiz do projeto. Abre em janela, sem o edito
 - **Resistência:** adia a infecção, dá fôlego (100 mais 5 por ponto, de dia e à noite) e um dia a mais sem comida a cada 3 pontos.
 - **Mochila:** 4 lugares, ou 5 para quem tem Força 4 ou mais.
 - **Comida:** uma por pessoa, a cada amanhecer. Sem ela, a pessoa fica mais lenta; quatro dias seguidos matam, ou mais para quem tem Resistência.
-- **Quem sai sozinho:** traz de 40% a 70% do que o lugar tem, ou volta mordido, ou não volta. Não leva mochila, não resgata ninguém, e quem não volta não traz nada. O sorteio é feito e salvo na saída.
+- **Atributos lá fora, jogando:** Destreza deixa os passos mais silenciosos e faz o zumbi demorar mais para ter certeza de que viu alguém. Inteligência acha mais nos caixotes, remédio e raros principalmente. Perícia faz o item de golpe durar mais, mexe nas portas com menos barulho e abre caixotes trancados. Força diminui a chance de morrer numa captura, e Resistência dá fôlego.
+- **Caixotes trancados:** dois por lugar, com cintas de metal e cadeado. Uma cinta pede Perícia 3; duas, Perícia 4. Sem ela, a tampa só chacoalha. O melhor do lugar está neles.
+- **Quem sai sozinho:** traz boa parte do que consegue abrir, ou volta mordido, ou não volta. Destreza diminui o risco, Força e Inteligência aumentam o que volta, e Perícia alcança a parte trancada. Um safeguard, dado no quadro, quebra no lugar de uma mordida ou morte. Não leva mochila, não resgata ninguém, e quem não volta perde tudo. O sorteio é feito e salvo na saída.
 - **Grupo:** até seis. Quem sair do prédio seguindo você entra no grupo, se houver vaga.
 - **Morte na excursão:** a pessoa se perde com tudo o que levava.
 - **Material:** o mesmo do reparo monta estacas (3) e cargas (4), e a noite também gasta para consertar.

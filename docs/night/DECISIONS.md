@@ -6,8 +6,12 @@ Uma linha por escolha, a mais nova em cima. "Config" é `Content/Night/Data/DA_N
 
 | Escolha | Por quê | Onde mudar |
 |---|---|---|
-| Noites 1 a 5: 48, 54, 86, 114 e 136 zumbis, como antes (depois, mais 22 por noite). Entre dois zumbis, no começo da noite: 3,4, 3,4, 3,2, 3,3 e 3,6 s; no pior momento: 2,4, 2,3, 1,9, 2,1 e 2,8 s. Da 6 em diante, 3,4 e 2,4 s | A duração vem do intervalo. A noite 5 tem mais gente e mais especiais que a 4, mas chegando mais devagar: no ritmo da 4 o robô não vencia nenhuma | Config, `Growth`: `Zombies`, `Intervals`, `WorstIntervals` |
-| O robô perde a noite 6 sempre (0 em 10), com o preparo da noite avulsa | A curva continua crescendo a partir da 5, e o preparo dele não | Config, `Growth`: `ZombiesANight`, últimos valores das listas |
+| Noites 1 a 8: 48, 54, 86, 126, 136, 230, 198 e 198 zumbis; depois, mais 6 por noite, 3% mais juntos. Entre dois zumbis, no começo da noite: 3,4, 3,4, 3,2, 3,2, 3,6, 2,62, 3,0 e 3,0 s; no pior momento: 2,4, 2,3, 1,9, 1,85, 2,8, 1,6, 2,08 e 2,08 s | A duração vem do intervalo. Da 6 em diante a noite fica perto de 9 min | Config, `Growth`: `Zombies`, `Intervals`, `WorstIntervals`, `IntervalANight` |
+| A noite 7 tem menos zumbis que a 6, e chegando mais devagar | O grupo chega à 7 com menos cartuchos e os postos quase no chão. Na mesma pressão da 6, o robô não venceria | Os mesmos |
+| A noite 8 fica sem vitória do robô (0 em 10) com o que a campanha tem na véspera: 24 cartuchos e postos a 5%. Com 45 cartuchos e postos a 28%, ele vence 5 em 10 | Só caberia com 70% da horda, mais leve que a 6. O Briefing manda não criar recurso | `FCycleNumbers::City`, ou os mesmos |
+| O preparo "bom" das noites 6, 7 e 8 é a média de campanhas bem jogadas pelo robô na véspera de cada uma | É o que as regras do ciclo dão, não um palpite. Se o ciclo mudar, ele fica velho: medir de novo com `-CycleBot=Good` | Config, `GoodPreps` |
+| Depois da primeira brecha, 40% dos Comuns continuam num posto de pé (o que já atacavam, ou o que tem menos zumbis); o resto corre para a brecha. Sorteado para cada um quando nasce | Com menos, os postos sem inimigo continuavam vazios | Config, `InsistShare` |
+| Quem insiste no posto ainda larga as tábuas por alguém ao alcance, a menos de 2,5 m do caminho | Ignorar uma pessoa ao lado pareceria defeito | Config, `InsistPreyRange` |
 | O Demolidor que ficou fora com a brecha fechada escolhe pelo caminho entre todos os postos de pé, inclusive o que acabou de ser reerguido | É o mais perto dele; proibir esse posto pareceria estranho | `ANightGameMode::FindPostByWay` |
 | Posto que cai com o Demolidor ainda a caminho conta como o posto dele: ele entra por ali | Ele já tinha escolhido aquele lado | `ANightZombie::ThinkBrute` |
 | Demolidor que já está dentro de casa sem alvo persegue pessoas, em vez de voltar a um posto | Sair para bater na barricada pelo outro lado não faz sentido | `ANightZombie::ThinkBrute` |

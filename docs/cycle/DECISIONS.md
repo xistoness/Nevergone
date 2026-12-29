@@ -4,15 +4,29 @@ O que o Cristopher poderia querer diferente. As mais novas em cima. As da noite 
 
 | Escolha | Por quê | Onde mudar |
 |---|---|---|
+| Os pontos de atributo contam a partir da média (2 no quadro, 4 lá fora); abaixo dela, a pessoa é um pouco pior | Assim a média joga exatamente como antes, e a excursão aberta direto também | `CycleRules::GetAptitude` |
+| Atributo 5 fica longe dos tetos: passos 24% mais silenciosos e zumbi 24% mais lento para confirmar (teto 40%), porta 30% (teto 50%), 30% mais itens, 2 golpes a mais | A escala dobrada não corta ninguém cedo; os tetos só valeriam com atributo acima de 7 | `StepPerDexterity` e vizinhos, em `FCycleNumbers` |
+| Destreza também baixa o volume do passo que você ouve, e encurta o alcance do barulho | O jogador percebe pelo ouvido que aquela pessoa é leve | `UExcursionNoiseSubsystem::EmitNoise`, `LoudnessScale` |
+| Bater a folha em alguém no vão faz o mesmo barulho para qualquer Perícia | É um acidente, não um jeito de mexer na porta | `ADoor::StartJolt` |
+| Inteligência conta em dobro para remédio, safeguard e os achados extras dos caixotes | Era o "peso maior para remédio e raros" | `FindRare`, em `FCycleNumbers` |
+| Os níveis dos caixotes são Perícia 3 (uma cinta de metal) e 4 (duas). Do grupo inicial, só Elias (4) abre os dois; Marcus e Nolan (2) não abrem nenhum | "Metade do grupo" não existe com 2, 2 e 4 sem mexer no elenco: um em três é o mais perto. Nível 2 abriria para todos | `Crates`, em `FCycleNumbers` |
+| O caixote trancado tira do bolo do lugar: quem não abre deixa lá 41% dos recursos | O total de um lugar continua o mesmo; o melhor fica atrás da cinta | `Share`, em `FCycleCrate` |
+| Forçar a tampa faz som, mas nenhum zumbi escuta | O Briefing pede som e movimento, não um castigo por tentar | `AContainerActor::TryLock` |
+| Um caixote aberto por quem sabe fica aberto | O cadeado foi aberto, não quebrado, e ninguém o fecha de novo | `AContainerActor::TryLock` |
+| Lugar visitado sai das opções na hora em que a pessoa volta, mesmo mordida; os seis voltam juntos na manhã seguinte ao último | "Só gasta se alguém volta" | `CycleRules`, `ComeBack`; a volta é só a função `RenewCity` e a chamada dela em `ApplyNight` |
+| Quem sai sozinho traz de 60% a 95% do que consegue abrir (antes, 40% a 70% do lugar todo) | Com os caixotes trancados contando, os números antigos deixariam a pessoa média com quase nada | `YieldLeast` e `YieldMost` |
+| O safeguard de quem sai sozinho é dado no quadro, com `F` (Y no controle), e aparece como um escudo ao lado do nome | Não havia como dar um a quem o jogador não controla | `UCycleMenu::Press` |
+| Com safeguard, quem sai sozinho nunca volta mordido nem morre naquele dia: ele quebra no lugar | A excursão automática sorteia um encontro só | `CycleRules::GoAlone` |
+| O robô ganhou um plano `Good`: campanha bem jogada, com as noites de verdade. Ele é capturado em 15% das excursões jogadas, resgata alguém em metade delas e manda até dois sozinhos, sempre com safeguard | Serve para medir o que se tem na véspera de uma noite; as duas porcentagens são suposições | `UCycleBotSubsystem`, `AssignWell` e `Imagine` |
+| Escopeta não vai na excursão automática | Continua sendo da noite, como na jogada | |
 | Quem anda sozinho (zumbi, seguidor) passa raspando pelos caixotes em vez de bater neles; só o jogador é barrado | A malha de navegação do `Level_01` é fixa e não conhece os caixotes: sem isso, eles travariam ali | `UCyclePlaceSubsystem::Try` |
 | A tela de resultado lá fora não diz se há vaga para o resgatado; o abrigo diz | Depende de quem mais voltou, e a tela entregaria uma morte antes da hora | `CycleExcursionLink::Describe` |
 | O primeiro que você manda para fora já fica como o controlado; mandar só gente sozinha pede tirar a marca | É o caso comum, e assim o quadro de antes continua com um passo só | `CycleRules::Send` |
 | Quem volta sozinho mordido traz o que achou; quem morre não traz nada | A mordida já é o preço | `CycleRules::GoAlone` |
-| Quem sai sozinho não usa o safeguard; se morrer, ele volta ao depósito | A excursão automática não gasta itens | `CycleRules`, `EndOutings` |
+| Quem morre lá fora leva junto o safeguard que vestia | O Briefing: o que a pessoa levava se perde | `CycleRules`, `ComeBack` |
 | As cabeças do mapa saem da quantidade de zumbis (uma a cada 3), não da dificuldade | O desenho diz a mesma coisa que a pessoa vai encontrar jogando | `ZombiesPerHead`, em `FCycleNumbers` |
-| Em todo lugar o prédio tem 6 caixotes, encostados em paredes sorteadas por lugar e dia, e juntos têm tudo o que o lugar tem | O `Level_01` não tem mais nenhum contêiner, e ele não muda nesta missão | `Containers`, em `FCycleNumbers`; `UCyclePlaceSubsystem` |
+| Em todo lugar o prédio tem 6 caixotes (4 abertos, 2 trancados), encostados em paredes sorteadas por lugar e dia, e juntos têm tudo o que o lugar tem | O `Level_01` não tem mais nenhum contêiner, e ele não muda nesta missão | `Crates`, em `FCycleNumbers`; `UCyclePlaceSubsystem` |
 | Safeguard, cantil e isca podem aparecer nos caixotes de qualquer lugar (10%, 15% e 8%), só jogando | É mais um motivo para ir você mesmo | `LT_Cycle` |
-| Os recursos de um lugar voltam inteiros no dia seguinte | O esgotamento da cidade ficou fora do escopo | `FCyclePlace::Holds` |
 | Trocar quem sai por alguém mais fraco devolve ao depósito o que não cabe | A mochila é de quem sai | `CycleRules::SetTask` |
 | O remédio trata quem foi mordido há mais tempo, não quem está mais perto do fim | A escolha denunciaria o prazo | `CycleRules`, tarefa Heal |
 | Inteligência alta ainda rende um pouco mais que um dia por remédio (0,25 por ponto acima de 2) | Já era assim, e nenhuma tela mostra | `FCycleNumbers` |
@@ -23,7 +37,6 @@ O que o Cristopher poderia querer diferente. As mais novas em cima. As da noite 
 | O safeguard inteiro de quem morre à noite volta ao depósito | Os cartuchos da escopeta já voltavam | `CycleRules::ApplyNight` |
 | O resultado da excursão e o da noite são salvos quando a parte acaba, não quando a tela é confirmada | Fechar o jogo na tela de resultado desfaria uma morte | `CycleExcursionLink::Finish` e `ACycleNightGameMode::HandBack` |
 | Na excursão da campanha, a pausa não abre Save nem Load | São os slots do jogo antigo; carregar um deles misturaria os dois | `UPauseMenuWidget::IsPanelOpen` |
-| Na excursão, só a Força muda alguma coisa | A excursão de hoje só lê a Força. Os outros três já chegam ao corpo, sem uso | `CycleExcursionLink::ApplySurvivor` |
 | Seguidor: pode se esconder no mesmo balcão que você, a 90 cm ou mais | Num corredor com um balcão só, o contrário o deixaria em pé ao seu lado | `AExcursionSurvivorNPC::IsPlaceTaken` |
 | Seguidor: se não achar cover perto, agacha e tenta de novo a cada segundo, enquanto você estiver a até 6 m | Sem repetir, ele ficaria exposto depois que um lugar vagasse | `AExcursionSurvivorController`, `HideRetrySeconds` e `HideMaxLeaderDistance` |
 | Resgatado: na segunda vez em diante chega com outro nome e outros atributos | O `Level_01` tem as mesmas pessoas todo dia; sem isso, a mesma pessoa entraria duas vezes | `CycleRules::MakeRescued` |

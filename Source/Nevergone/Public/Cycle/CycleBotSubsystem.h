@@ -31,10 +31,15 @@ struct FCycleBotEntry
 	UPROPERTY() int32 Medicine = 0;
 	UPROPERTY() int32 Safeguards = 0;
 
-	// Average of every barrier.
+	// Average of every barrier, and of those at the posts.
 	UPROPERTY() float Barriers = 1.0f;
+	UPROPERTY() float Posts = 1.0f;
 
 	UPROPERTY() int32 Mounted = 0;
+
+	// Safeguards on somebody, besides those in the depot, and shotguns in hand.
+	UPROPERTY() int32 Worn = 0;
+	UPROPERTY() int32 Armed = 0;
 
 	// Of a morning: people sent out without the player.
 	UPROPERTY() int32 Alone = 0;
@@ -77,10 +82,12 @@ struct FCycleBotReport
 // the excursion by rule, without opening its level. Reads the save back at
 // every change of phase. Exists only with -CycleBot on the command line:
 //
-//   -CycleBot=Story|Random -CycleDays=4 -CycleSeed=1 -CycleReport=<file>
+//   -CycleBot=Story|Random|Good -CycleDays=4 -CycleSeed=1 -CycleReport=<file>
 //
 // Every morning somebody else goes out alone. Story makes everything happen
-// once: a bite and a rescue on day 1, the player at home on day 2, a death outside on day 3. Random draws them. With Morning,
+// once: a bite and a rescue on day 1, the player at home on day 2, a death outside on day 3. Random draws them. Good
+// plays as somebody who knows the game would, to measure what they have on the
+// eve of a night. With Morning,
 // Dusk or Dawn it plays nothing: it brings a campaign there, for photographs.
 // ---------------------------------------------------------------------------
 UCLASS()
@@ -106,6 +113,12 @@ public:
 private:
 
 	void PlayMorning(UCycleSubsystem& Cycle);
+
+	// Of the plan Good: who goes where, and who stays to do what.
+	void AssignWell(UCycleSubsystem& Cycle) const;
+
+	// Starts the day, and brings back whoever the player went as.
+	void PlayDay(UCycleSubsystem& Cycle, int32 Alone);
 	void PlayPreparation(UCycleSubsystem& Cycle, ACycleShelterGameMode& Mode);
 
 	FCycleExcursionResult Imagine(const FCycleState& State);

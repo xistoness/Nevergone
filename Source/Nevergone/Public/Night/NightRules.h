@@ -185,6 +185,9 @@ namespace NightRules
 	// Boxes of shells on the depot's bench: one for every five, or what is left of five.
 	NEVERGONE_API int32 ShellBoxes(int32 Shells);
 
+	// The one of that night: the last that is not of a later one, or null.
+	NEVERGONE_API const FNightPrep* FindPrep(TConstArrayView<FNightPrep> Preps, int32 Night);
+
 	// The waves of the Nth night in a city, from 1 on. Every night is longer
 	// than the one before, with more kinds and more sides at once. Horde: the
 	// share of the zombies that comes, for the checks that want a light night.

@@ -108,6 +108,44 @@ void ANightGameMode::InitGame(const FString& MapName, const FString& Options, FS
 	TurnAtShare = Random.FRandRange(Config->TurnEarliestShare, Config->TurnLatestShare);
 }
 
+void ANightGameMode::Prepare(FNightSetup& Made, const FNightPrep& Prep) const
+{
+	const ENightProfile Profiles[] = { ENightProfile::Strength, ENightProfile::Dexterity, ENightProfile::Skill };
+	const FText Names[] = { INVTEXT("Ruth"), INVTEXT("Owen"), INVTEXT("Theo") };
+
+	for (int32 Index = Made.People.Num(); Index < Prep.People; ++Index)
+	{
+		FNightPerson& Person = Made.People.AddDefaulted_GetRef();
+
+		// Good at nothing in particular, in one of the three bodies.
+		Person.Profile = Profiles[Index % UE_ARRAY_COUNT(Profiles)];
+		Person.Spec.Name = Names[Index % UE_ARRAY_COUNT(Names)];
+		Person.Spec.Mesh = Config->GetProfile(Person.Profile).Mesh;
+	}
+
+	for (int32 Index = 0; Index < Made.People.Num(); ++Index)
+	{
+		Made.People[Index].bShotgun = Index < Prep.Shotguns;
+		Made.People[Index].bSafeguard = Index < Prep.Safeguards;
+	}
+
+	Made.Shells = Prep.Shells;
+	Made.Material = Prep.Material;
+	Made.Safeguards = FMath::Max(0, Prep.Safeguards - Made.People.Num());
+
+	for (TActorIterator<ANightBarrier> It(GetWorld()); It; ++It)
+	{
+		Made.Barriers.Add(It->GetFName(), It->Kind == ENightBarrierKind::Perimeter ? Prep.Perimeter : Prep.Posts);
+	}
+
+	Made.bChosenDefences = true;
+
+	for (const FName Defence : Prep.Defences)
+	{
+		Made.Defences.Add(Defence, Config->TrapUses);
+	}
+}
+
 FNightSetup ANightGameMode::MakeSetup() const
 {
 	FNightSetup Made;
@@ -126,6 +164,11 @@ FNightSetup ANightGameMode::MakeSetup() const
 		Person.bSafeguard = Made.Safeguards > 0;
 
 		Made.Safeguards -= Person.bSafeguard ? 1 : 0;
+	}
+
+	if (const FNightPrep* Prep = CommandLine.bGoodPrep ? NightRules::FindPrep(Config->GoodPreps, Made.Night) : nullptr)
+	{
+		Prepare(Made, *Prep);
 	}
 
 	return Made;
