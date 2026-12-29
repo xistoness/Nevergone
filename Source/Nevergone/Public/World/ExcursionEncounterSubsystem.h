@@ -114,6 +114,9 @@ public:
 	static float CalculateDeathChance(float BaseDeathChance, int32 Strength, int32 PriorBites,
 		float ReductionPerStrength, float BonusPerPriorBite);
 
+	// The same for this survivor, with their Strength and their earlier bites.
+	float ComputeDeathChance(const UExplorationEnemyDefinition& Definition, ACharacter* Survivor) const;
+
 	// The montage the body that dies in this capture plays as it dies: the
 	// devoured follower's, the enemy's under a safeguard, the killed
 	// player's. Null for a bite, where nobody dies, or when the type has no
@@ -147,8 +150,6 @@ private:
 
 	// Removes one item tagged Item.Safeguard from the party inventory.
 	bool TryConsumeSafeguard() const;
-
-	float ComputeDeathChance(const UExplorationEnemyDefinition& Definition, ACharacter* Survivor) const;
 
 	static int32 GetStrength(const ACharacter* Survivor);
 

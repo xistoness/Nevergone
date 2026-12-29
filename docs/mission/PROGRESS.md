@@ -3,8 +3,13 @@
 Branch `task/19.436-legacy-cleanup`. Apagar este arquivo no último commit.
 
 - [x] P1 a P4, com testes
-- [ ] P5: noites 3 a 7 depois (antes: 10, 7, 6, 4 e 6 vitórias em 10; maior silêncio 5,35, 15,45, 8,82, 18,30 e 17,63 s)
-- [ ] L0: listas em `docs/mission/`
-- [ ] L fatias 0 a 8 (snapshot antes de cada uma que mexe em `Content/`)
+- [x] P5: noites 3 a 7. Vitórias em 10: antes 10, 7, 6, 4, 6; depois 10, 9, 10, 9, 10. Maior silêncio da arma, com alvo: antes 5,35, 15,45, 8,82, 18,30, 17,63 s; depois 0,70, 0,70, 0,73, 0,70, 0,70 s. Mortos por noite: antes 0,0, 1,0, 1,3, 3,6, 2,9; depois 0,0, 0,3, 0,0, 0,7, 0,2
+- [x] L0: `docs/mission/ASSETS.md` e `Scripts/mission/`
+- [x] L fatia 0: `Nevergone.Excursion.Level`
+- [ ] L fatias 1 a 8 (snapshot antes de cada uma que mexe em `Content/`): código, build, `resave.py`, `delete.py`, tudo verde, commit
+
+| Fatia | Snapshot | Assets | Arquivos | Linhas |
+|---|---|---|---|---|
+
 - [ ] L3: documentação
 - [ ] Verificação final, build do zero, revisão, Relatório

@@ -1,0 +1,44 @@
+"""The assets each slice of the cleanup touches (docs/mission/ASSETS.md). A trailing / is a whole folder."""
+
+W = '/Game/Blueprints/Widgets/'
+C = '/Game/Blueprints/Characters/'
+L = '/Game/Blueprints/Level/'
+P = L + 'LevelPrototype/'
+PC = '/Game/Blueprints/PlayerControllers/'
+G = '/Game/Blueprints/GameMode/'
+A = '/Game/Input/Actions/'
+D = '/Game/Data/'
+
+DELETE = {
+    1: [D + 'QuestData/', W + 'QuestLogWidgets/'],
+    2: [W + 'MainMenuWidgets/', W + 'DialogueWidgets/', W + 'PauseMenuWidgets/', G + 'BP_MainMenuGameMode'],
+    3: [G + 'BP_TowerFloorGameMode', P + 'Level_02/', P + 'BP_LevelPortal', P + 'Level_01/BP_LP_01',
+        '/Game/ThirdPerson/Lvl_ThirdPerson', '/Game/__ExternalActors__/ThirdPerson/', '/Game/__ExternalObjects__/ThirdPerson/',
+        '/Game/ThirdPerson/Blueprints/BP_ThirdPersonGameMode', '/Game/ThirdPerson/Blueprints/BP_ThirdPersonPlayerController'],
+    4: [C + 'BP_BattleCameraPawn', C + 'BP_EnemyUnitBase', C + 'BP_PlayerUnitBase', C + 'EnemyUnits/', C + 'PlayerUnits/',
+        '/Game/Blueprints/AI/AIBehaviorProfile/', '/Game/Blueprints/Actors/BP_AllySpawnZone', '/Game/Blueprints/Actors/BP_EnemySpawnZone',
+        P + 'BP_BattleVolume', P + 'BP_FloorEncounterVolume', P + 'Level_01/DA_Floor01_Encounter_A', L + 'BP_PreviewActor', L + 'BP_PreviewBlockActor',
+        PC + 'BP_BattlePlayerController', PC + 'BP_BattlePreparationController', PC + 'BP_BattleResultsController', W + 'CombatWidgets/',
+        D + 'AbilityDefinition/', D + 'StatusDefinition/', D + 'UnitDefinition/', '/Game/LevelPrototyping/Interactable/TestInteractActor',
+        '/Game/Audio/Music/Nevergone_BattleMusic'] + ['/Game/Audio/SFX/Abilities/' + n for n in
+        ('Bash', 'Fireball', 'HealingRain', 'Long_Shot', 'Move_Simple', 'Short_Shot', 'Thunder')],
+    5: [D + 'ItemDefinition/Equipment/Weapons/ID_Sword'],
+    7: [W + 'PartyWidgets/'],
+    8: [A + n for n in ('IA_CameraMove', 'IA_CameraRotate', 'IA_CameraZoom', 'IA_DebugForceCombat', 'IA_DebugForceEndCombat', 'IA_DebugKillUnit',
+        'IA_EndTurn', 'IA_MoveCommand', 'IA_SelectNextAbility', 'IA_SelectPreviousAbility', 'IA_SelectNextUnit', 'IA_SelectPreviousUnit',
+        'IA_QuestLogInput', 'IA_PartyManagerInput', 'IA_SaveGame', 'IA_LoadGame', 'IA_Cancel', 'IA_Confirm')],
+}
+
+# Opened, compiled and saved, so that what left the code leaves them too.
+RESAVE = {
+    1: [PC + 'BP_ExplorationPlayerController', D + 'DialogueData/', C + 'NPC/'],
+    2: [PC + 'BP_ExplorationPlayerController', PC + 'BP_BattlePlayerController'],
+}
+
+
+def match(package, entry):
+    return package.startswith(entry) if entry.endswith('/') else package == entry
+
+
+def pick(packages, entries):
+    return [p for p in packages if any(match(p, e) for e in entries)]
