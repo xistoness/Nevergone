@@ -631,8 +631,9 @@ private:
     float JoltElapsed = 0.f;
 
     // Emits one of the door noises at GetNoiseLocation, attributed to
-    // NoiseInstigator, with the door as its source.
-    void EmitDoorNoise(const UNoiseDefinition* Noise, const TCHAR* DebugLabel, AActor* NoiseInstigator) const;
+    // NoiseInstigator, with the door as its source. Hand is whoever works the
+    // door with care, more or less of it; null for a noise no care changes.
+    void EmitDoorNoise(const UNoiseDefinition* Noise, const TCHAR* DebugLabel, AActor* NoiseInstigator, const AActor* Hand = nullptr) const;
 
     // -----------------------------------------------------------------------
     // AI passage

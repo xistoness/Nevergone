@@ -85,6 +85,7 @@ public:
 
     // Rolls every entry once and returns the items that landed.
     // Empty array if no entry succeeded or the table itself is empty.
+    // ChanceScale multiplies every DropChance.
     UFUNCTION(BlueprintCallable, Category = "Loot")
-    TArray<FRolledLoot> Roll() const;
+    TArray<FRolledLoot> Roll(float ChanceScale = 1.0f) const;
 };

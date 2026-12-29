@@ -121,6 +121,10 @@ public:
     // when it broke, and it is gone from the inventory.
     UItemDefinition* WearMostWorn(const FGameplayTag& Tag, int32& OutStrikesLeft);
 
+    // Strikes every item takes on top of its own, from whoever carries it.
+    void SetExtraStrikes(int32 Count) { ExtraStrikes = FMath::Max(0, Count); }
+    int32 GetExtraStrikes() const { return ExtraStrikes; }
+
     // Removes that unit, whatever its wear. Returns its item.
     UItemDefinition* RemoveMostWorn(const FGameplayTag& Tag);
 
@@ -311,6 +315,8 @@ private:
     // Runtime copy of SharedInventory — the single source of truth in-memory.
     // Sorted after every mutation.
     TArray<FInventoryEntry> RuntimeInventory;
+
+    int32 ExtraStrikes = 0;
 
     // Runtime copy of InventorySortLayers.
     TArray<FInventorySortLayer> SortLayers;

@@ -323,6 +323,9 @@ private:
 	// it peeks out of cover): how fast the confirmation grows.
 	float ReadExposure(const AActor* Target);
 
+	// How long Target has to be in view: longer for somebody light on their feet.
+	float GetSecondsToConfirm(const AActor* Target) const;
+
 	// For the log: the confirmation is being slowed down.
 	bool bConfirmationSlowed = false;
 

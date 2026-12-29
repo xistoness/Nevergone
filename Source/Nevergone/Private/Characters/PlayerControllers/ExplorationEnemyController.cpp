@@ -4,6 +4,7 @@
 #include "Characters/PlayerControllers/ExplorationEnemyController.h"
 
 #include "Nevergone.h"
+#include "ActorComponents/ExplorationModeComponent.h"
 #include "ActorComponents/ExplorationPerceptionComponent.h"
 #include "Actors/Door.h"
 #include "Actors/ExcursionScentBait.h"
@@ -362,7 +363,7 @@ void AExplorationEnemyController::Tick(float DeltaTime)
 	{
 		Suspicion.AddContact(DeltaTime, ReadExposure(Focus));
 
-		if (Suspicion.GetContactSeconds() >= Definition->TimeToConfirmSeconds &&
+		if (Suspicion.GetContactSeconds() >= GetSecondsToConfirm(Focus) &&
 			StateBeforeSight != EExplorationEnemyState::Chase &&
 			StateBeforeSight != EExplorationEnemyState::Catch)
 		{
@@ -731,6 +732,11 @@ bool AExplorationEnemyController::TurnTowardsYaw(float TargetYaw, float Toleranc
 // Suspicious
 // ---------------------------------------------------------------------------
 
+float AExplorationEnemyController::GetSecondsToConfirm(const AActor* Target) const
+{
+	return Definition->TimeToConfirmSeconds * UExplorationModeComponent::GetAptitudeOf(Target).SightConfirm;
+}
+
 float AExplorationEnemyController::ReadExposure(const AActor* Target)
 {
 	const ACharacterBase* Survivor = Cast<ACharacterBase>(Target);
@@ -832,7 +838,7 @@ void AExplorationEnemyController::TickSuspicious(float DeltaTime, AActor* Focus)
 		break;
 	}
 
-	if (Focus && Suspicion.GetContactSeconds() >= Definition->TimeToConfirmSeconds)
+	if (Focus && Suspicion.GetContactSeconds() >= GetSecondsToConfirm(Focus))
 	{
 		if (Suspicion.HasHeldNoise())
 		{

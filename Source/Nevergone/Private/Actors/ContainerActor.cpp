@@ -190,7 +190,7 @@ void AContainerActor::EnsureInitialized()
             }
             if (CampaignLoot)
             {
-                for (const FRolledLoot& Drop : CampaignLoot->Roll())
+                for (const FRolledLoot& Drop : CampaignLoot->Roll(CycleExcursionLink::GetFindScale(this, true)))
                 {
                     AddInternal(Drop.ItemDef, Drop.Quantity);
                 }

@@ -2,6 +2,7 @@
 
 #include "Actors/Door.h"
 
+#include "ActorComponents/ExplorationModeComponent.h"
 #include "ActorComponents/CombatPresenceComponent.h"
 #include "ActorComponents/CoverSpotComponent.h"
 #include "ActorComponents/InteractableComponent.h"
@@ -866,19 +867,19 @@ void ADoor::ApplyInteraction(EDoorInteraction Interaction, AActor* Interactor)
         // Heard by the player only: the door, not the interactor, makes it.
         UE_LOG(LogTemp, Verbose, TEXT("[Door] '%s' latched by '%s'."), *GetName(), *GetNameSafe(Interactor));
         SetState(EDoorState::Latched);
-        EmitDoorNoise(LatchNoise, TEXT("Latch"), this);
+        EmitDoorNoise(LatchNoise, TEXT("Latch"), this, Interactor);
         break;
 
     case EDoorInteraction::Unlatch:
         UE_LOG(LogTemp, Verbose, TEXT("[Door] '%s' unlatched by '%s'."), *GetName(), *GetNameSafe(Interactor));
         SetState(EDoorState::Closed);
-        EmitDoorNoise(LatchNoise, TEXT("Unlatch"), this);
+        EmitDoorNoise(LatchNoise, TEXT("Unlatch"), this, Interactor);
         break;
 
     case EDoorInteraction::UnlatchAndOpen:
         UE_LOG(LogTemp, Verbose, TEXT("[Door] '%s' unlatched by '%s'."), *GetName(), *GetNameSafe(Interactor));
         SetState(EDoorState::Closed);
-        EmitDoorNoise(LatchNoise, TEXT("Unlatch"), this);
+        EmitDoorNoise(LatchNoise, TEXT("Unlatch"), this, Interactor);
         TryOpen(Interactor);
         break;
 
@@ -961,7 +962,7 @@ bool ADoor::TryOpen(AActor* Opener)
     SetState(EDoorState::Open);
     StartSwing(ChooseSwingSign(Opener) * OpenAngleDegrees);
 
-    EmitDoorNoise(OpenNoise, TEXT("Open"), Opener);
+    EmitDoorNoise(OpenNoise, TEXT("Open"), Opener, Opener);
     BP_OnDoorOpening();
 
     // Whoever opened it, anyone waiting at the link walks through now.
@@ -993,7 +994,7 @@ bool ADoor::TryClose(AActor* Closer)
     SetState(EDoorState::Closed);
     StartSwing(0.f);
 
-    EmitDoorNoise(CloseNoise, TEXT("Close"), Closer);
+    EmitDoorNoise(CloseNoise, TEXT("Close"), Closer, Closer);
     BP_OnDoorClosing();
 
     return true;
@@ -1212,7 +1213,7 @@ void ADoor::HandleUnlockAndOpen(AActor* Interactor)
     // Closed first: from here on the door is an ordinary door, for AI too.
     SetState(EDoorState::Closed);
 
-    EmitDoorNoise(UnlockNoise, TEXT("Unlock"), Interactor);
+    EmitDoorNoise(UnlockNoise, TEXT("Unlock"), Interactor, Interactor);
     BP_OnUnlocked();
 
     TryOpen(Interactor);
@@ -1323,7 +1324,7 @@ void ADoor::HandleLockedAttempt(AActor* Interactor)
 {
     UE_LOG(LogTemp, Log, TEXT("[Door] '%s' LOCKED ATTEMPT — player has no valid key."), *GetName());
 
-    EmitDoorNoise(LockedAttemptNoise, TEXT("LockedAttempt"), Interactor);
+    EmitDoorNoise(LockedAttemptNoise, TEXT("LockedAttempt"), Interactor, Interactor);
 
     APlayerController* PC = UGameplayStatics::GetPlayerController(GetWorld(), 0);
     AExplorationPlayerController* ExpPC = Cast<AExplorationPlayerController>(PC);
@@ -1723,7 +1724,7 @@ AActor* ADoor::GetAgentPawn(const UPathFollowingComponent* PathFollowing)
 // Noise
 // ===========================================================================
 
-void ADoor::EmitDoorNoise(const UNoiseDefinition* Noise, const TCHAR* DebugLabel, AActor* NoiseInstigator) const
+void ADoor::EmitDoorNoise(const UNoiseDefinition* Noise, const TCHAR* DebugLabel, AActor* NoiseInstigator, const AActor* Hand) const
 {
     if (!Noise)
     {
@@ -1744,7 +1745,7 @@ void ADoor::EmitDoorNoise(const UNoiseDefinition* Noise, const TCHAR* DebugLabel
 
     // The door is the noise's source: hearing occlusion ignores it, so the
     // closed box never muffles its own noise, whatever the listener's angle.
-    NoiseSS->EmitNoise(Noise, GetNoiseLocation(), NoiseInstigator, nullptr, this);
+    NoiseSS->EmitNoise(Noise, GetNoiseLocation(), NoiseInstigator, nullptr, this, UExplorationModeComponent::GetAptitudeOf(Hand).DoorLoudness);
 }
 
 // ===========================================================================

@@ -120,7 +120,7 @@ bool UExcursionNoiseSubsystem::IsHeardAsPlaceNoise(FName StimulusTag, bool bMade
 }
 
 void UExcursionNoiseSubsystem::PlayNoiseSound(const UNoiseDefinition* Definition, const FVector& Location,
-	AActor* Emitter, const UPhysicalMaterial* Surface) const
+	AActor* Emitter, const UPhysicalMaterial* Surface, float LoudnessScale) const
 {
 	const UWorld* World = GetWorld();
 
@@ -140,12 +140,12 @@ void UExcursionNoiseSubsystem::PlayNoiseSound(const UNoiseDefinition* Definition
 
 		Definition->RollAudioVariation(VolumeMultiplier, PitchMultiplier);
 
-		Audio->PlaySFXAtLocation(Sound, Location, VolumeMultiplier, PitchMultiplier, Emitter);
+		Audio->PlaySFXAtLocation(Sound, Location, VolumeMultiplier * LoudnessScale, PitchMultiplier, Emitter);
 	}
 }
 
 void UExcursionNoiseSubsystem::EmitNoise(const UNoiseDefinition* Definition, const FVector& Location,
-	AActor* Instigator, const UPhysicalMaterial* Surface, const AActor* Source)
+	AActor* Instigator, const UPhysicalMaterial* Surface, const AActor* Source, float LoudnessScale)
 {
 	if (!Definition)
 	{
@@ -173,11 +173,11 @@ void UExcursionNoiseSubsystem::EmitNoise(const UNoiseDefinition* Definition, con
 
 	// --- Audio: what the player hears ---
 
-	PlayNoiseSound(Definition, Location, Instigator, Surface);
+	PlayNoiseSound(Definition, Location, Instigator, Surface, LoudnessScale);
 
 	// --- AI: what enemies hear ---
 
-	const float Loudness = Definition->Loudness * SurfaceMultiplier;
+	const float Loudness = Definition->Loudness * SurfaceMultiplier * LoudnessScale;
 
 	if (Loudness > 0.0f)
 	{
@@ -191,7 +191,7 @@ void UExcursionNoiseSubsystem::EmitNoise(const UNoiseDefinition* Definition, con
 			}
 
 			UAISense_Hearing::ReportNoiseEvent(World, Location, Loudness, Instigator,
-				Definition->MaxRange, Definition->NoiseTag.GetTagName());
+				Definition->MaxRange * LoudnessScale, Definition->NoiseTag.GetTagName());
 		}
 		else
 		{

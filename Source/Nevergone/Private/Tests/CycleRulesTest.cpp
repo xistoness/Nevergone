@@ -584,6 +584,72 @@ bool FCycleAloneTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCycleAptitudeTest, "Nevergone.Cycle.Rules.WhatAttributesAreWorthOutThere", CycleFlags)
+
+bool FCycleAptitudeTest::RunTest(const FString&)
+{
+	const FCycleNumbers Numbers;
+
+	const auto Of = [&Numbers](int32 Dexterity, int32 Skill)
+	{
+		FCycleSurvivor Who;
+		Who.Dexterity = Dexterity;
+		Who.Skill = Skill;
+		return CycleRules::GetAptitude(Who, Numbers);
+	};
+
+	// --- Average is the excursion opened by itself ---
+
+	const FExcursionAptitude Alone;
+	const FExcursionAptitude Usual = Of(2, 2);
+
+	TestTrue(TEXT("Average changes nothing"), Usual.StepLoudness == Alone.StepLoudness && Usual.SightConfirm == Alone.SightConfirm
+		&& Usual.DoorLoudness == Alone.DoorLoudness && Usual.ExtraStrikes == Alone.ExtraStrikes && Usual.Skill == Alone.Skill);
+	TestEqual(TEXT("Nor what is found"), CycleRules::GetFindScale(2, true, Numbers), 1.0f);
+
+	// --- Dexterity ---
+
+	TestTrue(TEXT("Dexterity: quieter steps"), Of(5, 2).StepLoudness < Of(4, 2).StepLoudness && Of(4, 2).StepLoudness < 1.0f);
+	TestTrue(TEXT("And seen later"), Of(5, 2).SightConfirm > Of(4, 2).SightConfirm && Of(4, 2).SightConfirm > 1.0f);
+	TestTrue(TEXT("Clumsy: heard from further, seen sooner"), Of(1, 2).StepLoudness > 1.0f && Of(1, 2).SightConfirm < 1.0f);
+	TestTrue(TEXT("Never past the most"), Of(99, 2).StepLoudness == 1.0f - Numbers.DexterityMost && Of(99, 2).SightConfirm == 1.0f + Numbers.DexterityMost);
+	TestEqual(TEXT("And no door"), Of(5, 2).DoorLoudness, 1.0f);
+
+	// --- Skill ---
+
+	TestTrue(TEXT("Skill: quieter doors"), Of(2, 5).DoorLoudness < Of(2, 4).DoorLoudness && Of(2, 4).DoorLoudness < 1.0f);
+	TestEqual(TEXT("Down to half"), Of(2, 99).DoorLoudness, 1.0f - Numbers.DoorMost);
+	TestTrue(TEXT("Items last longer"), Of(2, 4).ExtraStrikes == 1 && Of(2, 5).ExtraStrikes == 2);
+	TestEqual(TEXT("And never shorter"), Of(2, 1).ExtraStrikes, 0);
+
+	// --- Intelligence, over many visits ---
+
+	const FCyclePlace& Place = *CycleRules::FindPlace(TEXT("Pharmacy"), Numbers);
+
+	FRandomStream Random(9);
+	TMap<FName, float> Bright, Dull;
+
+	for (int32 Time = 0; Time < 1000; ++Time)
+	{
+		for (const TPair<FName, int32>& Each : CycleRules::FindIn(Place, 5, Numbers, Random)) { Bright.FindOrAdd(Each.Key) += Each.Value / 1000.0f; }
+		for (const TPair<FName, int32>& Each : CycleRules::FindIn(Place, 1, Numbers, Random)) { Dull.FindOrAdd(Each.Key) += Each.Value / 1000.0f; }
+
+		if (Time == 0)
+		{
+			TestTrue(TEXT("The usual finds exactly what is there"), CycleRules::FindIn(Place, 2, Numbers, Random).OrderIndependentCompareEqual(Place.Holds));
+		}
+	}
+
+	const float Food = Bright[CycleItems::Food] / Place.Holds[CycleItems::Food];
+	const float Medicine = Bright[CycleItems::Medicine] / Place.Holds[CycleItems::Medicine];
+
+	TestTrue(TEXT("Intelligence finds more"), Food > 1.2f && Food < 1.4f);
+	TestTrue(TEXT("Of medicine above all"), Medicine > 1.5f && Medicine < 1.7f);
+	TestTrue(TEXT("And without it, less"), Dull[CycleItems::Food] < Place.Holds[CycleItems::Food]);
+
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCycleOutingsTest, "Nevergone.Cycle.Rules.OutingsAreDrawnOnLeaving", CycleFlags)
 
 bool FCycleOutingsTest::RunTest(const FString&)
@@ -682,7 +748,7 @@ bool FCycleShareOutTest::RunTest(const FString&)
 		FCycleStock Sum;
 		int32 Empty = 0;
 
-		for (const FCycleStock& Each : CycleRules::ShareOut(Place, Numbers.Containers, Random))
+		for (const FCycleStock& Each : CycleRules::ShareOut(Place.Holds, Numbers.Containers, Random))
 		{
 			Sum.AddAll(Each);
 			Empty += Each.Items.IsEmpty() ? 1 : 0;

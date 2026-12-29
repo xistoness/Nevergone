@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Cycle/CycleTypes.h"
+#include "Types/ExcursionAptitude.h"
 #include "CycleRules.generated.h"
 
 // Somebody the campaign starts with.
@@ -97,6 +98,26 @@ struct NEVERGONE_API FCycleNumbers
 	// An attribute of the campaign on the excursion's own scale, where each
 	// point of Strength takes 2% off the chance of dying when caught.
 	UPROPERTY(EditAnywhere, Category = "Excursion") float ExcursionAttributeScale = 2.0f;
+
+	// --- What each point of an attribute above the usual 2 is worth out there,
+	// on the excursion's scale. One below costs as much. ---
+
+	// Dexterity: how much quieter the steps are and how much longer a zombie
+	// takes to be sure, and the most either can come to.
+	UPROPERTY(EditAnywhere, Category = "Excursion") float StepPerDexterity = 0.04f;
+	UPROPERTY(EditAnywhere, Category = "Excursion") float ConfirmPerDexterity = 0.04f;
+	UPROPERTY(EditAnywhere, Category = "Excursion") float DexterityMost = 0.4f;
+
+	// Intelligence: how much more there is to find, and how many times that for
+	// medicine and what is rare.
+	UPROPERTY(EditAnywhere, Category = "Excursion") float FindPerIntelligence = 0.05f;
+	UPROPERTY(EditAnywhere, Category = "Excursion") float FindRare = 2.0f;
+
+	// Skill: how much quieter a door is, the most that can come to, and the
+	// points that are worth one more strike.
+	UPROPERTY(EditAnywhere, Category = "Excursion") float DoorPerSkill = 0.05f;
+	UPROPERTY(EditAnywhere, Category = "Excursion") float DoorMost = 0.5f;
+	UPROPERTY(EditAnywhere, Category = "Excursion") int32 SkillPerStrike = 3;
 
 	// The six of the map.
 	UPROPERTY(EditAnywhere, Category = "City") TArray<FCyclePlace> City;
@@ -196,15 +217,24 @@ namespace CycleRules
 
 	// --- Excursion ---
 
+	// What this person is good at out there.
+	NEVERGONE_API FExcursionAptitude GetAptitude(const FCycleSurvivor& Survivor, const FCycleNumbers& Numbers);
+
+	// How many times what there is somebody finds: of what is common, or of
+	// medicine and what is rare.
+	NEVERGONE_API float GetFindScale(int32 Intelligence, bool bRare, const FCycleNumbers& Numbers);
+
+	// What this place comes to for somebody of that Intelligence.
+	NEVERGONE_API TMap<FName, int32> FindIn(const FCyclePlace& Place, int32 Intelligence, const FCycleNumbers& Numbers, FRandomStream& Random);
+
 	// How it goes for somebody without the player.
 	NEVERGONE_API FCycleOuting GoAlone(const FCycleSurvivor& Survivor, const FCyclePlace& Place, const FCycleNumbers& Numbers, FRandomStream& Random);
 
 	// 1 to 3.
 	NEVERGONE_API int32 CountHeads(const FCyclePlace& Place, const FCycleNumbers& Numbers);
 
-	// What each container of the building holds, the whole of the place between
-	// them.
-	NEVERGONE_API TArray<FCycleStock> ShareOut(const FCyclePlace& Place, int32 Containers, FRandomStream& Random);
+	// What each container of the building holds, the whole of it between them.
+	NEVERGONE_API TArray<FCycleStock> ShareOut(const TMap<FName, int32>& Holds, int32 Containers, FRandomStream& Random);
 
 	// The people behind those names. One the campaign has already met, or with
 	// no name, is somebody else: the level has the same people in it every

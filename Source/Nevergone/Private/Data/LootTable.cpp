@@ -3,7 +3,7 @@
 #include "Data/LootTable.h"
 #include "Data/ItemDefinition.h"
 
-TArray<FRolledLoot> ULootTable::Roll() const
+TArray<FRolledLoot> ULootTable::Roll(float ChanceScale) const
 {
     TArray<FRolledLoot> Result;
 
@@ -25,7 +25,7 @@ TArray<FRolledLoot> ULootTable::Roll() const
 
         // FMath::FRand returns [0,1). DropChance >= 1 always passes.
         const float Roll = FMath::FRand();
-        if (Roll > Entry.DropChance)
+        if (Roll > Entry.DropChance * ChanceScale)
         {
             UE_LOG(LogTemp, Verbose, TEXT("[LootTable] '%s' miss '%s' (roll=%.2f > chance=%.2f)."),
                 *GetName(),

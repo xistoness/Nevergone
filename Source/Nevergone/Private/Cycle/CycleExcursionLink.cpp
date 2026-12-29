@@ -70,6 +70,9 @@ void CycleExcursionLink::FillInventory(UInventorySubsystem& Inventory, const FCy
 {
 	EmptyInventory(Inventory);
 
+	// Of whoever went out last. The next one brings their own.
+	Inventory.SetExtraStrikes(0);
+
 	// What was in a quick slot is not in the inventory. Taken out once there is room.
 	for (const FPartyMemberData& Member : TArray<FPartyMemberData>(FindParty(Inventory)))
 	{
@@ -111,12 +114,21 @@ void CycleExcursionLink::ApplySurvivor(ACharacterBase& Body)
 	Stats->Attributes.Technique = Scale(Who->Skill);
 	Stats->Attributes.Constitution = Scale(Who->Resistance);
 
+	const FExcursionAptitude Aptitude = CycleRules::GetAptitude(*Who, Cycle->GetNumbers());
+
 	if (UExplorationModeComponent* Exploration = Body.FindComponentByClass<UExplorationModeComponent>())
 	{
 		Exploration->SetMaxStamina(CycleRules::GetStamina(Who->Resistance, Cycle->GetNumbers()));
+		Exploration->SetAptitude(Aptitude);
 	}
 
-	UE_LOG(LogNevergone, Log, TEXT("[CycleExcursionLink] %s goes out as %s, Strength %d"), *Who->Name, *GetNameSafe(&Body), Stats->Attributes.Strength);
+	if (UInventorySubsystem* Inventory = Cycle->GetGameInstance()->GetSubsystem<UInventorySubsystem>())
+	{
+		Inventory->SetExtraStrikes(Aptitude.ExtraStrikes);
+	}
+
+	UE_LOG(LogNevergone, Log, TEXT("[CycleExcursionLink] %s goes out as %s: Strength %d, steps x%.2f, confirmed in x%.2f, doors x%.2f, %d more strikes, Skill %d"),
+		*Who->Name, *GetNameSafe(&Body), Stats->Attributes.Strength, Aptitude.StepLoudness, Aptitude.SightConfirm, Aptitude.DoorLoudness, Aptitude.ExtraStrikes, Aptitude.Skill);
 }
 
 bool CycleExcursionLink::IsInfected(const UObject* Context)
@@ -130,6 +142,14 @@ bool CycleExcursionLink::IsInfected(const UObject* Context)
 ULootTable* CycleExcursionLink::FindLoot(const UObject* Context)
 {
 	return IsOut(Context) ? UCycleConfig::Get()->Loot.LoadSynchronous() : nullptr;
+}
+
+float CycleExcursionLink::GetFindScale(const UObject* Context, bool bRare)
+{
+	const UCycleSubsystem* Cycle = FindCampaign(Context);
+	const FCycleSurvivor* Who = Cycle ? Cycle->GetState().FindLeaver() : nullptr;
+
+	return Who ? CycleRules::GetFindScale(Who->Intelligence, bRare, Cycle->GetNumbers()) : 1.0f;
 }
 
 FExcursionResult CycleExcursionLink::Describe(const UObject* Context, const FExcursionResult& Result)

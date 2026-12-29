@@ -148,10 +148,10 @@ void UCyclePlaceSubsystem::Try()
 		return;
 	}
 
-	Fill(*Place, *Paths, Body->GetActorLocation());
+	Fill(*Place, *Who, *Paths, Body->GetActorLocation());
 }
 
-void UCyclePlaceSubsystem::Fill(const FCyclePlace& Place, const ARecastNavMesh& Paths, const FVector& Start)
+void UCyclePlaceSubsystem::Fill(const FCyclePlace& Place, const FCycleSurvivor& Who, const ARecastNavMesh& Paths, const FVector& Start)
 {
 	const int32 Day = UCycleSubsystem::Get(GetWorld())->GetState().Day;
 
@@ -160,7 +160,7 @@ void UCyclePlaceSubsystem::Fill(const FCyclePlace& Place, const ARecastNavMesh& 
 	TArray<NavNodeRef> Floor;
 	Paths.GetPolysWithinPathingDistance(Start, BuildingReach, Floor);
 
-	PutContainers(Place, Paths, Floor, Start, Random);
+	PutContainers(Place, Who, Paths, Floor, Start, Random);
 	PutZombies(Place, Paths, Floor, Start, Random);
 
 	// The navmesh is static and knows nothing of the crates: whoever follows a path
@@ -176,7 +176,7 @@ void UCyclePlaceSubsystem::Fill(const FCyclePlace& Place, const ARecastNavMesh& 
 	bReady = true;
 }
 
-void UCyclePlaceSubsystem::PutContainers(const FCyclePlace& Place, const ARecastNavMesh& Paths, const TArray<uint64>& Floor, const FVector& Start, FRandomStream& Random)
+void UCyclePlaceSubsystem::PutContainers(const FCyclePlace& Place, const FCycleSurvivor& Who, const ARecastNavMesh& Paths, const TArray<uint64>& Floor, const FVector& Start, FRandomStream& Random)
 {
 	UWorld& World = *GetWorld();
 	const UCycleConfig* Config = UCycleConfig::Get();
@@ -254,7 +254,7 @@ void UCyclePlaceSubsystem::PutContainers(const FCyclePlace& Place, const ARecast
 	Shuffle(Spots, Random);
 
 	const TArray<FSpot> Chosen = Spread(Spots, Config->Numbers.Containers, 1200.0);
-	const TArray<FCycleStock> Shares = CycleRules::ShareOut(Place, Chosen.Num(), Random);
+	const TArray<FCycleStock> Shares = CycleRules::ShareOut(CycleRules::FindIn(Place, Who.Intelligence, Config->Numbers, Random), Chosen.Num(), Random);
 
 	const ULootTable* Extras = Config->Loot.LoadSynchronous();
 
@@ -281,7 +281,7 @@ void UCyclePlaceSubsystem::PutContainers(const FCyclePlace& Place, const ARecast
 
 		for (const FLootEntry& Row : Extras ? Extras->Entries : TArray<FLootEntry>())
 		{
-			if (Random.FRand() < Row.DropChance)
+			if (Random.FRand() < Row.DropChance * CycleRules::GetFindScale(Who.Intelligence, true, Config->Numbers))
 			{
 				Put(Row.ItemDef.LoadSynchronous(), Random.RandRange(Row.MinQuantity, Row.MaxQuantity));
 			}
@@ -382,14 +382,31 @@ void UCyclePlaceSubsystem::PutZombies(const FCyclePlace& Place, const ARecastNav
 
 	Shuffle(Spots, Random);
 
-	for (const FSpot& Spot : Spread(Spots, Place.Zombies - Kept, 900.0))
+	int32 Tried = Kept;
+
+	// Where one does not fit, the next spot.
+	TArray<FSpot> Order = Spread(Spots, Place.Zombies - Kept, 900.0);
+	Order.Append(Spots);
+
+	for (const FSpot& Spot : Order)
 	{
+		if (There.Num() >= Place.Zombies)
+		{
+			break;
+		}
+
+		if (There.ContainsByPredicate([&Spot](const FVector& Other) { return FVector::Dist(Other, Spot.Where) < 400.0; }))
+		{
+			continue;
+		}
+
 		UClass* Kind = Kinds[There.Num() % Kinds.Num()];
 		const double Half = Kind->GetDefaultObject<AExplorationEnemyCharacter>()->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 
 		FActorSpawnParameters Parameters;
-		// Their looks come from the name.
-		Parameters.Name = *FString::Printf(TEXT("CycleZombie_%s_%d_%d"), *Place.Id.ToString(), UCycleSubsystem::Get(&World)->GetState().Day, There.Num() + 1);
+		// Their looks come from the name. Each its own, also after one that did
+		// not fit: it is gone, and its name is still taken.
+		Parameters.Name = *FString::Printf(TEXT("CycleZombie_%s_%d_%d"), *Place.Id.ToString(), UCycleSubsystem::Get(&World)->GetState().Day, ++Tried);
 		Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding;
 
 		AExplorationEnemyCharacter* Zombie = World.SpawnActor<AExplorationEnemyCharacter>(Kind, Spot.Where + FVector(0.0, 0.0, Half + 4.0), Spot.Facing, Parameters);

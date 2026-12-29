@@ -5,6 +5,7 @@
 
 #include "Nevergone.h"
 #include "ActorComponents/ExcursionCoverComponent.h"
+#include "ActorComponents/ExplorationModeComponent.h"
 #include "Characters/ExplorationEnemyCharacter.h"
 #include "Data/ExplorationEnemyDefinition.h"
 #include "Data/NoiseDefinition.h"
@@ -93,7 +94,7 @@ void UAnimNotify_Footstep::Notify(USkeletalMeshComponent* MeshComp, UAnimSequenc
 	}
 	else
 	{
-		NoiseSubsystem->EmitNoise(Step, NoiseLocation, Owner, Surface);
+		NoiseSubsystem->EmitNoise(Step, NoiseLocation, Owner, Surface, nullptr, UExplorationModeComponent::GetAptitudeOf(Owner).StepLoudness);
 	}
 }
 

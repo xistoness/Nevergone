@@ -8,6 +8,7 @@
 
 class ARecastNavMesh;
 struct FCyclePlace;
+struct FCycleSurvivor;
 
 // ---------------------------------------------------------------------------
 // UCyclePlaceSubsystem
@@ -40,9 +41,9 @@ private:
 	// Waits for the paths of the level.
 	void Try();
 
-	void Fill(const FCyclePlace& Place, const ARecastNavMesh& Paths, const FVector& Start);
+	void Fill(const FCyclePlace& Place, const FCycleSurvivor& Who, const ARecastNavMesh& Paths, const FVector& Start);
 
-	void PutContainers(const FCyclePlace& Place, const ARecastNavMesh& Paths, const TArray<uint64>& Floor, const FVector& Start, FRandomStream& Random);
+	void PutContainers(const FCyclePlace& Place, const FCycleSurvivor& Who, const ARecastNavMesh& Paths, const TArray<uint64>& Floor, const FVector& Start, FRandomStream& Random);
 
 	void PutZombies(const FCyclePlace& Place, const ARecastNavMesh& Paths, const TArray<uint64>& Floor, const FVector& Start, FRandomStream& Random);
 

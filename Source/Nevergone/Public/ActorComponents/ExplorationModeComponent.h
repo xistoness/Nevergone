@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "ActorComponents/CharacterModeComponent.h"
 #include "Interfaces/ExplorationInputReceiver.h"
+#include "Types/ExcursionAptitude.h"
 #include "ExplorationModeComponent.generated.h"
 
 class ACharacter;
@@ -81,6 +82,12 @@ public:
 
 	// What a full bar is worth to this survivor. Fills it.
 	void SetMaxStamina(float Amount);
+
+	// What this survivor is good at. Average until somebody says otherwise.
+	void SetAptitude(const FExcursionAptitude& InAptitude) { Aptitude = InAptitude; }
+
+	// Of any actor: average for one that is nobody's survivor.
+	static FExcursionAptitude GetAptitudeOf(const AActor* Actor);
 
 	// Spends stamina at once, on something other than a sprint. Reaching zero
 	// leaves the survivor panting, as running does.
@@ -181,6 +188,8 @@ private:
 	bool bSprinting = false;
 
 	float Stamina = 0.0f;
+
+	FExcursionAptitude Aptitude;
 
 	float RecoveryDelayLeft = 0.0f;
 

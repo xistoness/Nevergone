@@ -532,6 +532,51 @@ bool CycleRules::StartDay(FCycleState& State, const FCycleNumbers& Numbers)
 // Excursion
 // ---------------------------------------------------------------------------
 
+namespace
+{
+	// Above the usual, on the excursion's scale. Below it, negative.
+	float GetPoints(int32 Attribute, const FCycleNumbers& Numbers)
+	{
+		return (Attribute - 2) * Numbers.ExcursionAttributeScale;
+	}
+}
+
+FExcursionAptitude CycleRules::GetAptitude(const FCycleSurvivor& Survivor, const FCycleNumbers& Numbers)
+{
+	const float Dexterity = GetPoints(Survivor.Dexterity, Numbers);
+	const float Skill = GetPoints(Survivor.Skill, Numbers);
+
+	FExcursionAptitude Aptitude;
+	Aptitude.StepLoudness = 1.0f - FMath::Min(Numbers.DexterityMost, Dexterity * Numbers.StepPerDexterity);
+	Aptitude.SightConfirm = 1.0f + FMath::Min(Numbers.DexterityMost, Dexterity * Numbers.ConfirmPerDexterity);
+	Aptitude.DoorLoudness = 1.0f - FMath::Min(Numbers.DoorMost, Skill * Numbers.DoorPerSkill);
+	Aptitude.ExtraStrikes = FMath::Max(0, FMath::FloorToInt32(Skill / FMath::Max(1, Numbers.SkillPerStrike)));
+	Aptitude.Skill = Survivor.Skill;
+
+	return Aptitude;
+}
+
+float CycleRules::GetFindScale(int32 Intelligence, bool bRare, const FCycleNumbers& Numbers)
+{
+	return FMath::Max(0.0f, 1.0f + GetPoints(Intelligence, Numbers) * Numbers.FindPerIntelligence * (bRare ? Numbers.FindRare : 1.0f));
+}
+
+TMap<FName, int32> CycleRules::FindIn(const FCyclePlace& Place, int32 Intelligence, const FCycleNumbers& Numbers, FRandomStream& Random)
+{
+	TMap<FName, int32> Found;
+
+	for (const TPair<FName, int32>& Each : Place.Holds)
+	{
+		const float Scaled = Each.Value * GetFindScale(Intelligence, Each.Key == CycleItems::Medicine || Each.Key == CycleItems::Safeguard, Numbers);
+
+		// Rounded one way or the other as often as makes it fair. The usual
+		// comes out whole: exactly what the place holds.
+		Found.Add(Each.Key, FMath::FloorToInt32(Scaled + Random.FRand() * 0.999f));
+	}
+
+	return Found;
+}
+
 FCycleOuting CycleRules::GoAlone(const FCycleSurvivor& Survivor, const FCyclePlace& Place, const FCycleNumbers& Numbers, FRandomStream& Random)
 {
 	FCycleOuting Outing;
@@ -571,14 +616,14 @@ int32 CycleRules::CountHeads(const FCyclePlace& Place, const FCycleNumbers& Numb
 	return FMath::Clamp(FMath::DivideAndRoundUp(Place.Zombies, FMath::Max(1, Numbers.ZombiesPerHead)), 1, 3);
 }
 
-TArray<FCycleStock> CycleRules::ShareOut(const FCyclePlace& Place, int32 Containers, FRandomStream& Random)
+TArray<FCycleStock> CycleRules::ShareOut(const TMap<FName, int32>& Holds, int32 Containers, FRandomStream& Random)
 {
 	TArray<FCycleStock> Shares;
 	Shares.SetNum(FMath::Max(0, Containers));
 
 	int32 Next = 0;
 
-	for (const TPair<FName, int32>& Each : Shares.IsEmpty() ? TMap<FName, int32>() : Place.Holds)
+	for (const TPair<FName, int32>& Each : Shares.IsEmpty() ? TMap<FName, int32>() : Holds)
 	{
 		// In a few handfuls, each in the next container: none is left empty
 		// while there are enough of them.

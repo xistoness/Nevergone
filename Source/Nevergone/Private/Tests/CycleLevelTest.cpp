@@ -4,6 +4,7 @@
 #include "Tests/AutomationCommon.h"
 #include "Tests/SmokeSaveSlot.h"
 
+#include "ActorComponents/ExplorationModeComponent.h"
 #include "ActorComponents/UnitStatsComponent.h"
 #include "Actors/ContainerActor.h"
 #include "Characters/CharacterBase.h"
@@ -18,7 +19,9 @@
 #include "Cycle/CycleRules.h"
 #include "Cycle/CycleShelterGameMode.h"
 #include "Cycle/CycleSubsystem.h"
+#include "Data/ItemDefinition.h"
 #include "Data/LootTable.h"
+#include "Nevergone.h"
 #include "Night/NightPlayerController.h"
 #include "Night/NightShelter.h"
 #include "Night/NightSurvivorComponent.h"
@@ -94,6 +97,7 @@ namespace NevergoneCycleLevel
 				Test->TestEqual(TEXT("Goes out with their own Strength"), Body->GetUnitStats()->Attributes.Strength,
 					FMath::RoundToInt32(Strength * Cycle->GetNumbers().ExcursionAttributeScale));
 				Test->TestEqual(TEXT("With only what was packed"), CountCarried(), 1);
+				CheckHand();
 
 				Test->TestEqual(TEXT("Containers to open"), OpenAll(), Cycle->GetNumbers().Containers);
 				CheckPlace(*Cycle);
@@ -244,6 +248,42 @@ namespace NevergoneCycleLevel
 			}
 
 			return Taken;
+		}
+
+		// Whoever is out this time is good with their hands: at the doors, and with
+		// what they strike with.
+		void CheckHand() const
+		{
+			UCycleSubsystem* Cycle = UCycleSubsystem::Get(World);
+			APawn* Pawn = World->GetFirstPlayerController()->GetPawn();
+			UInventorySubsystem* Inventory = World->GetGameInstance()->GetSubsystem<UInventorySubsystem>();
+
+			Test->TestEqual(TEXT("An average pair of hands"), UExplorationModeComponent::GetAptitudeOf(Pawn).DoorLoudness, 1.0f);
+			Test->TestEqual(TEXT("And items as they are"), Inventory->GetExtraStrikes(), 0);
+
+			const FCycleSurvivor Able = *Cycle->GetState().Group.FindByPredicate([](const FCycleSurvivor& Each) { return Each.Skill >= 4; });
+			const FExcursionAptitude Good = CycleRules::GetAptitude(Able, Cycle->GetNumbers());
+
+			UExplorationModeComponent* Mode = Pawn->FindComponentByClass<UExplorationModeComponent>();
+			const FExcursionAptitude Before = UExplorationModeComponent::GetAptitudeOf(Pawn);
+
+			Mode->SetAptitude(Good);
+			Inventory->SetExtraStrikes(Good.ExtraStrikes);
+			Test->TestTrue(TEXT("An able one is heard less at a door"), UExplorationModeComponent::GetAptitudeOf(Pawn).DoorLoudness < 1.0f);
+
+			// One strike more than it takes on anybody else, and it breaks all the same.
+			const FGameplayTag Tag = TAG_Item_Safeguard;
+			const int32 Usual = Inventory->FindMostWorn(Tag)->StrikesToBreak;
+			const auto Worn = Inventory->GetAllWear();
+			UItemDefinition* Item = Inventory->FindMostWorn(Tag);
+			int32 Strikes = 0;
+			for (int32 Left = 1; Left > 0 && Strikes < 50; ++Strikes) { Inventory->WearMostWorn(Tag, Left); }
+			Test->TestEqual(TEXT("The item takes more strikes"), Strikes, Usual + Good.ExtraStrikes);
+
+			Mode->SetAptitude(Before);
+			Inventory->SetExtraStrikes(0);
+			Inventory->AddItem(Item, 1);
+			Inventory->SetAllWear(Worn);
 		}
 
 		void PutAtHand(FName Item) const

@@ -213,7 +213,7 @@ int32 UInventorySubsystem::FindMostWornIndex(const FGameplayTag& Tag) const
         const UItemDefinition* Def = RuntimeInventory[i].Definition.LoadSynchronous();
         if (!Def || !Def->ItemTags.HasTag(Tag)) continue;
 
-        const float Worn = ItemWearRules::GetWornFraction(RuntimeInventory[i].Wear, Def->StrikesToBreak);
+        const float Worn = ItemWearRules::GetWornFraction(RuntimeInventory[i].Wear, Def->StrikesToBreak + ExtraStrikes);
         if (Worn > BestWorn)
         {
             Best = i;
@@ -236,7 +236,7 @@ UItemDefinition* UInventorySubsystem::WearMostWorn(const FGameplayTag& Tag, int3
     if (Index == INDEX_NONE) return nullptr;
 
     UItemDefinition* Def = RuntimeInventory[Index].Definition.LoadSynchronous();
-    if (ItemWearRules::Strike(RuntimeInventory[Index].Wear, Def->StrikesToBreak, OutStrikesLeft))
+    if (ItemWearRules::Strike(RuntimeInventory[Index].Wear, Def->StrikesToBreak + ExtraStrikes, OutStrikesLeft))
     {
         RemoveUnitAt(Index);
     }

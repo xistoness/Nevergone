@@ -663,6 +663,13 @@ void UExplorationModeComponent::SetMaxStamina(float Amount)
 	Stamina = MaxStamina;
 }
 
+FExcursionAptitude UExplorationModeComponent::GetAptitudeOf(const AActor* Actor)
+{
+	const UExplorationModeComponent* Mode = Actor ? Actor->FindComponentByClass<UExplorationModeComponent>() : nullptr;
+
+	return Mode ? Mode->Aptitude : FExcursionAptitude();
+}
+
 void UExplorationModeComponent::SpendStamina(float Amount)
 {
 	Stamina = FMath::Max(0.0f, Stamina - Amount);

@@ -94,14 +94,17 @@ public:
 	// Source is optional: the world object the noise comes out of (a door),
 	// when it is not the instigator. Hearing occlusion ignores it, so an
 	// object never counts as a wall for its own noise.
+	//
+	// LoudnessScale is how careful whoever makes it is: it scales what enemies
+	// hear and what the player does.
 	void EmitNoise(const UNoiseDefinition* Definition, const FVector& Location,
-		AActor* Instigator, const UPhysicalMaterial* Surface = nullptr, const AActor* Source = nullptr);
+		AActor* Instigator, const UPhysicalMaterial* Surface = nullptr, const AActor* Source = nullptr, float LoudnessScale = 1.0f);
 
 	// Only the sound of a noise, for the player: nothing reaches AI hearing,
 	// whatever the definition's Loudness. An enemy's footsteps use it. Emitter
 	// is who makes the sound, and picks its sound class.
 	void PlayNoiseSound(const UNoiseDefinition* Definition, const FVector& Location, AActor* Emitter,
-		const UPhysicalMaterial* Surface = nullptr) const;
+		const UPhysicalMaterial* Surface = nullptr, float LoudnessScale = 1.0f) const;
 
 	// The Source a noise was emitted with, for a listener that heard it
 	// (instigator, stimulus location and tag). Null when it had none.

@@ -34,6 +34,9 @@ namespace CycleExcursionLink
 	// What containers roll, or null outside a campaign.
 	NEVERGONE_API ULootTable* FindLoot(const UObject* Context);
 
+	// How many times the usual whoever is out finds. 1 outside a campaign.
+	NEVERGONE_API float GetFindScale(const UObject* Context, bool bRare);
+
 	// The same result with the campaign's names in it, for the result screen.
 	NEVERGONE_API FExcursionResult Describe(const UObject* Context, const FExcursionResult& Result);
 
