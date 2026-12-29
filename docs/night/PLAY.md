@@ -12,7 +12,7 @@ Dois cliques em `jogar-noite.bat`, na raiz do projeto. Ele pergunta qual noite (
 | Correr / agachar | Shift / Ctrl | L3 / R3 |
 | Pular | Espaço | A |
 | Atirar / mirar | Botão esquerdo / direito | RT / LT |
-| Recarregar | R | B |
+| Recarregar (vazia, a arma recarrega sozinha) | R | B |
 | Trocar de arma | Q ou roda do mouse | Y |
 | Próximo sobrevivente | Tab | RB |
 | Escolher o sobrevivente | 1, 2, 3 | Direcional: esquerda, cima, direita |

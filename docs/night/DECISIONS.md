@@ -6,6 +6,14 @@ Uma linha por escolha, a mais nova em cima. "Config" é `Content/Night/Data/DA_N
 
 | Escolha | Por quê | Onde mudar |
 |---|---|---|
+| Aliado na arma fixa atira em rajadas de 0,6 s a cada 1,3 s, troque ou não de alvo, e para antes de superaquecer (85% do calor) | O ritmo é da arma, não de quem está na mira. Com superaquecimento ela ficava muda por segundos | `NightRules::BurstSeconds`, `BurstEvery`; `NightAlly.cpp`, `AllyHeatLimit` |
+| Na arma fixa, o aliado só gasta bala com quem está a menos de 17 m, com um Demolidor, com quem agarra alguém e com o alvo que você mandou focar | A 180 tiros por noite, tiro longe é tiro perdido. Um Saltador longe espera chegar perto | Config, `AllyTurretRange` |
+| O aliado, com qualquer arma, fica com o alvo até ele morrer ou sair da mira; só troca por um 6 m melhor | Trocar a cada passo zerava o tempo de reação e ele não atirava | Config, `AllyTargetGain` |
+| Câmera da arma fixa: 42 cm acima do eixo e 35 cm atrás, com lente de 85°, e 50° ao mirar | O escudo e a caixa de munição ficam no terço de baixo, e o centro livre nos quatro extremos | Config, `TurretLens`, `TurretFov`, `TurretAimFov`, `TurretBlend` |
+| Ao mirar, a câmera agora vai mesmo 24 cm mais para o lado | O número já existia, mas a câmera de cobertura o anulava | Config, `AimShoulder` |
+| Junto de uma mureta até uns 25 cm mais alta que a câmera, ela sobe o que falta para passar por cima, e desce devagar depois. Vale na excursão | A mureta puxava a câmera para as costas do personagem | `UExcursionCoverComponent`, `LowWallLift` |
+| Encostada numa parede alta do lado do ombro, a câmera vem para trás do personagem, sem perder altura | Ela nunca pode mostrar o outro lado | `UExcursionCoverComponent::UpdateCamera` |
+| A arma vazia na mão recarrega sozinha, também ao ser sacada. O aliado continua guardando os 16 cartuchos do jogador | Pedido; a reserva é a regra que já existia | `NightRules::ShouldLoadItself` |
 | Noites 1 a 8: 48, 54, 86, 126, 136, 230, 198 e 198 zumbis; depois, mais 6 por noite, 3% mais juntos. Entre dois zumbis, no começo da noite: 3,4, 3,4, 3,2, 3,2, 3,6, 2,62, 3,0 e 3,0 s; no pior momento: 2,4, 2,3, 1,9, 1,85, 2,8, 1,6, 2,08 e 2,08 s | A duração vem do intervalo. Da 6 em diante a noite fica perto de 9 min | Config, `Growth`: `Zombies`, `Intervals`, `WorstIntervals`, `IntervalANight` |
 | A noite 7 tem menos zumbis que a 6, e chegando mais devagar | O grupo chega à 7 com menos cartuchos e os postos quase no chão. Na mesma pressão da 6, o robô não venceria | Os mesmos |
 | A noite 8 fica sem vitória do robô (0 em 10) com o que a campanha tem na véspera: 24 cartuchos e postos a 5%. Com 45 cartuchos e postos a 28%, ele vence 5 em 10 | Só caberia com 70% da horda, mais leve que a 6. O Briefing manda não criar recurso | `FCycleNumbers::City`, ou os mesmos |

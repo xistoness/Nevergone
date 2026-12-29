@@ -183,6 +183,9 @@ private:
 
 	void UpdateReload(float DeltaTime);
 
+	// An empty weapon in the hand loads itself.
+	void LoadIfEmpty();
+
 	void UpdateRepair(float DeltaTime);
 
 	void UpdateGrab(float DeltaTime);

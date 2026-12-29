@@ -343,4 +343,92 @@ bool FNightGunBodyTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// ---------------------------------------------------------------------------
+// The reload that starts by itself
+// ---------------------------------------------------------------------------
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightLoadsItselfTest, "Nevergone.Night.Rules.LoadsItself", NightGunFlags)
+
+bool FNightLoadsItselfTest::RunTest(const FString& Parameters)
+{
+	const UNightConfig* Config = GetDefault<UNightConfig>();
+
+	const FNightWeaponSpec& Pistol = Config->GetWeapon(ENightWeapon::Pistol);
+	const FNightWeaponSpec& Shotgun = Config->GetWeapon(ENightWeapon::Shotgun);
+
+	TestTrue(TEXT("An empty pistol does"), NightRules::ShouldLoadItself(Pistol, 0, 0, 0));
+	TestFalse(TEXT("Not with a round in it"), NightRules::ShouldLoadItself(Pistol, 1, 0, 0));
+	TestTrue(TEXT("An empty shotgun does"), NightRules::ShouldLoadItself(Shotgun, 0, 1, 0));
+	TestFalse(TEXT("Not with a shell in it"), NightRules::ShouldLoadItself(Shotgun, 1, 8, 0));
+	TestFalse(TEXT("Nor with none in the depot"), NightRules::ShouldLoadItself(Shotgun, 0, 0, 0));
+	TestFalse(TEXT("Nor from what is kept for the player"), NightRules::ShouldLoadItself(Shotgun, 0, 6, 6));
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightAutoReloadTest, "Nevergone.Night.Gun.EmptyWeaponsLoadThemselves", NightGunFlags)
+
+bool FNightAutoReloadTest::RunTest(const FString& Parameters)
+{
+	TSharedRef<FNightStage> Stage = FNightStage::Open(*this);
+
+	const auto Fire = [Stage]()
+	{
+		Stage->Player().Input_Trigger(FMath::Fmod(Stage->World()->GetTimeSeconds(), 0.4) > 0.2);
+
+		return Stage->Person(0).GetLoaded() == 0;
+	};
+
+	Stage->Do([Stage]()
+	{
+		Stage->Mode().SetAlliesActive(false);
+		Stage->Mode().SetDepot(0, 12, 0);
+		Stage->Person(0).SetShotgun(true);
+	});
+
+	// The pistol, then away from it half way.
+	Stage->Until(TEXT("the pistol is empty"), 20.0, Fire);
+	Stage->Do([Stage]() { Stage->Player().Input_Trigger(false); });
+	Stage->Until(TEXT("it starts by itself"), 1.0, [Stage]() { return Stage->Person(0).IsReloading(); });
+	Stage->Do([this, Stage]()
+	{
+		Stage->Player().Input_Swap();
+
+		TestTrue(TEXT("The shotgun in hand"), Stage->Person(0).GetWeapon() == ENightWeapon::Shotgun);
+		TestFalse(TEXT("Swapping stops it"), Stage->Person(0).IsReloading());
+	});
+
+	// The depot has nothing for the shotgun.
+	Stage->Until(TEXT("the shotgun is empty"), 20.0, Fire);
+	Stage->Do([Stage]()
+	{
+		Stage->Player().Input_Trigger(false);
+		Stage->Number = 0.0f;
+	});
+	Stage->Until(FString(), 2.0, [Stage]()
+	{
+		Stage->Number += Stage->Person(0).IsReloading() ? 1.0f : 0.0f;
+
+		return false;
+	});
+	Stage->Do([this, Stage]()
+	{
+		TestEqual(TEXT("Nothing starts with nothing to load"), Stage->Number, 0.0f);
+
+		Stage->Mode().SetDepot(3, 12, 0);
+	});
+	Stage->Until(TEXT("shells arrive and it loads"), 8.0, [Stage]() { return Stage->Person(0).GetLoaded() > 0; });
+
+	// The pistol was left empty: drawing it is enough.
+	Stage->Do([this, Stage]()
+	{
+		Stage->Player().Input_Swap();
+
+		TestEqual(TEXT("The pistol is still empty"), Stage->Person(0).GetLoaded(), 0);
+	});
+	Stage->Until(TEXT("drawn empty, it loads"), 6.0, [Stage]() { return Stage->Person(0).GetLoaded() > 0; });
+
+	return true;
+}
+
 #endif

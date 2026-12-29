@@ -488,6 +488,8 @@ void UNightSurvivorComponent::TickComponent(float DeltaTime, ELevelTick TickType
 
 		UpdateRepair(DeltaTime);
 
+		LoadIfEmpty();
+
 		// More than once in a frame longer than the time between shots.
 		while (bTrigger && !IsRepairing() && !IsReloading() && Cadence.IsReady() && (bTriggerFresh || Config->GetWeapon(GetWeapon()).bAutomatic))
 		{
@@ -667,6 +669,22 @@ void UNightSurvivorComponent::UpdateReload(float DeltaTime)
 	const int32 Wanted = NightRules::RoundsToLoad(Spec, Rounds, Mode->GetShells());
 
 	Rounds += Spec.bInfiniteAmmo ? Wanted : Mode->TakeShells(Wanted);
+}
+
+void UNightSurvivorComponent::LoadIfEmpty()
+{
+	// Once the last shot, or the draw, is over. Reload says no to the rest.
+	if (Mounted || bHandsEmpty || !Cadence.IsReady())
+	{
+		return;
+	}
+
+	const int32 Kept = GetBody()->IsPlayerControlled() ? 0 : Config->AllyShellReserve;
+
+	if (NightRules::ShouldLoadItself(Config->GetWeapon(Carried), GetLoaded(), Mode->GetShells(), Kept))
+	{
+		Reload();
+	}
 }
 
 void UNightSurvivorComponent::UpdateRepair(float DeltaTime)
