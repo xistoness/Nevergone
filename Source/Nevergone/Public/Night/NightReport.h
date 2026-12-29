@@ -112,6 +112,11 @@ struct NEVERGONE_API FNightReport
 	// The longest an ally wanted to walk and did not move.
 	UPROPERTY() float LongestAllyStuck = 0.0f;
 
+	// The longest an ally at a fixed gun held its fire with somebody to shoot
+	// at, rounds in the belt and the gun cool enough. The first reaction and the
+	// time it spends cooling do not count.
+	UPROPERTY() float LongestGunSilence = 0.0f;
+
 	// Times an ally went to another spot of its post.
 	UPROPERTY() int32 AllySteps = 0;
 

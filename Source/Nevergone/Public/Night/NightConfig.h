@@ -167,6 +167,13 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "People", meta = (Units = "cm")) float AllyRange = 1900.0f;
 
+	// The same behind the fixed gun, for whatever is not worth more than that.
+	UPROPERTY(EditAnywhere, Category = "People", meta = (Units = "cm")) float AllyTurretRange = 1700.0f;
+
+	// An ally leaves a target it can still hit only for one this much nearer, or
+	// for one that matters more.
+	UPROPERTY(EditAnywhere, Category = "People", meta = (Units = "cm")) float AllyTargetGain = 600.0f;
+
 	// Share of the pistol's rate an ally keeps up.
 	UPROPERTY(EditAnywhere, Category = "People") float AllyFireRate = 0.36f;
 
@@ -217,8 +224,12 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Weapons") float TurretCoolPerSecond = 0.28f;
 
-	// Half the arc the fixed gun covers.
+	// Half the arc the fixed gun covers, and how far down and up it points.
 	UPROPERTY(EditAnywhere, Category = "Weapons", meta = (Units = "deg")) float TurretHalfArc = 55.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Weapons", meta = (Units = "deg")) float TurretLowest = -22.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Weapons", meta = (Units = "deg")) float TurretHighest = 25.0f;
 
 	// --- Defences ---
 
@@ -255,6 +266,16 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Camera", meta = (Units = "cm")) float AimArm = 78.0f;
 
 	UPROPERTY(EditAnywhere, Category = "Camera", meta = (Units = "cm")) float AimShoulder = 24.0f;
+
+	// At the fixed gun, from the axis it turns on and in the way it looks: behind
+	// the sight and over the shield. Aiming only narrows the lens.
+	UPROPERTY(EditAnywhere, Category = "Camera", meta = (Units = "cm")) FVector TurretLens = FVector(-35.0f, 0.0f, 42.0f);
+
+	UPROPERTY(EditAnywhere, Category = "Camera", meta = (Units = "deg")) float TurretFov = 85.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Camera", meta = (Units = "deg")) float TurretAimFov = 50.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Camera", meta = (Units = "s")) float TurretBlend = 0.3f;
 
 	// --- Assets ---
 

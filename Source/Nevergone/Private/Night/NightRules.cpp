@@ -245,6 +245,16 @@ float NightRules::TurretShotHeat(float HeatPerShot, float CoolPerSecond, float I
 	return Lost + (HeatPerShot - Lost) * Climb;
 }
 
+bool NightRules::IsInBurst(float Seconds)
+{
+	return Seconds >= 0.0f && FMath::Fmod(Seconds, BurstEvery) < BurstSeconds;
+}
+
+bool NightRules::ShouldLoadItself(const FNightWeaponSpec& Weapon, int32 Loaded, int32 Depot, int32 Kept)
+{
+	return Loaded <= 0 && (Weapon.bInfiniteAmmo || Depot > Kept) && RoundsToLoad(Weapon, Loaded, Depot) > 0;
+}
+
 int32 NightRules::ShellBoxes(int32 Shells)
 {
 	return FMath::DivideAndRoundUp(FMath::Max(0, Shells), 5);

@@ -25,6 +25,9 @@ namespace
 	// Pointing at the boards of a post this worn asks for a repair.
 	constexpr float WornShare = 0.8f;
 
+	// An ally lets the fixed gun cool from here on.
+	constexpr float AllyHeatLimit = 0.85f;
+
 	float AngleTo(const FVector& Origin, const FVector& Direction, const FVector& Point)
 	{
 		return FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(float((Point - Origin).GetSafeNormal() | Direction), -1.0f, 1.0f)));
@@ -333,6 +336,8 @@ void UNightAllyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 			Person->ReleaseCommands();
 		}
 
+		bGunHasShot = false;
+
 		return;
 	}
 
@@ -358,6 +363,7 @@ void UNightAllyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	UpdateFight(DeltaTime);
 
 	Watch(DeltaTime);
+	WatchGun(DeltaTime);
 }
 
 void UNightAllyComponent::UpdatePost(float DeltaTime)
@@ -850,11 +856,64 @@ bool UNightAllyComponent::CanHit(const ANightZombie& Zombie) const
 	return GetMode()->HasLineOfFire(Eye, Zombie.GetChestLocation()) || GetMode()->HasLineOfFire(Eye, Zombie.GetHeadLocation());
 }
 
+bool UNightAllyComponent::IsWorthTheBelt(const ANightZombie& Zombie) const
+{
+	// Whoever holds a friend and whoever the player pointed at, however far.
+	return Zombie.GetState() == ENightZombieState::Grabbing || Zombie.GetType() == ENightZombieType::Brute
+		|| (Order.Kind == ENightOrder::Focus && Order.Actor == &Zombie)
+		|| FVector::Dist2D(Zombie.GetFeet(), Person->GetFeet()) < Person->GetConfig()->AllyTurretRange;
+}
+
+void UNightAllyComponent::WatchGun(float DeltaTime)
+{
+	const ANightTurret* Turret = Person->GetMounted();
+
+	GunLookIn -= DeltaTime;
+
+	if (GunLookIn <= 0.0f || !Turret)
+	{
+		GunLookIn = 0.1f;
+
+		const bool bHadShot = bGunHasShot;
+
+		bGunHasShot = Turret && GetMode()->GetZombies().ContainsByPredicate([&](const ANightZombie* Zombie)
+		{
+			return Zombie->IsAlive() && IsWorthTheBelt(*Zombie) && CanHit(*Zombie);
+		});
+
+		if (bGunHasShot && !bHadShot)
+		{
+			GunSilence = -Person->GetConfig()->AllyReaction;
+		}
+	}
+
+	if (!bGunHasShot)
+	{
+		return;
+	}
+
+	if (Person->IsRepairing() || Turret->GetBelt() <= 0 || Turret->IsOverheated() || Turret->GetHeat() >= AllyHeatLimit || Person->WasJustFired(UE_KINDA_SMALL_NUMBER))
+	{
+		GunSilence = FMath::Min(GunSilence, 0.0f);
+
+		return;
+	}
+
+	GunSilence += DeltaTime;
+
+	FNightReport& Report = GetMode()->GetReport();
+
+	Report.LongestGunSilence = FMath::Max(Report.LongestGunSilence, GunSilence);
+}
+
 ANightZombie* UNightAllyComponent::PickTarget(bool bInSight) const
 {
 	const ANightGameMode* Mode = GetMode();
 
 	const UNightConfig* Config = Person->GetConfig();
+
+	// Behind the fixed gun, only what the gun would be fired at.
+	const bool bGun = bInSight && Person->GetMounted();
 
 	ANightZombie* Best = nullptr;
 
@@ -862,7 +921,7 @@ ANightZombie* UNightAllyComponent::PickTarget(bool bInSight) const
 
 	for (ANightZombie* Zombie : Mode->GetZombies())
 	{
-		if (!Zombie->IsAlive())
+		if (!Zombie->IsAlive() || (bGun && !IsWorthTheBelt(*Zombie)))
 		{
 			continue;
 		}
@@ -911,6 +970,12 @@ ANightZombie* UNightAllyComponent::PickTarget(bool bInSight) const
 			Score -= 2500.0f;
 		}
 
+		// The one it is shooting at already, unless another is a good deal better.
+		if (bInSight && Zombie == Target.Get())
+		{
+			Score -= Config->AllyTargetGain;
+		}
+
 		if (Score < BestScore && (!bInSight || CanHit(*Zombie)))
 		{
 			Best = Zombie;
@@ -941,14 +1006,7 @@ void UNightAllyComponent::UpdateFight(float DeltaTime)
 	{
 		ThinkIn = 0.3f;
 
-		ANightZombie* Picked = PickTarget(true);
-
-		if (Picked != Target.Get())
-		{
-			Target = Picked;
-
-			OnTarget = 0.0f;
-		}
+		Target = PickTarget(true);
 	}
 
 	ANightZombie* Zombie = Target.Get();
@@ -958,6 +1016,8 @@ void UNightAllyComponent::UpdateFight(float DeltaTime)
 
 	if (!Zombie)
 	{
+		Engaged = 0.0f;
+
 		// Looks out of its post, and tops up while it can.
 		const FVector Out = GetGround() ? GetGround()->GetActorForwardVector() : Body->GetActorForwardVector();
 
@@ -976,7 +1036,7 @@ void UNightAllyComponent::UpdateFight(float DeltaTime)
 		return;
 	}
 
-	OnTarget += DeltaTime;
+	Engaged += DeltaTime;
 
 	const FVector Eye = Person->GetEye();
 
@@ -1000,12 +1060,7 @@ void UNightAllyComponent::UpdateFight(float DeltaTime)
 	{
 		Turret->PointAt(Direction);
 
-		// Short bursts, and the belt is not for a lone common far away.
-		const bool bWorth = Zombie->GetType() == ENightZombieType::Brute || FVector::Dist2D(Zombie->GetFeet(), Person->GetFeet()) < 1700.0f;
-
-		const bool bBurst = FMath::Fmod(OnTarget, 1.3f) < 0.6f;
-
-		Person->SetTrigger(OnTarget > Config->AllyReaction && bWorth && bBurst && Turret->GetHeat() < 0.85f);
+		Person->SetTrigger(NightRules::IsInBurst(Engaged - Config->AllyReaction) && Turret->GetHeat() < AllyHeatLimit && !Turret->IsOverheated());
 
 		return;
 	}
@@ -1027,7 +1082,7 @@ void UNightAllyComponent::UpdateFight(float DeltaTime)
 	Person->SelectWeapon(bHardTarget && (bShells || (Person->GetWeapon() == ENightWeapon::Shotgun && Person->GetLoaded() > 0))
 		? ENightWeapon::Shotgun : ENightWeapon::Pistol);
 
-	if (OnTarget < Config->AllyReaction || !Pull.IsReady())
+	if (Engaged < Config->AllyReaction || !Pull.IsReady())
 	{
 		return;
 	}

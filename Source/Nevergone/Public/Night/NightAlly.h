@@ -132,6 +132,12 @@ private:
 
 	bool CanHit(const ANightZombie& Zombie) const;
 
+	// Whether the belt is for this one: not for a lone Common far away.
+	bool IsWorthTheBelt(const ANightZombie& Zombie) const;
+
+	// For the report: how long the fixed gun holds its fire with a shot to take.
+	void WatchGun(float DeltaTime);
+
 	void SetSprint(bool bOn);
 
 	ANightGameMode* GetMode() const;
@@ -185,13 +191,21 @@ private:
 	// Since the boards of its post fell.
 	float SinceLost = 0.0f;
 
-	// Since it started looking at the current target.
-	float OnTarget = 0.0f;
+	// Since it went from nobody to shoot at to somebody, whoever it is now.
+	float Engaged = 0.0f;
 
 	// How often it pulls, slower than the weapon allows.
 	FNightCadence Pull;
 
 	float ThinkIn = 0.0f;
+
+	// How long the fixed gun has been silent with a shot to take. Below zero
+	// while the first one has just come up.
+	float GunSilence = 0.0f;
+
+	bool bGunHasShot = false;
+
+	float GunLookIn = 0.0f;
 
 	bool bSprinting = false;
 

@@ -182,6 +182,18 @@ namespace NightRules
 	// only the rest, so that half the climb means twice as long at any frame rate.
 	NEVERGONE_API float TurretShotHeat(float HeatPerShot, float CoolPerSecond, float Interval, float Climb);
 
+	// Whether an ally at the fixed gun is in one of its bursts, this long after
+	// it began to fire. The rhythm is the gun's: it goes on from target to target.
+	inline constexpr float BurstSeconds = 0.6f;
+
+	inline constexpr float BurstEvery = 1.3f;
+
+	NEVERGONE_API bool IsInBurst(float Seconds);
+
+	// Whether an empty weapon loads itself: something to load, and an ally does
+	// not take what is kept for the player.
+	NEVERGONE_API bool ShouldLoadItself(const FNightWeaponSpec& Weapon, int32 Loaded, int32 Depot, int32 Kept);
+
 	// Boxes of shells on the depot's bench: one for every five, or what is left of five.
 	NEVERGONE_API int32 ShellBoxes(int32 Shells);
 
