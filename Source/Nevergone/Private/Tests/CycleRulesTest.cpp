@@ -479,13 +479,15 @@ bool FCycleBackpackTest::RunTest(const FString&)
 
 namespace
 {
-	FCycleSurvivor MakeSomebody(int32 Strength, int32 Dexterity)
+	FCycleSurvivor MakeSomebody(int32 Strength, int32 Dexterity, int32 Intelligence = 2, int32 Skill = 2)
 	{
 		FCycleSurvivor Who;
 		Who.Id = 1;
 		Who.Name = TEXT("Ana");
 		Who.Strength = Strength;
 		Who.Dexterity = Dexterity;
+		Who.Intelligence = Intelligence;
+		Who.Skill = Skill;
 		return Who;
 	}
 
@@ -552,13 +554,28 @@ bool FCycleAloneTest::RunTest(const FString&)
 		TestTrue(Name + TEXT(": Dexterity keeps out of trouble"), Weak.Unharmed < Usual.Unharmed && Usual.Unharmed < Quick.Unharmed);
 		TestTrue(Name + TEXT(": Strength brings more"), Weak.Units < Usual.Units && Usual.Units < Strong.Units);
 
+		const FAlone Bright = GoOften(MakeSomebody(2, 2, 5), Place, Numbers);
+		const FAlone Handy = GoOften(MakeSomebody(2, 2, 2, 3), Place, Numbers);
+		const FAlone Able = GoOften(MakeSomebody(2, 2, 2, 4), Place, Numbers);
+		const FAlone Best = GoOften(MakeSomebody(4, 4, 4, 4), Place, Numbers);
+
+		TestTrue(Name + TEXT(": so does Intelligence"), Usual.Units < Bright.Units);
+		TestTrue(Name + TEXT(": and Skill, at each lock"), Usual.Units < Handy.Units && Handy.Units < Able.Units);
+
+		int32 Whole = 0;
+		for (const TPair<FName, int32>& Each : Place.Holds) { Whole += Each.Value; }
+
+		AddInfo(FString::Printf(TEXT("%s holds %d. Weak 1/1/1/1: %.0f%% unharmed, %.0f%% dead, %.1f home. Usual 2: %.0f%%, %.0f%%, %.1f. Good 4: %.0f%%, %.0f%%, %.1f"), *Name, Whole,
+			100.0f * GoOften(MakeSomebody(1, 1, 1, 1), Place, Numbers).Unharmed, 100.0f * Weak.Dead, GoOften(MakeSomebody(1, 1, 1, 1), Place, Numbers).Units,
+			100.0f * Usual.Unharmed, 100.0f * Usual.Dead, Usual.Units, 100.0f * Best.Unharmed, 100.0f * Best.Dead, Best.Units));
+
 		for (const TPair<FName, int32>& Each : Place.Holds)
 		{
 			for (const FAlone* Told : { &Weak, &Strong })
 			{
 				const float Share = Told->Found.FindRef(Each.Key) / Each.Value;
 
-				TestTrue(FString::Printf(TEXT("%s: %s, between 40 and 70%% (%.2f)"), *Name, *Each.Key.ToString(), Share), Share > 0.36f && Share < 0.74f);
+				TestTrue(FString::Printf(TEXT("%s: %s, between a third and most of what is open (%.2f)"), *Name, *Each.Key.ToString(), Share), Share > 0.33f && Share < 0.58f);
 			}
 		}
 
@@ -578,6 +595,30 @@ bool FCycleAloneTest::RunTest(const FString&)
 
 	FCycleSurvivor Ill = MakeSomebody(2, 2);
 	Ill.bInfected = true;
+
+	// --- The safeguard ---
+
+	FCycleSurvivor Safe = MakeSomebody(2, 2);
+	Safe.bSafeguard = true;
+
+	FRandomStream With(11), Without(11);
+	int32 Saved = 0;
+
+	for (int32 Time = 0; Time < 500; ++Time)
+	{
+		const FCycleOuting Guarded = CycleRules::GoAlone(Safe, Worst, Numbers, With);
+		const FCycleOuting Bare = CycleRules::GoAlone(MakeSomebody(2, 2), Worst, Numbers, Without);
+
+		if (Guarded.bDied || Guarded.bBitten || Guarded.bSaved != (Bare.bDied || Bare.bBitten) || Bare.bSaved)
+		{
+			AddError(TEXT("It takes the one capture that would have hurt, and no other"));
+			break;
+		}
+
+		Saved += Guarded.bSaved ? 1 : 0;
+	}
+
+	TestTrue(TEXT("And it does happen"), Saved > 100);
 
 	TestTrue(TEXT("A second bite kills more"), GoOften(Ill, Worst, Numbers).Dead > GoOften(MakeSomebody(2, 2), Worst, Numbers).Dead);
 
@@ -666,7 +707,6 @@ bool FCycleOutingsTest::RunTest(const FString&)
 	TestTrue(TEXT("Everybody may go"), CycleRules::Send(State, A, TEXT("School"), Numbers) && CycleRules::Send(State, B, Numbers.City[0].Id, Numbers)
 		&& CycleRules::Send(State, C, TEXT("Workshop"), Numbers));
 
-	CycleRules::ToggleSafeguard(State, B, Numbers);
 	CycleRules::StartDay(State, Numbers);
 
 	TestTrue(TEXT("Two are drawn, the player's is played"), State.Phase == ECyclePhase::Excursion && State.Outings.Num() == 2);
@@ -684,9 +724,44 @@ bool FCycleOutingsTest::RunTest(const FString&)
 
 	TestTrue(TEXT("Loading changes nothing"), State == Again);
 	TestTrue(TEXT("One did not come back"), !State.Find(B) && State.Find(C));
-	TestEqual(TEXT("What protected them is lost with nobody: the depot has it"), State.Stock.Get(CycleItems::Safeguard), Numbers.StartSafeguards);
+	TestTrue(TEXT("With nothing to show for it"), !CycleRules::IsVisited(State, Numbers.City[0].Id));
 	TestEqual(TEXT("The other brought something"), State.Stock.Get(CycleItems::Material), Material + Brought);
 	TestTrue(TEXT("Nobody is out"), State.Outings.IsEmpty() && State.Controlled == 0 && State.Phase == ECyclePhase::Preparation);
+
+	// --- The same day with a safeguard ---
+
+	FCycleState Guarded = CycleRules::NewCampaign(Numbers, 5);
+	CycleRules::Send(Guarded, A, TEXT("School"), Numbers);
+	CycleRules::Send(Guarded, B, Numbers.City[0].Id, Numbers);
+	TestTrue(TEXT("Put on before leaving"), CycleRules::ToggleSafeguard(Guarded, B, Numbers) && Guarded.Find(B)->bSafeguard);
+	CycleRules::StartDay(Guarded, Numbers);
+	TestTrue(TEXT("Drawn and kept"), Guarded.Outings.Num() == 1 && Guarded.Outings[0].bSaved && !Guarded.Outings[0].bDied && !Guarded.Outings[0].Found.Items.IsEmpty());
+	CycleRules::ApplyExcursion(Guarded, Result, Numbers);
+	TestTrue(TEXT("Home and well"), Guarded.Find(B) && !Guarded.Find(B)->bInfected);
+	TestTrue(TEXT("Without the safeguard, anywhere"), !Guarded.Find(B)->bSafeguard && Guarded.Stock.Get(CycleItems::Safeguard) == Numbers.StartSafeguards - 1);
+	TestTrue(TEXT("And told"), Guarded.Lines.ContainsByPredicate([](const FCycleLine& Line) { return Line.Note == ECycleNote::Spent && Line.Other == CycleItems::Safeguard.ToString(); }));
+
+	// Nothing happened to the one who wore it: still on them.
+	FCycleState Calm = CycleRules::NewCampaign(FCycleNumbers(), 5);
+	FCycleNumbers Peace;
+	Peace.City[0].Difficulty = 0.0f;
+	CycleRules::Send(Calm, B, Peace.City[0].Id, Peace);
+	CycleRules::Control(Calm, B, Peace);
+	CycleRules::ToggleSafeguard(Calm, B, Peace);
+	CycleRules::StartDay(Calm, Peace);
+	TestTrue(TEXT("Unused, it comes home"), Calm.Find(B)->bSafeguard);
+
+	// What somebody dead carried is lost with them, safeguard and all.
+	FCycleState Gone = CycleRules::NewCampaign(Numbers, 5);
+	CycleRules::Send(Gone, A, TEXT("School"), Numbers);
+	CycleRules::Send(Gone, B, Numbers.City[0].Id, Numbers);
+	CycleRules::ToggleSafeguard(Gone, B, Numbers);
+	CycleRules::StartDay(Gone, Numbers);
+	Gone.Outings[0].bSaved = false;
+	Gone.Outings[0].bDied = true;
+	Gone.Outings[0].Found = FCycleStock();
+	CycleRules::ApplyExcursion(Gone, Result, Numbers);
+	TestTrue(TEXT("Nothing of theirs is back"), !Gone.Find(B) && Gone.Stock.Get(CycleItems::Safeguard) == Numbers.StartSafeguards - 1);
 
 	// --- And with the player at home ---
 
@@ -896,7 +971,10 @@ bool FCycleSaveTest::RunTest(const FString&)
 	CycleRules::Send(State, State.Group[0].Id, TEXT("School"), Numbers);
 	CycleRules::Send(State, State.Group[2].Id, TEXT("Workshop"), Numbers);
 	CycleRules::Pack(State, TEXT("/Game/Some/Pan.Pan"), Numbers);
+	CycleRules::ToggleSafeguard(State, State.Group[2].Id, Numbers);
 	CycleRules::StartDay(State, Numbers);
+	State.Outings[0].bDied = State.Outings[0].bBitten = false;
+	State.Outings[0].bSaved = true;
 	Check(State, TEXT("Excursion"));
 
 	FCycleExcursionResult Result;

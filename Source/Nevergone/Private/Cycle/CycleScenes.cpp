@@ -43,6 +43,7 @@ bool CycleScenes::Arrange(UCycleSubsystem& Cycle, const FString& Scene)
 		Cycle.Send(Group[1].Id, TEXT("Market"));
 		Cycle.SetTask(Group[2].Id, ECycleTask::Research);
 		Cycle.Pack(CycleItems::Safeguard);
+		Cycle.ToggleSafeguard(Group[1].Id);
 
 		return true;
 	}

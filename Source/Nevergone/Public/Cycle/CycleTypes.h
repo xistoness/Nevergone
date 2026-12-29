@@ -173,6 +173,9 @@ struct NEVERGONE_API FCycleOuting
 	UPROPERTY(SaveGame) bool bDied = false;
 	UPROPERTY(SaveGame) bool bBitten = false;
 
+	// Caught, and the safeguard they wore took it: it is gone, they are not.
+	UPROPERTY(SaveGame) bool bSaved = false;
+
 	// Empty for the dead.
 	UPROPERTY(SaveGame) FCycleStock Found;
 

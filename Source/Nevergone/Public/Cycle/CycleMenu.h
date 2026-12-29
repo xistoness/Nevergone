@@ -97,6 +97,9 @@ struct FCycleRow
 	// Whoever the player drives.
 	bool bMine = false;
 
+	// Goes with a safeguard.
+	bool bGuarded = false;
+
 	// The confirm button on this row, or a click.
 	TFunction<void()> Use;
 

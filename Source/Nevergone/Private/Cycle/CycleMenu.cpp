@@ -273,6 +273,10 @@ void UCycleMenu::Press(ECycleButton Button)
 			OnConfirm.Broadcast();
 			Open(ECycleScreen::Backpack);
 		}
+		else if (Button == ECycleButton::Second && Rows.IsValidIndex(Cursor))
+		{
+			Tried(Rows[Cursor].Survivor != 0 && Cycle->ToggleSafeguard(Rows[Cursor].Survivor));
+		}
 		break;
 
 	case ECycleScreen::Map:
@@ -765,6 +769,7 @@ void UCycleMenu::WriteBoard()
 		Row.Survivor = Id;
 		Row.bAlarm = Each.bInfected;
 		Row.bMine = Id == State.Controlled;
+		Row.bGuarded = CycleRules::HasSafeguard(State, Each);
 
 		for (const ECycleTask Task : BoardTasks)
 		{
@@ -819,6 +824,8 @@ void UCycleMenu::WriteBoard()
 	{
 		Hint(ECycleButton::First, LOCTEXT("Backpack", "Backpack"));
 	}
+
+	Hint(ECycleButton::Second, LOCTEXT("SafeguardRow", "Safeguard"));
 
 	Hint(ECycleButton::Back, LOCTEXT("HintBack", "Back"));
 }

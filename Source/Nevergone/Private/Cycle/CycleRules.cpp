@@ -227,8 +227,7 @@ namespace
 
 		if (bDied)
 		{
-			TakeOff(State, *Who);
-
+			// With everything they had on.
 			State.Group.RemoveAll([Id](const FCycleSurvivor& Each) { return Each.Id == Id; });
 
 			Tell(State, ECycleNote::DiedOutside, Name);
@@ -264,6 +263,14 @@ namespace
 			const FString Name = Who->Name;
 
 			ComeBack(State, Each.Survivor, Each.bDied, Each.bBitten, Numbers);
+
+			if (FCycleSurvivor* Back = State.Find(Each.Survivor); Back && Each.bSaved)
+			{
+				Back->bSafeguard = false;
+				Back->SafeguardWear.Reset();
+
+				Tell(State, ECycleNote::Spent, FString(), 1, CycleItems::Safeguard.ToString());
+			}
 
 			for (const FCycleItem& Item : Each.Found.Items)
 			{
@@ -565,6 +572,11 @@ namespace
 	{
 		return (Attribute - 2) * Numbers.ExcursionAttributeScale;
 	}
+
+	bool IsRare(FName Item)
+	{
+		return Item == CycleItems::Medicine || Item == CycleItems::Safeguard;
+	}
 }
 
 FExcursionAptitude CycleRules::GetAptitude(const FCycleSurvivor& Survivor, const FCycleNumbers& Numbers)
@@ -593,7 +605,7 @@ TMap<FName, int32> CycleRules::FindIn(const FCyclePlace& Place, int32 Intelligen
 
 	for (const TPair<FName, int32>& Each : Place.Holds)
 	{
-		const float Scaled = Each.Value * GetFindScale(Intelligence, Each.Key == CycleItems::Medicine || Each.Key == CycleItems::Safeguard, Numbers);
+		const float Scaled = Each.Value * GetFindScale(Intelligence, IsRare(Each.Key), Numbers);
 
 		// Rounded one way or the other as often as makes it fair. The usual
 		// comes out whole: exactly what the place holds.
@@ -601,6 +613,20 @@ TMap<FName, int32> CycleRules::FindIn(const FCyclePlace& Place, int32 Intelligen
 	}
 
 	return Found;
+}
+
+float CycleRules::GetOpenShare(int32 Skill, const FCycleNumbers& Numbers)
+{
+	float Open = 0.0f;
+	float All = 0.0f;
+
+	for (const FCycleCrate& Each : Numbers.Crates)
+	{
+		All += Each.Share;
+		Open += Skill >= Each.Skill ? Each.Share : 0.0f;
+	}
+
+	return All > 0.0f ? Open / All : 1.0f;
 }
 
 FCycleOuting CycleRules::GoAlone(const FCycleSurvivor& Survivor, const FCyclePlace& Place, const FCycleNumbers& Numbers, FRandomStream& Random)
@@ -616,17 +642,18 @@ FCycleOuting CycleRules::GoAlone(const FCycleSurvivor& Survivor, const FCyclePla
 
 	if (Trouble < Place.Difficulty * ScaleByAttribute(Survivor.Dexterity, Numbers.RiskAtFourDexterity))
 	{
-		Outing.bDied = Fate < Numbers.DeathShare + (Survivor.bInfected ? Numbers.DeathShareInfected : 0.0f);
-		Outing.bBitten = !Outing.bDied;
+		Outing.bSaved = Survivor.bSafeguard;
+		Outing.bDied = !Outing.bSaved && Fate < Numbers.DeathShare + (Survivor.bInfected ? Numbers.DeathShareInfected : 0.0f);
+		Outing.bBitten = !Outing.bSaved && !Outing.bDied;
 	}
 
 	const float Way = FMath::Lerp(Fortune, (FMath::Clamp(Survivor.Strength, 1, 5) - 1) / 4.0f, Numbers.YieldByStrength);
-	const float Share = FMath::Lerp(Numbers.YieldLeast, Numbers.YieldMost, Way);
+	const float Share = FMath::Lerp(Numbers.YieldLeast, Numbers.YieldMost, Way) * GetOpenShare(Survivor.Skill, Numbers);
 
 	for (const TPair<FName, int32>& Each : Place.Holds)
 	{
 		// Rounded one way or the other as often as makes it fair.
-		const int32 Count = FMath::FloorToInt32(Each.Value * Share + Random.FRand());
+		const int32 Count = FMath::FloorToInt32(Each.Value * Share * GetFindScale(Survivor.Intelligence, IsRare(Each.Key), Numbers) + Random.FRand());
 
 		if (Count > 0 && !Outing.bDied)
 		{

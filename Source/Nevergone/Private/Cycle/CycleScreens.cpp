@@ -256,6 +256,16 @@ void FCycleScreens::DrawBoard(FInterfacePen& Pen, const UCycleMenu& Menu)
 		const FLinearColor& Colour = Row.bAlarm ? Style.Alarm : Row.bMine ? Style.Selected : Style.Chalk;
 
 		Pen.Text(Row.Label, BoardLeft, At - Rise(Size), Size, Colour);
+
+		if (Row.bGuarded)
+		{
+			// A shield, after the name.
+			const FVector2D Where(Names - 22.0f, At);
+			const FVector2D Shield[] = { Where + FVector2D(-15.0, -18.0), Where + FVector2D(15.0, -17.0), Where + FVector2D(14.0, 3.0), Where + FVector2D(0.0, 20.0), Where + FVector2D(-14.0, 3.0), Where + FVector2D(-15.0, -19.0) };
+
+			Pen.Stroke(MakeArrayView(Shield), 5.0f, Colour);
+		}
+
 		Remember(Pen, BoardLeft - 20.0f, At - Step * 0.5f, BoardRight - BoardLeft + 40.0f, Step, Index);
 
 		for (int32 Column = 0; Column < Row.Cells.Num(); ++Column)

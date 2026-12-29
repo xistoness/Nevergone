@@ -218,6 +218,12 @@ void UCycleBotSubsystem::PlayMorning(UCycleSubsystem& Cycle)
 		Cycle.Pack(CycleItems::Safeguard);
 	}
 
+	// Whoever goes alone takes one too, when there is one left.
+	if (Alone != 0 && !State.Find(Alone)->bSafeguard && State.Stock.Get(CycleItems::Safeguard) > 0)
+	{
+		Cycle.ToggleSafeguard(Alone);
+	}
+
 	Cycle.StartDay();
 	CheckSave();
 
@@ -253,22 +259,31 @@ FCycleExcursionResult UCycleBotSubsystem::Imagine(const FCycleState& State)
 		Result.bBitten = !Result.bDied;
 	}
 
-	// Most of what there is, and what else the containers have.
-	if (const FCyclePlace* Place = CycleRules::FindPlace(State.FindLeaver()->Place, Config->Numbers))
-	{
-		for (const TPair<FName, int32>& Each : Place->Holds)
-		{
-			Result.Brought.Add(Each.Key, FMath::RoundToInt32(Each.Value * Random.FRandRange(0.7f, 1.0f)));
-		}
-	}
-
+	// Most of what is in the crates this person can open, and what else they have.
+	const FCycleSurvivor& Who = *State.FindLeaver();
+	const FCycleNumbers& Numbers = Config->Numbers;
 	const ULootTable* Loot = Config->Loot.LoadSynchronous();
 
-	for (int32 Container = 0; Loot && Container < Config->Numbers.Crates.Num(); ++Container)
+	if (const FCyclePlace* Place = CycleRules::FindPlace(Who.Place, Numbers))
 	{
-		for (const FRolledLoot& Each : Loot->Roll())
+		const TArray<FCycleStock> Shares = CycleRules::ShareOut(CycleRules::FindIn(*Place, Who.Intelligence, Numbers, Random), Numbers.Crates, Random);
+
+		for (int32 Index = 0; Index < Shares.Num(); ++Index)
 		{
-			Result.Brought.Add(Config->GetItemId(Each.ItemDef), Each.Quantity);
+			if (Who.Skill < Numbers.Crates[Index].Skill)
+			{
+				continue;
+			}
+
+			for (const FCycleItem& Item : Shares[Index].Items)
+			{
+				Result.Brought.Add(Item.Id, FMath::RoundToInt32(Item.Count * Random.FRandRange(0.7f, 1.0f)));
+			}
+
+			for (const FRolledLoot& Each : Loot ? Loot->Roll(CycleRules::GetFindScale(Who.Intelligence, true, Numbers) * Numbers.Crates[Index].Rare) : TArray<FRolledLoot>())
+			{
+				Result.Brought.Add(Config->GetItemId(Each.ItemDef), Each.Quantity);
+			}
 		}
 	}
 

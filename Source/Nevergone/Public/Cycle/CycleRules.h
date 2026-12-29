@@ -148,10 +148,10 @@ struct NEVERGONE_API FCycleNumbers
 
 	// --- Who goes without the player ---
 
-	// The share of what a place holds that comes home, and how much of the way
-	// from the least to the most is Strength. The rest is luck.
-	UPROPERTY(EditAnywhere, Category = "City") float YieldLeast = 0.4f;
-	UPROPERTY(EditAnywhere, Category = "City") float YieldMost = 0.7f;
+	// Alone: the share of what they can open that comes home, and how much of
+	// the way from the least to the most is Strength. The rest is luck.
+	UPROPERTY(EditAnywhere, Category = "City") float YieldLeast = 0.6f;
+	UPROPERTY(EditAnywhere, Category = "City") float YieldMost = 0.95f;
 	UPROPERTY(EditAnywhere, Category = "City") float YieldByStrength = 0.6f;
 
 	// The difficulty left for a Dexterity of 4.
@@ -248,7 +248,11 @@ namespace CycleRules
 	// What this place comes to for somebody of that Intelligence.
 	NEVERGONE_API TMap<FName, int32> FindIn(const FCyclePlace& Place, int32 Intelligence, const FCycleNumbers& Numbers, FRandomStream& Random);
 
-	// How it goes for somebody without the player.
+	// The share of a place in the crates that open to that Skill.
+	NEVERGONE_API float GetOpenShare(int32 Skill, const FCycleNumbers& Numbers);
+
+	// How it goes for somebody without the player, with the same attributes and
+	// the same crates.
 	NEVERGONE_API FCycleOuting GoAlone(const FCycleSurvivor& Survivor, const FCyclePlace& Place, const FCycleNumbers& Numbers, FRandomStream& Random);
 
 	// 1 to 3.
