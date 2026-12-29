@@ -36,6 +36,9 @@ WIRE = ('_Mesh', '_MeshTorn')
 SHINES = {'Monitor_Screen': 0.0, 'TV_Screen': 0.0, 'ControlDesk_Lamps': 0.6, 'Vending_Glow': 0.8, 'Cooler_Glow': 0.8, 'StreetLamp_Lens': 0.8, 'FloorLamp_Shade': 0.5}
 
 BOX = 'BOX'
+# How tall the shape of low furniture is, taller than the piece: at the 42 to 56
+# it has, the navmesh would go over it, and a body does not.
+LOW = 60
 SOLID = {n: BOX for n in '''
     RoomDoor_Planks Window_Planks
     Fridge Stove Counter CounterSink WallCupboard MedCabinet
@@ -44,10 +47,10 @@ SOLID = {n: BOX for n in '''
     Gondola ShopCounter Till Vending Cooler FuelPump
     ClinicBed IVStand Wheelchair MedTrolley PrivacyScreen FirstAid
     Pipe_Straight Pipe_Half Pipe_Elbow Pipe_Tee Pipe_Valve ControlDesk Tank Ladder StepLadder HandTruck
-    Yard_Pallet Yard_Tyre Yard_Spool Yard_Cylinder Yard_Crate Yard_Bin
+    Yard_Pallet Yard_Tyre Yard_Spool Yard_Cylinder Yard_Bin
     Hydrant SignPost ShoppingCart PowerBox
-    TV TVStand WoodChair PlantPot CanStack Can TrafficCone MopBucket
-    Wardrobe Dresser Nightstand Toilet Basin Washer
+    TV WoodChair PlantPot CanStack Can TrafficCone MopBucket
+    Wardrobe Dresser Toilet Basin Washer
     Cell_150 Cell_300 Cell_Post Cell_Door GunLocker EvidenceRack FrontDesk_Gate CellBunk
     ToolCart Compressor Engine TyreRack
     SchoolDesk Blackboard LabBench LabStool Centrifuge SampleFreezer
@@ -57,16 +60,16 @@ SOLID.update({
     # Whole, it stops a body; broken, it does not.
     'ShopWindow_Glass': [(-2, 2, -124, 124, 5, 205)],
     'Desk': [(-36, 36, -71, 70, 70, 76), (-36, 36, -60, -20, 0, 70)],
-    'StreetBench': [(-35, 20, -80, 79, 0, 45), (-35, -20, -80, 79, 45, 89)],
+    'StreetBench': [(-35, 20, -80, 79, 0, LOW), (-35, -20, -80, 79, LOW, 89)],
     'StreetLamp': [(-14, 14, -14, 14, 0, 586)],
     'Dumpster': [(-58, 60, -98, 98, 0, 128)],
-    'Sofa': [(-45, 40, -104, 104, 0, 45), (-45, -15, -104, 104, 45, 83)],
-    'Armchair': [(-45, 40, -45, 45, 0, 45), (-45, -15, -45, 45, 45, 83)],
-    'CoffeeTable': [(-29, 29, -56, 56, 0, 42)],
+    'Sofa': [(-45, 40, -104, 104, 0, LOW), (-45, -15, -104, 104, LOW, 83)],
+    'Armchair': [(-45, 40, -45, 45, 0, LOW), (-45, -15, -45, 45, LOW, 83)],
+    'CoffeeTable': [(-29, 29, -56, 56, 0, LOW)],
     'DiningTable': [(-42, 42, -75, 74, 68, 75)],
     'FloorLamp': [(-14, 14, -14, 14, 0, 166)],
     'Mop': [(-5, 5, -5, 5, 0, 144)],
-    'Bed': [(-108, 107, -84, 84, 0, 52), (-108, -96, -84, 84, 52, 111)],
+    'Bed': [(-108, 107, -84, 84, 0, LOW), (-108, -96, -84, 84, LOW, 111)],
     'Bathtub': [(-39, 39, -89, 85, 0, 14), (-39, -30, -89, 85, 14, 60), (30, 39, -89, 85, 14, 60), (-30, 30, -89, -78, 14, 60), (-30, 30, 76, 85, 14, 60)],
     'Cell_Frame': [(-9, 2, 2, 5, 0, 237), (-9, 2, 101, 198, 0, 237), (-9, 2, 5, 101, 217, 237)],
     'FrontDesk': [(10, 41, -110, 110, 0, 113), (-37, 10, -110, 110, 0, 75)],
@@ -76,8 +79,10 @@ SOLID.update({
     'Rack_Upright': [(-57, -45, -7, 7, 0, 380), (45, 57, -7, 7, 0, 380)],
     'Forklift': [(-110, 60, -58, 58, 0, 105), (-70, 60, -50, 50, 105, 209)],
     'Sedan_Body': [(-234, 235, -92, 92, 12, 96), (-130, 75, -75, 75, 96, 142)],
-    # Taller than it is: at 45 the navmesh would go over it, and a body does not.
-    'PalletJack': [(-60, 78, -26, 26, 0, 60)],
+    'PalletJack': [(-60, 78, -26, 26, 0, LOW)],
+    'TVStand': [(-21, 21, -62, 62, 0, LOW)],
+    'Nightstand': [(-19, 20, -23, 23, 0, LOW)],
+    'Yard_Crate': [(-44, 44, -32, 32, 0, LOW)],
     'Fence_300_MeshTorn': [(1, 3, 6, 100, 4, 214), (1, 3, 200, 292, 4, 214)],
     'Scaffold': [(-104, 104, -55, 56, 170, 178), (-104, -96, -55, 56, 0, 204), (96, 104, -55, 56, 0, 204)],
 })
