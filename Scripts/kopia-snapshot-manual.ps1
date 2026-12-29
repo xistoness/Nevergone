@@ -1,5 +1,7 @@
 # Manual snapshot: starts the elevated scheduled task (so Kopia uses VSS) and waits for it.
-# Works from a normal, non-admin shell.
+# Works from a normal, non-admin shell once the task was registered by the current
+# kopia-register-task.ps1, which lets the project's user see and start it. A task registered
+# before that is hidden from a normal shell: this script says "access denied" and does nothing.
 # Exit code: 0 = snapshot recorded, 2 = skipped (repository not reachable), 1 = failure.
 
 $ErrorActionPreference = 'Stop'
@@ -15,7 +17,21 @@ if (-not (Test-KopiaRepo)) {
 # belong to the other run (boot or disk-arrival trigger). Refuse instead of misreporting.
 $Task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
 if (-not $Task) {
-    Write-Output "FAILED: scheduled task '$TaskName' not found, or not visible to this user. Register it: run Scripts/kopia-register-task.ps1 from an elevated PowerShell."
+    # The cmdlet says "not found" for both; the service itself tells them apart.
+    $Code = 0
+    try {
+        $Service = New-Object -ComObject Schedule.Service
+        $Service.Connect()
+        $null = $Service.GetFolder('\').GetTask($TaskName)
+    } catch {
+        $Code = $_.Exception.HResult
+    }
+    $Register = 'run Scripts/kopia-register-task.ps1 from an elevated PowerShell (Run as administrator)'
+    switch ('{0:X8}' -f $Code) {
+        '80070005' { Write-Output "FAILED: access denied to scheduled task '$TaskName'. It exists, but this user may not see or start it. To allow it, $Register." }
+        '80070002' { Write-Output "FAILED: scheduled task '$TaskName' not found. To create it, $Register." }
+        default    { Write-Output "FAILED: could not read scheduled task '$TaskName' (0x$_)." }
+    }
     exit 1
 }
 if ($Task.State -eq 'Running') {

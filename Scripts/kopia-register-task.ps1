@@ -10,6 +10,9 @@
 #     the script logs "skipped" when the Kopia repository is absent. With the HD attached,
 #     expect one snapshot per boot.
 # Runs elevated (RunLevel Highest) so Kopia can create a VSS shadow copy.
+# After registering, the project's user may see and start this one task from a normal shell, which
+# is what kopia-snapshot-manual.ps1 needs: without that, Windows hides it from everybody who is not
+# elevated. They cannot change or delete it, and no other task is touched.
 # Changes against the previous task: battery restrictions off (a backup should not depend on
 # the power source) and -WaitForDisk on the action (also makes the weekly run wait 60 s when
 # the disk is away, which is harmless).
@@ -80,4 +83,31 @@ $Xml = @"
 "@
 
 Register-ScheduledTask -TaskName $TaskName -Xml $Xml -Force | Out-Null
+
+# Read and execute for the user, and nothing else: whatever entry they had is replaced.
+# The owner can always rewrite permissions, so it has to be the Administrators group.
+$ReadAndExecute = 0x1200A9
+$DontAddPrincipal = 0x10
+$Sid = New-Object Security.Principal.SecurityIdentifier $UserSid
+
+$Service = New-Object -ComObject Schedule.Service
+$Service.Connect()
+$Registered = $Service.GetFolder('\').GetTask($TaskName)
+
+$Descriptor = New-Object Security.AccessControl.RawSecurityDescriptor $Registered.GetSecurityDescriptor(7)
+$Acl = $Descriptor.DiscretionaryAcl
+for ($i = $Acl.Count - 1; $i -ge 0; $i--) {
+    if ($Acl[$i].SecurityIdentifier -eq $Sid) { $Acl.RemoveAce($i) }
+}
+$Ace = New-Object Security.AccessControl.CommonAce 'None', 'AccessAllowed', $ReadAndExecute, $Sid, $false, $null
+$Acl.InsertAce($Acl.Count, $Ace)
+$Descriptor.Owner = New-Object Security.Principal.SecurityIdentifier 'BA'
+$Registered.SetSecurityDescriptor($Descriptor.GetSddlForm('Owner, Group, Access'), $DontAddPrincipal)
+
+$Now = New-Object Security.AccessControl.RawSecurityDescriptor $Service.GetFolder('\').GetTask($TaskName).GetSecurityDescriptor(7)
+$Mine = @($Now.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier -eq $Sid })
+if ($Mine.Count -ne 1 -or $Mine[0].AccessMask -ne $ReadAndExecute -or $Now.Owner -eq $Sid) {
+    throw "The task is registered, but its permissions are not the expected ones: $($Now.GetSddlForm('All'))"
+}
+
 Get-ScheduledTask -TaskName $TaskName | Select-Object TaskName, State, @{n = 'Triggers'; e = { ($_.Triggers | ForEach-Object { $_.CimClass.CimClassName }) -join ', ' } }
