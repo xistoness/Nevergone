@@ -95,6 +95,8 @@ Preenchidos na sessão de calibração com a forma exata que funcionou no shell:
 - Ciclo de ponta a ponta: `bash Scripts/cycle-check.sh` (cinco campanhas do robô, com as noites jogadas e as excursões simuladas; ~1 min; cobre saves, mapa e excursões, não a dificuldade: só 40% da horda vem, por `-NightHorde`, e todas precisam chegar ao dia 4).
 - Screenshots das telas, do abrigo e do prédio com contêineres: `bash Scripts/cycle-shot.sh Morning|Dusk|Dawn|Out`.
 - Recriar os assets de `Content/Interface/`: `python Scripts/interface/make_textures.py`, `bash Scripts/interface/run-py.sh build_assets.py` (lê `../Asset Production/Interface`).
+- Prédio de teste do kit (`/Game/Cycle/BuildingKit/Maps/L_BuildingTest`, com móveis; `L_BuildingTest_Night`, de noite; `L_BuildingShell`, vazio): `python Scripts/building/check_plan.py` confere planta e móveis sem o Unreal; `bash Scripts/building/run-py.sh import_kit.py` importa as peças e grava `pieces.json`; depois `build_map.py` e `furnish_map.py`, pelo mesmo `run-py.sh`. Móveis por tipo de cômodo em `Scripts/building/rooms.json`. Imagens pelo `shot.sh` (prefixos `Kit_`, `Room_`, `Above_`, `Street`, `Alley`, e `Repeat_` no vazio).
+- Tempo por quadro do prédio, vazio e mobiliado: `bash Scripts/building-perf.sh` (~2 min; rode sozinho).
 - Jogar um dia completo: `jogar-dia.bat` na raiz (controles em `docs/cycle/PLAY.md`).
 - Recriar os assets de `Content/Cycle/`, depois dos da noite: `python Scripts/cycle/make_sounds.py`, `bash Scripts/cycle/run-py.sh build_assets.py`.
 - Jogar a noite: `jogar-noite.bat` na raiz (controles em `docs/night/PLAY.md`).

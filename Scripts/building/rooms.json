@@ -1,0 +1,283 @@
+{
+  "shop": {
+    "size": [600, 600],
+    "stand": [325, 315],
+    "items": [
+      {"piece": "Gondola", "at": [230, 118], "yaw": 0},
+      {"piece": "Gondola", "at": [230, 242], "yaw": 0},
+      {"piece": "ShopCounter", "id": "counter", "at": [430, 120], "yaw": 180},
+      {"piece": "Till", "on": "counter", "socket": "Till"},
+      {"piece": "Cooler", "wall": "y1", "along": 230},
+      {"piece": "Cooler", "wall": "y1", "along": 300},
+      {"piece": "Vending", "wall": "y1", "along": 386},
+      {"piece": "ShoppingCart", "at": [62, 310], "yaw": 84},
+      {"piece": "CardBox_Open", "at": [540, 330], "yaw": 12},
+      {"piece": "CanStack", "at": [330, 40], "yaw": 0}
+    ]
+  },
+  "storage": {
+    "size": [600, 600],
+    "stand": [300, 300],
+    "items": [
+      {"piece": "MetalShelf", "id": "shelf_a", "wall": "y0", "along": 65},
+      {"piece": "MetalShelf", "id": "shelf_b", "wall": "y0", "along": 168},
+      {"piece": "MetalShelf", "id": "shelf_c", "wall": "y0", "along": 271},
+      {"piece": "Toolbox", "on": "shelf_a", "socket": "Item1_1"},
+      {"piece": "CardBox_B", "on": "shelf_b", "socket": "Item1_0"},
+      {"piece": "CardBox_B", "on": "shelf_c", "socket": "Item2_2"},
+      {"piece": "Yard_Pallet", "id": "pallet", "at": [410, 72], "yaw": 0},
+      {"piece": "Yard_Crate", "on": "pallet", "offset": [0, 0], "yaw": 6},
+      {"piece": "Yard_Crate", "at": [535, 55], "yaw": 0},
+      {"piece": "Yard_Tyre", "id": "tyre_a", "at": [555, 150], "yaw": 0},
+      {"piece": "Yard_Tyre", "on": "tyre_a", "offset": [-2, 1], "yaw": 0},
+      {"piece": "Yard_Cylinder", "at": [575, 215], "yaw": 0},
+      {"piece": "Yard_Cylinder", "at": [575, 243], "yaw": 70},
+      {"piece": "HandTruck", "at": [553, 330], "yaw": 180},
+      {"piece": "StepLadder", "at": [320, 562], "yaw": 0},
+      {"piece": "Ladder", "wall": "y1", "along": 470},
+      {"piece": "Pipe_Valve", "id": "valve", "at": [568, 60], "yaw": 90, "z": 240},
+      {"piece": "Pipe_Straight", "id": "pipe_a", "on": "valve", "socket": "Next"},
+      {"piece": "Pipe_Straight", "id": "pipe_b", "on": "pipe_a", "socket": "Next"},
+      {"piece": "Pipe_End", "on": "pipe_b", "socket": "Next"},
+      {"piece": "Pipe_Bracket", "wall": "x1", "along": 200, "z": 240, "holds": true},
+      {"piece": "Pipe_Bracket", "wall": "x1", "along": 420, "z": 240, "holds": true}
+    ]
+  },
+  "kitchen": {
+    "size": [600, 600],
+    "stand": [270, 330],
+    "items": [
+      {"piece": "Fridge", "wall": "y1", "along": 45},
+      {"piece": "Stove", "wall": "y1", "along": 108},
+      {"piece": "Counter", "wall": "y1", "along": 178},
+      {"piece": "CounterSink", "wall": "y1", "along": 259},
+      {"piece": "Counter", "wall": "y1", "along": 340},
+      {"piece": "WallCupboard", "wall": "y1", "along": 178, "z": 145},
+      {"piece": "WallCupboard", "wall": "y1", "along": 259, "z": 145},
+      {"piece": "WallCupboard", "wall": "y1", "along": 340, "z": 145},
+      {"piece": "DiningTable", "at": [400, 240], "yaw": 0},
+      {"piece": "WoodChair", "at": [465, 205], "yaw": 180},
+      {"piece": "WoodChair", "at": [335, 270], "yaw": 0},
+      {"piece": "MopBucket", "at": [540, 545], "yaw": 60},
+      {"piece": "Yard_Bin", "at": [40, 420], "yaw": 90},
+      {"piece": "MedCabinet", "wall": "x0", "along": 300, "z": 130}
+    ]
+  },
+  "living": {
+    "size": [600, 600],
+    "stand": [300, 280],
+    "items": [
+      {"piece": "TVStand", "id": "stand", "wall": "x1", "along": 440, "off": 16},
+      {"piece": "TV", "on": "stand", "socket": "TV"},
+      {"piece": "Sofa", "at": [310, 440], "yaw": 0},
+      {"piece": "CoffeeTable", "at": [430, 440], "yaw": 0},
+      {"piece": "Armchair", "wall": "y1", "along": 120},
+      {"piece": "FloorLamp", "at": [220, 560], "yaw": 0},
+      {"piece": "DiningTable", "at": [430, 105], "yaw": 90},
+      {"piece": "WoodChair", "at": [330, 105], "yaw": 0},
+      {"piece": "WoodChair", "at": [530, 105], "yaw": 180},
+      {"piece": "WoodChair", "at": [395, 170], "yaw": -90},
+      {"piece": "WoodChair", "at": [465, 170], "yaw": -90},
+      {"piece": "Bookcase", "wall": "x0", "along": 330},
+      {"piece": "PlantPot", "at": [35, 420], "yaw": 0}
+    ]
+  },
+  "office": {
+    "size": [600, 600],
+    "stand": [300, 300],
+    "items": [
+      {"piece": "Desk", "id": "desk_a", "at": [150, 130], "yaw": 0},
+      {"piece": "OfficeChair", "at": [222, 140], "yaw": 180},
+      {"piece": "Monitor", "on": "desk_a", "socket": "Top0"},
+      {"piece": "Keyboard", "on": "desk_a", "offset": [20, 10]},
+      {"piece": "Phone", "on": "desk_a", "socket": "Top2"},
+      {"piece": "Desk", "id": "desk_b", "at": [420, 130], "yaw": 0},
+      {"piece": "OfficeChair", "at": [492, 125], "yaw": 165},
+      {"piece": "Monitor", "on": "desk_b", "socket": "Top0"},
+      {"piece": "Keyboard", "on": "desk_b", "offset": [20, 10]},
+      {"piece": "Phone", "on": "desk_b", "socket": "Top1"},
+      {"piece": "FileCabinet", "wall": "x1", "along": 330},
+      {"piece": "FileCabinet", "wall": "x1", "along": 377},
+      {"piece": "Copier", "wall": "x1", "along": 480},
+      {"piece": "Bookcase", "wall": "y1", "along": 400},
+      {"piece": "WaterCooler", "wall": "y1", "along": 300}
+    ]
+  },
+  "ward": {
+    "size": [600, 600],
+    "stand": [300, 300],
+    "items": [
+      {"piece": "ClinicBed", "id": "bed_a", "wall": "x1", "along": 112},
+      {"piece": "IVStand", "on": "bed_a", "socket": "Stand1"},
+      {"piece": "PrivacyScreen", "at": [470, 205], "yaw": 90},
+      {"piece": "ClinicBed", "id": "bed_b", "wall": "x1", "along": 330},
+      {"piece": "IVStand", "on": "bed_b", "socket": "Stand0"},
+      {"piece": "PrivacyScreen", "at": [470, 455], "yaw": 90},
+      {"piece": "MedTrolley", "wall": "y0", "along": 280},
+      {"piece": "Wheelchair", "at": [330, 535], "yaw": 15},
+      {"piece": "MedCabinet", "wall": "x0", "along": 180, "z": 130},
+      {"piece": "MedCabinet", "wall": "x0", "along": 225, "z": 130},
+      {"piece": "FirstAid", "wall": "x0", "along": 330, "z": 130},
+      {"piece": "Basin", "wall": "x0", "along": 90}
+    ]
+  },
+  "bedroom": {
+    "size": [600, 600],
+    "stand": [300, 300],
+    "items": [
+      {"piece": "Bed", "wall": "x1", "along": 300},
+      {"piece": "Nightstand", "wall": "x1", "along": 190},
+      {"piece": "Nightstand", "wall": "x1", "along": 410},
+      {"piece": "Wardrobe", "wall": "y1", "along": 300},
+      {"piece": "Dresser", "wall": "x0", "along": 340},
+      {"piece": "FloorLamp", "at": [560, 520], "yaw": 180},
+      {"piece": "Armchair", "at": [420, 65], "yaw": 90},
+      {"piece": "PlantPot", "at": [40, 545], "yaw": 0}
+    ]
+  },
+  "bathroom": {
+    "size": [600, 600],
+    "stand": [300, 300],
+    "items": [
+      {"piece": "Toilet", "wall": "x1", "along": 300},
+      {"piece": "Basin", "wall": "x1", "along": 190},
+      {"piece": "MedCabinet", "wall": "x1", "along": 190, "z": 130},
+      {"piece": "Bathtub", "wall": "y1", "along": 480},
+      {"piece": "TowelRail", "wall": "y1", "along": 330, "z": 125},
+      {"piece": "Washer", "wall": "x0", "along": 340},
+      {"piece": "Washer", "wall": "x0", "along": 405},
+      {"piece": "Locker", "wall": "y0", "along": 420}
+    ]
+  },
+  "police": {
+    "size": [900, 600],
+    "stand": [455, 290],
+    "items": [
+      {"piece": "FrontDesk", "id": "desk", "at": [320, 398], "yaw": 180},
+      {"piece": "FrontDesk_Gate", "at": [320, 510], "yaw": 0},
+      {"piece": "Monitor", "on": "desk", "socket": "Top1"},
+      {"piece": "Phone", "on": "desk", "offset": [-10, 50]},
+      {"piece": "OfficeChair", "at": [400, 370], "yaw": 180},
+      {"piece": "GunLocker", "wall": "y1", "along": 408},
+      {"piece": "EvidenceRack", "wall": "y1", "along": 517},
+      {"piece": "Cell_Post", "at": [591, 239], "yaw": 0, "holds": true},
+      {"piece": "Cell_Frame", "id": "cell", "at": [591, 239], "yaw": 0},
+      {"piece": "Cell_Door", "on": "cell", "socket": "Door", "slide": 98},
+      {"piece": "Cell_Post", "at": [591, 439], "yaw": 0, "holds": true},
+      {"piece": "Cell_150", "at": [591, 439], "yaw": 0},
+      {"piece": "Cell_300", "at": [591, 239], "yaw": -90},
+      {"piece": "CellBunk", "wall": "x1", "along": 460},
+      {"piece": "WoodChair", "at": [40, 420], "yaw": 0},
+      {"piece": "WoodChair", "at": [40, 465], "yaw": 0},
+      {"piece": "WoodChair", "at": [40, 510], "yaw": 0},
+      {"piece": "FileCabinet", "wall": "y0", "along": 500},
+      {"piece": "FileCabinet", "wall": "y0", "along": 547}
+    ]
+  },
+  "garage": {
+    "size": [900, 600],
+    "stand": [450, 255],
+    "items": [
+      {"piece": "CarLift", "at": [480, 415], "yaw": 0},
+      {"piece": "Sedan_Body", "at": [480, 415], "yaw": 0},
+      {"piece": "ToolCart", "id": "cart", "wall": "y0", "along": 250},
+      {"piece": "Toolbox", "at": [170, 40], "yaw": 80},
+      {"piece": "Compressor", "wall": "y0", "along": 390},
+      {"piece": "TyreRack", "wall": "y0", "along": 590},
+      {"piece": "EngineHoist", "id": "hoist", "at": [805, 480], "yaw": 180},
+      {"piece": "Engine", "on": "hoist", "socket": "Hook"},
+      {"piece": "Yard_Tyre", "id": "tyre_a", "at": [60, 55], "yaw": 0},
+      {"piece": "Yard_Tyre", "id": "tyre_b", "on": "tyre_a", "offset": [2, 0], "yaw": 40},
+      {"piece": "Yard_Tyre", "on": "tyre_b", "offset": [-3, 2], "yaw": 15}
+    ]
+  },
+  "warehouse": {
+    "size": [900, 600],
+    "stand": [450, 200],
+    "items": [
+      {"piece": "Rack_Upright", "id": "up_a", "at": [829, 23], "yaw": 0},
+      {"piece": "Rack_Upright", "id": "up_b", "at": [829, 299], "yaw": 0},
+      {"piece": "Rack_Upright", "id": "up_c", "at": [829, 575], "yaw": 0},
+      {"piece": "Rack_Beams", "id": "a0", "on": "up_a", "socket": "Level0"},
+      {"piece": "Rack_Beams", "id": "a1", "on": "up_a", "socket": "Level1"},
+      {"piece": "Rack_Beams", "id": "a2", "on": "up_a", "socket": "Level2"},
+      {"piece": "Rack_Beams", "id": "b0", "on": "up_b", "socket": "Level0"},
+      {"piece": "Rack_Beams", "id": "b1", "on": "up_b", "socket": "Level1"},
+      {"piece": "Rack_Beams", "id": "b2", "on": "up_b", "socket": "Level2"},
+      {"piece": "Yard_Pallet", "id": "p1", "on": "a0", "socket": "Pallet0"},
+      {"piece": "Yard_Crate", "on": "p1", "offset": [0, 0], "yaw": 0},
+      {"piece": "Yard_Pallet", "id": "p2", "on": "a1", "socket": "Pallet1"},
+      {"piece": "CardBox_A", "id": "box1", "on": "p2", "offset": [-20, -20], "yaw": 0},
+      {"piece": "CardBox_B", "on": "box1", "offset": [0, 0], "yaw": 14},
+      {"piece": "CardBox_A", "on": "p2", "offset": [-15, 25], "yaw": 0},
+      {"piece": "Yard_Pallet", "id": "p3", "on": "b0", "socket": "Pallet1"},
+      {"piece": "CardBox_A", "on": "p3", "offset": [0, 0], "yaw": 90},
+      {"piece": "BoxPallet", "on": "b2", "socket": "Pallet0", "yaw": 180},
+      {"piece": "Forklift", "at": [455, 315], "yaw": 0},
+      {"piece": "BoxPallet", "at": [78, 390], "yaw": 0},
+      {"piece": "BoxPallet", "at": [78, 515], "yaw": 0},
+      {"piece": "PalletJack", "at": [297, 400], "yaw": 90},
+      {"piece": "CardBox_A", "id": "box2", "at": [240, 560], "yaw": 0},
+      {"piece": "CardBox_B", "on": "box2", "offset": [3, 0], "yaw": 25},
+      {"piece": "CardBox_Open", "at": [560, 62], "yaw": 100}
+    ]
+  },
+  "lab": {
+    "size": [900, 600],
+    "stand": [450, 300],
+    "items": [
+      {"piece": "Blackboard", "wall": "x1", "along": 430, "z": 85},
+      {"piece": "SchoolDesk", "at": [540, 320], "yaw": 0},
+      {"piece": "SchoolDesk", "at": [540, 430], "yaw": 0},
+      {"piece": "SchoolDesk", "at": [540, 540], "yaw": 0},
+      {"piece": "SchoolDesk", "at": [670, 320], "yaw": 0},
+      {"piece": "SchoolDesk", "at": [670, 430], "yaw": 0},
+      {"piece": "SchoolDesk", "at": [670, 540], "yaw": 0},
+      {"piece": "LabBench", "id": "bench", "wall": "y1", "along": 260},
+      {"piece": "Microscope", "on": "bench", "socket": "Top0"},
+      {"piece": "Centrifuge", "on": "bench", "socket": "Top2"},
+      {"piece": "LabStool", "at": [200, 490], "yaw": 0},
+      {"piece": "LabStool", "at": [310, 490], "yaw": 20},
+      {"piece": "FumeHood", "wall": "x0", "along": 400},
+      {"piece": "SampleFreezer", "wall": "y0", "along": 270}
+    ]
+  },
+  "street": {
+    "size": [900, 3200],
+    "stand": [450, 1600],
+    "outside": true,
+    "items": [
+      {"piece": "Sedan_Body", "at": [420, 1000], "yaw": 78, "flat": true},
+      {"piece": "Dumpster", "wall": "x1", "along": 1100},
+      {"piece": "Yard_Bag", "at": [850, 1240], "yaw": 0},
+      {"piece": "Yard_Bag", "at": [775, 1275], "yaw": 130},
+      {"piece": "Yard_Bin", "at": [850, 1310], "yaw": 0},
+      {"piece": "Yard_Bin", "at": [850, 1385], "yaw": 20},
+      {"piece": "StreetBench", "at": [640, 160], "yaw": 180},
+      {"piece": "StreetLamp", "at": [600, 620], "yaw": 180},
+      {"piece": "StreetLamp", "at": [600, 2050], "yaw": 180},
+      {"piece": "Hydrant", "at": [620, 1450], "yaw": 180},
+      {"piece": "SignPost", "id": "sign", "at": [620, 1900], "yaw": 180},
+      {"piece": "Sign_NoEntry", "on": "sign", "socket": "Plate"},
+      {"piece": "PowerBox", "wall": "x1", "along": 3080},
+      {"piece": "TrafficCone", "at": [430, 1380], "yaw": 0},
+      {"piece": "TrafficCone", "at": [300, 1300], "yaw": 40}
+    ]
+  },
+  "alley": {
+    "size": [1200, 482],
+    "stand": [600, 240],
+    "outside": true,
+    "items": [
+      {"piece": "Fence_Post", "id": "post_a", "at": [300, 14], "yaw": 0},
+      {"piece": "Fence_Gate", "on": "post_a", "socket": "Gate", "swing": 80},
+      {"piece": "Fence_Post", "at": [300, 164], "yaw": 0},
+      {"piece": "Fence_300", "at": [300, 164], "yaw": 0},
+      {"piece": "Fence_Post", "at": [300, 464], "yaw": 0},
+      {"piece": "SlatScreen", "at": [650, 380], "yaw": 0},
+      {"piece": "Yard_Spool", "at": [900, 80], "yaw": 0},
+      {"piece": "Tank", "at": [900, 400], "yaw": 0},
+      {"piece": "Yard_Pallet", "at": [500, 70], "yaw": 5}
+    ]
+  }
+}
