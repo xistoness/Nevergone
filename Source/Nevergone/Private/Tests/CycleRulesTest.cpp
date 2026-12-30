@@ -944,6 +944,60 @@ bool FCycleShareOutTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCycleGatherTest, "Nevergone.Cycle.Rules.MainContainerHoldsHalf", CycleFlags)
+
+bool FCycleGatherTest::RunTest(const FString&)
+{
+	const FName Pills(TEXT("Pills"));
+	const FName Pan(TEXT("Pan"));
+
+	TArray<FCycleStock> Shares;
+	Shares.SetNum(4);
+	Shares[1].Add(Pills, 3);
+	Shares[2].Add(Pan, 2, { 4 });
+	Shares[3].Add(Pills, 4);
+
+	const auto Count = [&Shares](FName Item) { int32 All = 0; for (const FCycleStock& Each : Shares) { All += Each.Get(Item); } return All; };
+
+	CycleRules::Gather(Shares, 0, { Pills }, 0.5f);
+
+	TestEqual(TEXT("Half of it, rounded up"), Shares[0].Get(Pills), 4);
+	TestEqual(TEXT("None made, none lost"), Count(Pills), 7);
+	TestEqual(TEXT("What the place is not known for stays"), Shares[2].Get(Pan), 2);
+
+	CycleRules::Gather(Shares, 0, { Pills }, 0.5f);
+	TestEqual(TEXT("It has its part already"), Shares[0].Get(Pills), 4);
+
+	CycleRules::Gather(Shares, 0, { Pan, TEXT("Nothing") }, 1.0f);
+	TestEqual(TEXT("All of it"), Shares[0].Get(Pan), 2);
+	TestEqual(TEXT("With its wear"), Shares[0].Take(Pan, 2).Wear, TArray<int32>({ 4 }));
+
+	CycleRules::Gather(Shares, 9, { Pills }, 1.0f);
+	TestEqual(TEXT("Nowhere to gather"), Count(Pills), 7);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCycleBuildingSeedTest, "Nevergone.Cycle.Rules.BuildingSeed", CycleFlags)
+
+bool FCycleBuildingSeedTest::RunTest(const FString&)
+{
+	const FCycleNumbers Numbers;
+	FCycleState State = CycleRules::NewCampaign(Numbers, 1234);
+
+	const int32 School = CycleRules::GetBuildingSeed(State, TEXT("School"));
+
+	TestTrue(TEXT("Asked again, the same"), School == CycleRules::GetBuildingSeed(State, TEXT("School")) && School >= 0);
+	TestNotEqual(TEXT("Another place"), CycleRules::GetBuildingSeed(State, TEXT("Pharmacy")), School);
+
+	++State.Day;
+	TestNotEqual(TEXT("Another day"), CycleRules::GetBuildingSeed(State, TEXT("School")), School);
+
+	TestNotEqual(TEXT("Another campaign"), CycleRules::GetBuildingSeed(CycleRules::NewCampaign(Numbers, 1235), TEXT("School")), School);
+
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCycleSaveTest, "Nevergone.Cycle.Rules.SaveKeepsEverything", CycleFlags)
 
 bool FCycleSaveTest::RunTest(const FString&)

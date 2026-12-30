@@ -9,6 +9,7 @@
 #include "Actors/ExcursionExit.h"
 #include "Actors/ExcursionNoiseMaskVolume.h"
 #include "Building/BuildingConfig.h"
+#include "Characters/ExcursionSurvivorNPC.h"
 #include "Characters/ExplorationEnemyCharacter.h"
 #include "Cycle/CycleConfig.h"
 #include "Data/ContainerDefinition.h"
@@ -20,6 +21,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/LevelStreamingDynamic.h"
 #include "Engine/StaticMesh.h"
+#include "Components/DecalComponent.h"
+#include "Engine/DecalActor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Materials/MaterialInterface.h"
@@ -193,6 +196,14 @@ void UBuildingSubsystem::PutPieces(const UBuildingConfig& Config)
 		// Made and set before it is registered: from then on it stands still.
 		UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(Actor);
 		Part->SetMobility(EComponentMobility::Static);
+
+		// Before its mesh: a mesh given to it is already told to the paths, at
+		// the origin, and what is out of them from then on is left there.
+		if (Piece.bGhost)
+		{
+			Part->SetCanEverAffectNavigation(false);
+		}
+
 		Part->SetStaticMesh(Mesh);
 		Part->SetRelativeLocationAndRotation(ToWorld(Piece.At), FRotator(Piece.Turn));
 
@@ -210,7 +221,6 @@ void UBuildingSubsystem::PutPieces(const UBuildingConfig& Config)
 		if (Piece.bGhost)
 		{
 			Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			Part->SetCanEverAffectNavigation(false);
 		}
 
 		Actor->SetRootComponent(Part);
@@ -323,7 +333,46 @@ void UBuildingSubsystem::PutMarks(const UBuildingConfig& Config)
 				Device->SetMaskVolume(Mask);
 			}
 		}
+		else if (Mark.Kind == TEXT("Crack"))
+		{
+			PutDecal(Config, Mark.What, ToWorld(Mark.At), FRotator(0.0, Mark.Yaw, 0.0), Mark.What == TEXT("CrackLong") ? 85.0 : 48.0);
+		}
+		else if (Mark.Kind == TEXT("Body"))
+		{
+			// The place is empty until there is a body for it. What happened there is
+			// told by the floor: a pool, and the way it was dragged.
+			const FVector At = ToWorld(Mark.At);
+			const FVector Way = FRotator(0.0, Mark.Yaw, 0.0).Vector();
+
+			// Down, and turned: every one with another side up.
+			PutDecal(Config, TEXT("Blood"), At, FRotator(-90.0, Mark.Yaw, 0.0), 75.0);
+
+			for (int32 Step = 1; Step <= 3; ++Step)
+			{
+				PutDecal(Config, TEXT("Drag"), At + Way * (Step * 65.0), FRotator(-90.0, Mark.Yaw + Step * 137.0, 0.0), 46.0 - Step * 9.0);
+			}
+		}
 	}
+}
+
+void UBuildingSubsystem::PutDecal(const UBuildingConfig& Config, FName What, const FVector& At, const FRotator& Turn, double HalfSize)
+{
+	UMaterialInterface* Material = Config.Decals.FindRef(What).LoadSynchronous();
+
+	if (!Material)
+	{
+		UE_LOG(LogNevergone, Error, TEXT("[BuildingSubsystem] No decal %s"), *What.ToString());
+		return;
+	}
+
+	ADecalActor* Decal = GetWorld()->SpawnActor<ADecalActor>(At, Turn);
+
+	// Shallow: a wall is 18 thick, and the other side is another room.
+	Decal->GetDecal()->DecalSize = FVector(8.0, HalfSize, HalfSize);
+	Decal->GetDecal()->SetDecalMaterial(Material);
+	Decal->GetDecal()->SetFadeScreenSize(0.004f);
+
+	Actors.Add(Decal);
 }
 
 void UBuildingSubsystem::MakePaths()
@@ -408,7 +457,7 @@ TArray<FString> UBuildingSubsystem::Check() const
 	{
 		if (!Reaches(Start, ToWorld(Each.Stand), Near))
 		{
-			Faults.Add(FString::Printf(TEXT("no path to %s"), *Each.Name.ToString()));
+			Faults.Add(FString::Printf(TEXT("no path to %s (%s) at %s"), *Each.Name.ToString(), *Each.Look.ToString(), *Each.Stand.ToCompactString()));
 		}
 
 		if (!Find(Each.Name))
@@ -464,7 +513,7 @@ TArray<FString> UBuildingSubsystem::Check() const
 		{
 			if (!(Door.bExit && Side > 0.0) && !Reaches(Start, At + Along * Side, FVector(45.0, 45.0, 150.0)))
 			{
-				Faults.Add(FString::Printf(TEXT("no path to %s"), *Door.Name.ToString()));
+				Faults.Add(FString::Printf(TEXT("no path to %s at %s, side %.0f"), *Door.Name.ToString(), *Door.At.ToCompactString(), Side));
 				break;
 			}
 		}
@@ -489,9 +538,24 @@ TArray<FString> UBuildingSubsystem::Check() const
 // Who is in it
 // ---------------------------------------------------------------------------
 
-void UBuildingSubsystem::PutZombies()
+void UBuildingSubsystem::PutPeople()
 {
 	const UBuildingConfig* Config = UBuildingConfig::Get();
+
+	for (int32 Index = 0; Index < Plan.Marks.Num(); ++Index)
+	{
+		const FBuildingMark& Mark = Plan.Marks[Index];
+
+		if (Mark.Kind == TEXT("Survivor"))
+		{
+			UClass* Kind = Config->Survivor.LoadSynchronous();
+
+			const AExcursionSurvivorNPC* Body = Kind ? Kind->GetDefaultObject<AExcursionSurvivorNPC>() : nullptr;
+
+			Spawn(Kind, FName(*FString::Printf(TEXT("%s_%d"), *Mark.Kind.ToString(), Index + 1)),
+				ToWorld(Mark.At) + FVector(0.0, 0.0, Body ? Body->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.0 : 0.0), FRotator(0.0, Mark.Yaw, 0.0));
+		}
+	}
 
 	for (const FBuildingZombie& Each : Plan.Zombies)
 	{

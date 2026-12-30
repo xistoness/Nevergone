@@ -24,15 +24,14 @@ OPENINGS = {
     ('A', 0, 'x', 0, 0): 'shopfront', ('A', 0, 'x', 0, 1): 'door', ('A', 0, 'x', 0, 2): 'door',
     ('A', 0, 'x', 2, 1): 'door', ('A', 0, 'y', 2, 2): 'door', ('A', 0, 'y', 3, 0): 'door', ('A', 0, 'y', 3, 2): 'door',
     ('A', 0, 'x', 0, 4): 'shopfront',
-    ('A', 1, 'y', 2, 0): 'door', ('A', 1, 'y', 2, 2): 'door', ('A', 1, 'y', 3, 0): 'door', ('A', 1, 'y', 3, 2): 'door',
+    ('A', 1, 'x', 2, 1): 'door', ('A', 1, 'y', 2, 2): 'door', ('A', 1, 'y', 3, 0): 'door', ('A', 1, 'y', 3, 2): 'door',
     ('A', 1, 'x', 0, 0): 'shopfront', ('A', 1, 'x', 0, 3): 'shopfront',
     ('B', 0, 'x', 0, 1): 'open', ('B', 0, 'x', 3, 0): 'door', ('B', 0, 'y', 2, 4): 'door',
     ('B', 0, 'x', 0, 2): 'door', ('B', 0, 'x', 3, 2): 'door',
 }
 HOLES = {('A', 1, 1, 2)}                 # block, storey, module: the slab with the stairs' opening
-# The manual says -130; there a body of 190 meets the slab with its head, 187 over the ramp.
-# 30 further on it fits, and the last tread goes into the next slab, 1 cm under its top.
-STAIRS = (-100, 80, -1)                 # from that slab's pivot, on the floor below
+# The module before it has the rest of the opening, for the head: three modules of one room.
+STAIRS = (-130, 80, 0)                 # from that slab's pivot, on the floor below
 # Lamps of the corridors: block, storey, x, y. Every room has its own in the middle.
 CORRIDOR_LAMPS = [('A', 0, 800, 750), ('A', 0, 80, 750), ('A', 1, 800, 750), ('A', 1, 150, 750)]
 COLLAPSES = [('A', 0, 3, 2)]             # the closed end of the ground floor's corridor
@@ -76,7 +75,7 @@ def kit():
             if not upper:
                 for j in range(rows):
                     for i in range(cols):
-                        put('Floor_Hole' if (name, s, i, j) in HOLES else 'Floor_300', ox + i * M, oy + j * M, z, 0, 'floors/%s' % KINDS[grid[j][i]])
+                        put('Floor_Hole' if (name, s, i, j) in HOLES else 'Floor_HoleEnd' if (name, s, i + 1, j) in HOLES else 'Floor_300', ox + i * M, oy + j * M, z, 0, 'floors/%s' % KINDS[grid[j][i]])
         for (n, s, i, j) in HOLES:
             if n == name: put('Stairs', ox + i * M + STAIRS[0], oy + j * M + STAIRS[1], (s - 1) * STOREY + STAIRS[2], 0, 'stairs')
         for (n, s, i, j) in COLLAPSES:

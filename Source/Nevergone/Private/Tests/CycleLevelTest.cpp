@@ -13,6 +13,7 @@
 #include "Actors/ContainerActor.h"
 #include "Characters/CharacterBase.h"
 #include "Characters/ExplorationEnemyCharacter.h"
+#include "Building/BuildingSubsystem.h"
 #include "Cycle/CycleConfig.h"
 #include "Cycle/CyclePlaceSubsystem.h"
 #include "Cycle/CycleExcursionLink.h"
@@ -85,6 +86,15 @@ namespace NevergoneCycleLevel
 				Cycle->Send(Who.Id, TEXT("School"));
 				Test->TestTrue(TEXT("Packs a safeguard"), Cycle->Pack(CycleItems::Safeguard));
 				Test->TestTrue(TEXT("The day starts"), Cycle->StartDay());
+
+				const FCycleBuilding* Building = Cycle->GetState().FindBuilding(TEXT("School"));
+				Test->TestTrue(TEXT("With its building drawn"), Building && FBuildingPlan::Unpack(Building->Plan).IsValid());
+				Drawn = Building ? Building->Plan : TArray<uint8>();
+
+				// Quit at the door, and back: the campaign is what was saved.
+				Cycle->Leave();
+				Test->TestTrue(TEXT("The campaign goes on"), Cycle->Continue());
+				Test->TestTrue(TEXT("To the same building"), Cycle->GetState().FindBuilding(TEXT("School")) && Cycle->GetState().FindBuilding(TEXT("School"))->Plan == Drawn);
 				Cycle->Travel();
 				return Next();
 			}
@@ -103,7 +113,11 @@ namespace NevergoneCycleLevel
 				Test->TestEqual(TEXT("With only what was packed"), CountCarried(), 1);
 				CheckHand();
 
-				Test->TestEqual(TEXT("Containers to open"), OpenAll(), Cycle->GetNumbers().Crates.Num());
+				const FBuildingPlan& Plan = UBuildingSubsystem::Get(World)->GetPlan();
+
+				Test->TestTrue(TEXT("The building is the one that was drawn"), Plan == FBuildingPlan::Unpack(Drawn));
+				Test->TestEqual(TEXT("Containers to open"), OpenAll(), Plan.Containers.Num());
+				Test->TestTrue(TEXT("One for each crate of the place, at least"), Plan.Containers.Num() >= Cycle->GetNumbers().Crates.Num());
 				CheckPlace(*Cycle);
 
 				const FCycleStock Before = Cycle->GetState().Stock;
@@ -119,6 +133,7 @@ namespace NevergoneCycleLevel
 
 				// Before its screen is read: who quits there loses nothing.
 				Test->TestTrue(TEXT("Already in the campaign"), Cycle->GetState().Phase == ECyclePhase::Preparation);
+				Test->TestNull(TEXT("Nobody goes back to that building"), Cycle->GetState().FindBuilding(TEXT("School")));
 				Test->TestEqual(TEXT("What was found is in the depot"), Cycle->GetState().Stock.Get(Looted.Id), Before.Get(Looted.Id) + Looted.Count);
 				Test->TestTrue(TEXT("The safeguard is home, from the quick slot too"), Cycle->GetState().Group[0].bSafeguard
 					&& Cycle->GetState().Stock.Get(CycleItems::Safeguard) == Cycle->GetNumbers().StartSafeguards - 1);
@@ -213,7 +228,7 @@ namespace NevergoneCycleLevel
 
 			const UCyclePlaceSubsystem* Place = World->GetSubsystem<UCyclePlaceSubsystem>();
 
-			return World->GetMapName().EndsWith(TEXT("Level_01")) && World->GetTimeSeconds() > 1.0 && Place && Place->IsReady() && Player && Cast<ACharacterBase>(Player->GetPawn());
+			return World->GetMapName().EndsWith(TEXT("L_Building")) && World->GetTimeSeconds() > 1.0 && Place && Place->IsReady() && Player && Cast<ACharacterBase>(Player->GetPawn());
 		}
 
 		int32 CountCarried() const
@@ -387,7 +402,7 @@ namespace NevergoneCycleLevel
 				Test->TestNotNull(TEXT("With a mind of its own"), It->GetController());
 			}
 
-			Test->TestEqual(TEXT("The zombies of ") + Place.Id.ToString(), Zombies, Place.Zombies);
+			Test->TestEqual(TEXT("The zombies of ") + Place.Id.ToString(), Zombies, UBuildingSubsystem::Get(World)->GetPlan().Zombies.Num());
 		}
 
 		// Opens every container and checks that what is in it is the campaign's.
@@ -463,6 +478,7 @@ namespace NevergoneCycleLevel
 		FAutomationTestBase* Test = nullptr;
 		UWorld* World = nullptr;
 		int32 Strength = 0;
+		TArray<uint8> Drawn;
 		int32 Step = 0;
 		double Start = FPlatformTime::Seconds();
 	};

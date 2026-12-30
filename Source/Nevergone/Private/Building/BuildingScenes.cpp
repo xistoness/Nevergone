@@ -1,0 +1,295 @@
+// Copyright Xyzto Works
+
+#include "Building/BuildingScenes.h"
+
+#include "ActorComponents/ExcursionCoverComponent.h"
+#include "ActorComponents/ExcursionThrowComponent.h"
+#include "Building/BuildingConfig.h"
+#include "Building/BuildingSubsystem.h"
+#include "Characters/CharacterBase.h"
+#include "Characters/ExplorationEnemyCharacter.h"
+#include "Nevergone.h"
+
+#include "Components/PrimitiveComponent.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Controller.h"
+#include "GameFramework/PlayerController.h"
+
+namespace
+{
+	ACharacterBase* GetBody(const UWorld& World)
+	{
+		const APlayerController* Player = World.GetFirstPlayerController();
+
+		return Player ? Cast<ACharacterBase>(Player->GetPawn()) : nullptr;
+	}
+
+	void StandAt(const UWorld& World, const FVector2D& At, const FVector2D& Towards)
+	{
+		if (ACharacterBase* Body = GetBody(World))
+		{
+			const FRotator Turn = FVector(Towards, 0.0).Rotation();
+
+			Body->SetActorLocationAndRotation(FVector(At, Body->GetDefaultHalfHeight() + 5.0), Turn, false, nullptr, ETeleportType::ResetPhysics);
+			Body->GetController()->SetControlRotation(Turn);
+		}
+	}
+}
+
+TArray<FNightFrame> BuildingScenes::Build(UWorld& World, const FString& Part)
+{
+	TArray<FNightFrame> Frames;
+
+	const UBuildingSubsystem* Building = UBuildingSubsystem::Get(&World);
+	const UBuildingConfig* Config = UBuildingConfig::Get();
+
+	if (!Building || !Building->IsBuilt() || !Config || !GetBody(World))
+	{
+		UE_LOG(LogNevergone, Error, TEXT("[BuildingScenes] No building to photograph in %s"), *GetNameSafe(&World));
+		return Frames;
+	}
+
+	const FBuildingPlan& Plan = Building->GetPlan();
+	const FBuildingVersion& Version = Config->Versions[Plan.Version];
+	const bool bAll = Part == TEXT("All");
+
+	// Nobody moves or comes after whoever holds the camera.
+	TArray<AExplorationEnemyCharacter*> Zombies;
+
+	for (TActorIterator<AExplorationEnemyCharacter> It(&World); It; ++It)
+	{
+		Zombies.Add(*It);
+
+		if (AController* Mind = It->GetController())
+		{
+			Mind->Destroy();
+		}
+	}
+
+	const auto View = [&Frames](const FString& Name, const FVector& Eye, const FVector& Look, float Fov)
+	{
+		FNightFrame& Frame = Frames.AddDefaulted_GetRef();
+		Frame.Name = Name;
+		Frame.Eye = Eye;
+		Frame.Look = Look;
+		Frame.Fov = Fov;
+		Frame.bWidgets = false;
+
+		return &Frame;
+	};
+
+	if (bAll || Part == TEXT("Passages"))
+	{
+		// The longest stretch of each kind of passage.
+		TMap<FString, FBox2f> Longest;
+
+		for (const FBuildingRoom& Room : Plan.Rooms)
+		{
+			const FBuildingZone* Zone = Version.Zones.FindByPredicate([&Room](const FBuildingZone& Each) { return Each.Letter.Equals(Room.Zone, ESearchCase::CaseSensitive); });
+
+			if (!Zone || !Zone->bPassage || Zone->bSky)
+			{
+				continue;
+			}
+
+			// The areas are modules: joined along each axis, the stretch they make.
+			for (const FBox2f& First : Room.Areas)
+			{
+				for (const bool bAlongX : { true, false })
+				{
+					FBox2f Stretch = First;
+
+					for (bool bGrew = true; bGrew;)
+					{
+						bGrew = false;
+
+						for (const FBox2f& Next : Room.Areas)
+						{
+							const bool bSame = bAlongX ? FMath::IsNearlyEqual(Next.Min.Y, First.Min.Y) && FMath::IsNearlyEqual(Next.Max.Y, First.Max.Y) && FMath::IsNearlyEqual(Next.Min.X, Stretch.Max.X)
+								: FMath::IsNearlyEqual(Next.Min.X, First.Min.X) && FMath::IsNearlyEqual(Next.Max.X, First.Max.X) && FMath::IsNearlyEqual(Next.Min.Y, Stretch.Max.Y);
+
+							if (bSame)
+							{
+								Stretch += Next;
+								bGrew = true;
+							}
+						}
+					}
+
+					FBox2f& Best = Longest.FindOrAdd(Room.Zone, Stretch);
+
+					if (Stretch.GetSize().GetMax() > Best.GetSize().GetMax())
+					{
+						Best = Stretch;
+					}
+				}
+			}
+		}
+
+		for (const TPair<FString, FBox2f>& Each : Longest)
+		{
+			const FVector2D Size(Each.Value.GetSize());
+			const bool bAlongX = Size.X > Size.Y;
+			const FVector2D Along = bAlongX ? FVector2D(1.0, 0.0) : FVector2D(0.0, 1.0);
+			const FVector2D Middle(Each.Value.GetCenter());
+
+			// All of it across, of whatever strips it is made.
+			FBox2f Whole = Each.Value;
+
+			for (bool bGrew = true; bGrew;)
+			{
+				bGrew = false;
+
+				for (const FBuildingRoom& Room : Plan.Rooms)
+				{
+					for (const FBox2f& Area : Room.Areas)
+					{
+						// Beside the middle of it, and touching.
+						const FBox2f Strip = bAlongX ? FBox2f(FVector2f(Middle.X - 1.0f, Whole.Min.Y - 1.0f), FVector2f(Middle.X + 1.0f, Whole.Max.Y + 1.0f))
+							: FBox2f(FVector2f(Whole.Min.X - 1.0f, Middle.Y - 1.0f), FVector2f(Whole.Max.X + 1.0f, Middle.Y + 1.0f));
+
+						if (Room.Zone == Each.Key && Area.Intersect(Strip))
+						{
+							const FBox2f Before = Whole;
+
+							Whole += bAlongX ? FBox2f(FVector2f(Whole.Min.X, Area.Min.Y), FVector2f(Whole.Max.X, Area.Max.Y)) : FBox2f(FVector2f(Area.Min.X, Whole.Min.Y), FVector2f(Area.Max.X, Whole.Max.Y));
+							bGrew |= !(Whole == Before);
+						}
+					}
+				}
+			}
+
+			const FVector2D Axis(Whole.GetCenter());
+			const FVector2D From = Axis - Along * FMath::Min(Size.GetMax() * 0.5 - 150.0, 500.0);
+			const FString Name = FString::Printf(TEXT("Passage_%s_%.0f"), *Each.Key, bAlongX ? Whole.GetSize().Y : Whole.GetSize().X);
+
+			const auto Player = [&](const TCHAR* What, TFunction<void()> Before, float Wait = 2.0f)
+			{
+				FNightFrame& Frame = Frames.AddDefaulted_GetRef();
+				Frame.Name = Name + What;
+				Frame.Wait = Wait;
+				Frame.Before = MoveTemp(Before);
+			};
+
+			Player(TEXT("_1Walk"), [&World, From, Along]() { StandAt(World, From, Along); });
+
+			if (!Zombies.IsEmpty())
+			{
+				// One in the middle, and the player beside it.
+				Player(TEXT("_2PastZombie"), [&World, From, Along, Zombie = TWeakObjectPtr<AExplorationEnemyCharacter>(Zombies[0]), Side = (bAlongX ? Whole.GetSize().Y : Whole.GetSize().X) * 0.5 - 9.0 - 45.0]()
+				{
+					const FVector2D Across(-Along.Y, Along.X);
+					const FVector2D There = From + Along * 330.0;
+
+					if (Zombie.IsValid())
+					{
+						Zombie->SetActorLocation(FVector(There, Zombie->GetActorLocation().Z), false, nullptr, ETeleportType::ResetPhysics);
+					}
+
+					StandAt(World, From + Along * 140.0 + Across * Side, Along);
+
+					UE_LOG(LogNevergone, Log, TEXT("[BuildingScenes] Passing at %.0f cm of its middle"), Side);
+				});
+			}
+
+			Player(TEXT("_3Cover"), [&World, From, Along, Side = (bAlongX ? Whole.GetSize().Y : Whole.GetSize().X) * 0.5 - 9.0 - 45.0]()
+			{
+				const FVector2D Across(-Along.Y, Along.X);
+
+				StandAt(World, From + Along * 60.0 + Across * Side, Across);
+
+				UExcursionCoverComponent* Cover = GetBody(World)->FindComponentByClass<UExcursionCoverComponent>();
+
+				UE_CLOG(!Cover || !Cover->TryEnterCover(FVector(Across, 0.0), 80.0f), LogNevergone, Warning, TEXT("[BuildingScenes] No cover on that wall"));
+			});
+
+			Player(TEXT("_4Aim"), [&World, From, Along]()
+			{
+				if (UExcursionCoverComponent* Cover = GetBody(World)->FindComponentByClass<UExcursionCoverComponent>())
+				{
+					Cover->ExitCover(ECoverExitReason::Forced);
+				}
+
+				StandAt(World, From, Along);
+
+				if (UExcursionThrowComponent* Throw = GetBody(World)->FindComponentByClass<UExcursionThrowComponent>())
+				{
+					Throw->BeginAim();
+				}
+			});
+
+			Player(TEXT("_5After"), [&World]()
+			{
+				if (UExcursionThrowComponent* Throw = GetBody(World)->FindComponentByClass<UExcursionThrowComponent>())
+				{
+					Throw->CancelAim();
+				}
+			}, 0.5f);
+		}
+	}
+
+	if (bAll || Part == TEXT("Rooms"))
+	{
+		for (int32 Index = 0; Index < Plan.Rooms.Num(); ++Index)
+		{
+			const FBuildingRoom& Room = Plan.Rooms[Index];
+
+			FBox2f Whole = Room.Areas[0];
+
+			for (const FBox2f& Area : Room.Areas)
+			{
+				Whole += Area;
+			}
+
+			// From the corner of its first module, across it.
+			const FVector2f Eye = Room.Areas[0].GetCenter() + (Whole.Min - Whole.GetCenter()).GetSafeNormal() * 110.0f;
+
+			View(FString::Printf(TEXT("Room%02d_%s"), Index, *Room.Kind.ToString()), FVector(Eye.X, Eye.Y, 190.0), FVector(Whole.GetCenter().X, Whole.GetCenter().Y, 100.0), 95.0f)->Wait = 1.0f;
+		}
+	}
+
+	if (bAll || Part == TEXT("Marks"))
+	{
+		for (int32 Index = 0; Index < Plan.Marks.Num(); ++Index)
+		{
+			const FBuildingMark& Mark = Plan.Marks[Index];
+
+			if (Mark.Room == INDEX_NONE || (Mark.Kind != TEXT("Body") && Mark.Kind != TEXT("Crack") && Mark.Kind != TEXT("Survivor")))
+			{
+				continue;
+			}
+
+			// From the side of its room a wall is seen from, or from its middle.
+			const FVector At(Mark.At);
+			const FVector2D Middle(Plan.Rooms[Mark.Room].Areas[0].GetCenter());
+			const FVector2D Way = Mark.Kind == TEXT("Crack") ? -FVector2D(FRotator(0.0, Mark.Yaw, 0.0).Vector()) : (Middle - FVector2D(At)).GetSafeNormal();
+
+			View(FString::Printf(TEXT("Mark%02d_%s"), Index, *(Mark.What.IsNone() ? Mark.Kind : Mark.What).ToString()), FVector(FVector2D(At) + Way * 240.0, 170.0), At, 80.0f)->Wait = 1.0f;
+		}
+	}
+
+	if (bAll || Part == TEXT("Top"))
+	{
+		const FVector Middle(Plan.Bounds.GetCenter().X, Plan.Bounds.GetCenter().Y, 0.0);
+		const double Size = Plan.Bounds.GetSize().GetMax();
+
+		View(TEXT("Street"), FVector(Middle.X - Size * 0.35, Plan.Bounds.Min.Y - 900.0, 420.0), FVector(Middle.X, Plan.Bounds.Min.Y, 120.0), 80.0f);
+
+		View(TEXT("Top"), Middle + FVector(0.0, -Size * 0.15, Size * 1.05), Middle, 60.0f)->Before = [&World]()
+		{
+			// Without its lid.
+			for (TActorIterator<AActor> It(&World); It; ++It)
+			{
+				const UPrimitiveComponent* Piece = Cast<UPrimitiveComponent>(It->GetRootComponent());
+
+				if (Piece && It->GetClass() == AActor::StaticClass() && It->GetActorLocation().Z > 250.0)
+				{
+					It->SetActorHiddenInGame(true);
+				}
+			}
+		};
+	}
+
+	return Frames;
+}

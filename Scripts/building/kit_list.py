@@ -34,7 +34,7 @@ PROPS = ['Environment/Doors/RoomDoors', 'Environment/Doors/Openings', 'Environme
     'Kitchen', 'Storage', 'Office', 'Shop', 'Clinic', 'Industry', 'Yard', 'Street', 'Living', 'Knockables',
     'Bedroom', 'Bathroom', 'Police', 'Garage', 'Lab', 'Warehouse')] + ['Vehicles/Sedan', 'Environment/Structures/Fences']
 
-DECALS = ['Arrow', 'Bullets', 'Crack', 'Cross', 'Damp', 'Drop', 'Eye', 'House', 'Leaves', 'Oil', 'Peel', 'Rust', 'Shatter', 'Soot', 'Tyre']
+DECALS = ['Arrow', 'Bullets', 'Crack', 'CrackCorner', 'CrackLong', 'Cross', 'Damp', 'Drop', 'Eye', 'House', 'Leaves', 'Oil', 'Peel', 'Rust', 'Shatter', 'Soot', 'Tyre']
 
 # The kinds of material, by the end of the mesh's name (3D Assets/MANUAL.md).
 SEE_THROUGH = ('_Glass', '_GlassBroken', '_Water', '_Bottle')

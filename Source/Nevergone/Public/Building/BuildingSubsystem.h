@@ -45,8 +45,8 @@ public:
 	// Takes everything Build put in the world out of it.
 	void Clear();
 
-	// The ones of the plan, once the building stands.
-	void PutZombies();
+	// The zombies of the plan and whoever waits to be found, once it stands.
+	void PutPeople();
 
 	bool IsBuilt() const { return bBuilt; }
 
@@ -78,6 +78,9 @@ private:
 	void PutContainers(const UBuildingConfig& Config);
 	void PutMarks(const UBuildingConfig& Config);
 	void MakePaths();
+
+	// On a wall or on the floor, seen along Turn.
+	void PutDecal(const UBuildingConfig& Config, FName What, const FVector& At, const FRotator& Turn, double HalfSize);
 
 	// Named, and gone with the rest on Clear.
 	AActor* Spawn(UClass* Class, FName Name, const FVector& At, const FRotator& Turn);

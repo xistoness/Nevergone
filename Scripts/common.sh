@@ -26,10 +26,12 @@ editor_is_running() {
 }
 
 # Runs the automation tests whose names start with $1 in a -game instance
-# without a window, then reads the exported report. $2 names the run.
+# without a window, then reads the exported report. $2 names the run, and
+# what follows goes to the command line of the game.
 # Exit code 0 only when every test ran and passed.
 run_automation() {
   local filter="$1" name="$2"
+  shift 2
   local out_dir="$PROJECT_DIR/Saved/Automation/$name"
   local log="$out_dir/run.log"
 
@@ -40,7 +42,7 @@ run_automation() {
 
   # A hung instance (a dialog, a stuck load) would otherwise block forever.
   # -culture=en: engine tests compare formatted text and fail under other locales.
-  timeout 1200 "$EDITOR_CMD" "$(winpath "$UPROJECT")" -game -nullrhi -unattended -nosplash -nopause -culture=en "$NO_GAMEPAD" \
+  timeout 1200 "$EDITOR_CMD" "$(winpath "$UPROJECT")" -game -nullrhi -unattended -nosplash -nopause -culture=en "$NO_GAMEPAD" "$@" \
     -ExecCmds="Automation RunTests $filter" \
     -TestExit="Automation Test Queue Empty" \
     -ReportExportPath="$(winpath "$out_dir")" \

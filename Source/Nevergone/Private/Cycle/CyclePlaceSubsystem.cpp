@@ -61,7 +61,7 @@ void UCyclePlaceSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 
 	Fill();
 
-	Building->PutZombies();
+	Building->PutPeople();
 
 	bReady = true;
 }

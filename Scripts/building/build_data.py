@@ -59,11 +59,21 @@ for name, k in B.KEY_ROOMS.items():
 path = new_level('L_Building')
 mesh('/Engine/BasicShapes/Cube', (0, 1500, -80), None, 'Ground', {0: need(ROOT + '/Materials/MI_Surface_Asphalt')}, scale=(300, 300, 1), solid=False)
 daylight()
+# The sun comes in through what is broken; the rest is half dark, never black.
+air = spawn(unreal.PostProcessVolume, (0, 0, 0), None, 'Air', 'Sky'); air.set_editor_property('unbound', True)
+s = air.get_editor_property('settings')
+for k, v in dict(lumen_skylight_leaking=.65, auto_exposure_min_brightness=-1.5, auto_exposure_max_brightness=9.0, auto_exposure_bias=0.0, vignette_intensity=.4).items():
+    s.set_editor_property('override_' + k, True); s.set_editor_property(k, v)
+air.set_editor_property('settings', s)
 spawn(unreal.PlayerStart, (0, 0, 100), rot(90), 'Start')
 unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world().get_world_settings().set_editor_property('default_game_mode', cls('/Game/Blueprints/GameMode/BP_ExcursionGameMode'))
 save(path)
 
 # --- DA_Building ---
+# Third party, like the night's, until there is one of ours.
+BLOOD = '/Game/BloodPack_SplattersAndFlowingsAdditionalMaterials/4096x4096/Splatters/MI_Splatter_Decal_1'
+survivor = cls('/Game/Blueprints/Characters/NPC/BP_SurvivorNPC')
+if not unreal.get_default_object(survivor).get_editor_property('dialogue_entry_points'): raise RuntimeError('the survivor has nothing to say')
 D = unreal.EBuildingDuty if hasattr(unreal, 'EBuildingDuty') else unreal.BuildingDuty
 O = unreal.EBuildingOpening if hasattr(unreal, 'EBuildingOpening') else unreal.BuildingOpening
 def version(n, v):
@@ -81,6 +91,7 @@ da.set_editor_properties(dict(
     doors={k: cls('%s/BP_Door_%s' % (ACTORS, k)) for k in ('Wood', 'Metal', 'Shop')}, exits={k: cls('%s/BP_Exit_%s' % (ACTORS, k)) for k in ('Wood', 'Metal', 'Shop')},
     devices={k: cls('%s/BP_%s' % (ACTORS, k)) for k in ('Generator', 'Radio')}, knocks={k: cls('%s/BP_Knock_%s' % (ACTORS, k)) for k in ('Bottle', 'CanStack', 'FloorLamp', 'PlantPot', 'TrafficCone')},
     looks={n: look(n) for n in B.LOOKS}, emptied={n: fixed(B.emptied(n)) for n in B.LOOKS}, sets={n: fixed(B.made(n)) for n in B.FURNITURE}, kinds={n: kind(k) for n, k in B.KINDS.items()},
+    decals={**{k: need('%s/Materials/MI_Decal_%s' % (ROOT, k)) for k in ('CrackLong', 'CrackCorner')}, **{k: need(BLOOD) for k in ('Blood', 'Drag')}}, cracked=['Plaster', 'Institution'], survivor=survivor,
     versions={n: version(n, v) for n, v in B.VERSIONS.items()}, places=B.PLACES,
     guards=[cls('/Game/Blueprints/Characters/ExplorationEnemies/BP_StandingZombie')], walkers=[cls('/Game/Blueprints/Characters/ExplorationEnemies/BP_WanderingZombie')]))
 EAL.save_loaded_asset(da)

@@ -9,8 +9,8 @@ MAP="${1:-/Game/Night/Maps/L_Night}"
 SET="${2:-}"
 shift $(( $# > 2 ? 2 : $# ))
 
-OUT="$PROJECT_DIR/Saved/Automation/Shots"
-LOG="$PROJECT_DIR/Saved/Automation/shot.log"
+OUT="${SHOT_OUT:-$PROJECT_DIR/Saved/Automation/Shots}"
+LOG="$OUT/shot.log"
 mkdir -p "$OUT"
 rm -f "$OUT/$SET"*.png
 require_exe "$EDITOR_CMD" || exit 1

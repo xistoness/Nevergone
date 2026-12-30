@@ -11,6 +11,7 @@
 class ADoor;
 class AExplorationEnemyCharacter;
 class AExcursionExit;
+class AExcursionSurvivorNPC;
 class UMaterialInterface;
 class UStaticMesh;
 
@@ -296,6 +297,15 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Kit") TMap<FName, TSoftClassPtr<AActor>> Devices;
 	UPROPERTY(EditAnywhere, Category = "Kit") TMap<FName, TSoftClassPtr<AActor>> Knocks;
 
+	// What is left on walls and floors: Blood, Drag, CrackLong and CrackCorner.
+	UPROPERTY(EditAnywhere, Category = "Kit") TMap<FName, TSoftObjectPtr<UMaterialInterface>> Decals;
+
+	// The walls, keys of Surfaces, that crack like plaster.
+	UPROPERTY(EditAnywhere, Category = "Kit") TArray<FName> Cracked;
+
+	// Whoever waits to be found.
+	UPROPERTY(EditAnywhere, Category = "Kit") TSoftClassPtr<AExcursionSurvivorNPC> Survivor;
+
 	// The bodies of whoever stands by something, and of whoever walks a round.
 	UPROPERTY(EditAnywhere, Category = "Zombies") TArray<TSoftClassPtr<AExplorationEnemyCharacter>> Guards;
 	UPROPERTY(EditAnywhere, Category = "Zombies") TArray<TSoftClassPtr<AExplorationEnemyCharacter>> Walkers;
@@ -319,6 +329,10 @@ public:
 
 	// Free for a body to pass, wherever a way has to be.
 	UPROPERTY(EditAnywhere, Category = "Building") float Passage = 110.0f;
+
+	// Free of furniture all along a passage: to run past a zombie, which catches
+	// from 100 cm (UExplorationEnemyDefinition::CatchDistance) of its middle.
+	UPROPERTY(EditAnywhere, Category = "Building") float Lane = 300.0f;
 
 	// Between the open leaves of two doors.
 	UPROPERTY(EditAnywhere, Category = "Building") float LeafGap = 100.0f;

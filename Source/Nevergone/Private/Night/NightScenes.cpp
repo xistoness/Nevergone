@@ -5,6 +5,7 @@
 #include "ActorComponents/ExplorationModeComponent.h"
 
 #include "Characters/CharacterBase.h"
+#include "Building/BuildingScenes.h"
 #include "Cycle/CycleScenes.h"
 #include "Night/NightAlly.h"
 #include "Night/NightBarrier.h"
@@ -664,6 +665,10 @@ TArray<FNightFrame> NightScenes::Build(UWorld& World, const FString& Scene)
 	else if (FString Day = Scene; Day.RemoveFromStart(TEXT("Scene_Cycle")))
 	{
 		Frames = CycleScenes::Build(World, Day);
+	}
+	else if (FString Part = Scene; Part.RemoveFromStart(TEXT("Scene_Building")))
+	{
+		Frames = BuildingScenes::Build(World, Part);
 	}
 
 	for (FNightFrame& Frame : Frames)

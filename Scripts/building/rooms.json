@@ -96,9 +96,9 @@
       {"piece": "Monitor", "on": "desk_b", "socket": "Top0"},
       {"piece": "Keyboard", "on": "desk_b", "offset": [20, 10]},
       {"piece": "Phone", "on": "desk_b", "socket": "Top1"},
-      {"piece": "FileCabinet", "wall": "x1", "along": 330},
-      {"piece": "FileCabinet", "wall": "x1", "along": 377},
-      {"piece": "Copier", "wall": "x1", "along": 480},
+      {"piece": "FileCabinet", "wall": "y1", "along": 60},
+      {"piece": "FileCabinet", "wall": "y1", "along": 107},
+      {"piece": "Copier", "wall": "y1", "along": 195},
       {"piece": "Bookcase", "wall": "y1", "along": 400},
       {"piece": "WaterCooler", "wall": "y1", "along": 300}
     ]
@@ -126,7 +126,7 @@
     "stand": [300, 300],
     "items": [
       {"piece": "Bed", "wall": "x1", "along": 300},
-      {"piece": "Nightstand", "wall": "x1", "along": 190},
+      {"piece": "Nightstand", "wall": "x1", "along": 195},
       {"piece": "Nightstand", "wall": "x1", "along": 410},
       {"piece": "Wardrobe", "wall": "y1", "along": 300},
       {"piece": "Dresser", "wall": "x0", "along": 340},
@@ -140,8 +140,8 @@
     "stand": [300, 300],
     "items": [
       {"piece": "Toilet", "wall": "x1", "along": 300},
-      {"piece": "Basin", "wall": "x1", "along": 190},
-      {"piece": "MedCabinet", "wall": "x1", "along": 190, "z": 130},
+      {"piece": "Basin", "wall": "x1", "along": 195},
+      {"piece": "MedCabinet", "wall": "x1", "along": 195, "z": 130},
       {"piece": "Bathtub", "wall": "y1", "along": 480},
       {"piece": "TowelRail", "wall": "y1", "along": 330, "z": 125},
       {"piece": "Washer", "wall": "x0", "along": 340},

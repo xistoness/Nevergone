@@ -123,7 +123,7 @@ FURNITURE = {
     'DiningFallen': dict(wall=False, items=[('DiningTable', 0, 0, 0, 0), ('WoodChair', 72, 50, 0, 150)]), 'FloorLamp': dict(wall=True, items=[('FloorLamp', 32, 0, 0, 0)]),
     # Shops
     'Gondola': dict(wall=False, items=[('Gondola', 0, 0, 0, 0)] + [('Can', 18 + a, b, z, 0) for a, b, z in ((0, 38, 76), (6, 30, 76), (-3, -10, 45), (2, -44, 106))]), 'Gondolas': dict(wall=False, items=[('Gondola', 0, -62, 0, 0), ('Gondola', 0, 62, 0, 0)] + [('Can', a, b, z, 0) for a, b, z in ((18, 90, 76), (20, 30, 45), (-20, -40, 76), (-16, -90, 106))]),
-    'Till': dict(wall=False, items=[('ShopCounter', 0, 0, 0, 0), ('Till', -2, -30, 92, 0)]), 'Coolers': dict(wall=True, look='Cooler', items=[('Cooler', None, -35, 0, 0), ('Cooler', None, 35, 0, 0)]), 'Vending': one('Vending'), 'ShoppingCart': dict(wall=True, items=[('ShoppingCart', 60, 0, 0, 20)]),
+    'Till': dict(wall=False, items=[('ShopCounter', 0, 0, 0, 0), ('Till', -2, -30, 100, 0)]), 'Coolers': dict(wall=True, look='Cooler', items=[('Cooler', None, -35, 0, 0), ('Cooler', None, 35, 0, 0)]), 'Vending': one('Vending'), 'ShoppingCart': dict(wall=True, items=[('ShoppingCart', 60, 0, 0, 20)]),
     # Police
     'GunLocker': one('GunLocker', look='GunLocker'), 'EvidenceRack': one('EvidenceRack', look='EvidenceRack'), 'CellBunk': one('CellBunk'), 'Chairs': dict(wall=True, items=[('WoodChair', None, y, 0, 0) for y in (-46, 0, 46)]),
     # Workshops and stores
@@ -218,7 +218,7 @@ KEY_ROOMS = {
     'Patio': dict(size=(3, 3), sky=True, items=[('Wall_Half_300', 300, 300, 0, 0), ('Wall_Half_300', 600, 300, 0, 0), ('StreetBench', 345, 450, 0, 0), ('StreetBench', 555, 450, 0, 180), ('PlantPot', 190, 190, 0, 0), ('PlantPot', 710, 700, 0, 60), ('PlantPot_Broken', 715, 190, 0, 20),
         ('Yard_Spool', 190, 710, 0, 0), ('Yard_Bin', 60, 330, 0, 0), ('Yard_Bag', 60, 400, 0, 60), ('Scaffold', 450, 780, 0, 0), ('CardBox_A', 380, 200, 0, 20)], opens=[(0, 0), (0, 2), (1, 0), (1, 1), (1, 2), (2, 0), (2, 1), (2, 2), (3, 0), (3, 2)], marks=[('Body', '', 440, 450, 0, 70)]),
     # Medicine: shelves to hide behind, one way in from the corridor and one from the back.
-    'Medicine': dict(size=(2, 2), sky=False, opens=[(0, 0), (0, 1), (2, 0), (2, 1), (3, 0), (3, 1)], items=[('MetalShelf', 215, 300, 0, 0), ('MetalShelf', 215, 401, 0, 0), ('MetalShelf', 256, 300, 0, 180), ('MetalShelf', 256, 401, 0, 180), ('CardBox_B', 215, 380, 56, 10), ('CardBox_B', 256, 300, 100, 0), ('ShopCounter', 430, 200, 0, 90), ('Computer', 400, 200, 92, 200)],
+    'Medicine': dict(size=(2, 2), sky=False, opens=[(0, 0), (0, 1), (2, 0), (2, 1), (3, 0), (3, 1)], items=[('MetalShelf', 215, 300, 0, 0), ('MetalShelf', 215, 401, 0, 0), ('MetalShelf', 256, 300, 0, 180), ('MetalShelf', 256, 401, 0, 180), ('CardBox_B', 215, 380, 56, 10), ('CardBox_B', 256, 300, 100, 0), ('ShopCounter', 430, 200, 0, 90), ('Computer', 400, 200, 100, 200)],
         marks=[('Search', 'SampleFreezer', 591, 480, 0, 180), ('Search', 'MedTrolley', 591, 120, 0, 180)]),
     # The police hall: the desk in the middle and four columns.
     'Precinct': dict(size=(3, 3), sky=False, items=[('FrontDesk', 450, 480, 0, -90), ('OfficeChair', 450, 550, 0, -80), ('Monitor', 430, 486, 75, -90), ('Phone', 520, 500, 75, -100), ('Column', 250, 300, 0, 0), ('Column', 650, 300, 0, 0), ('Column', 250, 640, 0, 0), ('Column', 650, 640, 0, 0),
@@ -231,6 +231,9 @@ KEY_ROOMS = {
     'Backyard': dict(size=(4, 2), sky=True, items=[('SlatScreen', 420, 300, 0, 0), ('SlatScreen', 800, 330, 0, 0), ('Yard_Spool', 600, 420, 0, 0), ('Tank', 1110, 300, 0, 180), ('StreetBench', 600, 200, 0, 90), ('Yard_Bag', 80, 330, 0, 0), ('Yard_Bag', 90, 400, 0, 120), ('Yard_Pallet', 960, 380, 0, 12), ('Yard_Tyre', 270, 210, 0, 0), ('Yard_Bin', 70, 230, 0, 0)],
         marks=[('Body', '', 760, 480, 0, 130)]),
 }
+
+# A corridor is a module and a half wide: with furniture on one side, there is still room to
+# run past somebody who stands in the middle and catches at 100.
 
 # --- Versions. A sketch is letters on a grid, the street first; sizes and repeats have a digit for each column and row. ---
 def zone(letter, kinds, most=0, least=2, shut=0, sky=False, passage=False, main=False): return dict(letter=letter, kinds=kinds.split(), most=most, least=least, shut=shut, sky=sky, passage=passage, main=main)
@@ -247,26 +250,26 @@ SHED = lambda floor: dict(
     links=[link('G', ' ', 'Exit', once=True), link('D', ' ', 'Exit', once=True), link('G', 'K', 'Open', 0, 0), link('O', 'G'), link('T', 'G'), link('D', 'G', 'Wide'), link('T', 'O', inten=8), link('T', 'D', inten=8), link('T', 'T', 'Broken', inten=5)])
 VERSIONS = {
     'Ring': dict(RING, name='School', sketches=[
-            dict(rows=['FFFFHFFFF', 'FFFFHFFFF', 'CCCCCCCCC', 'LLCKKKCRR', 'LLCKKKCRR', 'LLCKKKCRR', 'CCCCCCCCC', 'BBBBBBBBB', 'BBBBBBBBB'], cols='333333333'),
-            dict(rows=['FFHFFFFFF', 'FFHFFFFFF', 'CCCCCCCCC', 'LLCKKKCRR', 'LLCKKKCRR', 'LLCKKKCRR', 'CCCCCCCCC', 'BBBBBBBBB', 'BBBBBBBBB'], cols='333333333')],
+            dict(rows=['FFFFFHHFFFF', 'FFFFFHHFFFF', 'CCCCCCCCCCC', 'CCCCCCCCCCC', 'LLCCKKKCCRR', 'LLCCKKKCCRR', 'LLCCKKKCCRR', 'CCCCCCCCCCC', 'CCCCCCCCCCC', 'BBBBBBBBBBB', 'BBBBBBBBBBB'], cols='33313331333', row_sizes='33313333133'),
+            dict(rows=['FFHHFFFFFFF', 'FFHHFFFFFFF', 'CCCCCCCCCCC', 'CCCCCCCCCCC', 'LLCCKKKCCRR', 'LLCCKKKCCRR', 'LLCCKKKCCRR', 'CCCCCCCCCCC', 'CCCCCCCCCCC', 'BBBBBBBBBBB', 'BBBBBBBBBBB'], cols='33313331333', row_sizes='33313333133')],
         keys=['Patio'], outside='Brick', windows=['Wall_Window', 'Wall_WindowPair', 'Wall_WindowPair'], windows_in=6, boarded=4, holes=3, door='Wood', exit='Metal', containers=8,
         posts=[post('Patrol', 'C'), post('Guard', 'LRB'), post('Patrol', 'K'), post('Guard', 'LRB'), post('Guard', 'F')], zombies=(3, 5), devices=['Radio']),
     'Corridor': dict(name='Pharmacy', sketches=[
-            dict(rows=['SSSSSS', 'SSSSSS', 'AACDDN', 'AACDDN', 'AACDDN', 'AACDDN', 'AACDDN', 'BBCKKN', 'BBCKKN'], cols='333331', row_repeats='111121111'),
-            dict(rows=['SSSSS', 'SSSSS', 'ACDDN', 'ACDDN', 'ACDDN', 'ACDDN', 'BCKKN', 'BCKKN'], cols='33331', row_repeats='11121111')],
+            dict(rows=['SSSSSSSS', 'SSSSSSSS', 'AACCDDNN', 'AACCDDNN', 'AACCDDNN', 'AACCDDNN', 'AACCDDNN', 'BBCCKKNN', 'BBCCKKNN'], cols='33313331', row_repeats='111121111'),
+            dict(rows=['SSSSSSS', 'SSSSSSS', 'ACCDDNN', 'ACCDDNN', 'ACCDDNN', 'ACCDDNN', 'BCCKKNN', 'BCCKKNN'], cols='3313331', row_repeats='11121111')],
         zones=[zone('S', 'Pharmacy'), zone('C', 'Clinic', passage=True), zone('N', 'Bare', passage=True), zone('A', 'Exam Ward Washroom Exam', 4, shut=5), zone('D', 'Ward Exam Office Store', 4, shut=5), zone('B', 'StaffRoom Office', 0), zone('K', 'Ward', main=True)],
         links=[link('S', ' ', 'Exit', once=True), link('C', 'S', once=True), link('N', 'S', once=True), link('K', 'C'), link('K', 'N'), link('A', 'C'), link('D', 'C'), link('B', 'C')],
-        reserve=2, keys=['Medicine'], outside='Brick', windows=['Wall_Window', 'Wall_WindowHigh', 'Wall_Shopfront'], windows_in=4, boarded=6, holes=2, door='Wood', exit='Shop', containers=7,
+        reserve=5, keys=['Medicine'], outside='Brick', windows=['Wall_Window', 'Wall_WindowHigh', 'Wall_Shopfront'], windows_in=4, boarded=6, holes=2, door='Wood', exit='Shop', containers=7,
         posts=[post('Guard', 'K'), post('Patrol', 'C'), post('Behind'), post('Guard', 'BAD', 5)], zombies=(3, 4), devices=['Radio']),
     'Hall': dict(WINGS, name='Police', sketches=[
-            dict(rows=['AAKKKBB', 'AAKKKBB', 'AAKKKBB', 'VVVXWWW', 'DDDDEEE', 'DDDDEEE'], cols='3333333'),
-            dict(rows=['AAKKKBB', 'AAKKKBB', 'AAKKKBB', 'VVVXWWW', 'DDDEEEE', 'DDDEEEE'], cols='3333333')],
+            dict(rows=['AAKKKBB', 'AAKKKBB', 'AAKKKBB', 'VVVXWWW', 'VVVXWWW', 'DDDDEEE', 'DDDDEEE'], cols='3333333', row_sizes='3333133'),
+            dict(rows=['AAKKKBB', 'AAKKKBB', 'AAKKKBB', 'VVVXWWW', 'VVVXWWW', 'DDDEEEE', 'DDDEEEE'], cols='3333333', row_sizes='3333133')],
         reserve=2, keys=['Precinct'], outside='Brick', windows=['Wall_Window', 'Wall_WindowHigh'], windows_in=4, boarded=4, holes=2, door='Metal', exit='Metal', containers=8,
         posts=[post('Patrol', 'K'), post('Guard', 'D'), post('Guard', 'E'), post('Guard', 'A'), post('Guard', 'B')], zombies=(3, 5), devices=['Radio']),
     'Shed': dict(SHED('Market'), name='Market', sketches=[
             dict(rows=['GGGGGGG', 'GGKKKGG', 'GGKKKGG', 'GGKKKGG', 'GGGGGGG', 'OOTTTDD', 'OOTTTDD'], cols='3333333'),
             dict(rows=['GGGGGG', 'GKKKGG', 'GKKKGG', 'GKKKGG', 'GGGGGG', 'OOTTDD', 'OOTTDD'], cols='333333')],
-        keys=['Rows'], outside='Corrugated', windows=['Wall_Shopfront', 'Wall_WindowHigh', 'Wall_WindowHigh'], windows_in=4, boarded=5, holes=5, door='Metal', exit='Shop', containers=7,
+        reserve=2, keys=['Rows'], outside='Corrugated', windows=['Wall_Shopfront', 'Wall_WindowHigh', 'Wall_WindowHigh'], windows_in=4, boarded=5, holes=5, door='Metal', exit='Shop', containers=7,
         posts=[post('Patrol', 'G'), post('Guard', 'OT'), post('Patrol', 'GK'), post('Guard', 'GD')], zombies=(4, 5), devices=['Generator']),
     'Workshop': dict(SHED('Workshop'), name='Workshop', sketches=[
             dict(rows=['GGGGGG', 'GKKKGG', 'GKKKGG', 'GKKKGG', 'GGGGGG', 'OOTTDD', 'OOTTDD'], cols='333333')],
@@ -278,7 +281,7 @@ VERSIONS = {
             dict(rows=['AAAA', 'AAAA', 'AAAA', 'AAAA', 'KKKK', 'KKKK', 'BBBB', 'BBBB'], cols='3333')],
         zones=[zone('A', 'Living Kitchen Hallroom Bathroom Bedroom', 3), zone('B', 'Kitchen Bedroom Bathroom Living Hallroom', 3, main=True), zone('K', 'Yard', sky=True, passage=True)],
         links=[link('A', ' ', 'Exit', once=True), link('A', 'A', 'Door', 1, 2), link('B', 'B', 'Door', 1, 2), link('A', 'K', 'Door', 2, 2, far=True, once=True), link('B', 'K', 'Door', 2, 2, far=True, once=True)],
-        reserve=7, keys=['Backyard'], outside='Siding', windows=['Wall_Window'], windows_in=5, boarded=4, holes=2, door='Wood', exit='Wood', containers=8,
+        reserve=10, keys=['Backyard'], outside='Siding', windows=['Wall_Window'], windows_in=5, boarded=4, holes=2, door='Wood', exit='Wood', containers=8,
         posts=[post('Guard', 'B'), post('Patrol', 'K'), post('Guard', 'A'), post('Guard', 'B'), post('Patrol', 'K')], zombies=(4, 5), devices=['Radio']),
 }
 PLACES = {'School': 'Ring', 'Pharmacy': 'Corridor', 'PoliceStation': 'Hall', 'Market': 'Shed', 'Workshop': 'Workshop', 'Houses': 'Homes'}
@@ -305,7 +308,19 @@ if __name__ == '__main__':
         for s in v['sketches']:
             for r in s['rows']:
                 if len(r) != len(s['cols']) or set(r) - letters - {' '}: faults.append('%s: row %s' % (n, r))
-            if len(s.get('row_repeats', s['rows'])) != len(s['rows']): faults.append('%s: repeats' % n)
+            if len(s.get('row_repeats', s['rows'])) != len(s['rows']) or len(s.get('row_sizes', s['rows'])) != len(s['rows']): faults.append('%s: repeats' % n)
+        # No passage inside narrower than a module and a half.
+        for s in v['sketches']:
+            size = lambda t, n: [150 if c == '1' else 300 for c in t] if t else [300] * n
+            wide, deep = size(s['cols'], 0), size(s.get('row_sizes'), len(s['rows']))
+            def run(line, at, sizes):
+                a = b = at
+                while a and line[a - 1] == line[at]: a -= 1
+                while b + 1 < len(line) and line[b + 1] == line[at]: b += 1
+                return sum(sizes[a:b + 1])
+            for j, r in enumerate(s['rows']):
+                for i, c in enumerate(r):
+                    if any(z['letter'] == c and z['passage'] and not z['sky'] for z in v['zones']) and min(run(r, i, wide), run([q[i] for q in s['rows']], j, deep)) < (300 if n in ('Shed', 'Workshop') else 450): faults.append('%s: %s is narrow at %d, %d' % (n, c, i, j))
         for k in v['keys']:
             if k not in KEY_ROOMS: faults.append('%s: no key room %s' % (n, k))
     print('%d sets, %d looks, %d kinds, %d versions' % (len(FURNITURE), len(LOOKS), len(KINDS), len(VERSIONS)))

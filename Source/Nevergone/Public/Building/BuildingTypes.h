@@ -204,7 +204,7 @@ struct NEVERGONE_API FBuildingMark
 {
 	GENERATED_BODY()
 
-	// Survivor, Device, Knock, Body, Lamp, Fill.
+	// Survivor, Device, Knock, Body, Crack; Search in a key room.
 	UPROPERTY(EditAnywhere, SaveGame, Category = "Building") FName Kind;
 
 	// Which one, when there are several.
@@ -241,6 +241,9 @@ struct NEVERGONE_API FBuildingCollapse
 
 	UPROPERTY(SaveGame) FVector3f At = FVector3f::ZeroVector;
 	UPROPERTY(SaveGame) float Yaw = 0.0f;
+
+	// From wall to wall, along its Y: more than one piece when it is more than a module.
+	UPROPERTY(SaveGame) float Width = 300.0f;
 
 	bool operator==(const FBuildingCollapse&) const = default;
 };

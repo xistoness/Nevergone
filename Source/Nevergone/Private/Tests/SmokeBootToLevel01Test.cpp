@@ -240,7 +240,7 @@ bool FNevergoneSmokeBootToLevel01Test::RunTest(const FString& Parameters)
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitForMapCommand(TEXT("L_Night")));
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(2.0f));
 	ADD_LATENT_AUTOMATION_COMMAND(FGoOutCommand());
-	ADD_LATENT_AUTOMATION_COMMAND(FWaitForMapCommand(TEXT("Level_01")));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitForMapCommand(TEXT("L_Building")));
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(10.0f));
 	ADD_LATENT_AUTOMATION_COMMAND(FAssertNoBootErrorsCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FDeleteCampaignsCommand());

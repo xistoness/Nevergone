@@ -5,7 +5,7 @@
 import math, sys
 from kit_list import SOLID
 from furniture import LISTS, PIECES, furniture, places, turn
-from plan import HALF
+from plan import BLOCKS, HALF, HOLES, M, OPENINGS, STAIRS, STOREY
 
 PASSAGE, STEP, TOUCH = 110, 5, 1.5
 # Joined on purpose: what is held by the piece it goes through.
@@ -104,6 +104,16 @@ for room in places():
         near = min(gap(foot, i * STEP, j * STEP) for i, j in seen)
         if near > 100: said('%s is %.0f cm from any passage' % (p['piece'], near))
     print('%-10s %2d items, %3d pieces, %3.0f%% of it is passage' % (kind, len(items), len(all_of_it), 100.0 * len(seen) * STEP * STEP / (w * d)))
+# The stairs: the opening is over two modules, and a body going up the ramp does not meet the slab before it.
+RADIUS, BODY, SLAB, OPEN_BEFORE = 42, 192, 20, 150
+for b, s, i, j in HOLES:
+    row = next(k for k in BLOCKS if k['name'] == b)['storeys'][s][j]
+    if i < 1 or i + 1 >= len(row) or len({row[i - 1], row[i], row[i + 1]}) != 1: faults.append('stairs of %s: not three modules of one room' % b)
+    # The opening runs along the lower side of its modules: a door there gives on it.
+    faults += ['stairs of %s: a door gives on them' % b for k in (i - 1, i) if OPENINGS.get((b, s, 'y', j, k)) == 'door']
+    last = RADIUS - OPEN_BEFORE                                  # the last of the way with the slab over the head
+    head = STAIRS[2] + (last - STAIRS[0]) * STOREY / 320 + RADIUS * (math.sqrt(2) - 1) + BODY
+    if head > STOREY - SLAB: faults.append('stairs of %s: the head is %.0f into the slab' % (b, head - STOREY + SLAB))
 for f in faults: print('FAULT ' + f)
 print('PLAN CHECK: %s (%d faults)' % ('FAIL' if faults else 'PASS', len(faults)))
 sys.exit(1 if faults else 0)

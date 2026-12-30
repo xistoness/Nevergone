@@ -4,6 +4,17 @@ O que o Cristopher poderia querer diferente. As mais novas em cima. As da noite 
 
 | Escolha | Por quê | Onde mudar |
 |---|---|---|
+| Corredores com 450 (o módulo e meio), também o de serviço da farmácia; a mobília deixa sempre 300 livres | Pedido do Cristopher ao jogar a farmácia: passar correndo ao lado de um zumbi parado no meio. Ele alcança a 100 cm do centro, e o corpo tem 42 de raio: são uns 285 livres, no mínimo. Substitui os 300 e 150 do Briefing | `cols` e `rows` em `Scripts/building/building_data.py`; `Lane`, em `UBuildingConfig` |
+| Entre as gôndolas do mercado continua estreito (uns 170) | Há sempre outra fileira ao lado, e é o esconderijo do Galpão | `Gondolas`, em `building_data.py` |
+| Contêiner que se pode vasculhar está fechado; o móvel igual a ele que não se pode está aberto e vazio | Diz sem texto onde vale a pena ir | `emptied`, em `building_data.py` |
+| O recurso principal fica no caixote sem tranca mais longe da entrada, com zumbi no caminho, e guarda metade do que o lugar tem de mais conhecido | O Briefing pede só que obrigue a passar por zumbi; trancado, quem tem pouca Perícia não teria o que buscar | `MainPart`, em `CyclePlaceSubsystem.cpp` |
+| Oficina é uma sexta versão, com a planta do Galpão e tema próprio | Mercado e oficina no mesmo galpão pareceriam o mesmo lugar | `Workshop`, em `building_data.py` |
+| Buraco em parede serve só para quem agacha | É um atalho do jogador; o zumbi dá a volta | `Wall_Broken` |
+| Num salão aberto, um zumbi pode ser visto da entrada, se estiver a 15 m ou mais | No Galpão não há parede que o esconda | `BuildingPlanner::Check` |
+| Objeto derrubável nunca fecha um caminho, e os zumbis passam em volta dele | Ele barra o corpo até cair, e um zumbi parado contra um vaso parece defeito | `BlockForKnock`, em `BuildingPlanner.cpp` |
+| Dentro do prédio, a penumbra vem do próprio céu, sem lâmpada nenhuma; nada fica preto | De dia e sem energia, não há lâmpada acesa. Nenhuma luz com sombra a mais por cômodo | `Air`, em `Scripts/building/build_data.py` |
+| Todo prédio tem alguém a resgatar, numa sala sem zumbi | O Briefing põe o sobrevivente entre os pontos da planta, sem dizer com que frequência | `PutMarks`, em `BuildingPlanner.cpp` |
+| Lá fora se acha o nosso martelo no lugar do safeguard de terceiros, e garrafa (10%) e tijolo (5%) no lugar do cantil (15%) | Só assets nossos, com a mesma chance somada | `LT_Cycle`, em `Scripts/cycle/build_assets.py` |
 | Os pontos de atributo contam a partir da média (2 no quadro, 4 lá fora); abaixo dela, a pessoa é um pouco pior | Assim a média joga exatamente como antes, e a excursão aberta direto também | `CycleRules::GetAptitude` |
 | Atributo 5 fica longe dos tetos: passos 24% mais silenciosos e zumbi 24% mais lento para confirmar (teto 40%), porta 30% (teto 50%), 30% mais itens, 2 golpes a mais | A escala dobrada não corta ninguém cedo; os tetos só valeriam com atributo acima de 7 | `StepPerDexterity` e vizinhos, em `FCycleNumbers` |
 | Destreza também baixa o volume do passo que você ouve, e encurta o alcance do barulho | O jogador percebe pelo ouvido que aquela pessoa é leve | `UExcursionNoiseSubsystem::EmitNoise`, `LoudnessScale` |
