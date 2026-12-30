@@ -80,7 +80,7 @@ protected:
 
     // Collision sphere for interaction detection.
     // Profile: QueryAndPhysics | ObjectType: WorldDynamic
-    // Responses: Ignore Visibility/Camera/GridTrace, Overlap all others, Block Interactable.
+    // Responses: Ignore Visibility/Camera, Overlap all others, Block Interactable.
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
     USphereComponent* InteractionSphere;
 

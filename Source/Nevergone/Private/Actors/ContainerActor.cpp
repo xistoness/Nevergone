@@ -42,7 +42,7 @@ AContainerActor::AContainerActor()
     // Collision setup:
     // - QueryAndPhysics so overlap events fire and line traces register hits.
     // - WorldDynamic object type matches interaction trace filters.
-    // - Visibility / Camera / GridTrace ignored to avoid false positives.
+    // - Visibility / Camera ignored to avoid false positives.
     // - Interactable channel blocked so interaction line traces hit this sphere.
     // - All other channels overlapped.
     InteractionSphere->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
@@ -50,7 +50,6 @@ AContainerActor::AContainerActor()
     InteractionSphere->SetCollisionResponseToAllChannels(ECR_Overlap);
     InteractionSphere->SetCollisionResponseToChannel(ECC_Visibility,        ECR_Ignore);
     InteractionSphere->SetCollisionResponseToChannel(ECC_Camera,            ECR_Ignore);
-    InteractionSphere->SetCollisionResponseToChannel(NevergoneCollision::GridTrace,    ECR_Ignore);
     InteractionSphere->SetCollisionResponseToChannel(NevergoneCollision::Interactable, ECR_Block);
     RootComponent = InteractionSphere;
 

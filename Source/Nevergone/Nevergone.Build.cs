@@ -14,21 +14,16 @@ public class Nevergone : ModuleRules
 			"Engine",
 			// PhysicsCore: UPhysicalMaterial and EPhysicalSurface, used by the noise system
 			"PhysicsCore",
-			"GameplayAbilities",
 			"GameplayTags",
 			"DeveloperSettings",
-			"GameplayTasks",
 			"InputCore",
 			"EnhancedInput",
 			"AIModule",
 			"NavigationSystem",
-			"StateTreeModule",
-			"GameplayStateTreeModule",
 			"UMG",
 			"Slate",
 			// --- Audio ---
 			// AudioMixer: required for UAudioComponent, USoundBase, USoundClass, USoundMix
-			// MetasoundEngine: required for MetaSound assets (MS_BattleMusic, etc.)
 			"AudioMixer",
 			// Night report written as JSON
 			"Json",
@@ -37,8 +32,7 @@ public class Nevergone : ModuleRules
 			"RHI",
 			// Fonts of the night HUD
 			"SlateCore",
-			"EngineSettings",
-			"MetasoundEngine"
+			"EngineSettings"
 		});
 		
 

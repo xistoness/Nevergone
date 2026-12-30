@@ -36,6 +36,7 @@ RESAVE = {
     4: [C + 'NPC/', '/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter', '/Game/Blueprints/GameInstance/BP_MyGameInstance'],
     6: [C + 'NPC/', '/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter', '/Game/Blueprints/GameInstance/BP_MyGameInstance'],
     7: [PC + 'BP_ExplorationPlayerController', D + 'ItemDefinition/'],
+    8: [PC + 'BP_ExplorationPlayerController'],
     5: [D + 'ItemDefinition/', D + 'DialogueData/', C + 'NPC/', '/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter'],
 }
 
