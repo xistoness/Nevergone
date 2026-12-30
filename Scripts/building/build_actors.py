@@ -44,7 +44,7 @@ def tag(name): g = unreal.GameplayTag(); g.import_text('(TagName="%s")' % name);
 sounds = {}
 # What is only heard from nearby.
 def near(name, inner, outer):
-    fresh('%s/%s' % (AUDIO, name)); a = tools.create_asset(name, AUDIO, unreal.SoundAttenuation, unreal.SoundAttenuationFactory()); s = a.get_editor_property('attenuation')
+    at = '%s/%s' % (AUDIO, name); a = unreal.load_asset(at) if EAL.does_asset_exist(at) else tools.create_asset(name, AUDIO, unreal.SoundAttenuation, unreal.SoundAttenuationFactory()); s = a.get_editor_property('attenuation')
     s.set_editor_properties(dict(attenuation_shape_extents=V(inner, 0, 0), falloff_distance=outer, enable_occlusion=False)); a.set_editor_property('attenuation', s); EAL.save_loaded_asset(a); return a
 NEAR = dict(Drip=near('SA_Drip', 80, 900), Breath=near('SA_Breath', 60, 620))
 for f in sorted(os.listdir(WAVS)):

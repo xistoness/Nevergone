@@ -26,6 +26,9 @@ namespace
 
 	constexpr float LeafLength = 120.0f;
 
+	// What an open leaf takes from the paths to each side of it: their agent and a cell.
+	constexpr double LeafRoom = 47.0;
+
 	// Along the paths, from the way in.
 	constexpr double ZombieFar = 800.0;
 	constexpr double ZombieFarSeen = 1500.0;
@@ -82,6 +85,49 @@ namespace
 		FMath::SegmentDistToSegmentSafe(A0, A1, B0, B1, PA, PB);
 
 		return FVector::Dist(PA, PB);
+	}
+
+	// The leaf of a door, open to one side or to the other. As thin as a line.
+	FBox LeafBox(const FBuildingDoor& Door, float Side)
+	{
+		const FVector2f Hinge = Flat(Door.At) + Turned(FVector2f(0.0f, -LeafLength * 0.5f), Door.Yaw);
+		const FVector2f Tip = Hinge + Turned(FVector2f(LeafLength * Side, 0.0f), Door.Yaw);
+
+		FBox Box(ForceInit);
+
+		Box += FVector(Lift(Hinge));
+		Box += FVector(Lift(Tip, 180.0f));
+
+		return Box;
+	}
+
+	// All the doors open into a room. With none, everywhere, each as whoever comes
+	// from the way in leaves it: a leaf swings away from who opens it.
+	void BlockLeaves(FBuildingGround& Ground, const FBuildingPlan& Plan, int32 Room, int32 Times, const TArray<int32>* FromStart = nullptr)
+	{
+		const auto StepsTo = [FromStart, &Ground](const FBuildingDoor& Door, float Side)
+		{
+			const int32 Cell = Ground.At(Flat(Door.At) + Turned(FVector2f(80.0f * Side, 0.0f), Door.Yaw));
+
+			return !FromStart || Cell == INDEX_NONE || (*FromStart)[Cell] == INDEX_NONE ? MAX_int32 : (*FromStart)[Cell];
+		};
+
+		for (const FBuildingDoor& Door : Plan.Doors)
+		{
+			// The ways out are left through, and never stay open.
+			if (Door.bExit)
+			{
+				continue;
+			}
+
+			for (const float Side : { 1.0f, -1.0f })
+			{
+				if (Room == INDEX_NONE ? StepsTo(Door, Side) >= StepsTo(Door, -Side) : (Side > 0.0f ? Door.Front : Door.Back) == Room)
+				{
+					Ground.Block(LeafBox(Door, Side), Times, LeafRoom);
+				}
+			}
+		}
 	}
 
 	template <typename T>
@@ -1428,6 +1474,41 @@ namespace
 
 		// --- Furniture ---
 
+		// Everything in the room can be walked to, and also with all of its doors
+		// open: a leaf at rest is a wall.
+		bool IsRoomOpen(int32 Room, const TArray<int32>& Anchors, const TArray<int32>& Goals) const
+		{
+			if (Anchors.IsEmpty())
+			{
+				return true;
+			}
+
+			FBuildingGround::FFlood Inside;
+			Inside.Room = Room;
+
+			const auto Reaches = [&]
+			{
+				const TArray<int32> Steps = Ground->Flood(Anchors[0], Inside);
+
+				const auto IsLost = [&Steps](int32 Cell) { return Steps[Cell] == INDEX_NONE; };
+
+				return !Anchors.ContainsByPredicate(IsLost) && !Goals.ContainsByPredicate(IsLost);
+			};
+
+			if (!Reaches())
+			{
+				return false;
+			}
+
+			BlockLeaves(*Ground, Plan, Room, 1);
+
+			const bool bOpen = Reaches();
+
+			BlockLeaves(*Ground, Plan, Room, -1);
+
+			return bOpen;
+		}
+
 		// Where the ways through a room begin: its doors and openings.
 		TArray<int32> AnchorsOf(int32 Room) const
 		{
@@ -1512,17 +1593,16 @@ namespace
 				bGood = Put.Stand != INDEX_NONE;
 			}
 
-			// Everything in the room can still be walked to.
-			if (bGood && !Anchors.IsEmpty() && !There.IsEmpty())
+			if (bGood && !There.IsEmpty())
 			{
-				FBuildingGround::FFlood Inside;
-				Inside.Room = Room;
+				TArray<int32> Goals = Stands;
 
-				const TArray<int32> Steps = Ground->Flood(Anchors[0], Inside);
+				if (Put.Stand != INDEX_NONE)
+				{
+					Goals.Add(Put.Stand);
+				}
 
-				const auto IsLost = [&Steps](int32 Cell) { return Steps[Cell] == INDEX_NONE; };
-
-				bGood = !Anchors.ContainsByPredicate(IsLost) && !Stands.ContainsByPredicate(IsLost) && (Put.Stand == INDEX_NONE || !IsLost(Put.Stand));
+				bGood = IsRoomOpen(Room, Anchors, Goals);
 			}
 
 			bGood = bGood && (There.IsEmpty() || !Lanes->Has(Room) || Lanes->IsKept(Room, &At));
@@ -2380,6 +2460,21 @@ namespace
 				&& !Plan.Zombies.ContainsByPredicate([&](const FBuildingZombie& Each) { return IsLost(Each.At) || Each.Round.ContainsByPredicate(IsLost); })
 				&& !Plan.Marks.ContainsByPredicate([&](const FBuildingMark& Each) { return Each.Kind == TEXT("Survivor") && IsLost(Each.At); });
 
+			if (const int32 Room = bGood ? Ground->RoomAt(Ground->At(At)) : INDEX_NONE; Room != INDEX_NONE)
+			{
+				TArray<int32> Goals;
+
+				for (const FBuildingContainer& Each : Plan.Containers)
+				{
+					if (Each.Room == Room)
+					{
+						Goals.Add(Ground->At(Flat(Each.Stand)));
+					}
+				}
+
+				bGood = IsRoomOpen(Room, AnchorsOf(Room), Goals);
+			}
+
 			bGood = bGood && IsWhole();
 
 			if (!bGood)
@@ -2868,6 +2963,42 @@ TArray<FString> BuildingPlanner::Check(const UBuildingConfig& Config, const FBui
 			Faults.Add(FString::Printf(TEXT("the %s is out of reach"), *Mark.Kind.ToString()));
 		}
 	}
+
+	// --- And with every door open ---
+
+	BlockLeaves(Ground, Plan, INDEX_NONE, 1, &Steps);
+
+	const TArray<int32> Opened = Ground.Flood(Ground.At(Flat(Plan.Start)));
+
+	for (const FBuildingContainer& Each : Plan.Containers)
+	{
+		if (Opened[Ground.At(Flat(Each.Stand))] == INDEX_NONE)
+		{
+			Faults.Add(FString::Printf(TEXT("a door open shuts the way to %s"), *Each.Name.ToString()));
+		}
+	}
+
+	// Of each room, the floor that was reached and is not under a leaf.
+	TArray<FIntPoint> Floor;
+	Floor.SetNumZeroed(Plan.Rooms.Num());
+
+	for (int32 Cell = 0; Cell < Ground.Num(); ++Cell)
+	{
+		if (Ground.RoomAt(Cell) != INDEX_NONE && Steps[Cell] != INDEX_NONE && Ground.IsFree(Cell))
+		{
+			++(Opened[Cell] == INDEX_NONE ? Floor[Ground.RoomAt(Cell)].X : Floor[Ground.RoomAt(Cell)].Y);
+		}
+	}
+
+	for (int32 Index = 0; Index < Plan.Rooms.Num(); ++Index)
+	{
+		if (Floor[Index].X > Floor[Index].Y)
+		{
+			Faults.Add(FString::Printf(TEXT("a door open shuts the way to a %s"), *Plan.Rooms[Index].Kind.ToString()));
+		}
+	}
+
+	BlockLeaves(Ground, Plan, INDEX_NONE, -1, &Steps);
 
 	// --- Every door can be used, and its leaf is clear of the others ---
 

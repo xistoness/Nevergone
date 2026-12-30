@@ -4,6 +4,11 @@ O que o Cristopher poderia querer diferente. As mais novas em cima. As da noite 
 
 | Escolha | Por quê | Onde mudar |
 |---|---|---|
+| Toda planta continua atravessável com todas as portas abertas, contando para que lado cada folha gira vindo da entrada | Porta aberta é parede: sem isso, um móvel e uma folha fechavam o único caminho | `BuildingPlanner::Check` e `BlockLeaves` |
+| O corredor de serviço da farmácia tem estantes e caixas esparsas | Vazio, parecia inacabado | `Service`, em `building_data.py` |
+| Casas com mais janelas e menos tábuas que os outros prédios | Cômodos pequenos ficavam escuros demais; a penumbra é só visual | `Homes`, em `building_data.py` |
+| Lanterna do prédio mais fraca e uniforme, sempre acesa como antes | Na força do Blueprint, ela pintava de branco qualquer zumbi à frente | `Torch`, no `DA_Building` (`Scripts/building/build_data.py`) |
+| Nenhuma música dentro do prédio: vento, água nos cômodos molhados e um rangido a cada 15 a 40 s, sempre a 5 m ou mais | A página das versões pede ambiente sem música constante; o rangido vem do alto, para não se confundir com passo | `UBuildingSubsystem::PutAir` e `Creak`; `AExcursionGameMode::BeginPlay` |
 | Corredores com 450 (o módulo e meio), também o de serviço da farmácia; a mobília deixa sempre 300 livres | Pedido do Cristopher ao jogar a farmácia: passar correndo ao lado de um zumbi parado no meio. Ele alcança a 100 cm do centro, e o corpo tem 42 de raio: são uns 285 livres, no mínimo. Substitui os 300 e 150 do Briefing | `cols` e `rows` em `Scripts/building/building_data.py`; `Lane`, em `UBuildingConfig` |
 | Entre as gôndolas do mercado continua estreito (uns 170) | Há sempre outra fileira ao lado, e é o esconderijo do Galpão | `Gondolas`, em `building_data.py` |
 | Contêiner que se pode vasculhar está fechado; o móvel igual a ele que não se pode está aberto e vazio | Diz sem texto onde vale a pena ir | `emptied`, em `building_data.py` |
@@ -65,5 +70,3 @@ O que o Cristopher poderia querer diferente. As mais novas em cima. As da noite 
 | Golpe: 0,6 s até o próximo | Sem espera, três golpes saem em um segundo | `UExcursionStrikeComponent`, `RecoverySeconds` |
 | Golpe: empurra até 90 cm; num vão de porta não empurra, só atordoa | O zumbi empurrado para dentro do vão fica preso na folha | `UExcursionStrikeComponent`, `PushDistance` |
 | Item gasto: o mais gasto sai primeiro, também ao passar para um baú | O jogador nunca precisa escolher unidade, e não sobram dois meio gastos | `ItemWearRules` |
-| Lanterna do prédio mais fraca e uniforme, sempre acesa como antes | Na força do Blueprint, ela pintava de branco qualquer zumbi à frente | `Torch`, no `DA_Building` (`Scripts/building/build_data.py`) |
-| Nenhuma música dentro do prédio: vento, água nos cômodos molhados e um rangido a cada 15 a 40 s, sempre a 5 m ou mais | A página das versões pede ambiente sem música constante; o rangido vem do alto, para não se confundir com passo | `UBuildingSubsystem::PutAir` e `Creak`; `AExcursionGameMode::BeginPlay` |

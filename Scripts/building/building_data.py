@@ -194,6 +194,7 @@ KINDS = {
     'Pharmacy': kind('Institution', 'FloorTile', 1.1, 'Till!:1:1 Coolers!:1:1 Gondola!:2:2 Gondolas:2:2 FirstAid:1:1 Chairs:1:1 Vending:.6:1 ShoppingCart:.5:1'),
     'Clinic': kind('Institution', 'Linoleum', .4, 'Chairs:2:2 Wheelchair:2:2 PlantBroken:1:1 Plant:1:1 Bins:1:1 Boxes:1:1'),
     'Bare': kind('Plaster', 'Concrete', 0, ''),
+    'Service': kind('Plaster', 'Concrete', .4, 'Boxes:2:2 CrateBoxes:1:1 MetalShelves:1:2 LockersPlain:1:1 MopBucket:1:1 HandTruck:1:1 Bins:1:1 BoxOpen:1:1'),
     'Hall': kind('Plaster', 'Linoleum', 0, ''),
     'Precinct': kind('Plaster', 'Linoleum', .4, 'Chairs:2:2 LockersPlain:2:2 WaterCooler:1:1 Bins:1:1 Boxes:1:1 Plant:1:1'),
     'LockerRoom': kind('WallTile', 'FloorTile', 1.4, 'Lockers!:2:2 LockersPlain:3:3 Bench:2:1 Basin:1:1 Bins:.6:1'),
@@ -215,20 +216,20 @@ KINDS = {
 # Items as in the sets, by their own place; marks are (kind, what, x, y, z, yaw).
 KEY_ROOMS = {
     # The school's patio: the ring sees all of it through its windows, and low walls hide who crosses.
-    'Patio': dict(size=(3, 3), sky=True, items=[('Wall_Half_300', 300, 300, 0, 0), ('Wall_Half_300', 600, 300, 0, 0), ('StreetBench', 345, 450, 0, 0), ('StreetBench', 555, 450, 0, 180), ('PlantPot', 190, 190, 0, 0), ('PlantPot', 710, 700, 0, 60), ('PlantPot_Broken', 715, 190, 0, 20),
-        ('Yard_Spool', 190, 710, 0, 0), ('Yard_Bin', 60, 330, 0, 0), ('Yard_Bag', 60, 400, 0, 60), ('Scaffold', 450, 780, 0, 0), ('CardBox_A', 380, 200, 0, 20)], opens=[(0, 0), (0, 2), (1, 0), (1, 1), (1, 2), (2, 0), (2, 1), (2, 2), (3, 0), (3, 2)], marks=[('Body', '', 440, 450, 0, 70)]),
+    'Patio': dict(size=(3, 3), sky=True, items=[('Wall_Half_300', 300, 300, 0, 0), ('Wall_Half_300', 600, 300, 0, 0), ('StreetBench', 345, 450, 0, 0), ('StreetBench', 555, 450, 0, 180), ('PlantPot', 300, 272, 0, 0), ('PlantPot', 600, 628, 0, 60), ('PlantPot_Broken', 715, 190, 0, 20),
+        ('Yard_Spool', 60, 470, 0, 0), ('Yard_Bin', 45, 370, 0, 0), ('Yard_Bag', 60, 560, 0, 60), ('Scaffold', 450, 780, 0, 0), ('CardBox_A', 380, 200, 0, 20)], opens=[(0, 0), (0, 2), (1, 0), (1, 1), (1, 2), (2, 0), (2, 1), (2, 2), (3, 0), (3, 2)], marks=[('Body', '', 440, 450, 0, 70)]),
     # Medicine: shelves to hide behind, one way in from the corridor and one from the back.
-    'Medicine': dict(size=(2, 2), sky=False, opens=[(0, 0), (0, 1), (2, 0), (2, 1), (3, 0), (3, 1)], items=[('MetalShelf', 215, 300, 0, 0), ('MetalShelf', 215, 401, 0, 0), ('MetalShelf', 256, 300, 0, 180), ('MetalShelf', 256, 401, 0, 180), ('CardBox_B', 215, 380, 56, 10), ('CardBox_B', 256, 300, 100, 0), ('ShopCounter', 430, 200, 0, 90), ('Computer', 400, 200, 100, 200)],
+    'Medicine': dict(size=(2, 2), sky=False, opens=[(0, 0), (0, 1), (2, 0), (2, 1), (3, 0), (3, 1)], items=[('MetalShelf', 280, 260, 0, 0), ('MetalShelf', 280, 361, 0, 0), ('MetalShelf', 321, 260, 0, 180), ('MetalShelf', 321, 361, 0, 180), ('CardBox_B', 280, 340, 56, 10), ('CardBox_B', 321, 260, 100, 0), ('ShopCounter', 555, 300, 0, 180), ('Computer', 555, 330, 100, 190)],
         marks=[('Search', 'SampleFreezer', 591, 480, 0, 180), ('Search', 'MedTrolley', 591, 120, 0, 180)]),
     # The police hall: the desk in the middle and four columns.
     'Precinct': dict(size=(3, 3), sky=False, items=[('FrontDesk', 450, 480, 0, -90), ('OfficeChair', 450, 550, 0, -80), ('Monitor', 430, 486, 75, -90), ('Phone', 520, 500, 75, -100), ('Column', 250, 300, 0, 0), ('Column', 650, 300, 0, 0), ('Column', 250, 640, 0, 0), ('Column', 650, 640, 0, 0),
         ('WoodChair', 300, 300, 0, 0), ('WoodChair', 300, 346, 0, 8), ('WoodChair', 600, 296, 0, 176), ('PlantPot_Broken', 690, 250, 0, 0), ('CardBox_Open', 330, 660, 0, 30)], marks=[('Body', '', 560, 420, 0, 20)]),
     # The rows of the market.
     'Rows': dict(size=(3, 3), sky=False, items=[('Gondola', x, y, 0, 0) for x in (190, 450, 710) for y in (200, 324, 576, 700)] + [('Can', x + 18, y, z, 0) for x, y, z in ((190, 210, 76), (190, 216, 76), (450, 590, 106), (710, 330, 45), (710, 300, 45))] + [('CanStack', 320, 450, 0, 0), ('ShoppingCart', 590, 640, 0, 80)], marks=[]),
-    # The workshop's floor: a car on the lift, racks on both sides.
-    'Lift': dict(size=(3, 3), sky=False, items=[('CarLift', 450, 450, 0, 0), ('Sedan_Body', 450, 450, 0, 0), ('ToolCart', 200, 300, 0, 0), ('Yard_Spool', 160, 720, 0, 0), ('EngineHoist', 740, 700, 0, 180), ('BoxPallet', 740, 200, 0, 0), ('Yard_Tyre', 250, 640, 0, 0), ('Yard_Tyre', 252, 640, 21, 30)], marks=[]),
+    # The workshop's floor: a car on the lift, racks on both sides. No door leads straight to it.
+    'Lift': dict(size=(3, 3), sky=False, doors=False, items=[('CarLift', 450, 450, 0, 0), ('Sedan_Body', 450, 450, 0, 0), ('ToolCart', 200, 300, 0, 0), ('Yard_Spool', 160, 720, 0, 0), ('EngineHoist', 740, 700, 0, 180), ('BoxPallet', 740, 200, 0, 0), ('Yard_Tyre', 250, 640, 0, 0), ('Yard_Tyre', 252, 640, 21, 30)], marks=[]),
     # The yard between the two houses.
-    'Backyard': dict(size=(4, 2), sky=True, items=[('SlatScreen', 420, 300, 0, 0), ('SlatScreen', 800, 330, 0, 0), ('Yard_Spool', 600, 420, 0, 0), ('Tank', 1110, 300, 0, 180), ('StreetBench', 600, 200, 0, 90), ('Yard_Bag', 80, 330, 0, 0), ('Yard_Bag', 90, 400, 0, 120), ('Yard_Pallet', 960, 380, 0, 12), ('Yard_Tyre', 270, 210, 0, 0), ('Yard_Bin', 70, 230, 0, 0)],
+    'Backyard': dict(size=(4, 2), sky=True, opens=[(0, 1), (1, 0), (1, 1)] + [(s, m) for s in (2, 3) for m in range(4)], items=[('SlatScreen', 420, 300, 0, 0), ('SlatScreen', 800, 330, 0, 0), ('Yard_Spool', 600, 420, 0, 0), ('Tank', 1110, 300, 0, 180), ('StreetBench', 600, 200, 0, 90), ('Yard_Bag', 80, 330, 0, 0), ('Yard_Bag', 90, 400, 0, 120), ('Yard_Pallet', 960, 380, 0, 12), ('Yard_Tyre', 270, 210, 0, 0), ('Yard_Bin', 70, 230, 0, 0)],
         marks=[('Body', '', 760, 480, 0, 130)]),
 }
 
@@ -257,7 +258,7 @@ VERSIONS = {
     'Corridor': dict(name='Pharmacy', sketches=[
             dict(rows=['SSSSSSSS', 'SSSSSSSS', 'AACCDDNN', 'AACCDDNN', 'AACCDDNN', 'AACCDDNN', 'AACCDDNN', 'BBCCKKNN', 'BBCCKKNN'], cols='33313331', row_repeats='111121111'),
             dict(rows=['SSSSSSS', 'SSSSSSS', 'ACCDDNN', 'ACCDDNN', 'ACCDDNN', 'ACCDDNN', 'BCCKKNN', 'BCCKKNN'], cols='3313331', row_repeats='11121111')],
-        zones=[zone('S', 'Pharmacy'), zone('C', 'Clinic', passage=True), zone('N', 'Bare', passage=True), zone('A', 'Exam Ward Washroom Exam', 4, shut=5), zone('D', 'Ward Exam Office Store', 4, shut=5), zone('B', 'StaffRoom Office', 0), zone('K', 'Ward', main=True)],
+        zones=[zone('S', 'Pharmacy'), zone('C', 'Clinic', passage=True), zone('N', 'Service', passage=True), zone('A', 'Exam Ward Washroom Exam', 4, shut=5), zone('D', 'Ward Exam Office Store', 4, shut=5), zone('B', 'StaffRoom Office', 0), zone('K', 'Ward', main=True)],
         links=[link('S', ' ', 'Exit', once=True), link('C', 'S', once=True), link('N', 'S', once=True), link('K', 'C'), link('K', 'N'), link('A', 'C'), link('D', 'C'), link('B', 'C')],
         reserve=5, keys=['Medicine'], outside='Brick', windows=['Wall_Window', 'Wall_WindowHigh', 'Wall_Shopfront'], windows_in=4, boarded=6, holes=2, door='Wood', exit='Shop', containers=7,
         posts=[post('Guard', 'K'), post('Patrol', 'C'), post('Behind'), post('Guard', 'BAD', 5)], zombies=(3, 4), devices=['Radio']),
@@ -269,7 +270,7 @@ VERSIONS = {
     'Shed': dict(SHED('Market'), name='Market', sketches=[
             dict(rows=['GGGGGGG', 'GGKKKGG', 'GGKKKGG', 'GGKKKGG', 'GGGGGGG', 'OOTTTDD', 'OOTTTDD'], cols='3333333'),
             dict(rows=['GGGGGG', 'GKKKGG', 'GKKKGG', 'GKKKGG', 'GGGGGG', 'OOTTDD', 'OOTTDD'], cols='333333')],
-        reserve=2, keys=['Rows'], outside='Corrugated', windows=['Wall_Shopfront', 'Wall_WindowHigh', 'Wall_WindowHigh'], windows_in=4, boarded=5, holes=5, door='Metal', exit='Shop', containers=7,
+        reserve=9, keys=['Rows'], outside='Corrugated', windows=['Wall_Shopfront', 'Wall_WindowHigh', 'Wall_WindowHigh'], windows_in=4, boarded=5, holes=5, door='Metal', exit='Shop', containers=7,
         posts=[post('Patrol', 'G'), post('Guard', 'OT'), post('Patrol', 'GK'), post('Guard', 'GD')], zombies=(4, 5), devices=['Generator']),
     'Workshop': dict(SHED('Workshop'), name='Workshop', sketches=[
             dict(rows=['GGGGGG', 'GKKKGG', 'GKKKGG', 'GKKKGG', 'GGGGGG', 'OOTTDD', 'OOTTDD'], cols='333333')],
@@ -281,10 +282,41 @@ VERSIONS = {
             dict(rows=['AAAA', 'AAAA', 'AAAA', 'AAAA', 'KKKK', 'KKKK', 'BBBB', 'BBBB'], cols='3333')],
         zones=[zone('A', 'Living Kitchen Hallroom Bathroom Bedroom', 3), zone('B', 'Kitchen Bedroom Bathroom Living Hallroom', 3, main=True), zone('K', 'Yard', sky=True, passage=True)],
         links=[link('A', ' ', 'Exit', once=True), link('A', 'A', 'Door', 1, 2), link('B', 'B', 'Door', 1, 2), link('A', 'K', 'Door', 2, 2, far=True, once=True), link('B', 'K', 'Door', 2, 2, far=True, once=True)],
-        reserve=10, keys=['Backyard'], outside='Siding', windows=['Wall_Window'], windows_in=5, boarded=4, holes=2, door='Wood', exit='Wood', containers=8,
+        reserve=10, keys=['Backyard'], outside='Siding', windows=['Wall_Window'], windows_in=6, boarded=3, holes=4, door='Wood', exit='Wood', containers=8,
         posts=[post('Guard', 'B'), post('Patrol', 'K'), post('Guard', 'A'), post('Guard', 'B'), post('Patrol', 'K')], zombies=(4, 5), devices=['Radio']),
 }
 PLACES = {'School': 'Ring', 'Pharmacy': 'Corridor', 'PoliceStation': 'Hall', 'Market': 'Shed', 'Workshop': 'Workshop', 'Houses': 'Homes'}
+
+def leaves_shut(k):
+    """The ways into a key room, (side, module), whose leaf left open shuts part of it, hung on one side or the other."""
+    W, H = k['size'][0] * 300, k['size'][1] * 300; nx, ny = W // 10 + 1, H // 10 + 1
+    solid = [[False] * nx for _ in range(ny)]
+    def block(c, b, room):
+        for j in range(max(0, int((b[2] - room) // 10)), min(ny, int((b[3] + room) // 10) + 2)):
+            for i in range(max(0, int((b[0] - room) // 10)), min(nx, int((b[1] + room) // 10) + 2)):
+                if b[0] - room < i * 10 < b[1] + room and b[2] - room < j * 10 < b[3] + room: c[j][i] = True
+    for b in ((-9, 9, 0, H), (W - 9, W + 9, 0, H), (0, W, -9, 9), (0, W, H - 9, H + 9)): block(solid, b, 55)
+    for p, at, yaw in [(i[0], i[1:4], i[4]) for i in k['items']] + [(m[1], m[2:5], m[5]) for m in k['marks'] if m[0] == 'Search']:
+        for b in (turned(b, at, yaw) for b in blocks(p)):
+            if b[4] < 192 and b[5] > 45: block(solid, b, 55)
+    def flood(c, start):
+        seen, todo = {start}, [start]
+        while todo:
+            i, j = todo.pop()
+            for q in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
+                if 0 <= q[0] < nx and 0 <= q[1] < ny and q not in seen and not c[q[1]][q[0]]: seen.add(q); todo.append(q)
+        return seen
+    whole = max((flood(solid, (i, j)) for j in range(6, ny, 7) for i in range(6, nx, 7) if not solid[j][i]), key=len)
+    out = []
+    for side, module in k.get('opens') or [(s, m) for s in range(4) for m in range(k['size'][1 if s < 2 else 0])]:
+        middle, into = module * 300 + 150, 1 if side in (0, 2) else -1; wall = 0 if into > 0 else (W if side < 2 else H)
+        for hinge in (middle - 60, middle + 60):
+            run = sorted((wall, wall + into * 120)); c = [list(row) for row in solid]
+            block(c, (run[0], run[1], hinge, hinge) if side < 2 else (hinge, hinge, run[0], run[1]), 47)
+            start = (wall + into * 70, middle) if side < 2 else (middle, wall + into * 70); start = (start[0] // 10, start[1] // 10)
+            left = [q for q in whole if not c[q[1]][q[0]]]
+            if c[start[1]][start[0]] or len(flood(c, start)) < .97 * len(left): out.append((side, module)); break
+    return out
 
 if __name__ == '__main__':
     # What can be told without the engine.
@@ -295,6 +327,8 @@ if __name__ == '__main__':
         for p, at, r in s['items']:
             if p not in PIECES: faults.append('%s: no piece %s' % (n, p))
         if s['wall'] and s['space'][0] < -.5: faults.append('%s goes %.0f into the wall' % (n, -s['space'][0]))
+    for k, v in KEY_ROOMS.items():
+        for side, module in leaves_shut(v) if v.get('doors', True) else (): faults.append('%s: a door open on side %d, module %d shuts part of it' % (k, side, module))
     for k, v in KINDS.items():
         for s in v['sets']:
             if s[0] not in FURNITURE: faults.append('%s: no set %s' % (k, s[0]))

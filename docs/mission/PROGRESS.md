@@ -10,7 +10,7 @@ Para retomar depois de uma interrupção. Cada etapa fecha com um commit que fun
 | G3 do papel ao mundo | feita | 720 de 720 montagens boas; 0,1 a 0,3 s para erguer |
 | G4 Anel completo | feita | Sobrevivente, corpos, rachaduras, luz e som no mundo; lanterna que não queima; sem música; cobertura nas paredes do kit testada (`Nevergone.Building.Cover`) |
 | G5 robô | feita | `bash Scripts/building-check.sh`: 18 caminhadas em ~50 s, tudo alcançado, nenhum enrosco. Achou um defeito do jogo: porta aberta deixava de ter passagem |
-| G6 Corredor, Salão, Galpão, Casas | | |
+| G6 Corredor, Salão, Galpão, Casas | feita | As seis plantas (oficina é a sexta) saem do mesmo código, então fecharam num commit só. `BUILDING_SEEDS=10 bash Scripts/building-check.sh`: 60 de 60 prédios atravessados, também com todas as portas abertas. Nenhuma das 6000 sementes foi para a reserva |
 | G7 a volta que muda | | |
 | G8 o lugar da morte | | |
 | G9 só assets nossos | | |
@@ -26,6 +26,9 @@ Para retomar depois de uma interrupção. Cada etapa fecha com um commit que fun
 - Imagens de um prédio: `bash Scripts/building-shot.sh <versão> [semente] [All|Passages|Rooms|Marks|Top]`, em `Saved/Automation/Shots/<versão>_<semente>`.
 - Um link de navegação se prende à área mais barata a 30 cm, não à mais próxima. `UNavArea_DoorLeaf` custa 1,01 por isso: ao preço das outras, o link acabava no chão que a folha aberta tira dos caminhos. O teste é o `Nevergone.Building.Doors`.
 - O prédio congela a navegação depois de montado (`ANightNavBounds::Freeze`): refazer um ladrilho desfaria o que as portas mudaram nele.
+- `ANightNavBounds::Freeze` também solta o gerador: com ele vivo, ladrilhos refeitos perdiam o chão que as folhas abertas tinham tirado, e o robô enroscava em portas.
+- Paredes, pisos e tetos do kit são importados sem Nanite: em triângulos do tamanho de uma parede, ele borrava a textura perto da câmera. Não é defeito do kit.
+- Nas Casas, o robô às vezes fecha a porta atrás de si para sair (coluna `closed`), como um jogador faria.
 - Pasta órfã a apagar por script: `Content/Cycle/BuildingKit/Openings` (só ela mesma se referencia).
 
 ## Para o chat

@@ -25,8 +25,8 @@ public:
 	int32 At(const FVector2f& Point) const;
 	FVector2f Where(int32 Index) const;
 
-	// Boxes in the world. Undone with -1.
-	void Block(const FBox& Box, int32 Times = 1);
+	// Boxes in the world, that keep a body half a passage away or that much. Undone with -1.
+	void Block(const FBox& Box, int32 Times = 1, double Room = -1.0);
 
 	void PutRoom(const FBox2f& Area, int32 Room);
 

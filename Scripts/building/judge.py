@@ -8,7 +8,7 @@ fails, walks = [], {}
 # music with no sound device (-benchmark has none).
 IGNORED = re.compile(r'GetLastError=126|Failed to create music AudioComponent')
 
-print('%-12s %6s %6s %7s %7s %8s %7s %9s %6s %6s %5s' % ('building', 'built', 'paths', 'main', 'metres', 'seen by', 'tour', 'reached', 'doors', 'bolts', 'stuck'))
+print('%-12s %6s %6s %7s %7s %8s %7s %9s %6s %6s %6s %5s' % ('building', 'built', 'paths', 'main', 'metres', 'seen by', 'tour', 'reached', 'doors', 'closed', 'bolts', 'stuck'))
 for version in versions:
     for seed in range(1, seeds + 1):
         key = '%s-%d' % (version, seed)
@@ -18,8 +18,8 @@ for version in versions:
             continue
         r = json.load(open(path))
         walks.setdefault(version, []).append(r)
-        print('%-12s %5.2fs %5.2fs %6.0fs %6.0fm %5d/%-2d %6.0fs %6d/%-2d %6d %6d %5d%s' % (key, r['buildSeconds'], r['pathSeconds'], r['mainSeconds'], r['mainMetres'], r['seers'], r['zombies'],
-            r['tourSeconds'], r['reached'], r['containers'], r['doorsOpened'], r['boltsDrawn'], len(r['stuck']), '  reserve' if r['bReserve'] else ''))
+        print('%-12s %5.2fs %5.2fs %6.0fs %6.0fm %5d/%-2d %6.0fs %6d/%-2d %6d %6d %6d %5d%s' % (key, r['buildSeconds'], r['pathSeconds'], r['mainSeconds'], r['mainMetres'], r['seers'], r['zombies'],
+            r['tourSeconds'], r['reached'], r['containers'], r['doorsOpened'], r['doorsClosed'], r['boltsDrawn'], len(r['stuck']), '  reserve' if r['bReserve'] else ''))
         if r['noWay'] or r['reached'] < r['containers'] or not r['tourSeconds']:
             fails.append('%s: no way to %s' % (key, ', '.join(r['noWay']) or 'some of it'))
         for each in r['stuck']:

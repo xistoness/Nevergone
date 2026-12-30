@@ -38,7 +38,7 @@ FVector2f FBuildingGround::Where(int32 Index) const
 	return FVector2f((Index % Size.X + Origin.X) * Step, (Index / Size.X + Origin.Y) * Step);
 }
 
-void FBuildingGround::Block(const FBox& Box, int32 Times)
+void FBuildingGround::Block(const FBox& Box, int32 Times, double Room)
 {
 	const auto Fill = [this, &Box](TArray<uint8>& Layer, double Margin, int32 Value)
 	{
@@ -59,7 +59,7 @@ void FBuildingGround::Block(const FBox& Box, int32 Times)
 
 	if (Box.Min.Z < BodyHeight && Box.Max.Z > StepHeight)
 	{
-		Fill(Crowd, HalfPassage, Times);
+		Fill(Crowd, Room < 0.0 ? HalfPassage : Room, Times);
 	}
 
 	if (Box.Min.Z < EyeHeight && Box.Max.Z > EyeHeight)

@@ -535,7 +535,10 @@ void AExplorationEnemyController::TickPatrol(float DeltaTime)
 
 	if (Mode == EExplorationPatrolMode::Route)
 	{
-		WaitRemaining = ControlledEnemy->GetRound()[CurrentWaypointIndex].Seconds;
+		const TArray<FExplorationRoundStop>& Round = ControlledEnemy->GetRound();
+
+		// Its round may have been changed for a shorter one on the way.
+		WaitRemaining = Round.IsValidIndex(CurrentWaypointIndex) ? Round[CurrentWaypointIndex].Seconds : 0.0f;
 
 		AdvanceRoute();
 	}

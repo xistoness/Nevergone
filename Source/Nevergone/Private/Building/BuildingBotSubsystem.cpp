@@ -36,6 +36,8 @@ namespace
 
 	// A door this near on the route is opened.
 	constexpr double BotDoorReach = 130.0;
+	constexpr double BotLeafReach = 220.0;
+	constexpr int32 BotMostClosed = 10;
 
 	// Less than this ahead in that long is being stuck.
 	constexpr double BotAhead = 40.0;
@@ -251,6 +253,34 @@ bool UBuildingBotSubsystem::FindRoute(const FVector& To)
 	return true;
 }
 
+bool UBuildingBotSubsystem::CloseLeaf()
+{
+	ADoor* Nearest = nullptr;
+	double Best = BotLeafReach;
+
+	for (TActorIterator<ADoor> It(GetWorld()); It; ++It)
+	{
+		const double Distance = FVector::Dist2D(It->GetActorLocation(), Body->GetActorLocation());
+
+		if (It->GetState() == EDoorState::Open && Distance < Best)
+		{
+			Nearest = *It;
+			Best = Distance;
+		}
+	}
+
+	if (!Nearest || Report.DoorsClosed >= BotMostClosed)
+	{
+		return false;
+	}
+
+	IInteractable::Execute_Interact(Nearest, Body.Get());
+
+	++Report.DoorsClosed;
+
+	return Nearest->GetState() != EDoorState::Open;
+}
+
 const UNavigationPath* UBuildingBotSubsystem::FindPath(const FVector& To) const
 {
 	// Whoever stands at a shelf is closer to it than the paths go.
@@ -296,6 +326,13 @@ void UBuildingBotSubsystem::Choose()
 		return;
 	}
 
+	// Shut in by the leaf it opened.
+	if (!Goals.IsEmpty() && CloseLeaf())
+	{
+		Choose();
+		return;
+	}
+
 	for (const FGoal& Each : Goals)
 	{
 		Report.NoWay.Add(Each.Name.ToString());
@@ -321,6 +358,12 @@ void UBuildingBotSubsystem::Choose()
 			Shortest = Path->GetPathLength();
 			Going = { Each.Name, Inside };
 		}
+	}
+
+	if (Shortest == MAX_dbl && CloseLeaf())
+	{
+		Choose();
+		return;
 	}
 
 	if (Shortest == MAX_dbl || !FindRoute(Going.At))
@@ -399,7 +442,10 @@ void UBuildingBotSubsystem::Walk(float DeltaTime)
 	// Unless its leaf came in the way.
 	if (SinceRoute > BotRouteSeconds && (!IsInDoorway() || SinceMark > BotRouteSeconds))
 	{
-		FindRoute(Going.At);
+		if (!FindRoute(Going.At) && SinceMark > BotRouteSeconds && CloseLeaf())
+		{
+			FindRoute(Going.At);
+		}
 	}
 
 	Body->AddMovementInput(Way);

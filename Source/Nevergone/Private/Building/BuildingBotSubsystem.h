@@ -41,6 +41,10 @@ struct FBuildingBotReport
 	UPROPERTY() int32 Containers = 0;
 	UPROPERTY() int32 Reached = 0;
 	UPROPERTY() int32 DoorsOpened = 0;
+
+	// Because their own leaf, open, was in the way.
+	UPROPERTY() int32 DoorsClosed = 0;
+
 	UPROPERTY() int32 BoltsDrawn = 0;
 
 	// Where it stopped getting ahead, and what it was after.
@@ -106,6 +110,9 @@ private:
 
 	// False when there is no way.
 	bool FindRoute(const FVector& To);
+
+	// Closes the open door next to it, as whoever is behind the leaf does.
+	bool CloseLeaf();
 	const class UNavigationPath* FindPath(const FVector& To) const;
 
 	FVector Feet() const;

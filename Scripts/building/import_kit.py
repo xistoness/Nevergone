@@ -112,6 +112,9 @@ def shapes(s):
 
 wrong, facts = [], {}
 def finish(s, n, folder, materials, nanite, collide):
+    # Nanite smears the texture of a triangle as big as a wall when the camera is
+    # beside it, and the structure has few triangles to save.
+    nanite = nanite and folder != KIT
     for slot, mat in enumerate(materials): s.set_material(slot, mat)
     ns = s.get_editor_property('nanite_settings')
     if ns.enabled != nanite: ns.enabled = nanite; s.set_editor_property('nanite_settings', ns)

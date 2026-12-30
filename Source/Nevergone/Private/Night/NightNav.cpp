@@ -212,6 +212,10 @@ void ANightNavBounds::Lock(ARecastNavMesh& Mesh)
 void ANightNavBounds::Freeze(ARecastNavMesh& Mesh)
 {
 	SetGeneration(Mesh, ERuntimeGenerationType::Static);
+
+	// The generator there already is would go on building areas: with this mode,
+	// it is taken away and none is made.
+	Mesh.ConditionalConstructGenerator();
 }
 
 ANightNavBounds* ANightNavBounds::Spawn(UWorld& World, const FVector& Extent, const FVector2D& Cell, const FVector& Centre)
