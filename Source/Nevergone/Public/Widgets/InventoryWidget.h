@@ -5,7 +5,6 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "Types/ItemTypes.h"
-#include "Data/PartyData.h"
 #include "Interfaces/ItemSlotOwner.h"
 #include "InventoryWidget.generated.h"
 
@@ -36,7 +35,7 @@ enum class EInventoryPanel : uint8
 //
 // Root widget for the full inventory screen.
 //
-// Navigation model (mirrors PartyManagerWidget):
+// Navigation model:
 //   Left panel:  6-column x 5-row grid. Up/Down/Left/Right move the cursor.
 //                NavigateRight from column 5 → jumps to right panel.
 //   Right panel: single column of 8 slots (rows 0-3 = gear, 4-7 = consumables).
@@ -96,22 +95,6 @@ public:
     // Returns false when nothing was open — controller should close the inventory.
     UFUNCTION(BlueprintCallable, Category = "Inventory|Navigation")
     bool CancelSelection();
-
-    // -----------------------------------------------------------------------
-    // Character selection (right panel)
-    // -----------------------------------------------------------------------
-
-    UFUNCTION(BlueprintCallable, Category = "Inventory|Character")
-    void SelectNextCharacter();
-
-    UFUNCTION(BlueprintCallable, Category = "Inventory|Character")
-    void SelectPreviousCharacter();
-
-    UFUNCTION(BlueprintCallable, Category = "Inventory|Character")
-    void SelectCharacterByIndex(int32 Index);
-
-    UFUNCTION(BlueprintPure, Category = "Inventory|Character")
-    int32 GetSelectedCharacterIndex() const { return SelectedCharacterIndex; }
 
     // -----------------------------------------------------------------------
     // Item interaction — called by slot widgets (mouse) or ConfirmSelection (input)
@@ -177,7 +160,7 @@ protected:
     void BP_RefreshInventorySlots(const TArray<FInventoryEntry>& Entries);
 
     UFUNCTION(BlueprintImplementableEvent, Category = "Inventory")
-    void BP_RefreshEquipmentPanel(int32 CharacterIndex, const FEquipmentLoadout& Loadout);
+    void BP_RefreshEquipmentPanel(const FEquipmentLoadout& Loadout);
 
     UFUNCTION(BlueprintCallable, Category = "Inventory|ContextMenu")
     void RegisterContextMenuWidget(UInventoryContextMenuWidget* Widget);
@@ -189,22 +172,13 @@ protected:
     void BP_HideContextMenu();
 
     UFUNCTION(BlueprintImplementableEvent, Category = "Inventory")
-    void BP_SetCharacterInfo(const FText& CharacterName, const FText& ClassName);
+    void BP_SetCharacterInfo(const FText& CharacterName);
 
     UFUNCTION(BlueprintImplementableEvent, Category = "Inventory")
     void BP_SetCharacterRenderTarget(UTextureRenderTarget2D* RenderTarget);
 
     UFUNCTION(BlueprintImplementableEvent, Category = "Inventory")
     void BP_RefreshWeightDisplay(float Current, float Max, bool bIsOverweight);
-
-    // Pushes the current party gold to the UI. Called from RefreshAll() and
-    // from the OnGoldChanged subsystem delegate, so BP only needs to bind
-    // this one event (no manual polling).
-    UFUNCTION(BlueprintImplementableEvent, Category = "Inventory")
-    void BP_RefreshGoldDisplay(int32 CurrentGold);
-
-    UFUNCTION(BlueprintImplementableEvent, Category = "Inventory")
-    void BP_RefreshCharacterNavigation(int32 CurrentIndex, int32 TotalMembers);
 
     // Called when the cursor moves to a new slot so BP can update the highlight visual.
     // FlatIndex is the resolved slot index: 0-29 for left panel, 30-37 for right panel.
@@ -220,12 +194,6 @@ private:
 
     UPROPERTY()
     UInventorySubsystem* InventorySubsystem = nullptr;
-
-    // -----------------------------------------------------------------------
-    // Character selection
-    // -----------------------------------------------------------------------
-
-    int32 SelectedCharacterIndex = 0;
 
     // -----------------------------------------------------------------------
     // Context menu pending state
@@ -286,13 +254,9 @@ private:
     void UnbindSubsystemDelegates();
     void HandleInventoryChanged();
     void HandleWeightChanged(float NewWeight);
-    void HandleGoldChanged(int32 NewGold);
     void RefreshAll();
     void SetupSceneCapture();
     void TeardownSceneCapture();
-    FGuid GetSelectedCharacterGUID() const;
-    TArray<FPartyMemberData*> GetActivePartyMembers() const;
-    void ClampCharacterIndex();
     bool Entries_IsValidPendingSlot() const;
 
     // Computes LastContextMenuPosition from a widget's absolute geometry.

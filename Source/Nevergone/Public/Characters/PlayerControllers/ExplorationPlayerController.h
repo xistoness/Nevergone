@@ -10,8 +10,6 @@
 #include "ExplorationPlayerController.generated.h"
 
 class UDialogueSubsystem;
-class UPartyManagerWidget;
-class UPartyManagerSubsystem;
 class UInputAction;
 class UInputMappingContext;
 class UInventoryWidget;
@@ -36,7 +34,6 @@ enum class EExplorationInputMode : uint8
 {
     Gameplay,
     Dialogue,
-    PartyManager,
     PauseMenu,
     Inventory,
     Container,
@@ -199,9 +196,6 @@ public:
     UPROPERTY(EditDefaultsOnly, Category = "Input|Gameplay", meta = (ToolTip = "Action for interacting with objects/NPCs. Needs a Pressed and a Released trigger for hold interactions (the door latch)."))
     UInputAction* InteractionInput;
 
-    UPROPERTY(EditDefaultsOnly, Category = "Input|UI", meta = (ToolTip = "Action for toggling the Party Manager."))
-    UInputAction* PartyManagerInput;
-
     UPROPERTY(EditDefaultsOnly, Category = "Input|UI", meta = (ToolTip = "Action for opening the Pause Menu."))
     UInputAction* PauseInput;
 
@@ -225,12 +219,6 @@ public:
 
     UPROPERTY(EditDefaultsOnly, Category = "Input|UI|Navigation")
     UInputAction* UIRightInput;
-
-    UPROPERTY(EditDefaultsOnly, Category = "Input|UI|Inventory")
-    UInputAction* InventoryPrevCharInput;
-
-    UPROPERTY(EditDefaultsOnly, Category = "Input|UI|Inventory")
-    UInputAction* InventoryNextCharInput;
 
 protected:
     // --- Protected State ---
@@ -257,12 +245,6 @@ protected:
     // The pause, the dialogue and the result of the excursion.
     UPROPERTY(VisibleAnywhere, Category = "UI")
     TObjectPtr<UMenuHostComponent> Host;
-
-    UPROPERTY(EditDefaultsOnly, Category = "UI")
-    TSubclassOf<UPartyManagerWidget> PartyManagerWidgetClass;
-
-    UPROPERTY()
-    UPartyManagerWidget* PartyManagerWidget = nullptr;
 
     UPROPERTY(EditDefaultsOnly, Category = "UI")
     TSubclassOf<UInventoryWidget> InventoryWidgetClass;
@@ -317,10 +299,7 @@ private:
 
     void HandleInteract();
     void HandleInteractReleased();
-    void HandlePartyManager();
     void HandleInventory();
-    void HandleInventoryPrevChar();
-    void HandleInventoryNextChar();
     void HandleUIConfirm();
     void HandleUICancel();
     void HandleUIUp();
@@ -347,12 +326,11 @@ private:
     // flagged Trigger When Paused. Logs every screen action missing the flag.
     void WarnAboutActionsNotTriggeredWhenPaused() const;
 
-    // Closes whichever overlay is currently open (PartyManager, Inventory).
+    // Closes whichever overlay is currently open (Inventory, container).
     // Called before opening any new overlay and before opening the pause menu.
     // Does NOT close Dialogue or PauseMenu.
     void CloseActiveOverlay();
 
-    void CreatePartyManagerWidget();
     void CreateInventoryWidget();
     void CreateContainerTransferWidget();
     void CreateExplorationPromptWidget();

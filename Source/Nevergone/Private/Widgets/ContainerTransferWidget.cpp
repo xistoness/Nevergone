@@ -72,10 +72,7 @@ void UContainerTransferWidget::OpenForContainer(AContainerActor* InContainer)
     PendingPromptSlotIndex = INDEX_NONE;
 
     // Subscribe to both source change events so refreshes are automatic.
-    // OnGoldChanged is bound separately because gold mutations don't fire
-    // OnInventoryChanged — currency lives in PartyData, not RuntimeInventory.
     InventorySubsystem->OnInventoryChanged.AddUObject(this, &UContainerTransferWidget::HandlePlayerInventoryChanged);
-    InventorySubsystem->OnGoldChanged.AddUObject(this, &UContainerTransferWidget::HandlePlayerGoldChanged);
     InContainer->OnContentsChanged.AddUObject(this, &UContainerTransferWidget::HandleContainerContentsChanged);
 
     SetVisibility(ESlateVisibility::Visible);
@@ -94,7 +91,6 @@ void UContainerTransferWidget::Close()
     if (InventorySubsystem)
     {
         InventorySubsystem->OnInventoryChanged.RemoveAll(this);
-        InventorySubsystem->OnGoldChanged.RemoveAll(this);
     }
     if (AContainerActor* Container = ActiveContainer.Get())
     {
@@ -360,20 +356,6 @@ void UContainerTransferWidget::HandlePlayerInventoryChanged()
     RefreshAll();
 }
 
-void UContainerTransferWidget::HandlePlayerGoldChanged(int32 NewGold)
-{
-    if (!bIsOpen) return;
-    // Re-emit the player header so the gold counter updates. We don't need a
-    // full RefreshAll here — slots and weight are unaffected by gold changes.
-    BP_SetPlayerHeader(
-        InventorySubsystem->GetUsedSlots(),
-        InventorySubsystem->GetMaxSlots(),
-        InventorySubsystem->GetCurrentWeight(),
-        InventorySubsystem->GetMaxWeight(),
-        InventorySubsystem->IsOverweight(),
-        NewGold);
-}
-
 void UContainerTransferWidget::HandleContainerContentsChanged()
 {
     if (!bIsOpen) return;
@@ -394,8 +376,7 @@ void UContainerTransferWidget::RefreshAll()
         InventorySubsystem->GetMaxSlots(),
         InventorySubsystem->GetCurrentWeight(),
         InventorySubsystem->GetMaxWeight(),
-        InventorySubsystem->IsOverweight(),
-        InventorySubsystem->GetGold());
+        InventorySubsystem->IsOverweight());
 
     AContainerActor* Container = ActiveContainer.Get();
     if (Container)

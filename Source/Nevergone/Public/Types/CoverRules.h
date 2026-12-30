@@ -46,7 +46,7 @@ enum class ECoverExitReason : uint8
 	// An order is about to be aimed.
 	Aim,
 
-	// The exploration mode ended (battle, death).
+	// The exploration mode ended (another person taken, death).
 	ModeEnded,
 
 	// A screen opened or the survivor was caught.

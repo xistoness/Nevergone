@@ -37,8 +37,7 @@ namespace
 		return Classes;
 	}
 
-	// ACharacterBase is also the base of the old battle units and of the
-	// people one only talks to: only the Blueprints made straight from it are
+	// ACharacterBase is also the base of the people one only talks to: only the Blueprints made straight from it are
 	// the player.
 	bool IsOf(const UClass* Native, const UClass* Base)
 	{

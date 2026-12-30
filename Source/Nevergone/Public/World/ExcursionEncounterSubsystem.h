@@ -148,7 +148,7 @@ private:
 
 	void FinishCapture(const FExcursionCaptureSequence& Capture);
 
-	// Removes one item tagged Item.Safeguard from the party inventory.
+	// Removes one item tagged Item.Safeguard from the inventory.
 	bool TryConsumeSafeguard() const;
 
 	static int32 GetStrength(const ACharacter* Survivor);

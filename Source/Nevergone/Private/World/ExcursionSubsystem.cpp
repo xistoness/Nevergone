@@ -5,7 +5,6 @@
 #include "Nevergone.h"
 #include "Characters/ExcursionSurvivorNPC.h"
 #include "Data/ItemDefinition.h"
-#include "GameInstance/MyGameInstance.h"
 #include "World/ExcursionEncounterSubsystem.h"
 #include "World/InventorySubsystem.h"
 
@@ -57,24 +56,14 @@ namespace
 	template <typename TAct>
 	void ForEachQuickSlot(const UInventorySubsystem& Inventory, TAct Act)
 	{
-		const UMyGameInstance* Game = Cast<UMyGameInstance>(Inventory.GetOuter());
+		// A copy: what Act does may empty a slot.
+		const FEquipmentLoadout Loadout = Inventory.GetLoadout();
 
-		if (!Game)
+		for (int32 Slot = 0; Slot < Loadout.QuickItems.Num(); ++Slot)
 		{
-			return;
-		}
-
-		// A copy: what Act does may change the party.
-		for (const FPartyMemberData& Member : TArray<FPartyMemberData>(Game->GetPartyData().Members))
-		{
-			const auto& Slots = Member.EquipmentLoadout.CombatConsumables;
-
-			for (int32 Slot = 0; Slot < Slots.Num(); ++Slot)
+			if (UItemDefinition* Item = Loadout.QuickItems[Slot].LoadSynchronous())
 			{
-				if (UItemDefinition* Item = Slots[Slot].LoadSynchronous())
-				{
-					Act(Member.CharacterID, Slot, Item);
-				}
+				Act(Slot, Item);
 			}
 		}
 	}
@@ -303,7 +292,7 @@ TMap<TObjectPtr<UItemDefinition>, int32> UExcursionSubsystem::CountInventory() c
 		}
 	}
 
-	ForEachQuickSlot(*Inventory, [&Counts](const FGuid&, int32, UItemDefinition* Item) { Counts.FindOrAdd(Item) += 1; });
+	ForEachQuickSlot(*Inventory, [&Counts](int32, UItemDefinition* Item) { Counts.FindOrAdd(Item) += 1; });
 
 	return Counts;
 }
@@ -341,13 +330,13 @@ void UExcursionSubsystem::RemoveItems(const TArray<FExcursionItemCount>& Items) 
 		}
 
 		// A quick slot is emptied only for what the inventory did not have.
-		ForEachQuickSlot(*Inventory, [&](const FGuid& Member, int32 Slot, const UItemDefinition* Item)
+		ForEachQuickSlot(*Inventory, [&](int32 Slot, const UItemDefinition* Item)
 		{
 			if (Left > 0 && Item == Count.Item)
 			{
 				const int32 Before = CountLoose(Item);
 
-				Inventory->UnequipConsumable(Member, Slot);
+				Inventory->UnequipConsumable(Slot);
 
 				// Too heavy to go back in is gone already.
 				if (CountLoose(Item) > Before)

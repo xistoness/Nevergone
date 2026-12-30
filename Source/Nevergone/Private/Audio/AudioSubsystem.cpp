@@ -109,7 +109,7 @@ void UAudioSubsystem::PlayMusic(USoundBase* Track, EMusicState NewState, float F
 	}
 
 	// Skip if the same track is already playing in the same state —
-	// avoids restarting music when returning from battle to the same floor
+	// the next level may ask for the music already on
 	if (Track == CurrentMusicTrack && CurrentMusicState == NewState)
 	{
 		UE_LOG(LogTemp, Verbose, TEXT("[Audio] PlayMusic: '%s' is already playing — skipped."), *GetNameSafe(Track));

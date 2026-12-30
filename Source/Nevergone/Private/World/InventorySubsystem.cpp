@@ -3,14 +3,11 @@
 #include "World/InventorySubsystem.h"
 #include "Data/ItemDefinition.h"
 #include "Types/ItemWearRules.h"
-#include "Data/PartyData.h"
 #include "GameInstance/MyGameInstance.h"
 #include "Characters/CharacterBase.h"
 #include "ActorComponents/UnitStatsComponent.h"
 #include "Level/WorldItemActor.h"
 #include "Algo/Sort.h"
-#include "EngineUtils.h"
-#include "Party/PartyManagerSubsystem.h"
 
 // ---------------------------------------------------------------------------
 // Lifecycle
@@ -43,16 +40,6 @@ EInventoryResult UInventorySubsystem::AddWornItem(UItemDefinition* ItemDef, int3
     {
         UE_LOG(LogTemp, Warning, TEXT("[InventorySubsystem] AddItem: Invalid parameters."));
         return EInventoryResult::FailedNotFound;
-    }
-
-    // Currency interception: gold (and any other Currency-category items) never
-    // occupy a slot. Convert to gold counter and bypass the rest of the pipeline.
-    // World pickups (UWorldItemActor) flow through here, so chest-style "coin
-    // pile" actors in the level "just work" without special-casing them.
-    if (ItemDef->Category == EItemCategory::Currency)
-    {
-        AddGold(Quantity);
-        return EInventoryResult::Success;
     }
 
     // Weight check: would adding Quantity units exceed MaxWeight?
@@ -257,7 +244,7 @@ void UInventorySubsystem::SetAllWear(const TMap<TObjectPtr<UItemDefinition>, TAr
 // EquipItem
 // ---------------------------------------------------------------------------
 
-EInventoryResult UInventorySubsystem::EquipItem(const FGuid& CharacterID, UItemDefinition* ItemDef)
+EInventoryResult UInventorySubsystem::EquipItem(UItemDefinition* ItemDef)
 {
     if (!ItemDef) return EInventoryResult::FailedNotFound;
 
@@ -275,14 +262,6 @@ EInventoryResult UInventorySubsystem::EquipItem(const FGuid& CharacterID, UItemD
         return EInventoryResult::FailedWrongCategory;
     }
 
-    FPartyMemberData* Member = FindPartyMember(CharacterID);
-    if (!Member)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("[InventorySubsystem] EquipItem: Party member %s not found."),
-            *CharacterID.ToString());
-        return EInventoryResult::FailedNotFound;
-    }
-
     // Verify the item is currently in the inventory.
     if (!HasItem(ItemDef))
     {
@@ -294,7 +273,7 @@ EInventoryResult UInventorySubsystem::EquipItem(const FGuid& CharacterID, UItemD
     const EEquipmentSlot TargetSlot = ItemDef->EquipmentSlot;
 
     // Swap: if the slot is already occupied, return the old item to inventory.
-    TSoftObjectPtr<UItemDefinition> CurrentlyEquipped = Member->EquipmentLoadout.GetSlot(TargetSlot);
+    TSoftObjectPtr<UItemDefinition> CurrentlyEquipped = Loadout.GetSlot(TargetSlot);
     if (!CurrentlyEquipped.IsNull())
     {
         UItemDefinition* OldItem = CurrentlyEquipped.LoadSynchronous();
@@ -317,11 +296,10 @@ EInventoryResult UInventorySubsystem::EquipItem(const FGuid& CharacterID, UItemD
     RemoveItem(ItemDef, 1);
 
     // Write new item into the loadout slot.
-    Member->EquipmentLoadout.SetSlot(TargetSlot, ItemDef);
+    Loadout.SetSlot(TargetSlot, ItemDef);
 
-
-    UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] EquipItem: %s equipped %s in slot %d."),
-        *CharacterID.ToString(), *ItemDef->DisplayName.ToString(), (int32)TargetSlot);
+    UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] EquipItem: %s in slot %d."),
+        *ItemDef->DisplayName.ToString(), (int32)TargetSlot);
 
     OnInventoryChanged.Broadcast();
     return EInventoryResult::Success;
@@ -331,12 +309,9 @@ EInventoryResult UInventorySubsystem::EquipItem(const FGuid& CharacterID, UItemD
 // UnequipItem
 // ---------------------------------------------------------------------------
 
-EInventoryResult UInventorySubsystem::UnequipItem(const FGuid& CharacterID, EEquipmentSlot Slot)
+EInventoryResult UInventorySubsystem::UnequipItem(EEquipmentSlot Slot)
 {
-    FPartyMemberData* Member = FindPartyMember(CharacterID);
-    if (!Member) return EInventoryResult::FailedNotFound;
-
-    TSoftObjectPtr<UItemDefinition> Equipped = Member->EquipmentLoadout.GetSlot(Slot);
+    TSoftObjectPtr<UItemDefinition> Equipped = Loadout.GetSlot(Slot);
     if (Equipped.IsNull()) return EInventoryResult::FailedNotFound;
 
     UItemDefinition* ItemDef = Equipped.LoadSynchronous();
@@ -352,14 +327,13 @@ EInventoryResult UInventorySubsystem::UnequipItem(const FGuid& CharacterID, EEqu
     }
 
     // Clear the slot first to avoid counting its weight twice during AddItem.
-    Member->EquipmentLoadout.SetSlot(Slot, nullptr);
-
+    Loadout.SetSlot(Slot, nullptr);
 
     // Return item to inventory.
     AddItem(ItemDef, 1);
 
-    UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] UnequipItem: %s returned %s to inventory."),
-        *CharacterID.ToString(), *ItemDef->DisplayName.ToString());
+    UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] UnequipItem: %s back in the inventory."),
+        *ItemDef->DisplayName.ToString());
 
     OnInventoryChanged.Broadcast();
     return EInventoryResult::Success;
@@ -369,7 +343,7 @@ EInventoryResult UInventorySubsystem::UnequipItem(const FGuid& CharacterID, EEqu
 // EquipConsumable / UnequipConsumable
 // ---------------------------------------------------------------------------
 
-EInventoryResult UInventorySubsystem::EquipConsumable(const FGuid& CharacterID, int32 SlotIndex, UItemDefinition* ItemDef)
+EInventoryResult UInventorySubsystem::EquipConsumable(int32 SlotIndex, UItemDefinition* ItemDef)
 {
     if (!ItemDef || SlotIndex < 0 || SlotIndex >= 4) return EInventoryResult::FailedNotFound;
 
@@ -380,10 +354,7 @@ EInventoryResult UInventorySubsystem::EquipConsumable(const FGuid& CharacterID, 
         return EInventoryResult::FailedWrongCategory;
     }
 
-    FPartyMemberData* Member = FindPartyMember(CharacterID);
-    if (!Member) return EInventoryResult::FailedNotFound;
-
-    if (!Member->EquipmentLoadout.CombatConsumables[SlotIndex].IsNull())
+    if (!Loadout.QuickItems[SlotIndex].IsNull())
     {
         UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] EquipConsumable: Slot %d already occupied. Unequip first."), SlotIndex);
         return EInventoryResult::FailedSlotOccupied;
@@ -393,36 +364,30 @@ EInventoryResult UInventorySubsystem::EquipConsumable(const FGuid& CharacterID, 
 
     TArray<int32> Wear;
     TakeItem(ItemDef, 1, Wear);
-    Member->EquipmentLoadout.CombatConsumables[SlotIndex] = ItemDef;
-    Member->EquipmentLoadout.CombatConsumableWear.SetNumZeroed(4);
-    Member->EquipmentLoadout.CombatConsumableWear[SlotIndex] = Wear.IsEmpty() ? 0 : Wear[0];
+    Loadout.QuickItems[SlotIndex] = ItemDef;
+    Loadout.QuickItemWear[SlotIndex] = Wear.IsEmpty() ? 0 : Wear[0];
 
-    UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] EquipConsumable: %s → %s slot %d."),
-        *ItemDef->DisplayName.ToString(), *CharacterID.ToString(), SlotIndex);
+    UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] EquipConsumable: %s in slot %d."),
+        *ItemDef->DisplayName.ToString(), SlotIndex);
 
     OnInventoryChanged.Broadcast();
     return EInventoryResult::Success;
 }
 
-EInventoryResult UInventorySubsystem::UnequipConsumable(const FGuid& CharacterID, int32 SlotIndex)
+EInventoryResult UInventorySubsystem::UnequipConsumable(int32 SlotIndex)
 {
     if (SlotIndex < 0 || SlotIndex >= 4) return EInventoryResult::FailedNotFound;
 
-    FPartyMemberData* Member = FindPartyMember(CharacterID);
-    if (!Member) return EInventoryResult::FailedNotFound;
-
-    TSoftObjectPtr<UItemDefinition> Consumable = Member->EquipmentLoadout.CombatConsumables[SlotIndex];
+    TSoftObjectPtr<UItemDefinition> Consumable = Loadout.QuickItems[SlotIndex];
     if (Consumable.IsNull()) return EInventoryResult::FailedNotFound;
 
     UItemDefinition* ItemDef = Consumable.LoadSynchronous();
-    Member->EquipmentLoadout.CombatConsumables[SlotIndex] = nullptr;
+    Loadout.QuickItems[SlotIndex] = nullptr;
 
-    Member->EquipmentLoadout.CombatConsumableWear.SetNumZeroed(4);
-    if (ItemDef) AddWornItem(ItemDef, 1, { Member->EquipmentLoadout.CombatConsumableWear[SlotIndex] });
-    Member->EquipmentLoadout.CombatConsumableWear[SlotIndex] = 0;
+    if (ItemDef) AddWornItem(ItemDef, 1, { Loadout.QuickItemWear[SlotIndex] });
+    Loadout.QuickItemWear[SlotIndex] = 0;
 
-    UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] UnequipConsumable: Returned slot %d for %s."),
-        SlotIndex, *CharacterID.ToString());
+    UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] UnequipConsumable: Returned slot %d."), SlotIndex);
 
     OnInventoryChanged.Broadcast();
     return EInventoryResult::Success;
@@ -522,94 +487,6 @@ bool UInventorySubsystem::IsOverweight() const
 }
 
 // ---------------------------------------------------------------------------
-// Gold (party currency)
-//
-// All three methods route through PartyManagerSubsystem rather than writing
-// to UMyGameInstance::PartyData directly. Same dual-storage rationale as
-// FindMemberMutable / NotifyMemberMutated: PartyManagerSubsystem holds the
-// authoritative runtime cache, and any mutation that bypasses it leaves the
-// UI reading a stale value until the next SyncFromGameInstance.
-// ---------------------------------------------------------------------------
-
-int32 UInventorySubsystem::GetGold() const
-{
-    UMyGameInstance* GI = GetGameInstance();
-    if (!GI) return 0;
-
-    UPartyManagerSubsystem* PartyMgr = GI->GetSubsystem<UPartyManagerSubsystem>();
-    if (!PartyMgr) return 0;
-
-    return PartyMgr->GetPartyData().Gold;
-}
-
-void UInventorySubsystem::AddGold(int32 Amount)
-{
-    if (Amount <= 0)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("[InventorySubsystem] AddGold: non-positive amount %d ignored."),
-            Amount);
-        return;
-    }
-
-    UMyGameInstance* GI = GetGameInstance();
-    UPartyManagerSubsystem* PartyMgr = GI ? GI->GetSubsystem<UPartyManagerSubsystem>() : nullptr;
-    if (!PartyMgr)
-    {
-        UE_LOG(LogTemp, Error, TEXT("[InventorySubsystem] AddGold: PartyManagerSubsystem missing."));
-        return;
-    }
-
-    // Mutate in-place via the runtime cache. PartyManagerSubsystem exposes a
-    // mutable view through its existing API; we use it to avoid copying the
-    // full FPartyData every call.
-    FPartyData& Data = PartyMgr->GetPartyDataMutable();
-    const int32 OldGold = Data.Gold;
-    Data.Gold = FMath::Max(0, OldGold + Amount);
-
-    UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] AddGold: %d -> %d (+%d)."),
-        OldGold, Data.Gold, Amount);
-
-    PartyMgr->NotifyMemberMutated();
-    OnGoldChanged.Broadcast(Data.Gold);
-}
-
-bool UInventorySubsystem::SpendGold(int32 Amount)
-{
-    if (Amount <= 0)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("[InventorySubsystem] SpendGold: non-positive amount %d ignored."),
-            Amount);
-        return false;
-    }
-
-    UMyGameInstance* GI = GetGameInstance();
-    UPartyManagerSubsystem* PartyMgr = GI ? GI->GetSubsystem<UPartyManagerSubsystem>() : nullptr;
-    if (!PartyMgr)
-    {
-        UE_LOG(LogTemp, Error, TEXT("[InventorySubsystem] SpendGold: PartyManagerSubsystem missing."));
-        return false;
-    }
-
-    FPartyData& Data = PartyMgr->GetPartyDataMutable();
-    if (Data.Gold < Amount)
-    {
-        UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] SpendGold: insufficient (have=%d, need=%d)."),
-            Data.Gold, Amount);
-        return false;
-    }
-
-    const int32 OldGold = Data.Gold;
-    Data.Gold = OldGold - Amount;
-
-    UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] SpendGold: %d -> %d (-%d)."),
-        OldGold, Data.Gold, Amount);
-
-    PartyMgr->NotifyMemberMutated();
-    OnGoldChanged.Broadcast(Data.Gold);
-    return true;
-}
-
-// ---------------------------------------------------------------------------
 // Sort
 // ---------------------------------------------------------------------------
 
@@ -671,9 +548,6 @@ int32 UInventorySubsystem::CompareEntries(const FInventoryEntry& A, const FInven
         if (A.AcquiredTimestamp > B.AcquiredTimestamp) return  1;
         return 0;
 
-    case EInventorySortField::GoldValue:
-        return DefA->GoldValue - DefB->GoldValue;
-
     case EInventorySortField::Weight:
         {
             const float WeightA = DefA->WeightPerUnit * A.Quantity;
@@ -717,12 +591,6 @@ bool UInventorySubsystem::HasItem(const UItemDefinition* ItemDef, int32 Quantity
 {
     if (!ItemDef || Quantity <= 0) return false;
 
-    // Currency lives in PartyData::Gold, not RuntimeInventory.
-    if (ItemDef->Category == EItemCategory::Currency)
-    {
-        return GetGold() >= Quantity;
-    }
-
     int32 Total = 0;
     for (const FInventoryEntry& Entry : RuntimeInventory)
     {
@@ -738,9 +606,6 @@ bool UInventorySubsystem::HasItem(const UItemDefinition* ItemDef, int32 Quantity
 bool UInventorySubsystem::CanAcceptItem(const UItemDefinition* ItemDef, int32 Quantity) const
 {
     if (!ItemDef || Quantity <= 0) return false;
-
-    // Currency does not occupy slots — always acceptable.
-    if (ItemDef->Category == EItemCategory::Currency) return true;
 
     int32 Remaining       = Quantity;
     const int32 MaxStack  = FMath::Max(1, ItemDef->MaxStackSize);
@@ -771,20 +636,9 @@ EInventoryResult UInventorySubsystem::ReceiveTransfer(UItemDefinition* ItemDef, 
 {
     if (!ItemDef || Quantity <= 0) return EInventoryResult::FailedNotFound;
 
-    // Currency interception: identical to AddItem. The container side already
-    // removed its FInventoryEntry via ProvideTransfer; we just convert to gold
-    // here and skip slot allocation. End result: chest "Gold x50" entry
-    // disappears, player counter goes up by 50.
-    if (ItemDef->Category == EItemCategory::Currency)
-    {
-        AddGold(Quantity);
-        return EInventoryResult::Success;
-    }
-
     // Stack-merge first, then open slots — same logic as AddItem but without
     // the weight gate. Allowing overweight here is intentional: the player
-    // transferring from a chest can choose to overload, and the Overweight
-    // status (applied by RecalculateWeightAndUpdateStatus) provides feedback.
+    // transferring from a chest can choose to overload.
     int32 Remaining       = Quantity;
     TArray<int32> WearLeft = Wear;
     const int32 MaxStack  = FMath::Max(1, ItemDef->MaxStackSize);
@@ -830,16 +684,6 @@ EInventoryResult UInventorySubsystem::ReceiveTransfer(UItemDefinition* ItemDef, 
 
 EInventoryResult UInventorySubsystem::ProvideTransfer(UItemDefinition* ItemDef, int32 Quantity, TArray<int32>& OutWear)
 {
-    // Currency interception: gold is not in RuntimeInventory, it's in
-    // PartyData::Gold. Decrement that counter directly. SpendGold reports
-    // failure if the player doesn't have enough.
-    if (ItemDef && ItemDef->Category == EItemCategory::Currency)
-    {
-        return SpendGold(Quantity)
-            ? EInventoryResult::Success
-            : EInventoryResult::FailedNotFound;
-    }
-
     // Outgoing transfer reuses the existing weight-aware RemoveItem.
     return TakeItem(ItemDef, Quantity, OutWear);
 }
@@ -849,10 +693,10 @@ FText UInventorySubsystem::GetSourceDisplayName() const
     return NSLOCTEXT("Inventory", "PlayerInventoryLabel", "Inventory");
 }
 
-FEquipmentLoadout* UInventorySubsystem::GetLoadoutForCharacter(const FGuid& CharacterID)
+void UInventorySubsystem::ClearLoadout()
 {
-    FPartyMemberData* Member = FindPartyMember(CharacterID);
-    return Member ? &Member->EquipmentLoadout : nullptr;
+    Loadout = FEquipmentLoadout();
+    OnInventoryChanged.Broadcast();
 }
 
 // ---------------------------------------------------------------------------
@@ -862,44 +706,6 @@ FEquipmentLoadout* UInventorySubsystem::GetLoadoutForCharacter(const FGuid& Char
 void UInventorySubsystem::BroadcastWeight()
 {
     OnWeightChanged.Broadcast(GetCurrentWeight());
-}
-
-ACharacterBase* UInventorySubsystem::FindCharacterActor(const FGuid& CharacterID) const
-{
-    UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
-    if (!World) return nullptr;
-
-    // CharacterID is the FGuid assigned to a FPartyMemberData entry — it is NOT
-    // the same as the SaveableComponent identifier (actor FName for placed actors,
-    // runtime GUID string for spawned ones).
-    // Locate the character by matching its CharacterClass from the party data,
-    // since the CharacterID is not carried on the actor itself.
-    const FPartyMemberData* MemberData = FindPartyMember(CharacterID);
-    if (!MemberData || !MemberData->CharacterClass) return nullptr;
-
-    for (TActorIterator<ACharacterBase> It(World); It; ++It)
-    {
-        ACharacterBase* Char = *It;
-        if (Char && Char->GetClass() == MemberData->CharacterClass)
-        {
-            return Char;
-        }
-    }
-    return nullptr;
-}
-
-FPartyMemberData* UInventorySubsystem::FindPartyMember(const FGuid& CharacterID) const
-{
-    UMyGameInstance* GI = GetGameInstance();
-    if (!GI) return nullptr;
-
-    // GetPartyData returns const ref; we need mutable access via SetPartyData pattern.
-    // For now, cast away const — this is acceptable since GI owns the data.
-    FPartyData& Party = const_cast<FPartyData&>(GI->GetPartyData());
-    return Party.Members.FindByPredicate([&CharacterID](const FPartyMemberData& M)
-    {
-        return M.CharacterID == CharacterID;
-    });
 }
 
 UMyGameInstance* UInventorySubsystem::GetGameInstance() const

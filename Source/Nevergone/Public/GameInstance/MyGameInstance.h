@@ -6,7 +6,6 @@
 #include "Audio/AudioCategory.h"
 #include "Audio/AudioSubsystem.h"
 #include "Engine/GameInstance.h"
-#include "Data/PartyData.h"
 #include "Sound/SoundBase.h"
 #include "Sound/SoundMix.h"
 #include "Types/LevelTypes.h"
@@ -31,10 +30,6 @@ class NEVERGONE_API UMyGameInstance : public UGameInstance
 {
 	GENERATED_BODY()
 public:
-	
-	// Party
-	const FPartyData& GetPartyData() const;
-	void SetPartyData(const FPartyData& NewData);
 	
 	// Level Transition
 	void RequestLevelChange(FName TargetLevel, const FLevelTransitionContext& Context);
@@ -137,8 +132,6 @@ protected:
 
 	
 private:
-	UPROPERTY()
-	FPartyData PartyData;
 
 	// LEVEL TRANSITION // 
 	

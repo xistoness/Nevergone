@@ -13,14 +13,13 @@ class USoundAttenuation;
  * Animation notify that plays a SFX through UAudioSubsystem.
  *
  * Drop this onto any animation timeline at the exact frame where the sound
- * should fire (e.g., frame of sword impact, ability cast).
+ * should fire (e.g., the frame something hits the floor).
  * Footsteps use UAnimNotify_Footstep instead: they are gameplay noise, not
  * just audio, and need the surface under the foot.
  *
- * Follows the same pattern as AnimNotify_DoAttackTrace in the project:
+ * How it works:
  *   - Lightweight notify (not a NotifyState — no duration)
  *   - Routes through UAudioSubsystem, never calling UGameplayStatics directly
- *   - Works for both character SFX and ability SFX
  *
  * Usage:
  *   1. Open an Animation Sequence or Montage in the editor

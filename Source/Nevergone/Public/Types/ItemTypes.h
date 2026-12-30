@@ -20,13 +20,6 @@ enum class EItemCategory : uint8
     Consumable  UMETA(DisplayName = "Consumable"),
     Material    UMETA(DisplayName = "Material"),
     KeyItem     UMETA(DisplayName = "Key Item"),
-
-    // Currency items never occupy a slot in the player inventory. When picked
-    // up or transferred from a container, UInventorySubsystem intercepts and
-    // increments FPartyData::Gold instead of creating an FInventoryEntry.
-    // Containers (chests) still hold them as normal entries — the conversion
-    // is one-way at the moment of transfer-into-player.
-    Currency    UMETA(DisplayName = "Currency"),
 };
 
 // ---------------------------------------------------------------------------
@@ -59,7 +52,6 @@ enum class EInventorySortField : uint8
     Name        UMETA(DisplayName = "Name (A→Z)"),
     Category    UMETA(DisplayName = "Category"),
     DateAdded   UMETA(DisplayName = "Date Added"),
-    GoldValue   UMETA(DisplayName = "Gold Value"),
     Weight      UMETA(DisplayName = "Weight"),
 };
 
@@ -132,12 +124,8 @@ struct FInventoryEntry
 // ---------------------------------------------------------------------------
 // FEquipmentLoadout
 //
-// Per-character equipment state: four gear slots + four combat consumable slots.
-// Replaces the old TArray<FName> EquippedItems in FPartyMemberData.
-//
-// Equipment slots are null when empty.
-// CombatConsumables[0..3] map to the four hotbar slots shown during battle.
-// Items moved into any slot are removed from the shared inventory.
+// What the survivor has on: four gear slots and four quick slots, null when
+// empty. Items moved into any slot are removed from the inventory.
 // ---------------------------------------------------------------------------
 USTRUCT(BlueprintType)
 struct FEquipmentLoadout
@@ -156,19 +144,18 @@ struct FEquipmentLoadout
     UPROPERTY(SaveGame, BlueprintReadWrite, Category = "Equipment")
     TSoftObjectPtr<UItemDefinition> Belt;
 
-    // Four slots for consumable items usable during combat via the "Use Item" ability.
-    // Fixed size of 4; empty slots are null.
-    UPROPERTY(SaveGame, BlueprintReadWrite, Category = "Consumables")
-    TArray<TSoftObjectPtr<UItemDefinition>> CombatConsumables;
+    // Always four.
+    UPROPERTY(SaveGame, BlueprintReadWrite, Category = "Equipment")
+    TArray<TSoftObjectPtr<UItemDefinition>> QuickItems;
 
     // Wear of the unit in each of those slots (ItemWearRules).
     UPROPERTY(SaveGame)
-    TArray<int32> CombatConsumableWear;
+    TArray<int32> QuickItemWear;
 
     FEquipmentLoadout()
     {
-        CombatConsumables.SetNum(4);
-        CombatConsumableWear.SetNumZeroed(4);
+        QuickItems.SetNum(4);
+        QuickItemWear.SetNumZeroed(4);
     }
 
     // Returns the item in the given equipment slot, or null if empty.

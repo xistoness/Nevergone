@@ -3,7 +3,6 @@
 #include "Misc/AutomationTest.h"
 #include "Tests/AutomationCommon.h"
 #include "Tests/LevelTestCommands.h"
-#include "GameInstance/MyGameInstance.h"
 
 #include "ActorComponents/ExplorationModeComponent.h"
 #include "Audio/AnimNotify_Footstep.h"
@@ -343,13 +342,8 @@ namespace NevergoneCycleLevel
 
 		void PutAtHand(FName Item) const
 		{
-			const TArray<FPartyMemberData>& Members = World->GetGameInstance<UMyGameInstance>()->GetPartyData().Members;
-
-			if (Test->TestTrue(TEXT("Somebody with quick slots"), !Members.IsEmpty()))
-			{
-				Test->TestTrue(TEXT("In a quick slot"), World->GetGameInstance()->GetSubsystem<UInventorySubsystem>()->EquipConsumable(
-					Members[0].CharacterID, 0, UCycleConfig::Get()->FindItem(Item)) == EInventoryResult::Success);
-			}
+			Test->TestTrue(TEXT("In a quick slot"), World->GetGameInstance()->GetSubsystem<UInventorySubsystem>()->EquipConsumable(
+				0, UCycleConfig::Get()->FindItem(Item)) == EInventoryResult::Success);
 		}
 
 		// What the screen says of a first bite. The second is in LastNight.

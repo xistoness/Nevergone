@@ -157,17 +157,3 @@ void UMyGameInstance::SetInputLocked(bool bLocked)
 	// Optional: also hide mouse, depends on UX
 	// PC->bShowMouseCursor = !bLocked;
 }
-
-// Setter Functions
-
-void UMyGameInstance::SetPartyData(const FPartyData& NewData)
-{
-	PartyData = NewData;
-}
-
-// Getter Functions
-
-const FPartyData& UMyGameInstance::GetPartyData() const
-{
-	return PartyData;
-}

@@ -4,8 +4,7 @@
 #include "Widgets/InventoryContextMenuWidget.h"
 #include "World/InventorySubsystem.h"
 #include "World/CharacterPreviewSubsystem.h"
-#include "GameInstance/MyGameInstance.h"
-#include "Data/PartyData.h"
+#include "Cycle/CycleSubsystem.h"
 #include "Data/ItemDefinition.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
 #include "Blueprint/SlateBlueprintLibrary.h"
@@ -65,11 +64,10 @@ void UInventoryWidget::OpenInventory()
     bContextMenuOpen = false;
 
     SetVisibility(ESlateVisibility::Visible);
-    ClampCharacterIndex();
     SetupSceneCapture();
     RefreshAll();
 
-    UE_LOG(LogTemp, Log, TEXT("[InventoryWidget] Opened. Character index %d."), SelectedCharacterIndex);
+    UE_LOG(LogTemp, Log, TEXT("[InventoryWidget] Opened."));
 }
 
 void UInventoryWidget::CloseInventory()
@@ -209,59 +207,6 @@ bool UInventoryWidget::CancelSelection()
     return false;
 }
 
-// ---------------------------------------------------------------------------
-// Character selection
-// ---------------------------------------------------------------------------
-
-void UInventoryWidget::SelectNextCharacter()
-{
-    TArray<FPartyMemberData*> Members = GetActivePartyMembers();
-    if (Members.IsEmpty()) return;
-
-    SelectedCharacterIndex = (SelectedCharacterIndex + 1) % Members.Num();
-    SetupSceneCapture();
-
-    if (const FPartyMemberData* Member = Members[SelectedCharacterIndex])
-    {
-        BP_SetCharacterInfo(Member->DisplayName, Member->ClassName);
-        BP_RefreshEquipmentPanel(SelectedCharacterIndex, Member->EquipmentLoadout);
-        BP_RefreshCharacterNavigation(SelectedCharacterIndex, Members.Num());
-    }
-    UE_LOG(LogTemp, Log, TEXT("[InventoryWidget] Next character → index %d."), SelectedCharacterIndex);
-}
-
-void UInventoryWidget::SelectPreviousCharacter()
-{
-    TArray<FPartyMemberData*> Members = GetActivePartyMembers();
-    if (Members.IsEmpty()) return;
-
-    SelectedCharacterIndex = (SelectedCharacterIndex - 1 + Members.Num()) % Members.Num();
-    SetupSceneCapture();
-
-    if (const FPartyMemberData* Member = Members[SelectedCharacterIndex])
-    {
-        BP_SetCharacterInfo(Member->DisplayName, Member->ClassName);
-        BP_RefreshEquipmentPanel(SelectedCharacterIndex, Member->EquipmentLoadout);
-        BP_RefreshCharacterNavigation(SelectedCharacterIndex, Members.Num());
-    }
-    UE_LOG(LogTemp, Log, TEXT("[InventoryWidget] Previous character → index %d."), SelectedCharacterIndex);
-}
-
-void UInventoryWidget::SelectCharacterByIndex(int32 Index)
-{
-    TArray<FPartyMemberData*> Members = GetActivePartyMembers();
-    if (!Members.IsValidIndex(Index)) return;
-
-    SelectedCharacterIndex = Index;
-    SetupSceneCapture();
-
-    if (const FPartyMemberData* Member = Members[Index])
-    {
-        BP_SetCharacterInfo(Member->DisplayName, Member->ClassName);
-        BP_RefreshEquipmentPanel(SelectedCharacterIndex, Member->EquipmentLoadout);
-        BP_RefreshCharacterNavigation(SelectedCharacterIndex, Members.Num());
-    }
-}
 
 // ---------------------------------------------------------------------------
 // RegisterContextMenuWidget
@@ -368,8 +313,7 @@ void UInventoryWidget::OnContextMenuEquip()
     const UItemDefinition* Def = InventorySubsystem->GetInventory()[PendingSlotIndex].Definition.Get();
     if (!Def) { BP_HideContextMenu(); return; }
 
-    const FGuid CharGUID = GetSelectedCharacterGUID();
-    const EInventoryResult Result = InventorySubsystem->EquipItem(CharGUID, const_cast<UItemDefinition*>(Def));
+    const EInventoryResult Result = InventorySubsystem->EquipItem(const_cast<UItemDefinition*>(Def));
 
     UE_LOG(LogTemp, Log, TEXT("[InventoryWidget] Equip '%s' result=%d."), *Def->DisplayName.ToString(), (int32)Result);
 
@@ -385,8 +329,7 @@ void UInventoryWidget::OnContextMenuEquipConsumable(int32 TargetSlotIndex)
     const UItemDefinition* Def = InventorySubsystem->GetInventory()[PendingSlotIndex].Definition.Get();
     if (!Def) { BP_HideContextMenu(); return; }
 
-    const FGuid CharGUID = GetSelectedCharacterGUID();
-    InventorySubsystem->EquipConsumable(CharGUID, TargetSlotIndex, const_cast<UItemDefinition*>(Def));
+    InventorySubsystem->EquipConsumable(TargetSlotIndex, const_cast<UItemDefinition*>(Def));
 
     BP_HideContextMenu();
     RefreshAll();
@@ -474,7 +417,6 @@ void UInventoryWidget::BindSubsystemDelegates()
     if (!InventorySubsystem) return;
     InventorySubsystem->OnInventoryChanged.AddUObject(this, &UInventoryWidget::HandleInventoryChanged);
     InventorySubsystem->OnWeightChanged.AddUObject(this, &UInventoryWidget::HandleWeightChanged);
-    InventorySubsystem->OnGoldChanged.AddUObject(this, &UInventoryWidget::HandleGoldChanged);
 }
 
 void UInventoryWidget::UnbindSubsystemDelegates()
@@ -482,7 +424,6 @@ void UInventoryWidget::UnbindSubsystemDelegates()
     if (!InventorySubsystem) return;
     InventorySubsystem->OnInventoryChanged.RemoveAll(this);
     InventorySubsystem->OnWeightChanged.RemoveAll(this);
-    InventorySubsystem->OnGoldChanged.RemoveAll(this);
 }
 
 void UInventoryWidget::HandleInventoryChanged() { RefreshAll(); }
@@ -490,11 +431,6 @@ void UInventoryWidget::HandleInventoryChanged() { RefreshAll(); }
 void UInventoryWidget::HandleWeightChanged(float NewWeight)
 {
     BP_RefreshWeightDisplay(NewWeight, GetMaxWeight(), InventorySubsystem->IsOverweight());
-}
-
-void UInventoryWidget::HandleGoldChanged(int32 NewGold)
-{
-    BP_RefreshGoldDisplay(NewGold);
 }
 
 // ---------------------------------------------------------------------------
@@ -507,20 +443,13 @@ void UInventoryWidget::RefreshAll()
 
     BP_RefreshInventorySlots(InventorySubsystem->GetInventory());
     BP_RefreshWeightDisplay(GetCurrentWeight(), GetMaxWeight(), InventorySubsystem->IsOverweight());
-    BP_RefreshGoldDisplay(InventorySubsystem->GetGold());
 
-    TArray<FPartyMemberData*> Members = GetActivePartyMembers();
-    ClampCharacterIndex();
+    // Nobody by name in a level opened on its own.
+    const UCycleSubsystem* Cycle = UCycleSubsystem::Get(this);
+    const FCycleSurvivor* Who = Cycle && Cycle->IsActive() ? Cycle->GetState().FindLeaver() : nullptr;
 
-    if (Members.IsValidIndex(SelectedCharacterIndex))
-    {
-        if (const FPartyMemberData* Member = Members[SelectedCharacterIndex])
-        {
-            BP_SetCharacterInfo(Member->DisplayName, Member->ClassName);
-            BP_RefreshEquipmentPanel(SelectedCharacterIndex, Member->EquipmentLoadout);
-            BP_RefreshCharacterNavigation(SelectedCharacterIndex, Members.Num());
-        }
-    }
+    BP_SetCharacterInfo(Who ? FText::AsCultureInvariant(Who->Name) : FText::GetEmpty());
+    BP_RefreshEquipmentPanel(InventorySubsystem->GetLoadout());
 
     // The slots may have been rebuilt: show the cursor again, as the
     // container screen does after a refresh.
@@ -540,13 +469,10 @@ void UInventoryWidget::SetupSceneCapture()
         return;
     }
 
-    TArray<FPartyMemberData*> Members = GetActivePartyMembers();
-    if (!Members.IsValidIndex(SelectedCharacterIndex)) { return; }
+    const APawn* Body = GetOwningPlayerPawn();
+    if (!Body || !Body->IsA<ACharacter>()) { return; }
 
-    const FPartyMemberData* Member = Members[SelectedCharacterIndex];
-    if (!Member || !Member->CharacterClass) { return; }
-
-    PreviewSubsystem->ShowCharacterClass(Member->CharacterClass);
+    PreviewSubsystem->ShowCharacterClass(Body->GetClass());
 
     UTextureRenderTarget2D* RT = PreviewSubsystem->GetPreviewTexture();
     if (RT)
@@ -555,8 +481,7 @@ void UInventoryWidget::SetupSceneCapture()
     }
 
     UE_LOG(LogTemp, Log,
-        TEXT("[InventoryWidget] Preview updated for character index %d."),
-        SelectedCharacterIndex);
+        TEXT("[InventoryWidget] Preview updated for %s."), *GetNameSafe(Body));
 }
 
 void UInventoryWidget::TeardownSceneCapture()
@@ -659,37 +584,6 @@ void UInventoryWidget::OpenContextMenuForFocusedSlot()
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-FGuid UInventoryWidget::GetSelectedCharacterGUID() const
-{
-    TArray<FPartyMemberData*> Members = const_cast<UInventoryWidget*>(this)->GetActivePartyMembers();
-    if (Members.IsValidIndex(SelectedCharacterIndex))
-    {
-        return Members[SelectedCharacterIndex]->CharacterID;
-    }
-    return FGuid();
-}
-
-TArray<FPartyMemberData*> UInventoryWidget::GetActivePartyMembers() const
-{
-    TArray<FPartyMemberData*> Result;
-    UMyGameInstance* GI = Cast<UMyGameInstance>(GetGameInstance());
-    if (!GI) return Result;
-
-    FPartyData& Party = const_cast<FPartyData&>(GI->GetPartyData());
-    for (FPartyMemberData& Member : Party.Members)
-    {
-        if (Member.bIsActivePartyMember) Result.Add(&Member);
-    }
-    return Result;
-}
-
-void UInventoryWidget::ClampCharacterIndex()
-{
-    const int32 Count = GetActivePartyMembers().Num();
-    if (Count == 0) { SelectedCharacterIndex = 0; return; }
-    SelectedCharacterIndex = FMath::Clamp(SelectedCharacterIndex, 0, Count - 1);
-}
 
 bool UInventoryWidget::Entries_IsValidPendingSlot() const
 {

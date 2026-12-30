@@ -208,8 +208,14 @@ TArray<FString> UMissionGraphLibrary::Compile(UWidgetBlueprint* Blueprint)
 		{
 			for (UEdGraphPin* Pin : Node->Pins.FilterByPredicate([](const UEdGraphPin* Each) { return Each->bOrphanedPin; }))
 			{
-				Out.Add(FString::Printf(TEXT("pin %s of %s"), *Pin->GetName(), *Node->GetNodeTitle(ENodeTitleType::ListView).ToString()));
+				// The one field that only changed its name.
+				UEdGraphPin* Now = Pin->GetName().Contains(TEXT("CombatConsumables"))
+					? Node->FindPin(FName(*Pin->GetName().Replace(TEXT("CombatConsumables"), TEXT("QuickItems"))), Pin->Direction) : nullptr;
+				if (Now) { GetDefault<UEdGraphSchema_K2>()->MovePinLinks(*Pin, *Now); }
+				Out.Add(FString::Printf(TEXT("pin %s of %s%s"), *Pin->GetName(), *Node->GetNodeTitle(ENodeTitleType::ListView).ToString(),
+					Now ? *FString::Printf(TEXT(" -> QuickItems, %d links"), Now->LinkedTo.Num()) : TEXT("")));
 				Pin->BreakAllPinLinks();
+				if (Pin->ParentPin) { Pin->ParentPin->SubPins.Remove(Pin); Pin->ParentPin = nullptr; }
 				Node->RemovePin(Pin);
 			}
 		}

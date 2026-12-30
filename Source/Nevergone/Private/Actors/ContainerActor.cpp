@@ -245,7 +245,7 @@ void AContainerActor::Interact_Implementation(AActor* Interactor)
     EnsureInitialized();
 
     // Hand off to the player controller, which owns the widget instance and
-    // input mode transitions (mirrors the Inventory / PartyManager pattern).
+    // input mode transitions (mirrors the Inventory pattern).
     APlayerController* PC = UGameplayStatics::GetPlayerController(GetWorld(), 0);
     AExplorationPlayerController* ExpPC = Cast<AExplorationPlayerController>(PC);
     if (!ExpPC)

@@ -21,13 +21,11 @@
 #include "Characters/PlayerControllers/CommonControls.h"
 #include "Interfaces/ExplorationInputReceiver.h"
 #include "World/CycleAssetSettings.h"
-#include "Party/PartyManagerSubsystem.h"
 #include "Widgets/ExplorationPromptWidget.h"
 #include "Widgets/ThrowableHudWidget.h"
 #include "Widgets/ToolRingWidget.h"
 #include "Widgets/InventoryWidget.h"
 #include "Widgets/ContainerTransferWidget.h"
-#include "Widgets/Party/PartyManagerWidget.h"
 #include "Actors/ContainerActor.h"
 #include "World/DialogueSubsystem.h"
 
@@ -123,10 +121,6 @@ void AExplorationPlayerController::SetupInputComponent()
         EIC->BindAction(InteractionInput, ETriggerEvent::Completed, this, &AExplorationPlayerController::HandleInteractReleased);
     }
 
-
-    if (PartyManagerInput)
-        EIC->BindAction(PartyManagerInput, ETriggerEvent::Triggered, this, &AExplorationPlayerController::HandlePartyManager);
-
     if (UIConfirmInput)
         EIC->BindAction(UIConfirmInput, ETriggerEvent::Triggered, this, &AExplorationPlayerController::HandleUIConfirm);
 
@@ -151,12 +145,6 @@ void AExplorationPlayerController::SetupInputComponent()
     if (InventoryInput)
         EIC->BindAction(InventoryInput, ETriggerEvent::Triggered, this, &AExplorationPlayerController::HandleInventory);
 
-    if (InventoryPrevCharInput)
-        EIC->BindAction(InventoryPrevCharInput, ETriggerEvent::Triggered, this, &AExplorationPlayerController::HandleInventoryPrevChar);
-
-    if (InventoryNextCharInput)
-        EIC->BindAction(InventoryNextCharInput, ETriggerEvent::Triggered, this, &AExplorationPlayerController::HandleInventoryNextChar);
-
     WarnAboutActionsNotTriggeredWhenPaused();
 }
 
@@ -167,9 +155,8 @@ void AExplorationPlayerController::WarnAboutActionsNotTriggeredWhenPaused() cons
     // paused.
     const UInputAction* ScreenActions[] =
     {
-        PauseInput, InteractionInput, PartyManagerInput, InventoryInput,
+        PauseInput, InteractionInput, InventoryInput,
         UIConfirmInput, UICancelInput, UIUpInput, UIDownInput, UILeftInput, UIRightInput,
-        InventoryPrevCharInput, InventoryNextCharInput,
     };
 
     for (const UInputAction* Action : ScreenActions)
@@ -360,7 +347,6 @@ void AExplorationPlayerController::HandlePauseClosed()
     case EExplorationInputMode::Capture:
         ApplyCaptureInputMode();
         break;
-    case EExplorationInputMode::PartyManager:
     case EExplorationInputMode::Inventory:
     case EExplorationInputMode::Container:
     case EExplorationInputMode::Result:
@@ -573,7 +559,6 @@ void AExplorationPlayerController::HandleInteract()
     switch (CurrentInputMode)
     {
     case EExplorationInputMode::Dialogue:
-    case EExplorationInputMode::PartyManager:
     case EExplorationInputMode::Result:
         HandleUIConfirm();
         break;
@@ -607,38 +592,6 @@ void AExplorationPlayerController::HandleInteractReleased()
 // UI overlay toggles
 // ---------------------------------------------------------------------------
 
-void AExplorationPlayerController::HandlePartyManager()
-{
-    if (CurrentInputMode == EExplorationInputMode::Dialogue ||
-        CurrentInputMode == EExplorationInputMode::PauseMenu ||
-        CurrentInputMode == EExplorationInputMode::Capture ||
-        CurrentInputMode == EExplorationInputMode::Result)
-    {
-        return;
-    }
-
-    if (!PartyManagerWidget)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("[ExplorationPlayerController] HandlePartyManager: PartyManagerWidget is null."));
-        return;
-    }
-
-    if (CurrentInputMode == EExplorationInputMode::PartyManager)
-    {
-        PartyManagerWidget->SetVisibility(ESlateVisibility::Hidden);
-        ApplyExplorationInputMode();
-        UE_LOG(LogTemp, Log, TEXT("[ExplorationPlayerController] PartyManager closed."));
-    }
-    else
-    {
-        CloseActiveOverlay();
-        PartyManagerWidget->RefreshPartyManager();
-        PartyManagerWidget->SetVisibility(ESlateVisibility::Visible);
-        ApplyUIOverlayInputMode(EExplorationInputMode::PartyManager);
-        UE_LOG(LogTemp, Log, TEXT("[ExplorationPlayerController] PartyManager opened."));
-    }
-}
-
 void AExplorationPlayerController::HandleInventory()
 {
     if (CurrentInputMode == EExplorationInputMode::Dialogue ||
@@ -670,18 +623,6 @@ void AExplorationPlayerController::HandleInventory()
     }
 }
 
-void AExplorationPlayerController::HandleInventoryPrevChar()
-{
-    if (CurrentInputMode != EExplorationInputMode::Inventory) return;
-    if (InventoryWidget) InventoryWidget->SelectPreviousCharacter();
-}
-
-void AExplorationPlayerController::HandleInventoryNextChar()
-{
-    if (CurrentInputMode != EExplorationInputMode::Inventory) return;
-    if (InventoryWidget) InventoryWidget->SelectNextCharacter();
-}
-
 // ---------------------------------------------------------------------------
 // Unified UI navigation
 // ---------------------------------------------------------------------------
@@ -690,9 +631,6 @@ void AExplorationPlayerController::HandleUIConfirm()
 {
     switch (CurrentInputMode)
     {
-    case EExplorationInputMode::PartyManager:
-        if (PartyManagerWidget) { PartyManagerWidget->ConfirmSelection(); }
-        break;
     case EExplorationInputMode::Inventory:
         if (InventoryWidget) { InventoryWidget->ConfirmSelection(); }
         break;
@@ -708,18 +646,6 @@ void AExplorationPlayerController::HandleUICancel()
 {
     switch (CurrentInputMode)
     {
-    case EExplorationInputMode::PartyManager:
-        if (PartyManagerWidget)
-        {
-            if (!PartyManagerWidget->CancelSelection())
-            {
-                PartyManagerWidget->SetVisibility(ESlateVisibility::Hidden);
-                ApplyExplorationInputMode();
-                UE_LOG(LogTemp, Log, TEXT("[ExplorationPlayerController] PartyManager closed via Cancel."));
-            }
-        }
-        break;
-
     case EExplorationInputMode::Inventory:
         if (InventoryWidget)
         {
@@ -757,9 +683,6 @@ void AExplorationPlayerController::HandleUIUp()
 {
     switch (CurrentInputMode)
     {
-    case EExplorationInputMode::PartyManager:
-        if (PartyManagerWidget) { PartyManagerWidget->NavigateUp(); }
-        break;
     case EExplorationInputMode::Inventory:
         if (InventoryWidget) { InventoryWidget->NavigateUp(); }
         break;
@@ -775,9 +698,6 @@ void AExplorationPlayerController::HandleUIDown()
 {
     switch (CurrentInputMode)
     {
-    case EExplorationInputMode::PartyManager:
-        if (PartyManagerWidget) { PartyManagerWidget->NavigateDown(); }
-        break;
     case EExplorationInputMode::Inventory:
         if (InventoryWidget) { InventoryWidget->NavigateDown(); }
         break;
@@ -791,11 +711,7 @@ void AExplorationPlayerController::HandleUIDown()
 
 void AExplorationPlayerController::HandleUILeft()
 {
-    if (CurrentInputMode == EExplorationInputMode::PartyManager)
-    {
-        if (PartyManagerWidget) { PartyManagerWidget->NavigateLeft(); }
-    }
-    else if (CurrentInputMode == EExplorationInputMode::Inventory)
+    if (CurrentInputMode == EExplorationInputMode::Inventory)
     {
         if (InventoryWidget) { InventoryWidget->NavigateLeft(); }
     }
@@ -807,11 +723,7 @@ void AExplorationPlayerController::HandleUILeft()
 
 void AExplorationPlayerController::HandleUIRight()
 {
-    if (CurrentInputMode == EExplorationInputMode::PartyManager)
-    {
-        if (PartyManagerWidget) { PartyManagerWidget->NavigateRight(); }
-    }
-    else if (CurrentInputMode == EExplorationInputMode::Inventory)
+    if (CurrentInputMode == EExplorationInputMode::Inventory)
     {
         if (InventoryWidget) { InventoryWidget->NavigateRight(); }
     }
@@ -832,15 +744,6 @@ void AExplorationPlayerController::CloseActiveOverlay()
     // PauseMenu (only closeable via its own input).
     switch (CurrentInputMode)
     {
-    case EExplorationInputMode::PartyManager:
-        if (PartyManagerWidget)
-        {
-            PartyManagerWidget->SetVisibility(ESlateVisibility::Hidden);
-            UE_LOG(LogTemp, Log, TEXT("[ExplorationPlayerController] CloseActiveOverlay: PartyManager closed."));
-        }
-        ApplyExplorationInputMode();
-        break;
-
     case EExplorationInputMode::Inventory:
         if (InventoryWidget)
         {
@@ -1148,22 +1051,6 @@ void AExplorationPlayerController::OpenContainerInteraction(AContainerActor* Con
         *Container->GetName());
 }
 
-void AExplorationPlayerController::CreatePartyManagerWidget()
-{
-    if (!IsValid(PartyManagerWidgetClass) || PartyManagerWidget) { return; }
-
-    PartyManagerWidget = CreateWidget<UPartyManagerWidget>(this, PartyManagerWidgetClass);
-    if (!PartyManagerWidget)
-    {
-        UE_LOG(LogTemp, Error, TEXT("[ExplorationPlayerController] CreatePartyManagerWidget failed."));
-        return;
-    }
-
-    PartyManagerWidget->AddToViewport(100);
-    PartyManagerWidget->SetVisibility(ESlateVisibility::Hidden);
-    UE_LOG(LogTemp, Log, TEXT("[ExplorationPlayerController] CreatePartyManagerWidget created."));
-}
-
 // ---------------------------------------------------------------------------
 // Lifecycle
 // ---------------------------------------------------------------------------
@@ -1296,7 +1183,6 @@ void AExplorationPlayerController::OnPossess(APawn* InPawn)
         CycleExcursionLink::ApplySurvivor(*PossessedCharacter);
     }
 
-    CreatePartyManagerWidget();
     CreateInventoryWidget();
     CreateContainerTransferWidget();
     CreateExplorationPromptWidget();

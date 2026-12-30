@@ -62,10 +62,6 @@ enum class EUISoundEvent : uint8
  * The mixes, the sound classes and the default attenuation are the only
  * assets that live here, because they are project-wide and not
  * level-specific.
- *
- * Migration path for animations:
- *   When AnimNotify_PlaySFX is added, it calls this subsystem exactly as
- *   abilities do now — no changes needed here.
  */
 UCLASS()
 class NEVERGONE_API UAudioSubsystem : public UGameInstanceSubsystem
@@ -112,7 +108,7 @@ public:
 
 	/**
 	 * Plays a one-shot SFX at a world location.
-	 * Use for: attack impacts, ability effects, footsteps.
+	 * Use for: impacts, props, footsteps.
 	 *
 	 * @param Emitter  Who makes the sound, when known. Picks its sound class
 	 *                 (ResolveWorldSoundClass).

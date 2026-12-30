@@ -1220,7 +1220,7 @@ void AExplorationEnemyController::TickChase(float DeltaTime)
 	AActor* Target = ChaseTarget.Get();
 
 	// A target stops counting when it is destroyed or is no longer a body
-	// enemies hunt (the party leader was swapped away from it).
+	// enemies hunt (the player took another survivor).
 	if (!IsValid(Target) || !AExcursionSurvivorNPC::IsSurvivorBody(Target))
 	{
 		UE_LOG(LogNevergone, Log,

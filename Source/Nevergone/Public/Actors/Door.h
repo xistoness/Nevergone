@@ -79,7 +79,7 @@ struct FDoorOnPath
 //   never saves halfway.
 //
 // Player and AI share TryOpen / TryClose. The player reaches them through
-// Interact, which is also the only path that spends the party's key and
+// Interact, which is also the only path that spends the player's key and
 // works the latch (DoorRules::ResolveInteraction). AI reaches them through
 // the nav link and never calls Interact; a follower ordered to the door
 // works it through IFollowerOperable.

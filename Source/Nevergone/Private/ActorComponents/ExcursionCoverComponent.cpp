@@ -445,7 +445,7 @@ void UExcursionCoverComponent::TickInCover(float DeltaTime, bool bHadInput)
 	// The player may have gone to another body.
 	UpdateCoverMix();
 
-	// The mode ended under our feet (battle, death).
+	// The mode ended under our feet (another person taken, death).
 	if (Base && !Base->IsInExplorationMode())
 	{
 		ExitCover(ECoverExitReason::ModeEnded);

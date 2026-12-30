@@ -130,7 +130,7 @@ protected:
     void BP_RefreshContainerSlots(const TArray<FInventoryEntry>& Entries);
 
     UFUNCTION(BlueprintImplementableEvent, Category = "Container")
-    void BP_SetPlayerHeader(int32 UsedSlots, int32 MaxSlots, float CurrentWeight, float MaxWeight, bool bIsOverweight, int32 CurrentGold);
+    void BP_SetPlayerHeader(int32 UsedSlots, int32 MaxSlots, float CurrentWeight, float MaxWeight, bool bIsOverweight);
 
     UFUNCTION(BlueprintImplementableEvent, Category = "Container")
     void BP_SetContainerHeader(const FText& DisplayName, int32 UsedSlots, int32 MaxSlots, float TotalWeight);
@@ -197,7 +197,6 @@ private:
     // -----------------------------------------------------------------------
 
     void HandlePlayerInventoryChanged();
-    void HandlePlayerGoldChanged(int32 NewGold);
     void HandleContainerContentsChanged();
 
     // -----------------------------------------------------------------------

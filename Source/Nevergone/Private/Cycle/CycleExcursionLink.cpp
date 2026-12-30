@@ -9,7 +9,6 @@
 #include "Cycle/CycleSubsystem.h"
 #include "Data/ItemDefinition.h"
 #include "Data/LootTable.h"
-#include "GameInstance/MyGameInstance.h"
 #include "Nevergone.h"
 #include "World/InventorySubsystem.h"
 
@@ -35,14 +34,6 @@ namespace
 		}
 
 		return CycleRules::MakeRescued(State, Asked);
-	}
-
-	TArray<FPartyMemberData> FindParty(const UInventorySubsystem& Inventory)
-	{
-		// The copy the inventory equips from.
-		const UMyGameInstance* Game = Cast<UMyGameInstance>(Inventory.GetOuter());
-
-		return Game ? Game->GetPartyData().Members : TArray<FPartyMemberData>();
 	}
 
 	void EmptyInventory(UInventorySubsystem& Inventory)
@@ -73,16 +64,7 @@ void CycleExcursionLink::FillInventory(UInventorySubsystem& Inventory, const FCy
 	// Of whoever went out last. The next one brings their own.
 	Inventory.SetExtraStrikes(0);
 
-	// What was in a quick slot is not in the inventory. Taken out once there is room.
-	for (const FPartyMemberData& Member : TArray<FPartyMemberData>(FindParty(Inventory)))
-	{
-		for (int32 Slot = 0; Slot < Member.EquipmentLoadout.CombatConsumables.Num(); ++Slot)
-		{
-			Inventory.UnequipConsumable(Member.CharacterID, Slot);
-		}
-	}
-
-	EmptyInventory(Inventory);
+	Inventory.ClearLoadout();
 
 	for (const FCycleItem& Item : Backpack.Items)
 	{
@@ -199,15 +181,11 @@ FCycleExcursionResult CycleExcursionLink::ReadResult(const FCycleState& State, c
 	}
 
 	// And what was at hand, in a quick slot.
-	for (const FPartyMemberData& Member : FindParty(Inventory))
-	{
-		const FEquipmentLoadout& Loadout = Member.EquipmentLoadout;
+	const FEquipmentLoadout& Loadout = Inventory.GetLoadout();
 
-		for (int32 Slot = 0; Slot < Loadout.CombatConsumables.Num(); ++Slot)
-		{
-			Bring(Loadout.CombatConsumables[Slot].LoadSynchronous(), 1,
-				{ Loadout.CombatConsumableWear.IsValidIndex(Slot) ? Loadout.CombatConsumableWear[Slot] : 0 });
-		}
+	for (int32 Slot = 0; Slot < Loadout.QuickItems.Num(); ++Slot)
+	{
+		Bring(Loadout.QuickItems[Slot].LoadSynchronous(), 1, { Loadout.QuickItemWear[Slot] });
 	}
 
 	return Read;

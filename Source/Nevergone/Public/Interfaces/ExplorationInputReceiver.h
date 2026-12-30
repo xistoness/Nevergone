@@ -18,9 +18,7 @@ class UExplorationInputReceiver : public UInterface
 //
 // Everything the player can do while exploring. AExplorationPlayerController
 // owns the input actions and calls these; UExplorationModeComponent
-// implements them. Because the component only exists in exploration mode,
-// switching to battle removes these actions by construction, with no "am I in
-// combat?" checks anywhere.
+// implements them. A body out of exploration mode gets none of them.
 // ---------------------------------------------------------------------------
 class NEVERGONE_API IExplorationInputReceiver
 {

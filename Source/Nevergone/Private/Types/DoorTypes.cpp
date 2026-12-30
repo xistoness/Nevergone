@@ -75,7 +75,7 @@ EDoorAgentPassage DoorRules::ResolveAgentPassage(EDoorState State, bool bCanUnla
 
 	case EDoorState::Locked:
 	default:
-		// A locked key door is a wall for AI: agents never use the party's key.
+		// A locked key door is a wall for AI: agents never use the player's key.
 		return EDoorAgentPassage::Blocked;
 	}
 }

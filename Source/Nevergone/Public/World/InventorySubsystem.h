@@ -6,7 +6,6 @@
 #include "GameplayTagContainer.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "Types/ItemTypes.h"
-#include "Data/PartyData.h"
 #include "Interfaces/ItemSource.h"
 #include "InventorySubsystem.generated.h"
 
@@ -34,8 +33,8 @@ enum class EInventoryResult : uint8
 // ---------------------------------------------------------------------------
 // UInventorySubsystem
 //
-// GameInstanceSubsystem — single runtime authority for the shared party
-// inventory and all per-character equipment loadouts.
+// GameInstanceSubsystem — single runtime authority for what the survivor of the
+// excursion carries: the inventory and the loadout.
 //
 // Lifecycle:
 //   Initialize()     — called automatically by UE subsystem infrastructure
@@ -119,45 +118,41 @@ public:
     void SetAllWear(const TMap<TObjectPtr<UItemDefinition>, TArray<int32>>& Wear);
 
     /**
-     * Equips ItemDef from the shared inventory into CharacterID's matching slot.
+     * Equips ItemDef from the inventory into its matching slot.
      * If a different item already occupies the slot it is swapped back to inventory.
-     * Removes the equipped item's weight from the total and applies stat modifiers.
+     * Removes the equipped item's weight from the total.
      *
-     * @param CharacterID   GUID identifying the party member (from FPartyMemberData).
      * @param ItemDef       Item to equip. Must be EItemCategory::Equipment.
      * @return              EInventoryResult code.
      */
     UFUNCTION(BlueprintCallable, Category = "Inventory")
-    EInventoryResult EquipItem(const FGuid& CharacterID, UItemDefinition* ItemDef);
+    EInventoryResult EquipItem(UItemDefinition* ItemDef);
 
     /**
-     * Removes the item in Slot from CharacterID's loadout back into the inventory.
-     * Reverses stat modifiers and re-adds the item's weight to the total.
+     * Puts the item in Slot back into the inventory, with its weight.
      *
-     * @param CharacterID   GUID of the target party member.
      * @param Slot          Which equipment slot to clear.
      * @return              EInventoryResult code.
      */
     UFUNCTION(BlueprintCallable, Category = "Inventory")
-    EInventoryResult UnequipItem(const FGuid& CharacterID, EEquipmentSlot Slot);
+    EInventoryResult UnequipItem(EEquipmentSlot Slot);
 
     /**
-     * Assigns ItemDef to a quick slot on CharacterID's loadout.
-     * The item is removed from the shared inventory immediately.
+     * Assigns ItemDef to a quick slot.
+     * The item is removed from the inventory immediately.
      *
-     * @param CharacterID   GUID of the target party member.
      * @param SlotIndex     Consumable slot index [0..3].
      * @param ItemDef       Must be EItemCategory::Consumable.
      * @return              EInventoryResult code.
      */
     UFUNCTION(BlueprintCallable, Category = "Inventory")
-    EInventoryResult EquipConsumable(const FGuid& CharacterID, int32 SlotIndex, UItemDefinition* ItemDef);
+    EInventoryResult EquipConsumable(int32 SlotIndex, UItemDefinition* ItemDef);
 
     /**
-     * Returns the consumable at SlotIndex for CharacterID to the shared inventory.
+     * Returns the item in a quick slot to the inventory.
      */
     UFUNCTION(BlueprintCallable, Category = "Inventory")
-    EInventoryResult UnequipConsumable(const FGuid& CharacterID, int32 SlotIndex);
+    EInventoryResult UnequipConsumable(int32 SlotIndex);
 
     /**
      * Drops one unit of ItemDef from the inventory, spawning an ADroppedItemActor
@@ -178,8 +173,7 @@ public:
     // Weight queries
     // -----------------------------------------------------------------------
 
-    // Returns the maximum weight the active party can carry.
-    // Formula: 10 + 5 * (sum of Strength from all active members).
+    // Returns the maximum weight the survivor can carry: 10 + 5 * Strength.
     UFUNCTION(BlueprintPure, Category = "Inventory|Weight")
     float GetMaxWeight() const;
 
@@ -191,31 +185,6 @@ public:
     // Returns true when GetCurrentWeight() > GetMaxWeight().
     UFUNCTION(BlueprintPure, Category = "Inventory|Weight")
     bool IsOverweight() const;
-
-    // -----------------------------------------------------------------------
-    // Gold (party currency)
-    //
-    // Currency items (Category == EItemCategory::Currency) never occupy an
-    // inventory slot. They are intercepted by AddItem and ReceiveTransfer,
-    // which forward to AddGold(). Direct callers (quest rewards, debug menus)
-    // should also use AddGold / SpendGold so OnGoldChanged fires.
-    // -----------------------------------------------------------------------
-
-    UFUNCTION(BlueprintPure, Category = "Inventory|Gold")
-    int32 GetGold() const;
-
-    // Adds Amount to the party's gold counter. Negative or zero amounts are
-    // ignored with a warning. Always succeeds (no upper bound).
-    UFUNCTION(BlueprintCallable, Category = "Inventory|Gold")
-    void AddGold(int32 Amount);
-
-    // Removes Amount from the party's gold counter if available.
-    // Returns true on success, false if the player did not have enough.
-    UFUNCTION(BlueprintCallable, Category = "Inventory|Gold")
-    bool SpendGold(int32 Amount);
-
-    DECLARE_MULTICAST_DELEGATE_OneParam(FOnGoldChanged, int32 /*NewGold*/);
-    FOnGoldChanged OnGoldChanged;
 
     // -----------------------------------------------------------------------
     // Sort
@@ -249,8 +218,11 @@ public:
     UFUNCTION(BlueprintPure, Category = "Inventory")
     bool HasItem(UItemDefinition* ItemDef) const;
 
-    // Returns the FEquipmentLoadout for CharacterID, or nullptr if not found.
-    FEquipmentLoadout* GetLoadoutForCharacter(const FGuid& CharacterID);
+    // What is in the gear and quick slots.
+    const FEquipmentLoadout& GetLoadout() const { return Loadout; }
+
+    // Empties every slot; what was in them is gone.
+    void ClearLoadout();
 
     // -----------------------------------------------------------------------
     // Delegates — broadcast after successful mutations so widgets can refresh
@@ -269,8 +241,7 @@ public:
     // a participant in agnostic transfers (chest <-> player today, shop <->
     // player tomorrow). ReceiveTransfer here intentionally bypasses the
     // weight ceiling — chest-to-player transfers are allowed to push the
-    // player into overweight; the Overweight status, applied automatically
-    // by RecalculateWeightAndUpdateStatus, is the player's feedback.
+    // player into overweight, and the screens show it.
     // -----------------------------------------------------------------------
 
     virtual TArray<FInventoryEntry> GetItemEntries() const override { return RuntimeInventory; }
@@ -284,16 +255,16 @@ public:
 
 private:
 
-    // Runtime copy of SharedInventory — the single source of truth in-memory.
     // Sorted after every mutation.
     TArray<FInventoryEntry> RuntimeInventory;
 
+    FEquipmentLoadout Loadout;
+
     int32 ExtraStrikes = 0;
 
-    // Runtime copy of InventorySortLayers.
     TArray<FInventorySortLayer> SortLayers;
 
-    // Maximum number of inventory slots the party can fill.
+    // Maximum number of inventory slots.
     static constexpr int32 MaxInventorySlots = 30;
 
     // Maximum number of sort layers.
@@ -311,12 +282,6 @@ private:
 
     // Tells the screens the carried weight.
     void BroadcastWeight();
-
-    // Returns the ACharacterBase* for CharacterID from the current world, or nullptr.
-    ACharacterBase* FindCharacterActor(const FGuid& CharacterID) const;
-
-    // Returns the FPartyMemberData* for CharacterID of the party, or nullptr.
-    FPartyMemberData* FindPartyMember(const FGuid& CharacterID) const;
 
     // Compares two FInventoryEntry instances for a single sort field.
     // Returns negative / zero / positive (like strcmp).

@@ -30,7 +30,7 @@ struct FDialogueEntryPoint
 
     // Which node index in DialogueAsset to use as the entry point.
     // 0 = default start. Override this to begin mid-conversation after
-    // a game state change (e.g. post-quest dialogue starts at node 5).
+    // a game state change (e.g. once a flag is set, it starts at node 5).
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Dialogue")
     int32 StartNodeIndex = 0;
 

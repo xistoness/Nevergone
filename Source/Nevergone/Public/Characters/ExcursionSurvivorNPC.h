@@ -124,7 +124,7 @@ public:
 	//
 	// The survivors enemies hunt: the one the player controls and every
 	// recruited survivor. Checking player control instead of a class keeps
-	// this right when the party leader is swapped mid-excursion. Enemy
+	// this right when the player takes another survivor. Enemy
 	// perception and knockable props both ask here, so the two never
 	// disagree on who counts.
 

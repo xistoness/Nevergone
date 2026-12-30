@@ -4,8 +4,6 @@
 
 #include "Cycle/CycleConfig.h"
 #include "Cycle/CycleExcursionLink.h"
-#include "GameInstance/MyGameInstance.h"
-#include "Party/PartyManagerSubsystem.h"
 #include "World/FlagsSubsystem.h"
 #include "Nevergone.h"
 #include "World/InventorySubsystem.h"
@@ -250,13 +248,8 @@ void UCycleSubsystem::Travel()
 
 	if (bOut)
 	{
-		// Nobody and nothing of the last excursion goes into this one.
-		if (UMyGameInstance* Game = Cast<UMyGameInstance>(GetGameInstance()))
-		{
-			Game->SetPartyData(FPartyData());
-			Game->GetSubsystem<UPartyManagerSubsystem>()->SyncFromGameInstance();
-			Game->GetSubsystem<UFlagsSubsystem>()->Reset();
-		}
+		// What was said in the last excursion is not remembered in this one.
+		GetGameInstance()->GetSubsystem<UFlagsSubsystem>()->Reset();
 
 		// Before the level opens: the excursion counts what it starts with.
 		CycleExcursionLink::FillInventory(*GetGameInstance()->GetSubsystem<UInventorySubsystem>(), State.Backpack);

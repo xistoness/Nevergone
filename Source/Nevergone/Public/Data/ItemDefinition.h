@@ -83,14 +83,6 @@ public:
     float ScentGroundSeconds = 30.0f;
 
     // -----------------------------------------------------------------------
-    // Economy
-    // -----------------------------------------------------------------------
-
-    // Base gold value used by the "Gold Value" sort filter and shop pricing.
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Economy", meta = (ClampMin = "0"))
-    int32 GoldValue = 0;
-
-    // -----------------------------------------------------------------------
     // Inventory
     // -----------------------------------------------------------------------
 
@@ -100,13 +92,13 @@ public:
     int32 MaxStackSize = 1;
 
     // Weight of a single unit of this item, in abstract weight units.
-    // Contributes to the party's total carried weight against MaxWeight.
+    // Contributes to the total carried weight against MaxWeight.
     // Equipped items do NOT count toward carried weight.
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Inventory", meta = (ClampMin = "0.0"))
     float WeightPerUnit = 1.0f;
 
     // If true, the player cannot remove this item from the inventory via Drop.
-    // Used for quest-critical items.
+    // Used for what the story needs.
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Inventory")
     bool bIsKeyItem = false;
 

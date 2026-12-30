@@ -47,7 +47,7 @@ struct FExcursionItemCount
 // FExcursionResult
 //
 // Everything the excursion produced, built once by UExcursionSubsystem when it
-// ends. P0 only shows it; P2 applies it (party, infection, night buffs).
+// ends. The cycle applies it (group, infection, storehouse).
 //
 // Items are the difference between the shared inventory at entry and at the
 // end, so every source counts (floor pickups, containers) without hooking

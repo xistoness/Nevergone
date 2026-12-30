@@ -57,15 +57,14 @@ public:
 
     // True if Quantity units of ItemDef can be added without exceeding capacity.
     // Implementations should account for stack merging (existing stacks with room)
-    // before consuming a new slot. Weight rules are NOT enforced here — see
-    // ItemContainerSubsystem comment on how the player inventory still allows
-    // overweight transfers.
+    // before consuming a new slot. Weight rules are NOT enforced here: the
+    // player may take more than they can carry.
     virtual bool CanAcceptItem(const UItemDefinition* ItemDef, int32 Quantity) const = 0;
 
     // Adds Quantity units of ItemDef to this source as part of an incoming
     // transfer. Implementations decide their own semantics:
     //   - UInventorySubsystem allows overweight (the player accepts heavy
-    //     items from chests and pays with the Overweight status afterwards).
+    //     items from chests and is shown as overweight).
     //   - AContainerActor only checks slot capacity.
     // Each implementation is responsible for broadcasting its own change event.
     // Wear is what ProvideTransfer gave: the worn units among them.

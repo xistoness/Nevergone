@@ -60,8 +60,8 @@ enum class EExcursionSurvivorState : uint8;
 // off and goes through (WorksLatches); from the other side it waits, its move
 // paused by the door, until somebody opens it.
 //
-// The leader is read from player 0 every tick instead of cached, so swapping
-// the party leader mid-excursion needs no notification.
+// The leader is read from player 0 every tick instead of cached, so taking
+// another survivor needs no notification.
 // ---------------------------------------------------------------------------
 UCLASS()
 class NEVERGONE_API AExcursionSurvivorController : public AAIController, public IDoorAgent
