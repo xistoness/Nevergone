@@ -17,7 +17,6 @@ enum class EDialogueConditionType : uint8
     None            UMETA(DisplayName = "None"),
     AttributeMin    UMETA(DisplayName = "Attribute Min"),   // Requires player attribute >= MinValue
     GlobalFlag      UMETA(DisplayName = "Global Flag"),     // Requires a flag to be set
-    NPCAffinityMin  UMETA(DisplayName = "NPC Affinity Min") // Requires NPC affinity >= MinValue
 };
 
 /** What happens when the player selects a choice. */
@@ -27,11 +26,6 @@ enum class EDialogueEffectType : uint8
     None                UMETA(DisplayName = "None"),
     SetFlag             UMETA(DisplayName = "Set Flag"),             // Sets flag Param = true
     ClearFlag           UMETA(DisplayName = "Clear Flag"),           // Sets flag Param = false
-    StartQuest          UMETA(DisplayName = "Start Quest"),          // Starts quest named Param
-    CompleteQuest       UMETA(DisplayName = "Complete Quest"),       // Force-completes quest Param
-    FailQuest           UMETA(DisplayName = "Fail Quest"),           // Force-fails quest Param
-    AdvanceQuestStep    UMETA(DisplayName = "Advance Quest Step"),   // Param = QuestName, Value = StepIndex
-    ChangeAffinity      UMETA(DisplayName = "Change Affinity"),      // Adds Value to NPC affinity
     RequestItem         UMETA(DisplayName = "Request Item"),         // Opens inventory to deliver item Param
     GiveItem            UMETA(DisplayName = "Give Item"),            // Gives item Param (future)
     FollowPlayer        UMETA(DisplayName = "Follow Player"),        // Recruits the excursion survivor; it starts following the player
@@ -54,7 +48,7 @@ struct FDialogueCondition
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
     EUnitAttribute AttributeToCheck = EUnitAttribute::Constitution;
 
-    // Used by AttributeMin and NPCAffinityMin: minimum value required (inclusive).
+    // Used by AttributeMin: minimum value required (inclusive).
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
     int32 MinValue = 0;
 
@@ -77,14 +71,11 @@ struct FDialogueEffect
 
     // Meaning depends on Type:
     //   SetFlag / ClearFlag     → flag name
-    //   StartQuest / CompleteQuest / FailQuest / AdvanceQuestStep → quest name
     //   RequestItem / GiveItem  → item ID
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
     FName Param;
 
     // Meaning depends on Type:
-    //   AdvanceQuestStep  → step index to advance
-    //   ChangeAffinity    → affinity delta (can be negative)
     //   GiveItem          → item quantity
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
     int32 Value = 0;

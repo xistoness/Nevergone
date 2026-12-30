@@ -52,18 +52,13 @@ struct FDialogueEntryPoint
  *
  * Conversation selection works as a priority list: DialogueEntryPoints is evaluated
  * top-to-bottom and the first entry whose Condition is met is used. This allows
- * the same NPC to branch into completely different conversations depending on quest
- * state, flags, or affinity — without duplicating node content across assets.
- *
- * Affinity starts at InitialAffinity and is tracked externally by NPCAffinitySubsystem
- * (keyed by the SaveableComponent GUID). The subsystem only writes the initial value
- * if no save data already exists for this NPC, so saves are never overwritten.
+ * the same NPC to branch into completely different conversations depending on
+ * flags or attributes — without duplicating node content across assets.
  *
  * Usage:
  *  1. Create a Blueprint subclass of ADialogueNPC.
  *  2. Populate DialogueEntryPoints (last entry should be unconditional fallback).
- *  3. Set InitialAffinity if this NPC should not start at neutral (0).
- *  4. Place in the level.
+ *  3. Place in the level.
  */
 UCLASS()
 class NEVERGONE_API ADialogueNPC : public ACharacterBase, public IInteractable
@@ -77,27 +72,13 @@ public:
     // --- IInteractable ---
     virtual void Interact_Implementation(AActor* Interactor) override;
 
-    // --- Identity ---
-
-    // Returns the GUID from this NPC's SaveableComponent.
-    // Used as the key in UNPCAffinitySubsystem.
-    FGuid GetNpcGuid() const;
-
 protected:
-
-    virtual void BeginPlay() override;
 
     // Ordered list of candidate conversations. Evaluated top-to-bottom;
     // the first entry with a satisfied Condition is used.
     // The final entry should always be an unconditional fallback (Condition.Type = None).
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dialogue")
     TArray<FDialogueEntryPoint> DialogueEntryPoints;
-
-    // Starting affinity value for this NPC on a fresh save.
-    // Positive = friendly, negative = hostile.
-    // Ignored if the NPC already has an entry in the save's NPCAffinityMap.
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Dialogue|Affinity")
-    int32 InitialAffinity = 0;
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Interaction")
     UInteractableComponent* InteractableComponent;

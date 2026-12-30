@@ -10,6 +10,7 @@ Branch `task/19.436-legacy-cleanup`. Apagar este arquivo no último commit.
 
 | Fatia | Snapshot | Assets | Arquivos | Linhas |
 |---|---|---|---|---|
+| 1 | 29/12 17:31 | 5 (0,5 MB) | 9 de C++ | -1207, +10 |
 
 - [ ] L3: documentação
 - [ ] Verificação final, build do zero, revisão, Relatório

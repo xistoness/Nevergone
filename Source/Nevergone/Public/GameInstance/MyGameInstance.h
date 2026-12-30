@@ -160,10 +160,6 @@ public:
 	// Public variant used by GameContextManager (which has its own World reference)
 	FName GetSanitizedLevelNameForWorld(UWorld* InWorld) const;
 	
-	// Setters called by subsystem FlushToGameInstance()
-	void SetNPCAffinityMap(const TMap<FGuid, int32>& InMap) { NPCAffinityMap = InMap; }
-	void SetQuestRuntimeStates(const TMap<FName, FQuestRuntimeState>& InStates) { QuestRuntimeStates = InStates; }
-	
 	// Event Broadcasting
 	//OnRestoreParty.Broadcast(PartyData);
 	//OnRestoreProgress.Broadcast(ProgressionData);
@@ -178,14 +174,6 @@ public:
 	
 	UPROPERTY()
 	TMap<FName, bool> GlobalFlags;
-	
-	// Intermediate runtime caches — mirrors of what subsystems manage.
-	// CommitSave copies these into ActiveSave atomically.
-	UPROPERTY()
-	TMap<FGuid, int32> NPCAffinityMap;
-
-	UPROPERTY()
-	TMap<FName, FQuestRuntimeState> QuestRuntimeStates;
 	
 	
 	// Debugging

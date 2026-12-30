@@ -9,8 +9,6 @@
 #include "Characters/ExcursionSurvivorNPC.h"
 #include "ActorComponents/UnitStatsComponent.h"
 #include "World/FlagsSubsystem.h"
-#include "World/NPCAffinitySubsystem.h"
-#include "World/QuestSubsystem.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/Pawn.h"
 
@@ -36,7 +34,6 @@ bool UDialogueSubsystem::StartDialogue(UDialogueData* DialogueData, ADialogueNPC
         return false;
     }
 
-    // Set context before evaluating conditions so NPCAffinityMin checks work correctly.
     ActiveDialogueData = DialogueData;
     ActiveNPC = NPC;
     bSessionActive = true;
@@ -153,28 +150,6 @@ bool UDialogueSubsystem::EvaluateCondition(const FDialogueCondition& Condition) 
         return bMet;
     }
 
-    if (Condition.Type == EDialogueConditionType::NPCAffinityMin)
-    {
-        if (!ActiveNPC)
-        {
-            UE_LOG(LogTemp, Warning,
-                TEXT("[DialogueSubsystem] EvaluateCondition: NPCAffinityMin check with no ActiveNPC."));
-            return false;
-        }
-
-        const UNPCAffinitySubsystem* Affinity = GetGameInstance()->GetSubsystem<UNPCAffinitySubsystem>();
-        if (!Affinity) { return false; }
-
-        const int32 CurrentAffinity = Affinity->GetAffinity(ActiveNPC->GetNpcGuid());
-        const bool bMet = CurrentAffinity >= Condition.MinValue;
-
-        UE_LOG(LogTemp, Log,
-            TEXT("[DialogueSubsystem] EvaluateCondition NPCAffinityMin: affinity=%d minRequired=%d met=%s"),
-            CurrentAffinity, Condition.MinValue, bMet ? TEXT("true") : TEXT("false"));
-
-        return bMet;
-    }
-
     return false;
 }
 
@@ -194,8 +169,6 @@ void UDialogueSubsystem::ApplyEffects(const TArray<FDialogueEffect>& Effects)
     UGameInstance* GI = GetGameInstance();
 
     UFlagsSubsystem* Flags = GI->GetSubsystem<UFlagsSubsystem>();
-    UNPCAffinitySubsystem* Affinity = GI->GetSubsystem<UNPCAffinitySubsystem>();
-    UQuestSubsystem* Quests = GI->GetSubsystem<UQuestSubsystem>();
 
     for (const FDialogueEffect& Effect : Effects)
     {
@@ -209,35 +182,6 @@ void UDialogueSubsystem::ApplyEffects(const TArray<FDialogueEffect>& Effects)
 
         case EDialogueEffectType::ClearFlag:
             if (Flags) { Flags->ClearFlag(Effect.Param); }
-            break;
-
-        case EDialogueEffectType::StartQuest:
-            if (Quests) { Quests->StartQuest(Effect.Param); }
-            break;
-
-        case EDialogueEffectType::CompleteQuest:
-            if (Quests) { Quests->CompleteQuest(Effect.Param); }
-            break;
-
-        case EDialogueEffectType::FailQuest:
-            if (Quests) { Quests->FailQuest(Effect.Param); }
-            break;
-
-        case EDialogueEffectType::AdvanceQuestStep:
-            if (Quests)
-            {
-                UE_LOG(LogTemp, Log,
-                    TEXT("[DialogueSubsystem] AdvanceQuestStep: quest='%s' step=%d"),
-                    *Effect.Param.ToString(), Effect.Value);
-                Quests->AdvanceQuestStep(Effect.Param, Effect.Value);
-            }
-            break;
-
-        case EDialogueEffectType::ChangeAffinity:
-            if (Affinity && ActiveNPC)
-            {
-                Affinity->ChangeAffinity(ActiveNPC->GetNpcGuid(), Effect.Value);
-            }
             break;
 
         case EDialogueEffectType::RequestItem:

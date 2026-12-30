@@ -19,7 +19,7 @@ DECLARE_MULTICAST_DELEGATE(FOnResumeRequested);
  * In-game pause menu. Follows the same PanelSwitcher + MenuPanelBase pattern
  * as UMainMenuWidget. Panels: Resume, Save, Load, Settings, Quit.
  *
- * Navigation model (mirrors QuestLogWidget):
+ * Navigation model (mirrors PartyManagerWidget):
  *  - NavigateUp / NavigateDown move the cursor through the sidebar entries.
  *  - ConfirmSelection executes the primary action of the active panel.
  *  - CancelSelection navigates back to Resume (or closes if already there).

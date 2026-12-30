@@ -114,10 +114,10 @@ protected:
     // -----------------------------------------------------------------------
     // Blueprint functions for opening/closing the container if applicable
     // -----------------------------------------------------------------------
-    UFUNCTION(BlueprintImplementableEvent, Category = "Quest Log")
+    UFUNCTION(BlueprintImplementableEvent, Category = "Container")
     void BP_ContainerOpen();
     
-    UFUNCTION(BlueprintImplementableEvent, Category = "Quest Log")
+    UFUNCTION(BlueprintImplementableEvent, Category = "Container")
     void BP_ContainerClose();
 
     // Archetype reference. Required.

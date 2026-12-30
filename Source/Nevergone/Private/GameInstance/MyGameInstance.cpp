@@ -25,8 +25,6 @@
 #include "Widgets/LoadingScreenWidget.h"
 #include "World/CharacterPreviewSubsystem.h"
 #include "World/FlagsSubsystem.h"
-#include "World/NPCAffinitySubsystem.h"
-#include "World/QuestSubsystem.h"
 #include "World/WorldManagerSubsystem.h"
 
 
@@ -111,10 +109,8 @@ void UMyGameInstance::RequestNewGame()
 
 	// Flush subsystems to clean state BEFORE CreateNewSave commits to disk.
 	// Without this, CommitSave inside CreateNewSave would bake stale subsystem
-	// data (quests, flags, affinity) into the new save.
+	// flags into the new save.
 	if (UFlagsSubsystem* S = GetSubsystem<UFlagsSubsystem>())           S->Reset();
-	if (UNPCAffinitySubsystem* S = GetSubsystem<UNPCAffinitySubsystem>()) S->Reset();
-	if (UQuestSubsystem* S = GetSubsystem<UQuestSubsystem>())            S->Reset();
 
 	CreateNewSave(SlotName);
 
@@ -311,8 +307,6 @@ void UMyGameInstance::RequestSaveToSlot(int32 SlotIndex)
 
     // Flush subsystems into GI caches so CommitSave has fresh data
     if (UFlagsSubsystem* S = GetSubsystem<UFlagsSubsystem>())             S->FlushToGameInstance();
-    if (UNPCAffinitySubsystem* S = GetSubsystem<UNPCAffinitySubsystem>()) S->FlushToGameInstance();
-    if (UQuestSubsystem* S = GetSubsystem<UQuestSubsystem>())              S->FlushToGameInstance();
 
     // Populate the snapshot with the current GI state
     Snapshot->SaveSlotName    = TargetSlotName;
@@ -322,8 +316,6 @@ void UMyGameInstance::RequestSaveToSlot(int32 SlotIndex)
     Snapshot->PartyData          = PartyData;
     Snapshot->ProgressionData    = ProgressionData;
     Snapshot->GlobalFlags        = GlobalFlags;
-    Snapshot->NPCAffinityMap     = NPCAffinityMap;
-    Snapshot->QuestRuntimeStates = QuestRuntimeStates;
     // SavedActorsByLevel is already populated in ActiveSave via CollectWorldSaveData
     Snapshot->SavedActorsByLevel = ActiveSave->SavedActorsByLevel;
 
@@ -473,8 +465,6 @@ void UMyGameInstance::CloseSave()
 	// Subsystems cache their own copy; bring them back in line with the cleared state.
 	if (UPartyManagerSubsystem* S = GetSubsystem<UPartyManagerSubsystem>())  S->SyncFromGameInstance();
 	if (UFlagsSubsystem* S = GetSubsystem<UFlagsSubsystem>())                S->Reset();
-	if (UNPCAffinitySubsystem* S = GetSubsystem<UNPCAffinitySubsystem>())    S->Reset();
-	if (UQuestSubsystem* S = GetSubsystem<UQuestSubsystem>())                S->Reset();
 }
 
 void UMyGameInstance::DeleteAutomationSlot(const FString& SlotName)
@@ -519,8 +509,6 @@ void UMyGameInstance::ClearActiveSave()
 	PartyData          = FPartyData();
 	ProgressionData    = FProgressionData();
 	GlobalFlags.Empty();
-	NPCAffinityMap.Empty();
-	QuestRuntimeStates.Empty();
 }
 
 bool UMyGameInstance::CreateNewSave(const FString& SlotName)
@@ -562,15 +550,11 @@ void UMyGameInstance::CommitSave() const
 
 	// Flush all subsystems into GI caches first
 	if (UFlagsSubsystem* S = GetSubsystem<UFlagsSubsystem>())             S->FlushToGameInstance();
-	if (UNPCAffinitySubsystem* S = GetSubsystem<UNPCAffinitySubsystem>()) S->FlushToGameInstance();
-	if (UQuestSubsystem* S = GetSubsystem<UQuestSubsystem>())              S->FlushToGameInstance();
 
 	// Copy all GI caches into ActiveSave atomically
 	ActiveSave->PartyData          = PartyData;
 	ActiveSave->ProgressionData    = ProgressionData;
 	ActiveSave->GlobalFlags        = GlobalFlags;
-	ActiveSave->NPCAffinityMap     = NPCAffinityMap;
-	ActiveSave->QuestRuntimeStates = QuestRuntimeStates;
 }
 
 bool UMyGameInstance::LoadSaveSlot(const FString& SlotName)
@@ -584,8 +568,6 @@ bool UMyGameInstance::LoadSaveSlot(const FString& SlotName)
 	PartyData            = ActiveSave->PartyData;
 	ProgressionData      = ActiveSave->ProgressionData;
 	GlobalFlags          = ActiveSave->GlobalFlags;
-	NPCAffinityMap       = ActiveSave->NPCAffinityMap;
-	QuestRuntimeStates   = ActiveSave->QuestRuntimeStates;
 
 	if (UPartyManagerSubsystem* PartyMgr = GetSubsystem<UPartyManagerSubsystem>())
 		PartyMgr->SyncFromGameInstance();
@@ -978,9 +960,6 @@ void UMyGameInstance::MarkLevelVisited(FName LevelName) const
 	if (!ActiveSave) return;
 	ActiveSave->SavedActorsByLevel.FindOrAdd(LevelName).bHasBeenVisited = true;
 }
-
-
-
 
 
 // Debug Helpers

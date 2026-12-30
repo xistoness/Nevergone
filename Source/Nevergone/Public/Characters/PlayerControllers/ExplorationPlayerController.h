@@ -10,8 +10,6 @@
 #include "ExplorationPlayerController.generated.h"
 
 class UPauseMenuComponent;
-class UQuestSubsystem;
-class UQuestLogWidget;
 class UDialogueWidget;
 class UDialogueSubsystem;
 class UPartyManagerWidget;
@@ -41,7 +39,6 @@ enum class EExplorationInputMode : uint8
 {
     Gameplay,
     Dialogue,
-    QuestLog,
     PartyManager,
     PauseMenu,
     Inventory,
@@ -205,9 +202,6 @@ public:
     UPROPERTY(EditDefaultsOnly, Category = "Input|Gameplay", meta = (ToolTip = "Action for interacting with objects/NPCs. Needs a Pressed and a Released trigger for hold interactions (the door latch)."))
     UInputAction* InteractionInput;
 
-    UPROPERTY(EditDefaultsOnly, Category = "Input|UI", meta = (ToolTip = "Action for toggling the Quest Log."))
-    UInputAction* QuestLogInput;
-
     UPROPERTY(EditDefaultsOnly, Category = "Input|UI", meta = (ToolTip = "Action for toggling the Party Manager."))
     UInputAction* PartyManagerInput;
 
@@ -275,12 +269,6 @@ protected:
     TSubclassOf<UDialogueWidget> DialogueWidgetClass;
 
     UPROPERTY(EditDefaultsOnly, Category = "UI")
-    TSubclassOf<UQuestLogWidget> QuestLogWidgetClass;
-
-    UPROPERTY()
-    UQuestLogWidget* QuestLogWidget = nullptr;
-
-    UPROPERTY(EditDefaultsOnly, Category = "UI")
     TSubclassOf<UPartyManagerWidget> PartyManagerWidgetClass;
 
     UPROPERTY()
@@ -343,7 +331,6 @@ private:
 
     void HandleInteract();
     void HandleInteractReleased();
-    void HandleQuestLog();
     void HandlePartyManager();
     void HandleInventory();
     void HandleInventoryPrevChar();
@@ -374,12 +361,11 @@ private:
     // flagged Trigger When Paused. Logs every screen action missing the flag.
     void WarnAboutActionsNotTriggeredWhenPaused() const;
 
-    // Closes whichever overlay is currently open (QuestLog, PartyManager, Inventory).
+    // Closes whichever overlay is currently open (PartyManager, Inventory).
     // Called before opening any new overlay and before opening the pause menu.
     // Does NOT close Dialogue or PauseMenu.
     void CloseActiveOverlay();
 
-    void CreateQuestLogWidget();
     void CreatePartyManagerWidget();
     void CreateInventoryWidget();
     void CreateContainerTransferWidget();
@@ -408,15 +394,11 @@ private:
     void BindExcursionSubsystem();
     void HandleExcursionEnded(const FExcursionResult& Result);
     void HandleExcursionResultContinue();
-    void BindQuestSubsystem();
     void HandleDialogueStarted();
     void HandleDialogueEnded();
 
     UPROPERTY()
     UDialogueSubsystem* DialogueSubsystem = nullptr;
-
-    UPROPERTY()
-    UQuestSubsystem* QuestSubsystem = nullptr;
 
     // Gives Slate focus back to the game viewport before a key reaches the
     // inventory or container screen. Registered from ReceivedPlayer to EndPlay.

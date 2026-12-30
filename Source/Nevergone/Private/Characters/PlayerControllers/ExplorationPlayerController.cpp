@@ -29,11 +29,9 @@
 #include "Widgets/ToolRingWidget.h"
 #include "Widgets/InventoryWidget.h"
 #include "Widgets/ContainerTransferWidget.h"
-#include "Widgets/QuestLogWidget.h"
 #include "Widgets/Party/PartyManagerWidget.h"
 #include "Actors/ContainerActor.h"
 #include "World/DialogueSubsystem.h"
-#include "World/QuestSubsystem.h"
 
 AExplorationPlayerController::AExplorationPlayerController()
 {
@@ -128,8 +126,6 @@ void AExplorationPlayerController::SetupInputComponent()
         EIC->BindAction(InteractionInput, ETriggerEvent::Completed, this, &AExplorationPlayerController::HandleInteractReleased);
     }
 
-    if (QuestLogInput)
-        EIC->BindAction(QuestLogInput, ETriggerEvent::Triggered, this, &AExplorationPlayerController::HandleQuestLog);
 
     if (PartyManagerInput)
         EIC->BindAction(PartyManagerInput, ETriggerEvent::Triggered, this, &AExplorationPlayerController::HandlePartyManager);
@@ -174,7 +170,7 @@ void AExplorationPlayerController::WarnAboutActionsNotTriggeredWhenPaused() cons
     // paused.
     const UInputAction* ScreenActions[] =
     {
-        PauseInput, InteractionInput, QuestLogInput, PartyManagerInput, InventoryInput,
+        PauseInput, InteractionInput, PartyManagerInput, InventoryInput,
         UIConfirmInput, UICancelInput, UIUpInput, UIDownInput, UILeftInput, UIRightInput,
         InventoryPrevCharInput, InventoryNextCharInput,
     };
@@ -367,7 +363,6 @@ void AExplorationPlayerController::HandlePauseClosed()
     case EExplorationInputMode::Capture:
         ApplyCaptureInputMode();
         break;
-    case EExplorationInputMode::QuestLog:
     case EExplorationInputMode::PartyManager:
     case EExplorationInputMode::Inventory:
     case EExplorationInputMode::Container:
@@ -582,7 +577,6 @@ void AExplorationPlayerController::HandleInteract()
     {
     case EExplorationInputMode::Dialogue:
     case EExplorationInputMode::PartyManager:
-    case EExplorationInputMode::QuestLog:
     case EExplorationInputMode::Result:
         HandleUIConfirm();
         break;
@@ -615,38 +609,6 @@ void AExplorationPlayerController::HandleInteractReleased()
 // ---------------------------------------------------------------------------
 // UI overlay toggles
 // ---------------------------------------------------------------------------
-
-void AExplorationPlayerController::HandleQuestLog()
-{
-    if (CurrentInputMode == EExplorationInputMode::Dialogue ||
-        CurrentInputMode == EExplorationInputMode::PauseMenu ||
-        CurrentInputMode == EExplorationInputMode::Capture ||
-        CurrentInputMode == EExplorationInputMode::Result)
-    {
-        return;
-    }
-
-    if (!QuestLogWidget)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("[ExplorationPlayerController] HandleQuestLog: QuestLogWidget is null."));
-        return;
-    }
-
-    if (CurrentInputMode == EExplorationInputMode::QuestLog)
-    {
-        QuestLogWidget->SetVisibility(ESlateVisibility::Hidden);
-        ApplyExplorationInputMode();
-        UE_LOG(LogTemp, Log, TEXT("[ExplorationPlayerController] QuestLog closed."));
-    }
-    else
-    {
-        CloseActiveOverlay();
-        QuestLogWidget->RefreshQuestLog();
-        QuestLogWidget->SetVisibility(ESlateVisibility::Visible);
-        ApplyUIOverlayInputMode(EExplorationInputMode::QuestLog);
-        UE_LOG(LogTemp, Log, TEXT("[ExplorationPlayerController] QuestLog opened."));
-    }
-}
 
 void AExplorationPlayerController::HandlePartyManager()
 {
@@ -731,9 +693,6 @@ void AExplorationPlayerController::HandleUIConfirm()
 {
     switch (CurrentInputMode)
     {
-    case EExplorationInputMode::QuestLog:
-        if (QuestLogWidget) { QuestLogWidget->ConfirmSelection(); }
-        break;
     case EExplorationInputMode::PartyManager:
         if (PartyManagerWidget) { PartyManagerWidget->ConfirmSelection(); }
         break;
@@ -752,15 +711,6 @@ void AExplorationPlayerController::HandleUICancel()
 {
     switch (CurrentInputMode)
     {
-    case EExplorationInputMode::QuestLog:
-        if (QuestLogWidget)
-        {
-            QuestLogWidget->SetVisibility(ESlateVisibility::Hidden);
-            ApplyExplorationInputMode();
-            UE_LOG(LogTemp, Log, TEXT("[ExplorationPlayerController] QuestLog closed via Cancel."));
-        }
-        break;
-
     case EExplorationInputMode::PartyManager:
         if (PartyManagerWidget)
         {
@@ -810,9 +760,6 @@ void AExplorationPlayerController::HandleUIUp()
 {
     switch (CurrentInputMode)
     {
-    case EExplorationInputMode::QuestLog:
-        if (QuestLogWidget) { QuestLogWidget->NavigateUp(); }
-        break;
     case EExplorationInputMode::PartyManager:
         if (PartyManagerWidget) { PartyManagerWidget->NavigateUp(); }
         break;
@@ -831,9 +778,6 @@ void AExplorationPlayerController::HandleUIDown()
 {
     switch (CurrentInputMode)
     {
-    case EExplorationInputMode::QuestLog:
-        if (QuestLogWidget) { QuestLogWidget->NavigateDown(); }
-        break;
     case EExplorationInputMode::PartyManager:
         if (PartyManagerWidget) { PartyManagerWidget->NavigateDown(); }
         break;
@@ -891,15 +835,6 @@ void AExplorationPlayerController::CloseActiveOverlay()
     // PauseMenu (only closeable via its own input).
     switch (CurrentInputMode)
     {
-    case EExplorationInputMode::QuestLog:
-        if (QuestLogWidget)
-        {
-            QuestLogWidget->SetVisibility(ESlateVisibility::Hidden);
-            UE_LOG(LogTemp, Log, TEXT("[ExplorationPlayerController] CloseActiveOverlay: QuestLog closed."));
-        }
-        ApplyExplorationInputMode();
-        break;
-
     case EExplorationInputMode::PartyManager:
         if (PartyManagerWidget)
         {
@@ -1216,22 +1151,6 @@ void AExplorationPlayerController::OpenContainerInteraction(AContainerActor* Con
         *Container->GetName());
 }
 
-void AExplorationPlayerController::CreateQuestLogWidget()
-{
-    if (!IsValid(QuestLogWidgetClass) || QuestLogWidget) { return; }
-
-    QuestLogWidget = CreateWidget<UQuestLogWidget>(this, QuestLogWidgetClass);
-    if (!QuestLogWidget)
-    {
-        UE_LOG(LogTemp, Error, TEXT("[ExplorationPlayerController] CreateQuestLogWidget failed."));
-        return;
-    }
-
-    QuestLogWidget->AddToViewport(100);
-    QuestLogWidget->SetVisibility(ESlateVisibility::Hidden);
-    UE_LOG(LogTemp, Log, TEXT("[ExplorationPlayerController] QuestLogWidget created."));
-}
-
 void AExplorationPlayerController::CreatePartyManagerWidget()
 {
     if (!IsValid(PartyManagerWidgetClass) || PartyManagerWidget) { return; }
@@ -1305,7 +1224,6 @@ void AExplorationPlayerController::BeginPlay()
     Super::BeginPlay();
 
     BindDialogueSubsystem();
-    BindQuestSubsystem();
     BindExcursionSubsystem();
 
     if (UCycleMenu* Menu = IsLocalController() ? Host->GetMenu() : nullptr)
@@ -1389,7 +1307,6 @@ void AExplorationPlayerController::OnPossess(APawn* InPawn)
         }
     }
 
-    CreateQuestLogWidget();
     CreatePartyManagerWidget();
     CreateInventoryWidget();
     CreateContainerTransferWidget();
@@ -1478,21 +1395,6 @@ void AExplorationPlayerController::BindDialogueSubsystem()
     DialogueSubsystem->OnDialogueEnded.RemoveAll(this);
     DialogueSubsystem->OnDialogueStarted.AddUObject(this, &AExplorationPlayerController::HandleDialogueStarted);
     DialogueSubsystem->OnDialogueEnded.AddUObject(this, &AExplorationPlayerController::HandleDialogueEnded);
-}
-
-void AExplorationPlayerController::BindQuestSubsystem()
-{
-    UGameInstance* GI = GetGameInstance();
-    if (!GI) { return; }
-
-    QuestSubsystem = GI->GetSubsystem<UQuestSubsystem>();
-    if (!QuestSubsystem)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("[ExplorationPlayerController] QuestSubsystem not found."));
-        return;
-    }
-
-    UE_LOG(LogTemp, Log, TEXT("[ExplorationPlayerController] QuestSubsystem bound."));
 }
 
 void AExplorationPlayerController::BindExcursionSubsystem()

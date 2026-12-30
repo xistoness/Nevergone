@@ -7,7 +7,6 @@
 #include "ActorComponents/SaveableComponent.h"
 #include "Data/DialogueData.h"
 #include "World/DialogueSubsystem.h"
-#include "World/NPCAffinitySubsystem.h"
 
 ADialogueNPC::ADialogueNPC()
 {
@@ -22,23 +21,6 @@ ADialogueNPC::ADialogueNPC()
     // world while the cull happens.
     auto* CombatPresence = CreateDefaultSubobject<UCombatPresenceComponent>(TEXT("CombatPresenceComponent"));
     CombatPresence->DefaultPolicy = ECombatPresencePolicy::HideAndPause;
-}
-
-void ADialogueNPC::BeginPlay()
-{
-    Super::BeginPlay();
-
-    const FGuid MyGuid = GetNpcGuid();
-
-    UE_LOG(LogTemp, Log, TEXT("[DialogueNPC] '%s' ready. GUID: %s | InitialAffinity: %d | EntryPoints: %d"),
-        *GetName(), *MyGuid.ToString(), InitialAffinity, DialogueEntryPoints.Num());
-
-    // Register affinity only if no save data exists for this NPC yet.
-    // This preserves affinity values that were modified in a previous session.
-    if (UNPCAffinitySubsystem* AffinitySys = GetGameInstance()->GetSubsystem<UNPCAffinitySubsystem>())
-    {
-        AffinitySys->RegisterNPCIfNew(MyGuid, InitialAffinity);
-    }
 }
 
 void ADialogueNPC::Interact_Implementation(AActor* Interactor)
@@ -85,15 +67,4 @@ void ADialogueNPC::Interact_Implementation(AActor* Interactor)
     UE_LOG(LogTemp, Warning,
         TEXT("[DialogueNPC] '%s' no entry point condition was met — dialogue not started."),
         *GetName());
-}
-
-FGuid ADialogueNPC::GetNpcGuid() const
-{
-    // Derive a deterministic FGuid from the actor's stable FName.
-    // Placed actors have their FName serialized in the level asset — same FName
-    // every session, so the same GUID is produced every session.
-    // GetTypeHash produces a 32-bit hash; we spread it across all four GUID
-    // components so the result is unique enough for NPC affinity tracking.
-    const uint32 Hash = GetTypeHash(GetFName());
-    return FGuid(Hash, Hash ^ 0xDEADBEEF, Hash ^ 0xCAFEBABE, Hash ^ 0xFACEFEED);
 }
