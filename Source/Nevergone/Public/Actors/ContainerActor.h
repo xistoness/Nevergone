@@ -7,6 +7,7 @@
 #include "Interfaces/Interactable.h"
 #include "Interfaces/SaveParticipant.h"
 #include "Interfaces/ItemSource.h"
+#include "Types/ContainerLook.h"
 #include "Types/ItemTypes.h"
 #include "ContainerActor.generated.h"
 
@@ -55,20 +56,26 @@ public:
     virtual void Interact_Implementation(AActor* Interactor) override;
     
     // Everything a container placed by code needs. What is in it is given, so
-    // opening it rolls nothing. Depth moves both meshes down to the floor.
-    void Stock(UContainerDefinition* InDefinition, UStaticMesh* Body, UStaticMesh* Lid, double Depth, const TArray<FRolledLoot>& Contents);
+    // opening it rolls nothing. Depth moves the body down to the floor.
+    void Stock(UContainerDefinition* InDefinition, const FContainerLook& Look, double Depth, const TArray<FRolledLoot>& Contents);
+
+    // More in it, as Stock does. Nothing else is rolled for it.
+    void Put(const TArray<FRolledLoot>& Contents);
 
     // Shut for whoever has less Skill than this (FExcursionAptitude): it rattles
-    // and stays shut. Whoever has it opens it for good. Straps of Bar around the
-    // crate and a padlock show it. Call after Stock.
+    // and stays shut. Whoever has it opens it for good. The padlock of its look
+    // shows it, or straps of Bar around the body. Call after Stock.
     void Lock(int32 Skill, int32 Straps, UStaticMesh* Bar, USoundBase* Rattle, USoundBase* Unlocked);
 
     // The Skill it asks for, or 0 when anybody can open it.
     int32 GetLock() const { return RequiredSkill; }
 
+    // Moves the parts of its look, also while a screen pauses the world.
     void OnContainerOpen();
     void OnContainerClose();
-    
+
+    virtual void Tick(float DeltaSeconds) override;
+
     // -----------------------------------------------------------------------
     // ISaveParticipant
     // -----------------------------------------------------------------------
@@ -156,6 +163,19 @@ private:
 
     // Whether it opens for Interactor, with what is seen and heard either way.
     bool TryLock(const AActor* Interactor);
+
+    void PlaceParts();
+
+    // In the order of the look's parts.
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UStaticMeshComponent>> PartMeshes;
+
+    UPROPERTY(Transient)
+    FContainerLook Look;
+
+    // From shut to open, 0 to 1, and where it is going.
+    double Opening = 0.0;
+    double OpeningGoal = 0.0;
 
     // The crate shaking in somebody's hands.
     void Shake();

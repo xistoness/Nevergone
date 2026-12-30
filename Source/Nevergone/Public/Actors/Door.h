@@ -201,6 +201,10 @@ public:
     // every waiting agent walks through. False unless it CanBeBroken.
     bool TryBreak(AActor* Breaker);
 
+    // For one placed by code: not locked, and bolted from that side, if any. Its state
+    // comes with OnPostRestore, after what a save has for it.
+    void SetUp(EDoorLatchSide Side);
+
     // True while a pawn's capsule overlaps the box (the doorway), or an
     // agent is walking the nav link through it.
     bool IsDoorwayOccupied() const;
@@ -318,6 +322,9 @@ protected:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door|Config")
     EDoorLatchSide LatchSide = EDoorLatchSide::None;
 
+    // Its latch is on when the level starts.
+    bool bStartLatched = false;
+
     // -----------------------------------------------------------------------
     // AI
     // -----------------------------------------------------------------------
@@ -415,6 +422,11 @@ protected:
     // its pivot on the hinge.
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
     TObjectPtr<UStaticMeshComponent> DoorMesh;
+
+    // What is left of the leaf once an enemy breaks it down: the same leaf,
+    // hanging from the same hinge. None keeps it whole.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door|Config")
+    TObjectPtr<UStaticMesh> BrokenLeaf;
 
     // Solid collider that does the actual pawn blocking. Must cover the whole
     // doorway; the C++ default is 120 wide, for a clear opening of at least

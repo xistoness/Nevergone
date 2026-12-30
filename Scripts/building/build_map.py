@@ -20,7 +20,7 @@ def load(p):
     return a
 def rot(yaw=0, pitch=0, roll=0): return R(roll, pitch, yaw)
 
-FOLDER = {'ShopWindow': 'Openings', 'RoomDoor': 'Props/RoomDoors'}
+FOLDER = {'ShopWindow': 'Props/Openings', 'RoomDoor': 'Props/RoomDoors'}
 def piece_path(piece): return '%s/%s/SM_%s' % (ROOT, FOLDER.get(piece.split('_')[0], 'Building'), piece)
 
 def spawn(cls, loc, r=None, label=None, folder='Scene'):

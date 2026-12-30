@@ -1,0 +1,312 @@
+# The generated buildings as data, without the engine: how the furniture opens,
+# what goes together, the kinds of room, the key rooms and the versions.
+# build_data.py writes it in the engine (DA_Building and the levels of the key
+# rooms); BuildingPlanner.cpp reads it. A new version is one more entry of
+# VERSIONS, and needs no code.
+import math
+from furniture import PIECES, SETS as TOGETHER, turn
+from kit_list import BOX, SOLID
+
+# --- What moves when it opens, by the manuals: ('yaw' or 'pitch', degrees) or ('x' or 'y', cm) ---
+MOVES = {
+    'Fridge_DoorTop': ('yaw', -110), 'Fridge_DoorLow': ('yaw', -110), 'MedCabinet_Door': ('yaw', -110), 'Locker_Door': ('yaw', -110), 'Cooler_Door': ('yaw', -110),
+    'FirstAid_Door': ('yaw', -110), 'Washer_Door': ('yaw', -110), 'GunLocker_Door': ('yaw', -110), 'EvidenceRack_Door': ('yaw', -110), 'SampleFreezer_Door': ('yaw', -115),
+    # Hung on both sides: the one upside down opens the other way.
+    'Cupboard_Door': ('yaw', -105), 'Wardrobe_Door': ('yaw', -105), 'TVStand_Door': ('yaw', -105), 'LabBench_Door': ('yaw', -105),
+    'Toolbox_Lid': ('pitch', 105), 'Dumpster_Lid': ('pitch', 105), 'Stove_Door': ('pitch', -85),
+    'FileCabinet_Drawer': ('x', 45), 'Desk_Drawer': ('x', 38), 'MedTrolley_Drawer': ('x', 34), 'Till_Drawer': ('x', 22), 'Dresser_Drawer': ('x', 32), 'Nightstand_Drawer': ('x', 24), 'ToolCart_Drawer': ('x', 36),
+    'Yard_Crate_Lid': ('y', 46),
+}
+# Only some of a whole row of drawers and doors open, each a little less than the one below.
+ROW = {'FileCabinet_Drawer': (1.0, 0, .55, 0), 'Dresser_Drawer': (1.0, .6, 0, .35), 'ToolCart_Drawer': (1.0, 0, .6, 0, 0, .4), 'Desk_Drawer': (1.0, .5, 0), 'MedTrolley_Drawer': (1.0, .5, 0), 'EvidenceRack_Door': (0, 1.0, 0, 1.0, 0, 0, 0, 1.0, 0)}
+
+# What somebody can search, and the piece its body is.
+LOOKS = {n: n for n in 'Fridge Stove Counter CounterSink MedCabinet Locker FileCabinet Toolbox Desk Cooler MedTrolley FirstAid Dumpster TVStand Wardrobe Dresser Nightstand Washer GunLocker EvidenceRack ToolCart LabBench SampleFreezer'.split()}
+LOOKS['Crate'] = 'Yard_Crate'
+# The ones a padlock hangs on.
+LOCKABLE = ('Locker', 'FileCabinet', 'Toolbox')
+
+def attached(piece):
+    """What comes with a piece: (mesh, on, socket, offset, move or None, share of it), 'on' being the place in this list, or -1 for the piece."""
+    out = []
+    def add(p, on):
+        for socket, what in TOGETHER.get(p, {}).items():
+            if socket == '':
+                for w in what:
+                    w, up = w if isinstance(w, tuple) else (w, 0); out.append((w, on, '', (0, 0, up), MOVES.get(w), 1.0)); add(w, len(out) - 1)
+                continue
+            names = [n for n in PIECES[p]['sockets'] if n == socket or socket.endswith('*') and n.startswith(socket[:-1])]
+            for k, n in enumerate(names):
+                row = ROW.get(what); share = row[k % len(row)] if row else 1.0; out.append((what, on, n, (0, 0, 0), MOVES.get(what) if share else None, share)); add(what, len(out) - 1)
+    add(piece, -1); return out
+
+def move_of(part):
+    """(pitch, yaw, roll), (x, y, z)"""
+    mesh, on, socket, offset, move, share = part
+    if not move: return (0, 0, 0), (0, 0, 0)
+    how, much = move; much *= share
+    return ((much, 0, 0) if how == 'pitch' else (0, much, 0) if how == 'yaw' else (0, 0, 0)), ((much, 0, 0) if how == 'x' else (0, much, 0) if how == 'y' else (0, 0, 0))
+
+# --- What is in the way of a body, and of the eyes: boxes in the piece's own axes ---
+W, H = 9, 300
+def holed(a, b, low, high, length=300):
+    return [(-W, W, 0, a, 0, H), (-W, W, b, length, 0, H)] + ([(-W, W, a, b, 0, low)] if low else []) + ([(-W, W, a, b, high, H)] if high < H else [])
+WALLS = {
+    'Wall_300': [(-W, W, 0, 300, 0, H)], 'Wall_150': [(-W, W, 0, 150, 0, H)], 'Wall_Post': [(-10, 10, -10, 10, 0, H)],
+    'Wall_Door': holed(90, 210, 0, 204), 'Wall_150_Door': holed(15, 135, 0, 204, 150), 'Wall_DoorDouble': holed(30, 270, 0, 204), 'Wall_Wide': holed(30, 270, 0, 240), 'Wall_Garage': holed(20, 280, 0, 250),
+    'Wall_Window': holed(90, 210, 95, 205), 'Wall_WindowHigh': holed(60, 240, 200, 260), 'Wall_Shopfront': holed(20, 280, 40, 250), 'Wall_Hatch': holed(75, 225, 108, 205),
+    'Wall_WindowPair': [(-W, W, 0, 300, 0, 95), (-W, W, 0, 300, 205, H), (-W, W, 0, 19, 95, 205), (-W, W, 139, 161, 95, 205), (-W, W, 281, 300, 95, 205)],
+    # Low enough only for somebody who crouches: no path goes through it.
+    'Wall_Broken': holed(76, 224, 0, 128),
+    'Wall_Half_300': [(-12, 12, 0, 300, 0, 110)], 'Wall_Half_150': [(-12, 12, 0, 150, 0, 110)], 'Column': [(-23, 23, -23, 23, 0, H)],
+    'Collapse_300': [(-137, 132, 0, 300, 0, 237)],
+}
+def blocks(piece):
+    if piece in WALLS: return WALLS[piece]
+    s = SOLID.get(piece)
+    return [] if s is None else [tuple(PIECES[piece]['box'])] if s == BOX else [tuple(b) for b in s]
+
+def turned(box, at, yaw):
+    x0, x1, y0, y1, z0, z1 = box; pts = [turn(x, y, yaw) for x in (x0, x1) for y in (y0, y1)]
+    return (min(p[0] for p in pts) + at[0], max(p[0] for p in pts) + at[0], min(p[1] for p in pts) + at[1], max(p[1] for p in pts) + at[1], z0 + at[2], z1 + at[2])
+
+def rotate(v, r):
+    """A vector turned by (pitch, yaw, roll), as the engine does."""
+    p, y, l = (math.radians(a) for a in r); sp, cp, sy, cy, sr, cr = math.sin(p), math.cos(p), math.sin(y), math.cos(y), math.sin(l), math.cos(l)
+    m = ((cp * cy, cp * sy, sp), (sr * sp * cy - cr * sy, sr * sp * sy + cr * cy, -sr * cp), (-(cr * sp * cy + sr * sy), cy * sr - cr * sp * sy, cr * cp))
+    return tuple(sum(v[i] * m[i][k] for i in range(3)) for k in range(3))
+
+def standing_open(piece):
+    """The parts of a piece as left by somebody who took everything: (mesh, at, (pitch, yaw, roll))."""
+    out, poses = [], []
+    for part in attached(piece):
+        mesh, on, socket, offset, move, share = part; base, base_at = (piece, None) if on < 0 else (attached_name(out, on), poses[on])
+        s = PIECES[base]['sockets'].get(socket) if socket else None
+        at = tuple(a + b for a, b in zip(s[:3] if s else (0, 0, 0), offset)); yaw, roll = (s[3], s[5]) if s else (0, 0)
+        (pitch, dyaw, _), slide = move_of(part)
+        if base_at: (bx, by, bz), (bp, byaw, br) = base_at; d = rotate(at, (bp, byaw, br)); at = (bx + d[0], by + d[1], bz + d[2]); yaw += byaw; pitch += bp; roll += br
+        # Upside down, its own turn is seen the other way round.
+        d = rotate(slide, (0, yaw, roll)); at = tuple(a + b for a, b in zip(at, d)); r = (pitch, yaw + (-dyaw if abs(roll) == 180 else dyaw), roll)
+        poses.append((at, r)); out.append((mesh, at, r))
+    return out
+def attached_name(out, k): return out[k][0]
+
+# --- Sets: furniture that goes together. Its front is +X; one for a wall has the wall's face at X = 0. ---
+# An item is (piece, x, y, z, yaw), or (piece, x, y, z, yaw, 'shut') for doors that stay closed. 'look' is the
+# first item with that name. x None puts its back on the wall.
+def one(piece, **more): return dict(wall=True, items=[(piece, None, 0, 0, 0)], **more)
+def hung(piece, z, **more): return dict(wall=True, items=[(piece, None, 0, z, 0)], **more)
+FURNITURE = {
+    # Kitchens and washing
+    'Kitchen': dict(wall=True, look='Fridge', items=[('Fridge', None, -108, 0, 0), ('Stove', None, -47, 0, 0), ('CounterSink', None, 23, 0, 0), ('Counter', None, 104, 0, 0), ('WallCupboard', None, 23, 145, 0), ('WallCupboard', None, 104, 145, 0, 'shut')]),
+    'Counters': dict(wall=True, look='CounterSink', items=[('CounterSink', None, -40, 0, 0), ('Counter', None, 41, 0, 0), ('WallCupboard', None, -40, 145, 0), ('WallCupboard', None, 41, 145, 0, 'shut')]),
+    'Fridge': one('Fridge', look='Fridge'), 'Washer': one('Washer', look='Washer'),
+    'Toilet': one('Toilet'), 'Basin': dict(wall=True, look='MedCabinet', items=[('Basin', None, 0, 0, 0), ('MedCabinet', None, 0, 135, 0)]), 'BasinPlain': one('Basin'), 'Bathtub': dict(wall=True, items=[('Bathtub', None, 0, 0, 0), ('TowelRail', None, 20, 140, 0)]),
+    'MopBucket': dict(wall=True, items=[('MopBucket', 45, 0, 0, 70)]),
+    # Offices and schools
+    'Desk': dict(wall=False, look='Desk', items=[('Desk', 0, 0, 0, 0), ('OfficeChair', 76, 8, 0, 188), ('Monitor', -10, 10, 76, 0), ('Keyboard', 20, 10, 76, 4), ('Phone', -8, -50, 76, 10)]),
+    'DeskBare': dict(wall=True, look='Desk', items=[('Desk', None, 0, 0, 0), ('Keyboard', 55, 30, 76, 40), ('OfficeChair', 118, -30, 0, 130)]),
+    'FileCabinets': dict(wall=True, look='FileCabinet', items=[('FileCabinet', None, 0, 0, 0), ('FileCabinet', None, 47, 0, 0)]), 'FileCabinet': one('FileCabinet', look='FileCabinet'),
+    'Bookcase': one('Bookcase'), 'Bookcases': dict(wall=True, items=[('Bookcase', None, -51, 0, 0), ('Bookcase', None, 51, 0, 0)]), 'Copier': one('Copier'), 'WaterCooler': one('WaterCooler'),
+    'Blackboard': hung('Blackboard', 85), 'SchoolDesks': dict(wall=False, items=[('SchoolDesk', x, y, 0, a) for x, y, a in ((-75, -65, 0), (-75, 65, 4), (75, -65, -3), (72, 65, 0))]),
+    'SchoolDesksLost': dict(wall=False, items=[('SchoolDesk', -40, -50, 0, 25), ('SchoolDesk', 45, 45, 0, -140)]), 'TeacherDesk': dict(wall=True, look='Desk', items=[('Desk', 128, 0, 0, 180), ('WoodChair', 52, 8, 0, 6)]),
+    'Lockers': dict(wall=True, look='Locker', items=[('Locker', None, -40, 0, 0, 'shut'), ('Locker', None, 0, 0, 0), ('Locker', None, 40, 0, 0)]), 'LockersPlain': dict(wall=True, items=[('Locker', None, y, 0, 0, s) for y, s in ((-60, 'shut'), (-20, ''), (20, ''), (60, 'shut'))]),
+    'LabBench': dict(wall=True, look='LabBench', items=[('LabBench', None, 0, 0, 0), ('Microscope', 43, 70, 91, 20), ('Centrifuge', 43, -26, 91, 0), ('LabStool', 105, 40, 0, 0), ('LabStool', 108, -50, 0, 30)]), 'FumeHood': one('FumeHood'), 'SampleFreezer': one('SampleFreezer', look='SampleFreezer'),
+    # Clinics
+    'ClinicBed': dict(wall=True, items=[('ClinicBed', None, 0, 0, 0), ('IVStand', 38, -66, 0, 0)]), 'ClinicBedScreen': dict(wall=True, items=[('ClinicBed', None, 0, 0, 0), ('IVStand', 38, 66, 0, 0), ('PrivacyScreen', 110, -86, 0, 90)]),
+    'MedTrolley': one('MedTrolley', look='MedTrolley'), 'MedCabinets': dict(wall=True, look='MedCabinet', items=[('MedCabinet', None, -22, 125, 0), ('MedCabinet', None, 22, 125, 0)]), 'FirstAid': hung('FirstAid', 125, look='FirstAid'),
+    'Wheelchair': dict(wall=True, items=[('Wheelchair', 58, 0, 0, 25)]), 'PrivacyScreen': dict(wall=False, items=[('PrivacyScreen', 0, 0, 0, 0)]),
+    # Homes
+    'Bed': dict(wall=True, look='Nightstand', items=[('Bed', None, 0, 0, 0), ('Nightstand', None, 112, 0, 0)]), 'Wardrobe': one('Wardrobe', look='Wardrobe'), 'Dresser': one('Dresser', look='Dresser'),
+    'Sofa': one('Sofa'), 'Armchair': dict(wall=True, items=[('Armchair', 52, 0, 0, 14)]), 'SofaTable': dict(wall=True, items=[('Sofa', None, 0, 0, 0), ('CoffeeTable', 165, 6, 0, 4)]),
+    'TV': dict(wall=True, look='TVStand', items=[('TVStand', None, 0, 0, 0), ('TV', 24, 0, 52, 0)]), 'Dining': dict(wall=False, items=[('DiningTable', 0, 0, 0, 0), ('WoodChair', 0, -98, 0, 86), ('WoodChair', 62, 30, 0, 184), ('WoodChair', -72, 20, 0, 12)]),
+    'DiningFallen': dict(wall=False, items=[('DiningTable', 0, 0, 0, 0), ('WoodChair', 72, 50, 0, 150)]), 'FloorLamp': dict(wall=True, items=[('FloorLamp', 32, 0, 0, 0)]),
+    # Shops
+    'Gondola': dict(wall=False, items=[('Gondola', 0, 0, 0, 0)] + [('Can', 18 + a, b, z, 0) for a, b, z in ((0, 38, 76), (6, 30, 76), (-3, -10, 45), (2, -44, 106))]), 'Gondolas': dict(wall=False, items=[('Gondola', 0, -62, 0, 0), ('Gondola', 0, 62, 0, 0)] + [('Can', a, b, z, 0) for a, b, z in ((18, 90, 76), (20, 30, 45), (-20, -40, 76), (-16, -90, 106))]),
+    'Till': dict(wall=False, items=[('ShopCounter', 0, 0, 0, 0), ('Till', -2, -30, 92, 0)]), 'Coolers': dict(wall=True, look='Cooler', items=[('Cooler', None, -35, 0, 0), ('Cooler', None, 35, 0, 0)]), 'Vending': one('Vending'), 'ShoppingCart': dict(wall=True, items=[('ShoppingCart', 60, 0, 0, 20)]),
+    # Police
+    'GunLocker': one('GunLocker', look='GunLocker'), 'EvidenceRack': one('EvidenceRack', look='EvidenceRack'), 'CellBunk': one('CellBunk'), 'Chairs': dict(wall=True, items=[('WoodChair', None, y, 0, 0) for y in (-46, 0, 46)]),
+    # Workshops and stores
+    'MetalShelf': dict(wall=True, items=[('MetalShelf', None, 0, 0, 0), ('CardBox_B', 22, 24, 12, 8), ('CardBox_B', 22, -20, 56, -6), ('Can', 24, 10, 100, 0), ('Can', 20, 22, 100, 0)]), 'MetalShelves': dict(wall=True, items=[('MetalShelf', None, -52, 0, 0), ('MetalShelf', None, 52, 0, 0), ('CardBox_B', 22, 60, 56, 8), ('CardBox_B', 22, -50, 100, -6), ('CardBox_B', 22, -70, 12, 0)]),
+    'Crate': dict(wall=True, look='Crate', items=[('Yard_Crate', None, 0, 0, 0)]), 'CrateBoxes': dict(wall=True, look='Crate', items=[('Yard_Crate', None, -30, 0, 0), ('CardBox_A', 34, 45, 0, 84), ('CardBox_B', 34, 45, 40, 70)]),
+    'Boxes': dict(wall=True, items=[('CardBox_A', 34, -26, 0, 80), ('CardBox_B', 34, 22, 0, 12), ('CardBox_B', 33, -26, 40, 30)]), 'BoxOpen': dict(wall=True, items=[('CardBox_Open', 48, 0, 0, 12)]), 'BoxPallet': dict(wall=False, items=[('BoxPallet', 0, 0, 0, 0)]),
+    'ToolCart': one('ToolCart', look='ToolCart'), 'Toolbox': dict(wall=True, look='Toolbox', items=[('Yard_Crate', None, 0, 0, 0, 'shut'), ('Toolbox', 46, 0, 58, 0)]), 'Compressor': one('Compressor'), 'TyreRack': one('TyreRack'),
+    'Tyres': dict(wall=True, items=[('Yard_Tyre', 40, 0, 0, 0), ('Yard_Tyre', 42, 0, 21, 40), ('Yard_Tyre', 38, 3, 42, 15)]), 'Cylinders': dict(wall=True, items=[('Yard_Cylinder', None, -13, 0, 0), ('Yard_Cylinder', None, 13, 0, 0)]), 'HandTruck': one('HandTruck'), 'StepLadder': dict(wall=True, items=[('StepLadder', 52, 0, 0, 80)]),
+    'Pallets': dict(wall=True, items=[('Yard_Pallet', 64, 0, 0, 0), ('Yard_Pallet', 62, 3, 15, 4), ('Yard_Pallet', 65, -2, 30, -3)]), 'Car': dict(wall=False, items=[('Sedan_Body', 0, 0, 0, 0, 'shut')]), 'CarOnLift': dict(wall=False, items=[('CarLift', 0, 0, 0, 0), ('Sedan_Body', 0, 0, 0, 0)]), 'EngineHoist': dict(wall=False, items=[('EngineHoist', 0, 0, 0, 0), ('Engine', 56, 0, 140, 0)]),
+    'Rack': dict(wall=True, items=[('Rack_Upright', None, y, 0, 0) for y in (-138, 138)] + [('Rack_Beams', 58, -138, z, 0) for z in (60, 190)] + [('Yard_Pallet', 58, -58, 62, 0), ('CardBox_A', 50, -70, 77, 0), ('CardBox_B', 60, -30, 77, 14), ('Yard_Crate', 58, 58, 62, 0, 'shut'), ('Yard_Pallet', 58, 60, 192, 0), ('CardBox_A', 58, 50, 207, 90)]),
+    'Spool': dict(wall=False, items=[('Yard_Spool', 0, 0, 0, 0)]), 'Bins': dict(wall=True, items=[('Yard_Bin', None, -35, 0, 0), ('Yard_Bin', None, 35, 0, 6)]), 'Bags': dict(wall=True, items=[('Yard_Bag', 40, -30, 0, 0), ('Yard_Bag', 42, 34, 0, 130)]), 'Dumpster': one('Dumpster', look='Dumpster'),
+    'Bench': one('StreetBench'), 'Plant': dict(wall=True, items=[('PlantPot', 30, 0, 0, 0)]), 'PlantBroken': dict(wall=True, items=[('PlantPot_Broken', 32, 0, 0, 40)]), 'Scaffold': dict(wall=True, items=[('Scaffold', 66, 0, 0, 90)]), 'Column': dict(wall=False, items=[('Column', 0, 0, 0, 0)]),
+    # Where a device goes: the device itself is an actor.
+    'Generator': dict(wall=True, items=[], device=('Generator', (36, 0, 0), 0)), 'Radio': dict(wall=True, items=[('Yard_Crate', None, 0, 0, 0, 'shut')], device=('Radio', (46, 0, 58), 0)),
+}
+
+def expand(piece, x, y, z, yaw, how=''):
+    """A piece with what comes with it: (mesh, at, (pitch, yaw, roll))."""
+    out = [(piece, (x, y, z), (0, yaw, 0))]
+    if how == 'shut' or piece == 'Sedan_Body': parts = shut(piece)
+    else: parts = standing_open(piece)
+    for mesh, at, r in parts: dx, dy = turn(at[0], at[1], yaw); out.append((mesh, (x + dx, y + dy, z + at[2]), (r[0], r[1] + yaw, r[2])))
+    return out
+def shut(piece):
+    keep = dict(MOVES); MOVES.clear()
+    try: return standing_open(piece)
+    finally: MOVES.update(keep)
+
+def merge(boxes): return tuple((min if k % 2 == 0 else max)(b[k] for b in boxes) for k in range(6))
+def made(name):
+    """A set ready for the engine: wall, items, look, look_at, look_yaw, space, blocks, device."""
+    s = FURNITURE[name]; look = s.get('look'); out = dict(wall=s['wall'], items=[], look=look, look_at=(0, 0, 0), look_yaw=0, blocks=[], device=None); space = []
+    for it in s['items']:
+        piece, x, y, z, yaw = it[:5]
+        if x is None: x = 1 - PIECES[piece]['box'][0]
+        space.append(turned(PIECES[piece]['box'], (x, y, z), yaw)); mine = [turned(b, (x, y, z), yaw) for b in blocks(piece)]
+        if look and LOOKS[look] == piece and out['look_at'] == (0, 0, 0): out['look_at'] = (x, y, z); out['look_yaw'] = yaw
+        else: out['items'] += expand(piece, x, y, z, yaw, it[5] if len(it) > 5 else '')
+        out['blocks'] += mine
+    if 'device' in s:
+        what, at, yaw = s['device']; out['device'] = (what, at, yaw); b = turned(PIECES[what]['box'], at, yaw); space.append(b)
+        if at[2] == 0: out['blocks'].append(b)
+    # Nothing goes into the wall: what is turned a little stands a little further from it.
+    out['space'] = merge(space); off = max(0, .5 - out['space'][0]) if s['wall'] else 0
+    if off:
+        push = lambda b: (b[0] + off, b[1] + off) + tuple(b[2:]); step = lambda a: (a[0] + off,) + tuple(a[1:])
+        out['space'] = push(out['space']); out['blocks'] = [push(b) for b in out['blocks']]; out['items'] = [(m, step(a), r) for m, a, r in out['items']]; out['look_at'] = step(out['look_at'])
+        if out['device']: out['device'] = (out['device'][0], step(out['device'][1]), out['device'][2])
+    return out
+def emptied(look):
+    """What somebody left of it, about its own pivot."""
+    piece = LOOKS[look]; return dict(items=expand(piece, 0, 0, 0, 0), blocks=blocks(piece), space=tuple(PIECES[piece]['box']))
+
+# --- Kinds of room: wall, floor, how full, and (set, chance, most) with a '!' for what goes in first ---
+def kind(wall, floor, fill, sets, ceiling=True, small=False):
+    return dict(small=small, wall=wall, floor=floor, fill=fill, ceiling=ceiling, sets=[(n.rstrip('!'), float(o), int(m), n.endswith('!')) for n, o, m in (t.split(':') for t in sets.split())])
+KINDS = {
+    'Hallway': kind('Institution', 'Linoleum', .45, 'LockersPlain:3:4 Chairs:2:2 Bins:1:1 Plant:1:2 PlantBroken:1:1 WaterCooler:1:1 Boxes:1:2 BoxOpen:1:1 Bench:1:1 Wheelchair:.4:1'),
+    'Classroom': kind('Institution', 'Linoleum', 1.3, 'Blackboard!:1:1 TeacherDesk!:1:1 SchoolDesks!:3:2 SchoolDesksLost:2:1 Bookcase:1:2 Lockers:1:1 Plant:1:1 Boxes:.6:1'),
+    'ScienceRoom': kind('Institution', 'Linoleum', 1.3, 'LabBench!:1:1 Blackboard!:1:1 SampleFreezer:1:1 FumeHood:1:1 SchoolDesksLost:1:1 Bookcase:1:1 FirstAid:1:1'),
+    'Library': kind('Institution', 'FloorWood', 1.5, 'FileCabinet!:1:1 Bookcases!:3:3 Bookcase:3:3 Dining:1:1 Desk:1:1 Boxes:1:1'),
+    'Office': kind('Plaster', 'FloorWood', 1.3, 'Desk!:1:1 FileCabinets!:2:1 Desk:1:1 Bookcase:2:2 Copier:1:1 WaterCooler:1:1 Plant:1:1 FirstAid:.5:1 PlantBroken:.6:1'),
+    'StaffRoom': kind('Institution', 'Linoleum', 1.3, 'Counters!:1:1 Dining!:1:1 Vending:1:1 Sofa:1:1 Lockers:1:1 Fridge:1:1 Bins:.6:1'),
+    'Washroom': kind('WallTile', 'FloorTile', 1.4, 'Basin!:1:1 Toilet!:2:3 BasinPlain:1:2 MopBucket:1:1 Bins:.5:1 Lockers:.5:1', small=True),
+    'Store': kind('Plaster', 'Concrete', 1.3, 'CrateBoxes!:1:1 MetalShelf!:2:2 Toolbox:1:1 FileCabinet:1:1 MetalShelves:2:2 Crate:1:1 Boxes:2:2 StepLadder:1:1 HandTruck:1:1 Cylinders:.6:1 BoxOpen:1:1 MopBucket:.6:1'),
+    'Ward': kind('Institution', 'Linoleum', 1.4, 'MedTrolley!:1:1 ClinicBedScreen!:2:2 ClinicBed:2:2 MedCabinets:1:1 Wheelchair:1:1 FirstAid:1:1 BasinPlain:1:1'),
+    'Exam': kind('Institution', 'Linoleum', 1.3, 'MedCabinets!:1:1 ClinicBed!:1:1 Desk:1:1 MedTrolley:1:1 FirstAid:1:1 BasinPlain:1:1 PrivacyScreen:.7:1 Chairs:.7:1'),
+    'Pharmacy': kind('Institution', 'FloorTile', 1.1, 'Till!:1:1 Coolers!:1:1 Gondola!:2:2 Gondolas:2:2 FirstAid:1:1 Chairs:1:1 Vending:.6:1 ShoppingCart:.5:1'),
+    'Clinic': kind('Institution', 'Linoleum', .4, 'Chairs:2:2 Wheelchair:2:2 PlantBroken:1:1 Plant:1:1 Bins:1:1 Boxes:1:1'),
+    'Bare': kind('Plaster', 'Concrete', 0, ''),
+    'Hall': kind('Plaster', 'Linoleum', 0, ''),
+    'Precinct': kind('Plaster', 'Linoleum', .4, 'Chairs:2:2 LockersPlain:2:2 WaterCooler:1:1 Bins:1:1 Boxes:1:1 Plant:1:1'),
+    'LockerRoom': kind('WallTile', 'FloorTile', 1.4, 'Lockers!:2:2 LockersPlain:3:3 Bench:2:1 Basin:1:1 Bins:.6:1'),
+    'Evidence': kind('Plaster', 'Concrete', 1.4, 'EvidenceRack!:2:2 MetalShelves:2:2 FileCabinets:1:1 Boxes:2:2 CrateBoxes:1:1'),
+    'Armoury': kind('Plaster', 'Concrete', 1.3, 'GunLocker!:2:2 EvidenceRack:1:1 MetalShelf:1:1 Toolbox:1:1 Crate:1:1'),
+    'Cells': kind('Plaster', 'Concrete', 1.0, 'CellBunk!:1:2 Toilet!:1:1 Crate:1:1 Lockers:.7:1 Bags:.6:1'),
+    'Market': kind('Plaster', 'FloorTile', .55, 'Coolers!:1:1 Till!:1:1 Coolers:2:2 Gondolas:3:3 Gondola:2:3 Vending:1:1 ShoppingCart:2:2 Boxes:1:2 BoxPallet:1:1 Crate!:1:2 Fridge:1:1 Bins:.6:1', False),
+    'Dock': kind('Plaster', 'Concrete', 1.1, 'Rack!:1:1 Crate!:1:1 Toolbox!:1:1 BoxPallet:2:2 Pallets:1:1 HandTruck:1:1 Rack:1:1 CrateBoxes:1:1 Cylinders:.7:1', False),
+    'Workshop': kind('Plaster', 'Concrete', .55, 'ToolCart!:1:1 TyreRack!:1:1 Car:2:1 Toolbox!:2:1 LockersPlain:.6:1 Lockers:1:1 Compressor:1:1 Tyres:2:2 EngineHoist:1:1 Rack:1:2 MetalShelves:2:2 Crate:1:1 Cylinders:1:1 Spool:.6:1', False),
+    'Living': kind('Wallpaper', 'FloorWood', 1.4, 'TV!:1:1 SofaTable!:1:1 Bookcase:1:1 Armchair:1:1 FloorLamp:1:1 Plant:1:1 Dining:1:1 Dresser:1:1 PlantBroken:.6:1'),
+    'Kitchen': kind('Wallpaper', 'FloorTile', 1.4, 'Kitchen!:1:1 Dining:2:1 Bins:1:1 MopBucket:.6:1 Boxes:.6:1 Washer:.8:1'),
+    'Bedroom': kind('Wallpaper', 'FloorWood', 1.4, 'Bed!:1:1 Wardrobe!:1:1 Dresser:2:1 Armchair:1:1 FloorLamp:1:1 Boxes:.6:1 Bookcase:.6:1'),
+    'Bathroom': kind('WallTile', 'FloorTile', 1.5, 'Basin!:1:1 Toilet!:1:1 Bathtub:2:1 Washer:1:1 MopBucket:.6:1', small=True),
+    'Hallroom': kind('Wallpaper', 'FloorWood', 1.0, 'Dresser!:1:1 Chairs:1:1 Boxes:1:1 Plant:1:1 Bookcase:1:1 PlantBroken:.6:1', small=True),
+    'Yard': kind('Brick', 'Concrete', 0, '', False),
+}
+
+# --- Key rooms: size in modules of 300, sides that open ((side, module)...; None is all), what is in them. ---
+# Items as in the sets, by their own place; marks are (kind, what, x, y, z, yaw).
+KEY_ROOMS = {
+    # The school's patio: the ring sees all of it through its windows, and low walls hide who crosses.
+    'Patio': dict(size=(3, 3), sky=True, items=[('Wall_Half_300', 300, 300, 0, 0), ('Wall_Half_300', 600, 300, 0, 0), ('StreetBench', 345, 450, 0, 0), ('StreetBench', 555, 450, 0, 180), ('PlantPot', 190, 190, 0, 0), ('PlantPot', 710, 700, 0, 60), ('PlantPot_Broken', 715, 190, 0, 20),
+        ('Yard_Spool', 190, 710, 0, 0), ('Yard_Bin', 60, 330, 0, 0), ('Yard_Bag', 60, 400, 0, 60), ('Scaffold', 450, 780, 0, 0), ('CardBox_A', 380, 200, 0, 20)], opens=[(0, 0), (0, 2), (1, 0), (1, 1), (1, 2), (2, 0), (2, 1), (2, 2), (3, 0), (3, 2)], marks=[('Body', '', 440, 450, 0, 70)]),
+    # Medicine: shelves to hide behind, one way in from the corridor and one from the back.
+    'Medicine': dict(size=(2, 2), sky=False, opens=[(0, 0), (0, 1), (2, 0), (2, 1), (3, 0), (3, 1)], items=[('MetalShelf', 215, 300, 0, 0), ('MetalShelf', 215, 401, 0, 0), ('MetalShelf', 256, 300, 0, 180), ('MetalShelf', 256, 401, 0, 180), ('CardBox_B', 215, 380, 56, 10), ('CardBox_B', 256, 300, 100, 0), ('ShopCounter', 430, 200, 0, 90), ('Computer', 400, 200, 92, 200)],
+        marks=[('Search', 'SampleFreezer', 591, 480, 0, 180), ('Search', 'MedTrolley', 591, 120, 0, 180)]),
+    # The police hall: the desk in the middle and four columns.
+    'Precinct': dict(size=(3, 3), sky=False, items=[('FrontDesk', 450, 480, 0, -90), ('OfficeChair', 450, 550, 0, -80), ('Monitor', 430, 486, 75, -90), ('Phone', 520, 500, 75, -100), ('Column', 250, 300, 0, 0), ('Column', 650, 300, 0, 0), ('Column', 250, 640, 0, 0), ('Column', 650, 640, 0, 0),
+        ('WoodChair', 300, 300, 0, 0), ('WoodChair', 300, 346, 0, 8), ('WoodChair', 600, 296, 0, 176), ('PlantPot_Broken', 690, 250, 0, 0), ('CardBox_Open', 330, 660, 0, 30)], marks=[('Body', '', 560, 420, 0, 20)]),
+    # The rows of the market.
+    'Rows': dict(size=(3, 3), sky=False, items=[('Gondola', x, y, 0, 0) for x in (190, 450, 710) for y in (200, 324, 576, 700)] + [('Can', x + 18, y, z, 0) for x, y, z in ((190, 210, 76), (190, 216, 76), (450, 590, 106), (710, 330, 45), (710, 300, 45))] + [('CanStack', 320, 450, 0, 0), ('ShoppingCart', 590, 640, 0, 80)], marks=[]),
+    # The workshop's floor: a car on the lift, racks on both sides.
+    'Lift': dict(size=(3, 3), sky=False, items=[('CarLift', 450, 450, 0, 0), ('Sedan_Body', 450, 450, 0, 0), ('ToolCart', 200, 300, 0, 0), ('Yard_Spool', 160, 720, 0, 0), ('EngineHoist', 740, 700, 0, 180), ('BoxPallet', 740, 200, 0, 0), ('Yard_Tyre', 250, 640, 0, 0), ('Yard_Tyre', 252, 640, 21, 30)], marks=[]),
+    # The yard between the two houses.
+    'Backyard': dict(size=(4, 2), sky=True, items=[('SlatScreen', 420, 300, 0, 0), ('SlatScreen', 800, 330, 0, 0), ('Yard_Spool', 600, 420, 0, 0), ('Tank', 1110, 300, 0, 180), ('StreetBench', 600, 200, 0, 90), ('Yard_Bag', 80, 330, 0, 0), ('Yard_Bag', 90, 400, 0, 120), ('Yard_Pallet', 960, 380, 0, 12), ('Yard_Tyre', 270, 210, 0, 0), ('Yard_Bin', 70, 230, 0, 0)],
+        marks=[('Body', '', 760, 480, 0, 130)]),
+}
+
+# --- Versions. A sketch is letters on a grid, the street first; sizes and repeats have a digit for each column and row. ---
+def zone(letter, kinds, most=0, least=2, shut=0, sky=False, passage=False, main=False): return dict(letter=letter, kinds=kinds.split(), most=most, least=least, shut=shut, sky=sky, passage=passage, main=main)
+def link(a, b, kind='Door', least=1, most=1, inten=10, latched=False, far=False, once=False): return dict(a=a, b=b, kind=kind, least=least, most=most, inten=inten, latched=latched, far=far, once=once)
+def post(duty, zones='', start=0): return dict(duty=duty, zones=zones, start=start)
+RING = dict(
+    zones=[zone('H', 'Hallway', passage=True), zone('C', 'Hallway', passage=True), zone('K', 'Yard', sky=True, passage=True), zone('F', 'Classroom Office Classroom StaffRoom', 4), zone('L', 'Library Store', 6, 3, main=True), zone('R', 'ScienceRoom StaffRoom', 6, 3, main=True), zone('B', 'Classroom Washroom Store Office Classroom', 4, main=True)],
+    links=[link('H', ' ', 'Exit'), link('H', 'C', 'Wide'), link('C', 'K', 'Door', 2, 2, far=True), link('C', 'K', 'Window', 0, 0), link('F', 'C'), link('L', 'C'), link('R', 'C'), link('B', 'C'), link('F', 'F', 'Broken', inten=4), link('B', 'B', 'Broken', inten=4)])
+WINGS = dict(
+    zones=[zone('K', 'Hall', passage=True), zone('V', 'Precinct', passage=True), zone('W', 'Precinct', passage=True), zone('X', 'Store'), zone('A', 'Office Evidence Office', 4), zone('B', 'LockerRoom Evidence Office', 4), zone('D', 'Armoury Office Store', 4, main=True), zone('E', 'Cells Evidence Office', 4, main=True)],
+    links=[link('K', ' ', 'Exit'), link('V', 'K', once=True), link('W', 'K', once=True), link('X', 'K'), link('A', 'V', once=True), link('B', 'W', once=True), link('A', 'A'), link('B', 'B'), link('D', 'V'), link('E', 'W'), link('A', 'K', latched=True, far=True, once=True), link('B', 'K', latched=True, far=True, once=True), link('D', 'D', 'Broken', inten=4), link('E', 'E', 'Broken', inten=4)])
+SHED = lambda floor: dict(
+    zones=[zone('G', floor, passage=True), zone('K', floor, passage=True), zone('O', 'Office', main=True), zone('T', 'Store StaffRoom', 4, main=True), zone('D', 'Dock')],
+    links=[link('G', ' ', 'Exit', once=True), link('D', ' ', 'Exit', once=True), link('G', 'K', 'Open', 0, 0), link('O', 'G'), link('T', 'G'), link('D', 'G', 'Wide'), link('T', 'O', inten=8), link('T', 'D', inten=8), link('T', 'T', 'Broken', inten=5)])
+VERSIONS = {
+    'Ring': dict(RING, name='School', sketches=[
+            dict(rows=['FFFFHFFFF', 'FFFFHFFFF', 'CCCCCCCCC', 'LLCKKKCRR', 'LLCKKKCRR', 'LLCKKKCRR', 'CCCCCCCCC', 'BBBBBBBBB', 'BBBBBBBBB'], cols='333333333'),
+            dict(rows=['FFHFFFFFF', 'FFHFFFFFF', 'CCCCCCCCC', 'LLCKKKCRR', 'LLCKKKCRR', 'LLCKKKCRR', 'CCCCCCCCC', 'BBBBBBBBB', 'BBBBBBBBB'], cols='333333333')],
+        keys=['Patio'], outside='Brick', windows=['Wall_Window', 'Wall_WindowPair', 'Wall_WindowPair'], windows_in=6, boarded=4, holes=3, door='Wood', exit='Metal', containers=8,
+        posts=[post('Patrol', 'C'), post('Guard', 'LRB'), post('Patrol', 'K'), post('Guard', 'LRB'), post('Guard', 'F')], zombies=(3, 5), devices=['Radio']),
+    'Corridor': dict(name='Pharmacy', sketches=[
+            dict(rows=['SSSSSS', 'SSSSSS', 'AACDDN', 'AACDDN', 'AACDDN', 'AACDDN', 'AACDDN', 'BBCKKN', 'BBCKKN'], cols='333331', row_repeats='111121111'),
+            dict(rows=['SSSSS', 'SSSSS', 'ACDDN', 'ACDDN', 'ACDDN', 'ACDDN', 'BCKKN', 'BCKKN'], cols='33331', row_repeats='11121111')],
+        zones=[zone('S', 'Pharmacy'), zone('C', 'Clinic', passage=True), zone('N', 'Bare', passage=True), zone('A', 'Exam Ward Washroom Exam', 4, shut=5), zone('D', 'Ward Exam Office Store', 4, shut=5), zone('B', 'StaffRoom Office', 0), zone('K', 'Ward', main=True)],
+        links=[link('S', ' ', 'Exit', once=True), link('C', 'S', once=True), link('N', 'S', once=True), link('K', 'C'), link('K', 'N'), link('A', 'C'), link('D', 'C'), link('B', 'C')],
+        reserve=2, keys=['Medicine'], outside='Brick', windows=['Wall_Window', 'Wall_WindowHigh', 'Wall_Shopfront'], windows_in=4, boarded=6, holes=2, door='Wood', exit='Shop', containers=7,
+        posts=[post('Guard', 'K'), post('Patrol', 'C'), post('Behind'), post('Guard', 'BAD', 5)], zombies=(3, 4), devices=['Radio']),
+    'Hall': dict(WINGS, name='Police', sketches=[
+            dict(rows=['AAKKKBB', 'AAKKKBB', 'AAKKKBB', 'VVVXWWW', 'DDDDEEE', 'DDDDEEE'], cols='3333333'),
+            dict(rows=['AAKKKBB', 'AAKKKBB', 'AAKKKBB', 'VVVXWWW', 'DDDEEEE', 'DDDEEEE'], cols='3333333')],
+        reserve=2, keys=['Precinct'], outside='Brick', windows=['Wall_Window', 'Wall_WindowHigh'], windows_in=4, boarded=4, holes=2, door='Metal', exit='Metal', containers=8,
+        posts=[post('Patrol', 'K'), post('Guard', 'D'), post('Guard', 'E'), post('Guard', 'A'), post('Guard', 'B')], zombies=(3, 5), devices=['Radio']),
+    'Shed': dict(SHED('Market'), name='Market', sketches=[
+            dict(rows=['GGGGGGG', 'GGKKKGG', 'GGKKKGG', 'GGKKKGG', 'GGGGGGG', 'OOTTTDD', 'OOTTTDD'], cols='3333333'),
+            dict(rows=['GGGGGG', 'GKKKGG', 'GKKKGG', 'GKKKGG', 'GGGGGG', 'OOTTDD', 'OOTTDD'], cols='333333')],
+        keys=['Rows'], outside='Corrugated', windows=['Wall_Shopfront', 'Wall_WindowHigh', 'Wall_WindowHigh'], windows_in=4, boarded=5, holes=5, door='Metal', exit='Shop', containers=7,
+        posts=[post('Patrol', 'G'), post('Guard', 'OT'), post('Patrol', 'GK'), post('Guard', 'GD')], zombies=(4, 5), devices=['Generator']),
+    'Workshop': dict(SHED('Workshop'), name='Workshop', sketches=[
+            dict(rows=['GGGGGG', 'GKKKGG', 'GKKKGG', 'GKKKGG', 'GGGGGG', 'OOTTDD', 'OOTTDD'], cols='333333')],
+        keys=['Lift'], outside='Corrugated', windows=['Wall_WindowHigh'], windows_in=5, boarded=3, holes=5, door='Metal', exit='Metal', containers=7,
+        posts=[post('Patrol', 'G'), post('Guard', 'OT'), post('Patrol', 'GK'), post('Guard', 'GD')], zombies=(4, 5), devices=['Generator']),
+    'Homes': dict(name='Houses', sketches=[
+            dict(rows=['AAAA', 'AAAA', 'AAAA', 'KKKK', 'KKKK', 'BBBB', 'BBBB', 'BBBB'], cols='3333'),
+            dict(rows=['AAAA', 'AAAA', 'KKKK', 'KKKK', 'BBBB', 'BBBB', 'BBBB', 'BBBB'], cols='3333'),
+            dict(rows=['AAAA', 'AAAA', 'AAAA', 'AAAA', 'KKKK', 'KKKK', 'BBBB', 'BBBB'], cols='3333')],
+        zones=[zone('A', 'Living Kitchen Hallroom Bathroom Bedroom', 3), zone('B', 'Kitchen Bedroom Bathroom Living Hallroom', 3, main=True), zone('K', 'Yard', sky=True, passage=True)],
+        links=[link('A', ' ', 'Exit', once=True), link('A', 'A', 'Door', 1, 2), link('B', 'B', 'Door', 1, 2), link('A', 'K', 'Door', 2, 2, far=True, once=True), link('B', 'K', 'Door', 2, 2, far=True, once=True)],
+        reserve=7, keys=['Backyard'], outside='Siding', windows=['Wall_Window'], windows_in=5, boarded=4, holes=2, door='Wood', exit='Wood', containers=8,
+        posts=[post('Guard', 'B'), post('Patrol', 'K'), post('Guard', 'A'), post('Guard', 'B'), post('Patrol', 'K')], zombies=(4, 5), devices=['Radio']),
+}
+PLACES = {'School': 'Ring', 'Pharmacy': 'Corridor', 'PoliceStation': 'Hall', 'Market': 'Shed', 'Workshop': 'Workshop', 'Houses': 'Homes'}
+
+if __name__ == '__main__':
+    # What can be told without the engine.
+    faults = []
+    for n in FURNITURE:
+        s = made(n)
+        if s['look'] and s['look_at'] == (0, 0, 0) and n not in ('Desk',): faults.append('%s: no %s in it' % (n, s['look']))
+        for p, at, r in s['items']:
+            if p not in PIECES: faults.append('%s: no piece %s' % (n, p))
+        if s['wall'] and s['space'][0] < -.5: faults.append('%s goes %.0f into the wall' % (n, -s['space'][0]))
+    for k, v in KINDS.items():
+        for s in v['sets']:
+            if s[0] not in FURNITURE: faults.append('%s: no set %s' % (k, s[0]))
+    for n, v in VERSIONS.items():
+        letters = {z['letter'] for z in v['zones']}
+        for z in v['zones']:
+            for k in z['kinds']:
+                if k not in KINDS: faults.append('%s: no kind %s' % (n, k))
+        for l in v['links']:
+            if l['a'] not in letters or l['b'] not in letters | {' '}: faults.append('%s: link %s%s' % (n, l['a'], l['b']))
+        for s in v['sketches']:
+            for r in s['rows']:
+                if len(r) != len(s['cols']) or set(r) - letters - {' '}: faults.append('%s: row %s' % (n, r))
+            if len(s.get('row_repeats', s['rows'])) != len(s['rows']): faults.append('%s: repeats' % n)
+        for k in v['keys']:
+            if k not in KEY_ROOMS: faults.append('%s: no key room %s' % (n, k))
+    print('%d sets, %d looks, %d kinds, %d versions' % (len(FURNITURE), len(LOOKS), len(KINDS), len(VERSIONS)))
+    print('\n'.join(faults) or 'DATA CHECK: PASS')

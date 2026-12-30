@@ -3,22 +3,26 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Building/BuildingTypes.h"
+#include "Cycle/CycleRules.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "CyclePlaceSubsystem.generated.h"
 
-class ARecastNavMesh;
-struct FCyclePlace;
-struct FCycleSurvivor;
+struct FBuildingOrder;
 
 // ---------------------------------------------------------------------------
 // UCyclePlaceSubsystem
 //
-// Makes the one building there is into the place the campaign's survivor was
-// sent to: containers with everything FCyclePlace::Holds between them, and as
-// many zombies as it has. Where they stand comes from the place and the day,
-// so opening the building again finds it the same.
+// The place somebody was sent to, in the empty level of the excursion: asks
+// UBuildingSubsystem for its building, puts what the place holds in the
+// containers and lets the zombies in. All of it before the level begins play.
 //
-// Without a campaign out, the level is what was placed in it.
+// With a campaign out, the plan is the one the campaign saved. Opened on its
+// own, it draws one for an average survivor, from the command line:
+//   -BuildingVersion=Ring|Corridor|Hall|Shed|Workshop|Homes   or
+//   -BuildingPlace=School|Pharmacy|PoliceStation|Market|Workshop|Houses
+//   -BuildingSeed=<number>   -BuildingZombies=<number>
+// Without them it is always the same building.
 // ---------------------------------------------------------------------------
 UCLASS()
 class NEVERGONE_API UCyclePlaceSubsystem : public UWorldSubsystem
@@ -29,8 +33,10 @@ public:
 
 	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 
-	// Containers and zombies are where they belong.
+	// The building stands, with everything that is in it.
 	bool IsReady() const { return bReady; }
+
+	const FCyclePlace& GetPlace() const { return Place; }
 
 protected:
 
@@ -38,18 +44,14 @@ protected:
 
 private:
 
-	// Waits for the paths of the level.
-	void Try();
+	// The place and who goes there, from the campaign or from the command line.
+	// False when there is nowhere to go.
+	bool Decide(FBuildingPlan& OutPlan, FBuildingOrder& OutOrder);
 
-	void Fill(const FCyclePlace& Place, const FCycleSurvivor& Who, const ARecastNavMesh& Paths, const FVector& Start);
+	void Fill();
 
-	void PutContainers(const FCyclePlace& Place, const FCycleSurvivor& Who, const ARecastNavMesh& Paths, const TArray<uint64>& Floor, const FVector& Start, FRandomStream& Random);
-
-	void PutZombies(const FCyclePlace& Place, const ARecastNavMesh& Paths, const TArray<uint64>& Floor, const FVector& Start, FRandomStream& Random);
-
-	FTimerHandle Timer;
-
-	int32 Tries = 0;
+	FCyclePlace Place;
+	FCycleSurvivor Who;
 
 	bool bReady = false;
 };

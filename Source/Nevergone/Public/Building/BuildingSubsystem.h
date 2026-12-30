@@ -1,0 +1,95 @@
+// Copyright Xyzto Works
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Building/BuildingTypes.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "BuildingSubsystem.generated.h"
+
+class AContainerActor;
+class ADoor;
+class AExplorationEnemyCharacter;
+class UBuildingConfig;
+
+// ---------------------------------------------------------------------------
+// UBuildingSubsystem
+//
+// Puts the plan of a building in the world it is asked in: its walls and
+// furniture, its key rooms, its doors, what is in it, and the paths through it.
+// Knows nothing of excursions or campaigns: UCyclePlaceSubsystem asks for the
+// building of a place, and fills its containers.
+//
+// All of it happens within Build, before the level begins play: a door or a
+// container can be given what a save has for it before its BeginPlay, and
+// nobody sees a building half made. Every actor somebody may ask for has the
+// name the plan gives it, in the world and in the save.
+//
+// The paths are made once, whole, with everything standing. After that only the
+// area of a polygon changes (an open leaf, a passage that fell in).
+// ---------------------------------------------------------------------------
+UCLASS()
+class NEVERGONE_API UBuildingSubsystem : public UWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+
+	static UBuildingSubsystem* Get(const UObject* Context);
+
+	// Blocks until the building stands and has its paths. False, and an Error for
+	// each fault, when the world is not what the plan says (Check): then nothing is
+	// left of it, and another plan can be built.
+	bool Build(const FBuildingPlan& InPlan);
+
+	// Takes everything Build put in the world out of it.
+	void Clear();
+
+	// The ones of the plan, once the building stands.
+	void PutZombies();
+
+	bool IsBuilt() const { return bBuilt; }
+
+	const FBuildingPlan& GetPlan() const { return Plan; }
+
+	// By the name the plan gives it: a door, a container, a zombie, a device.
+	AActor* Find(FName Name) const;
+
+	template <class T>
+	T* Find(FName Name) const { return Cast<T>(Find(Name)); }
+
+	// What the world has different from the plan: a door, a container or an exit
+	// no path leads to, an opening a body does not fit in.
+	TArray<FString> Check() const;
+
+	// How long Build took, in seconds, and the paths alone.
+	double GetBuildSeconds() const { return BuildSeconds; }
+	double GetPathSeconds() const { return PathSeconds; }
+
+protected:
+
+	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
+
+private:
+
+	void PutPieces(const UBuildingConfig& Config);
+	void PutKeyRooms();
+	void PutDoors(const UBuildingConfig& Config);
+	void PutContainers(const UBuildingConfig& Config);
+	void PutMarks(const UBuildingConfig& Config);
+	void MakePaths();
+
+	// Named, and gone with the rest on Clear.
+	AActor* Spawn(UClass* Class, FName Name, const FVector& At, const FRotator& Turn);
+
+	FBuildingPlan Plan;
+
+	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> Actors;
+	UPROPERTY(Transient) TMap<FName, TObjectPtr<AActor>> Named;
+	UPROPERTY(Transient) TArray<TObjectPtr<class ULevelStreamingDynamic>> KeyRooms;
+
+	double BuildSeconds = 0.0;
+	double PathSeconds = 0.0;
+
+	bool bBuilt = false;
+};

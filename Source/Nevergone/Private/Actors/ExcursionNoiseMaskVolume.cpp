@@ -41,6 +41,11 @@ void AExcursionNoiseMaskVolume::SetMaskActive(bool bActive)
 	bMaskActive = bActive;
 }
 
+bool AExcursionNoiseMaskVolume::Covers(const FVector& Location) const
+{
+	return Box.IsZero() ? EncompassesPoint(Location) : FBox::BuildAABB(GetActorLocation(), Box).IsInsideOrOn(Location);
+}
+
 bool AExcursionNoiseMaskVolume::MasksNoiseFrom(const AActor* NoiseSource) const
 {
 	return IsMaskApplied(bMaskActive, Device.Get(), NoiseSource);

@@ -79,6 +79,14 @@ enum class EExplorationEnemyState : uint8
 	Staggered,
 };
 
+// Where an enemy on its round stops, and for how long.
+struct FExplorationRoundStop
+{
+	FVector Where = FVector::ZeroVector;
+
+	float Seconds = 0.0f;
+};
+
 // ---------------------------------------------------------------------------
 // FExplorationEnemyVisualVariant
 //

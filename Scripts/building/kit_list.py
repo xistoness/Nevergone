@@ -1,8 +1,10 @@
 # What the building kit brings from Asset Production/3D Assets, one entry per
 # folder. Read by import_kit.py. No engine here: check_plan.py reads it too.
 #
-#   SURFACES   the pilot's repeating textures, one material each
-#   PILOT      pieces that take surfaces, up to three slots, UCX_ in the file
+#   SURFACES   the repeating textures, one material each
+#   BUILDING   the kit itself: every piece takes surfaces and brings its UCX_ in
+#              the file. By the start of the name, what each slot wears; a piece
+#              with more slots repeats the last
 #   PROPS      whole folders: every SM_*.fbx in them, one material per folder
 #   SOLID      the plain shape of what bodies bump into, where the manual asks
 #              for one: BOX (the whole piece) or a list of boxes, each
@@ -10,20 +12,25 @@
 ROOT = '/Game/Cycle/BuildingKit'
 PROPS_ROOT = ROOT + '/Props'
 
-SURFACES = ['Brick', 'Plaster', 'Concrete', 'FloorTile', 'FloorWood', 'Ceiling', 'RoofTile', 'Metal', 'Rubble', 'Corrugated']
+SURFACES = ['Asphalt', 'Brick', 'Ceiling', 'Concrete', 'Corrugated', 'FloorTile', 'FloorWood', 'Institution', 'Linoleum', 'Metal', 'Plaster', 'RoofTile', 'Rubble', 'Siding', 'Wallpaper', 'WallTile']
 
 WALL = ('Brick', 'Plaster', 'Brick')
 SLAB = ('FloorTile', 'Ceiling', 'Concrete')
-PILOT = {
-    'Environment/Building': {
-        'Wall_300': WALL, 'Wall_Door': WALL, 'Wall_Shopfront': WALL, 'Wall_Post': ('Plaster',),
-        'Floor_300': SLAB, 'Floor_Hole': SLAB, 'Stairs': ('Concrete',),
-        'Roof_300': ('RoofTile', 'Ceiling', 'Concrete'), 'Collapse_300': ('Concrete', 'Rubble')},
-    # Their own texture, not a surface.
-    'Environment/Doors/Openings': {'ShopWindow_Frame': None, 'ShopWindow_Glass': None, 'ShopWindow_GlassBroken': None},
-}
+KIT = 'Environment/Building'
+# The longest start that fits wins.
+BUILDING = {
+    'Wall_': WALL, 'Wall_Post': ('Plaster',), 'Gable_': WALL, 'Parapet_': ('Brick', 'Plaster', 'Concrete'),
+    'Floor_': SLAB, 'Floor_Broken': SLAB + ('Metal',), 'Ceiling_': ('Ceiling',), 'Ceiling_Broken': ('Ceiling', 'Metal'),
+    'Stairs': ('Concrete',), 'Column': ('Concrete',), 'Beam_': ('Concrete',), 'Canopy_': ('Concrete',), 'Band_': ('Concrete',),
+    'Skirting_': ('FloorWood',), 'Rail_': ('Metal',), 'SignBoard': ('Metal',),
+    'Roof_300': ('RoofTile', 'Ceiling', 'Concrete'), 'Roof_Eave': ('Metal',), 'Roof_Ridge': ('RoofTile',), 'Collapse_300': ('Concrete', 'Rubble')}
+def wear_of(piece, slots):
+    wear = BUILDING[max((k for k in BUILDING if piece.startswith(k)), key=len)]
+    return [wear[min(i, len(wear) - 1)] for i in range(slots)]
+# What the kit has no collision for, by its manual.
+BARE = ('Skirting_', 'Ceiling_', 'Roof_Ridge')
 
-PROPS = ['Environment/Doors/RoomDoors'] + ['Environment/Props/' + n for n in (
+PROPS = ['Environment/Doors/RoomDoors', 'Environment/Doors/Openings', 'Environment/Devices/Generator', 'Environment/Devices/Radio', 'Items/HandItems', 'Items/Supplies'] + ['Environment/Props/' + n for n in (
     'Kitchen', 'Storage', 'Office', 'Shop', 'Clinic', 'Industry', 'Yard', 'Street', 'Living', 'Knockables',
     'Bedroom', 'Bathroom', 'Police', 'Garage', 'Lab', 'Warehouse')] + ['Vehicles/Sedan', 'Environment/Structures/Fences']
 
@@ -31,9 +38,10 @@ DECALS = ['Arrow', 'Bullets', 'Crack', 'Cross', 'Damp', 'Drop', 'Eye', 'House', 
 
 # The kinds of material, by the end of the mesh's name (3D Assets/MANUAL.md).
 SEE_THROUGH = ('_Glass', '_GlassBroken', '_Water', '_Bottle')
+OPAQUE = ('Throw_Bottle',)
 WIRE = ('_Mesh', '_MeshTorn')
 # How bright. Nothing here lights the room: that is a light's work.
-SHINES = {'Monitor_Screen': 0.0, 'TV_Screen': 0.0, 'ControlDesk_Lamps': 0.6, 'Vending_Glow': 0.8, 'Cooler_Glow': 0.8, 'StreetLamp_Lens': 0.8, 'FloorLamp_Shade': 0.5}
+SHINES = {'Monitor_Screen': 0.0, 'TV_Screen': 0.0, 'ControlDesk_Lamps': 0.6, 'Vending_Glow': 0.8, 'Cooler_Glow': 0.8, 'StreetLamp_Lens': 0.8, 'FloorLamp_Shade': 0.5, 'Generator_Lamp': 1.0, 'Radio_Dial': 0.8, 'Flashlight_Lens': 1.0}
 
 BOX = 'BOX'
 # How tall the shape of low furniture is, taller than the piece: at the 42 to 56
@@ -55,10 +63,20 @@ SOLID = {n: BOX for n in '''
     ToolCart Compressor Engine TyreRack
     SchoolDesk Blackboard LabBench LabStool Centrifuge SampleFreezer
     Rack_Beams CardBox_A CardBox_B CardBox_Open BoxPallet
-    SlatScreen Fence_Post Fence_Gate Fence_300_Mesh Fence_150_Mesh'''.split()}
+    SlatScreen Fence_Post Fence_Gate Fence_300_Mesh Fence_150_Mesh
+    ShopWindow_Planks Window_Bars Shutter Shutter_Bent
+    Generator Radio Throw_Bottle Throw_Brick Throw_Clock Throw_Bait
+    Supply_Ammo Supply_Medicine Supply_Fuel Supply_Food Supply_Material'''.split()}
+# A leaf: ADoor decides when it stops a body. Without the handles.
+LEAF = [(-2.5, 2.5, 0, 118, 0, 199)]
+SOLID.update({n: LEAF for n in ('RoomDoor_Wood', 'RoomDoor_WoodBroken', 'RoomDoor_Metal', 'RoomDoor_Shop')})
 SOLID.update({
     # Whole, it stops a body; broken, it does not.
     'ShopWindow_Glass': [(-2, 2, -124, 124, 5, 205)],
+    'Window_Glass': [(-2, 2, -52, 52, 6, 101)],
+    'Hatch_Glass': [(-2, 2, -72, 72, 14, 94)],
+    # Only the opening it leaves is free: 123 high.
+    'Shutter_Half': [(-11, -3, -127, 127, 123, 255)],
     'Desk': [(-36, 36, -71, 70, 70, 76), (-36, 36, -60, -20, 0, 70)],
     'StreetBench': [(-35, 20, -80, 79, 0, LOW), (-35, -20, -80, 79, LOW, 89)],
     'StreetLamp': [(-14, 14, -14, 14, 0, 586)],

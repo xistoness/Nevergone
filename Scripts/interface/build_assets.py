@@ -39,7 +39,8 @@ pictures = {}
 for name, folder, file in (('Menu', 'fundos', 'menu_principal'), ('Board', 'fundos', 'quadro_manha'), ('Dawn', None, 'Dawn'), 
                            ('Cardboard', 'texturas', 'papelao'), ('Grain', 'texturas', 'giz_grao'), ('Map', None, 'Map'), ('Tape', None, 'Tape'), ('Head', None, 'Head'), ('Backpack', None, 'Backpack'),
                            ('Item_Crowbar', None, 'Item_Crowbar'), ('Item_Bottle', None, 'Item_Bottle'), ('Item_ID_ScentBait', None, 'Item_Bait'),
-                           ('Item_ID_Hammer', None, 'Item_Hammer'), ('Item_ID_Throwable_Canteen', None, 'Item_Canteen')):
+                           ('Item_ID_Hammer', None, 'Item_Hammer'), ('Item_ID_Throwable_Canteen', None, 'Item_Canteen'),
+                           ('Item_ID_Bait', None, 'Item_Bait'), ('Item_ID_Bottle', None, 'Item_Bottle'), ('Item_ID_Brick', None, 'Item_Brick')):
     t = bring(os.path.join(SOURCE, folder, file + '.png') if folder else os.path.join(MADE, file + '.png'), 'Textures', 'T_' + name)
     t.set_editor_property('mip_gen_settings', unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
     t.set_editor_property('lod_group', unreal.TextureGroup.TEXTUREGROUP_UI)

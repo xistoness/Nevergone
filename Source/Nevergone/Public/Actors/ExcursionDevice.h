@@ -14,6 +14,28 @@ class UNoiseDefinition;
 class USoundBase;
 class UStaticMeshComponent;
 
+// Something of the device that shows whether it is on: a fan that turns, a
+// switch that tips, a lamp that shines.
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FExcursionDevicePart
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Device") TObjectPtr<UStaticMesh> Mesh;
+
+	// Of DeviceMesh.
+	UPROPERTY(EditAnywhere, Category = "Device") FName Socket;
+
+	// Degrees per second, while on.
+	UPROPERTY(EditAnywhere, Category = "Device") FRotator Spin = FRotator::ZeroRotator;
+
+	// How far on and off are from the middle.
+	UPROPERTY(EditAnywhere, Category = "Device") FRotator Tip = FRotator::ZeroRotator;
+
+	// Worn while off. None wears the mesh's own always.
+	UPROPERTY(EditAnywhere, Category = "Device") TObjectPtr<UMaterialInterface> Off;
+};
+
 // ---------------------------------------------------------------------------
 // AExcursionDevice
 //
@@ -93,6 +115,11 @@ public:
 	// Where the turn-on noise sounds: the centre of the mesh.
 	FVector GetNoiseLocation() const;
 
+	// For one placed by code, before it starts.
+	void SetMaskVolume(AExcursionNoiseMaskVolume* Volume) { MaskVolume = Volume; }
+
+	virtual void Tick(float DeltaSeconds) override;
+
 protected:
 
 	virtual void BeginPlay() override;
@@ -128,6 +155,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Device|Sound")
 	TObjectPtr<USoundBase> LoopSound;
 
+	// Built when the level starts. Looks only: the state is IsOn.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Device|Visuals")
+	TArray<FExcursionDevicePart> Parts;
+
 	// -----------------------------------------------------------------------
 	// Components
 	// -----------------------------------------------------------------------
@@ -153,7 +184,10 @@ private:
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Device|State", meta = (AllowPrivateAccess = "true"))
 	bool bIsOn = false;
 
-	// Applies bIsOn to the mask and the loop. Makes no noise.
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> PartMeshes;
+
+	// Applies bIsOn to the mask, the loop and the parts. Makes no noise.
 	void ApplyState();
 
 	void EmitTurnOnNoise(AActor* Switcher);

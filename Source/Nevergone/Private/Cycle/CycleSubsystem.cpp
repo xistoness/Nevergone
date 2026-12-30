@@ -2,8 +2,11 @@
 
 #include "Cycle/CycleSubsystem.h"
 
+#include "Building/BuildingConfig.h"
+#include "Building/BuildingPlanner.h"
 #include "Cycle/CycleConfig.h"
 #include "Cycle/CycleExcursionLink.h"
+#include "GameInstance/MyGameInstance.h"
 #include "World/FlagsSubsystem.h"
 #include "Nevergone.h"
 #include "World/InventorySubsystem.h"
@@ -339,6 +342,9 @@ void UCycleSubsystem::Travel()
 
 	if (bOut)
 	{
+		// A campaign saved before buildings were drawn.
+		DrawBuilding();
+
 		// What was said in the last excursion is not remembered in this one.
 		GetGameInstance()->GetSubsystem<UFlagsSubsystem>()->Reset();
 
@@ -354,7 +360,10 @@ void UCycleSubsystem::Travel()
 
 	UE_LOG(LogNevergone, Log, TEXT("[CycleSubsystem] Day %d, %s: opening %s"), State.Day, *UEnum::GetValueAsString(State.Phase), *Level);
 
-	UGameplayStatics::OpenLevel(this, FName(*Level), true, Options);
+	FLevelTransitionContext Context;
+	Context.Picture = bOut ? TEXT("Backpack") : TEXT("Item_ID_Hammer");
+
+	CastChecked<UMyGameInstance>(GetGameInstance())->RequestLevelChange(FName(*Level), Context, Options);
 }
 
 bool UCycleSubsystem::Report(bool bChanged)
@@ -477,9 +486,34 @@ bool UCycleSubsystem::StartDay()
 		return false;
 	}
 
+	// Before the save: whoever continues from here finds the same one.
+	DrawBuilding();
+
 	Save();
 
 	return Report(true);
+}
+
+void UCycleSubsystem::DrawBuilding()
+{
+	const FCycleSurvivor* Who = State.Phase == ECyclePhase::Excursion ? State.FindLeaver() : nullptr;
+	const FCyclePlace* Place = Who ? CycleRules::FindPlace(Who->Place, GetNumbers()) : nullptr;
+	const UBuildingConfig* Buildings = Place && !State.FindBuilding(Place->Id) ? UBuildingConfig::Get() : nullptr;
+
+	if (!Buildings)
+	{
+		return;
+	}
+
+	FBuildingOrder Order;
+	Order.Version = Buildings->Places.FindRef(Place->Id);
+	Order.Seed = CycleRules::GetBuildingSeed(State, Place->Id);
+	Order.Zombies = Place->Zombies;
+	Order.Crates = GetNumbers().Crates.Num();
+
+	FCycleBuilding& New = State.Buildings.AddDefaulted_GetRef();
+	New.Place = Place->Id;
+	New.Plan = BuildingPlanner::Plan(*Buildings, Order).Pack();
 }
 
 bool UCycleSubsystem::StartNight()

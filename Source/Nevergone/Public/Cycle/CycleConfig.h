@@ -7,6 +7,7 @@
 #include "Engine/DataAsset.h"
 #include "CycleConfig.generated.h"
 
+class UBuildingConfig;
 class UContainerDefinition;
 class UItemDefinition;
 class ULootTable;
@@ -73,6 +74,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Cycle", meta = (AllowedClasses = "/Script/Engine.World")) FSoftObjectPath ShelterLevel;
 
 	UPROPERTY(EditAnywhere, Category = "Cycle", meta = (AllowedClasses = "/Script/Engine.World")) FSoftObjectPath ExcursionLevel;
+
+	// What the places of the city are built from.
+	UPROPERTY(EditAnywhere, Category = "Cycle") TSoftObjectPtr<UBuildingConfig> Building;
 
 	UPROPERTY(EditAnywhere, Category = "Cycle") TArray<FCycleProp> Props;
 

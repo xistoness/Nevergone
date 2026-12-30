@@ -98,7 +98,7 @@ namespace NevergoneWorldState
 		// The level has no container of its own.
 		AContainerActor* Container = World->SpawnActor<AContainerActor>(AContainerActor::StaticClass(), FTransform(ContainerSpot));
 		Container->FindComponentByClass<USaveableComponent>()->bPersistAcrossLoads = true;
-		Container->Stock(UCycleConfig::Get()->Container.LoadSynchronous(), nullptr, nullptr, 0.0, {});
+		Container->Stock(UCycleConfig::Get()->Container.LoadSynchronous(), FContainerLook(), 0.0, {});
 		Test.TestTrue(TEXT("The item goes into the container"),
 			Container->ReceiveTransfer(Item, 1, { 1 }) == EInventoryResult::Success);
 

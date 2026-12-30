@@ -94,6 +94,11 @@ const FCycleSurvivor* FCycleState::FindAt(FName Place) const
 	return Group.FindByPredicate([Place](const FCycleSurvivor& Each) { return Each.Task == ECycleTask::Leave && Each.Place == Place; });
 }
 
+const FCycleBuilding* FCycleState::FindBuilding(FName Place) const
+{
+	return Buildings.FindByPredicate([Place](const FCycleBuilding& Each) { return Each.Place == Place; });
+}
+
 const FCycleMounted* FCycleState::FindMounted(FName Point) const
 {
 	return Mounted.FindByPredicate([Point](const FCycleMounted& Each) { return Each.Point == Point; });

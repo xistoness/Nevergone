@@ -55,7 +55,7 @@ void UMyGameInstance::Shutdown()
 	Super::Shutdown();
 }
 
-void UMyGameInstance::RequestLevelChange(FName TargetLevel, const FLevelTransitionContext& Context)
+void UMyGameInstance::RequestLevelChange(FName TargetLevel, const FLevelTransitionContext& Context, const FString& Options)
 {
 	if (TransitionState != ELevelTransitionState::Idle)
 	{
@@ -68,12 +68,13 @@ void UMyGameInstance::RequestLevelChange(FName TargetLevel, const FLevelTransiti
 
 	BeginLevelTransition();
 
-	UGameplayStatics::OpenLevel(this, TargetLevel);
+	UGameplayStatics::OpenLevel(this, TargetLevel, true, Options);
 }
 
 void UMyGameInstance::BeginLevelTransition()
 {
 	TransitionState = ELevelTransitionState::Transitioning;
+	TransitionStart = FPlatformTime::Seconds();
 
 	ShowLoadingScreen();
 	SetInputLocked(true);
@@ -103,6 +104,10 @@ void UMyGameInstance::EndLevelTransition(UWorld* LoadedWorld)
 	HideLoadingScreen();
 	SetInputLocked(false);
 	TransitionState = ELevelTransitionState::Idle;
+
+	LastTransitionSeconds = FPlatformTime::Seconds() - TransitionStart;
+
+	UE_LOG(LogTemp, Log, TEXT("[MyGameInstance] %s in %.2f s"), *GetNameSafe(LoadedWorld), LastTransitionSeconds);
 }
 
 void UMyGameInstance::ShowLoadingScreen()
@@ -115,6 +120,7 @@ void UMyGameInstance::ShowLoadingScreen()
 	LoadingWidgetInstance = CreateWidget< ULoadingScreenWidget>(this, LoadingWidgetClass);
 	if (LoadingWidgetInstance)
 	{
+		LoadingWidgetInstance->Picture = PendingLevelTransition.Picture;
 		LoadingWidgetInstance->AddToViewport(9999);
 		LoadingWidgetInstance->OnLoadingStarted();
 	}

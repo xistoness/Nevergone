@@ -708,6 +708,46 @@ TArray<FCycleStock> CycleRules::ShareOut(const TMap<FName, int32>& Holds, TConst
 	return Shares;
 }
 
+void CycleRules::Gather(TArray<FCycleStock>& Shares, int32 Into, TConstArrayView<FName> Likely, float Part)
+{
+	if (!Shares.IsValidIndex(Into))
+	{
+		return;
+	}
+
+	for (const FName Item : Likely)
+	{
+		int32 All = 0;
+
+		for (const FCycleStock& Each : Shares)
+		{
+			All += Each.Get(Item);
+		}
+
+		int32 Missing = FMath::CeilToInt32(All * Part) - Shares[Into].Get(Item);
+
+		for (int32 Index = Shares.Num() - 1; Index >= 0 && Missing > 0; --Index)
+		{
+			if (Index != Into)
+			{
+				const FCycleItem Moved = Shares[Index].Take(Item, Missing);
+
+				Missing -= Moved.Count;
+
+				if (Moved.Count > 0)
+				{
+					Shares[Into].Add(Item, Moved.Count, Moved.Wear);
+				}
+			}
+		}
+	}
+}
+
+int32 CycleRules::GetBuildingSeed(const FCycleState& State, FName Place)
+{
+	return static_cast<int32>(HashCombineFast(HashCombineFast(GetTypeHash(State.Luck), FCrc::StrCrc32(*Place.ToString())), GetTypeHash(State.Day)) & 0x7fffffff);
+}
+
 TArray<FCycleRescued> CycleRules::MakeRescued(const FCycleState& State, const TArray<FString>& Names)
 {
 	static const TCHAR* const Pool[] = { TEXT("Ruth"), TEXT("Owen"), TEXT("Clara"), TEXT("Victor"), TEXT("Irene"), TEXT("Samuel"),
@@ -757,6 +797,9 @@ bool CycleRules::ApplyExcursion(FCycleState& State, const FCycleExcursionResult&
 
 	const int32 Id = Leaver->Id;
 	const FString Name = Leaver->Name;
+
+	// Nobody goes back to it.
+	State.Buildings.RemoveAll([Place = Leaver->Place](const FCycleBuilding& Each) { return Each.Place == Place; });
 
 	const FCycleStock Taken = State.Backpack;
 	State.Backpack = FCycleStock();

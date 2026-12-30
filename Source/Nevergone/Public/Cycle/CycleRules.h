@@ -261,6 +261,12 @@ namespace CycleRules
 	// What each container of the building holds, the whole of it between them.
 	NEVERGONE_API TArray<FCycleStock> ShareOut(const TMap<FName, int32>& Holds, TConstArrayView<FCycleCrate> Crates, FRandomStream& Random);
 
+	// Moves what the place is known for to that one, until it has Part of it.
+	NEVERGONE_API void Gather(TArray<FCycleStock>& Shares, int32 Into, TConstArrayView<FName> Likely, float Part);
+
+	// The building of a place today: the same however many times it is asked.
+	NEVERGONE_API int32 GetBuildingSeed(const FCycleState& State, FName Place);
+
 	// The people behind those names. One the campaign has already met, or with
 	// no name, is somebody else: the level has the same people in it every
 	// day. The same name always has the same attributes.

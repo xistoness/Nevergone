@@ -535,6 +535,8 @@ void AExplorationEnemyController::TickPatrol(float DeltaTime)
 
 	if (Mode == EExplorationPatrolMode::Route)
 	{
+		WaitRemaining = ControlledEnemy->GetRound()[CurrentWaypointIndex].Seconds;
+
 		AdvanceRoute();
 	}
 	else
@@ -619,34 +621,20 @@ void AExplorationEnemyController::AdvanceRoute()
 		return;
 	}
 
-	const TArray<TObjectPtr<AActor>>& Waypoints = ControlledEnemy->GetPatrolWaypoints();
+	const TArray<FExplorationRoundStop>& Round = ControlledEnemy->GetRound();
 
-	if (Waypoints.Num() == 0)
+	if (Round.IsEmpty())
 	{
 		return;
 	}
 
-	// Skip destroyed waypoints instead of stalling on them.
-	for (int32 Attempt = 0; Attempt < Waypoints.Num(); ++Attempt)
+	CurrentWaypointIndex = (CurrentWaypointIndex + 1) % Round.Num();
+
+	if (MoveToLocation(Round[CurrentWaypointIndex].Where, MoveAcceptanceRadius) == EPathFollowingRequestResult::Failed)
 	{
-		CurrentWaypointIndex = (CurrentWaypointIndex + 1) % Waypoints.Num();
-
-		if (IsValid(Waypoints[CurrentWaypointIndex]))
-		{
-			const FVector Destination = Waypoints[CurrentWaypointIndex]->GetActorLocation();
-
-			const EPathFollowingRequestResult::Type Result =
-				MoveToLocation(Destination, MoveAcceptanceRadius);
-
-			if (Result == EPathFollowingRequestResult::Failed)
-			{
-				UE_LOG(LogNevergone, Warning,
-					TEXT("[ExplorationEnemyController] %s could not path to waypoint %d. Is the NavMeshBoundsVolume covering it?"),
-					*GetNameSafe(ControlledEnemy.Get()), CurrentWaypointIndex);
-			}
-
-			return;
-		}
+		UE_LOG(LogNevergone, Warning,
+			TEXT("[ExplorationEnemyController] %s could not path to stop %d of its round. Is the NavMeshBoundsVolume covering it?"),
+			*GetNameSafe(ControlledEnemy.Get()), CurrentWaypointIndex);
 	}
 }
 

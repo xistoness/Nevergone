@@ -189,7 +189,27 @@ ANightNavBounds::ANightNavBounds(const FObjectInitializer& ObjectInitializer)
 	Bounds->SetCanEverAffectNavigation(false);
 }
 
-ANightNavBounds* ANightNavBounds::Spawn(UWorld& World, const FVector& Extent, const FVector2D& Cell)
+namespace
+{
+	// The system only takes a navmesh of the engine's own class, so the one value
+	// that has to be different, protected and meant for the editor, is written by name.
+	void SetGeneration(ARecastNavMesh& Mesh, ERuntimeGenerationType Type)
+	{
+		const FProperty* Generation = ANavigationData::StaticClass()->FindPropertyByName(TEXT("RuntimeGeneration"));
+
+		if (ensure(Generation))
+		{
+			*Generation->ContainerPtrToValuePtr<ERuntimeGenerationType>(&Mesh) = Type;
+		}
+	}
+}
+
+void ANightNavBounds::Lock(ARecastNavMesh& Mesh)
+{
+	SetGeneration(Mesh, ERuntimeGenerationType::DynamicModifiersOnly);
+}
+
+ANightNavBounds* ANightNavBounds::Spawn(UWorld& World, const FVector& Extent, const FVector2D& Cell, const FVector& Centre)
 {
 	UNavigationSystemV1* System = FNavigationSystem::GetCurrent<UNavigationSystemV1>(&World);
 
@@ -198,16 +218,9 @@ ANightNavBounds* ANightNavBounds::Spawn(UWorld& World, const FVector& Extent, co
 		return nullptr;
 	}
 
-	// The system only takes this exact class, so the one value that has to be
-	// different, protected and meant for the editor, is written by name.
 	ARecastNavMesh* Mesh = World.SpawnActorDeferred<ARecastNavMesh>(ARecastNavMesh::StaticClass(), FTransform::Identity);
 
-	const FProperty* Generation = ANavigationData::StaticClass()->FindPropertyByName(TEXT("RuntimeGeneration"));
-
-	if (ensure(Generation))
-	{
-		*Generation->ContainerPtrToValuePtr<ERuntimeGenerationType>(Mesh) = ERuntimeGenerationType::Dynamic;
-	}
+	SetGeneration(*Mesh, ERuntimeGenerationType::Dynamic);
 
 	Mesh->SetConfig(System->GetDefaultSupportedAgentConfig());
 
@@ -224,11 +237,11 @@ ANightNavBounds* ANightNavBounds::Spawn(UWorld& World, const FVector& Extent, co
 
 	Mesh->FinishSpawning(FTransform::Identity);
 
-	ANightNavBounds* Volume = World.SpawnActorDeferred<ANightNavBounds>(StaticClass(), FTransform::Identity);
+	ANightNavBounds* Volume = World.SpawnActorDeferred<ANightNavBounds>(StaticClass(), FTransform(Centre));
 
 	Volume->Bounds->SetBoxExtent(Extent);
 
-	Volume->FinishSpawning(FTransform::Identity);
+	Volume->FinishSpawning(FTransform(Centre));
 
 	// The system looked for something to build when the world was made, before
 	// any of this existed. A new one finds it, and the level's geometry too.

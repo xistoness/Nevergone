@@ -51,6 +51,17 @@ void AExplorationEnemyCharacter::BeginPlay()
 
 	HomeLocation = GetActorLocation();
 
+	if (!bRoundGiven)
+	{
+		for (const TObjectPtr<AActor>& Waypoint : PatrolWaypoints)
+		{
+			if (IsValid(Waypoint))
+			{
+				Round.Add({ Waypoint->GetActorLocation(), Definition ? Definition->WaitAtDestinationSeconds : 0.0f });
+			}
+		}
+	}
+
 	// The navigation agent has to cover the biggest capsule that walks the navmesh,
 	// and Blueprints and the definition can override the C++ default.
 	UE_LOG(LogNevergone, Verbose,
@@ -210,31 +221,32 @@ EExplorationPatrolMode AExplorationEnemyCharacter::GetEffectivePatrolMode() cons
 		return EExplorationPatrolMode::Stationary;
 	}
 
+	if (bRoundGiven)
+	{
+		return Round.Num() < 2 ? EExplorationPatrolMode::Stationary : EExplorationPatrolMode::Route;
+	}
+
 	if (Definition->PatrolMode != EExplorationPatrolMode::Route)
 	{
 		return Definition->PatrolMode;
 	}
 
-	int32 UsableWaypoints = 0;
-
-	for (const TObjectPtr<AActor>& Waypoint : PatrolWaypoints)
-	{
-		if (IsValid(Waypoint))
-		{
-			++UsableWaypoints;
-		}
-	}
-
-	if (UsableWaypoints < 2)
+	if (Round.Num() < 2)
 	{
 		UE_LOG(LogNevergone, Warning,
 			TEXT("[ExplorationEnemyCharacter] %s is set to Route patrol but has %d usable waypoints; falling back to Stationary"),
-			*GetNameSafe(this), UsableWaypoints);
+			*GetNameSafe(this), Round.Num());
 
 		return EExplorationPatrolMode::Stationary;
 	}
 
 	return EExplorationPatrolMode::Route;
+}
+
+void AExplorationEnemyCharacter::SetRound(const TArray<FExplorationRoundStop>& Stops)
+{
+	Round = Stops;
+	bRoundGiven = true;
 }
 
 float AExplorationEnemyCharacter::GetCatchDistance() const

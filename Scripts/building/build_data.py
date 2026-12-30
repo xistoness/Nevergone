@@ -1,0 +1,89 @@
+# The key rooms (Maps/Rooms/L_Room_<name>, each with its KR_<name>), the empty
+# level the buildings are put in (Maps/L_Building) and DA_Building, all from
+# building_data.py. Run import_kit.py and build_actors.py first, then:
+# bash Scripts/building/run-py.sh build_data.py
+import os, sys, unreal
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), 'Scripts', 'building'))
+import building_data as B
+from kit_list import ROOT, SURFACES
+from build_map import daylight, load as need, mesh, new_level, rot, save, spawn
+def log(m): unreal.log('[night] ' + str(m))
+EAL, V, R = unreal.EditorAssetLibrary, unreal.Vector, unreal.Rotator
+DATA, ACTORS = ROOT + '/Data', ROOT + '/Actors'
+
+def data(name, folder, kind):
+    path = '%s/%s' % (folder, name)
+    if EAL.does_asset_exist(path): EAL.delete_asset(path)
+    c = unreal.load_class(None, '/Script/Nevergone.' + kind); f = unreal.DataAssetFactory(); f.set_editor_property('data_asset_class', c)
+    a = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, folder, c, f)
+    if not a: raise RuntimeError('could not create ' + name)
+    return a
+def struct(cls, **k): s = cls(); s.set_editor_properties(k); return s
+def rotator(r): return R(pitch=r[0], yaw=r[1], roll=r[2])
+def box(b): return struct(unreal.Box, min=V(b[0], b[2], b[4]), max=V(b[1], b[3], b[5]), is_valid=True)
+def soft(path): return unreal.SoftObjectPath('%s.%s' % (path, path.split('/')[-1]))
+def asset(piece): return need(B.PIECES[piece]['path'])
+def item(i): return struct(unreal.BuildingItem, piece=i[0], at=V(*i[1]), turn=rotator(i[2]))
+def cls(path): return unreal.EditorAssetLibrary.load_blueprint_class(path)
+
+# --- What opens ---
+def look(name):
+    parts = []
+    for part in B.attached(B.LOOKS[name]):
+        piece, on, socket, offset, move, share = part; turn, slide = B.move_of(part)
+        parts.append(struct(unreal.ContainerPart, mesh=asset(piece), on=on, socket=socket or 'None', offset=V(*offset), turn=rotator(turn), slide=V(*slide)))
+    return struct(unreal.ContainerLook, body=asset(B.LOOKS[name]), parts=parts, **(dict(padlock=asset('Padlock')) if name in B.LOCKABLE else {}))
+
+def fixed(s):
+    """A set of building_data.py, for the engine."""
+    d = s.get('device')
+    return struct(unreal.BuildingSet, wall=s.get('wall', True), items=[item(i) for i in s['items']], look=s.get('look') or 'None', look_at=V(*s.get('look_at', (0, 0, 0))), look_turn=rotator((0, s.get('look_yaw', 0), 0)),
+                  space=box(s['space']), blocks=[box(b) for b in s['blocks']], **(dict(device=d[0], device_at=V(*d[1])) if d else {}))
+
+def mark(kind, what, x, y, z, yaw): return struct(unreal.BuildingMark, kind=kind, what=what or 'None', at=struct(unreal.Vector3f, x=x, y=y, z=z), yaw=yaw)
+
+# --- The key rooms ---
+rooms = {}
+for name, k in B.KEY_ROOMS.items():
+    path = new_level('Rooms/L_Room_' + name); blocks = []
+    for piece, x, y, z, yaw in k['items']:
+        for p, at, r in B.expand(piece, x, y, z, yaw): mesh(B.PIECES[p]['path'], at, rotator(r), 'Room', solid=p == piece or bool(B.blocks(p)))
+        blocks += [B.turned(b, (x, y, z), yaw) for b in B.blocks(piece)]
+    save(path)
+    rooms[name] = data('KR_' + name, DATA, 'BuildingKeyRoom')
+    rooms[name].set_editor_properties(dict(level=soft(path), size=unreal.IntPoint(*k['size']), openings=[unreal.IntPoint(*o) for o in k.get('opens', [])], blocks=[box(b) for b in blocks], marks=[mark(*m) for m in k['marks']]))
+    EAL.save_loaded_asset(rooms[name])
+
+# --- The level any building is put in: the light, and the ground far around ---
+path = new_level('L_Building')
+mesh('/Engine/BasicShapes/Cube', (0, 1500, -80), None, 'Ground', {0: need(ROOT + '/Materials/MI_Surface_Asphalt')}, scale=(300, 300, 1), solid=False)
+daylight()
+spawn(unreal.PlayerStart, (0, 0, 100), rot(90), 'Start')
+unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world().get_world_settings().set_editor_property('default_game_mode', cls('/Game/Blueprints/GameMode/BP_ExcursionGameMode'))
+save(path)
+
+# --- DA_Building ---
+D = unreal.EBuildingDuty if hasattr(unreal, 'EBuildingDuty') else unreal.BuildingDuty
+O = unreal.EBuildingOpening if hasattr(unreal, 'EBuildingOpening') else unreal.BuildingOpening
+def version(n, v):
+    sketches = [struct(unreal.BuildingSketch, rows=s['rows'], column_sizes=s['cols'], row_sizes=s.get('row_sizes', ''), column_repeats=s.get('col_repeats', ''), row_repeats=s.get('row_repeats', '')) for s in v['sketches']]
+    zones = [struct(unreal.BuildingZone, letter=z['letter'], kinds=z['kinds'], most=z['most'], least=z['least'], shut_in_ten=z['shut'], sky=z['sky'], passage=z['passage'], main=z['main']) for z in v['zones']]
+    links = [struct(unreal.BuildingLink, to=l['b'], kind=getattr(O, l['kind'].upper()), least=l['least'], most=l['most'], InTen=l['inten'], latched=l['latched'], far=l['far'], once=l['once'], **{'From': l['a']}) for l in v['links']]
+    posts = [struct(unreal.BuildingPost, duty=getattr(D, p['duty'].upper()), zones=p['zones'], **{'From': p['start']}) for p in v['posts']]
+    return struct(unreal.BuildingVersion, name=unreal.Text(v['name']), sketches=sketches, zones=zones, links=links, key_rooms=[rooms[k] for k in v['keys']], outside=v['outside'], windows_in_ten=v['windows_in'], windows=v['windows'], boarded_in_ten=v['boarded'], holes=v['holes'],
+                  door=v['door'], exit=v['exit'], two_ways=v.get('two_ways', True), containers=v['containers'], posts=posts, fewest_zombies=v['zombies'][0], most_zombies=v['zombies'][1], devices=v['devices'], reserve_seed=v.get('reserve', 1))
+def kind(k): return struct(unreal.BuildingKind, wall=k['wall'], floor=k['floor'], small=k['small'], ceiling=k['ceiling'], fill=k['fill'], sets=[struct(unreal.BuildingSetOdds, set=s[0], odds=s[1], most=s[2], first=s[3]) for s in k['sets']])
+da = data('DA_Building', DATA, 'BuildingConfig')
+da.set_editor_properties(dict(
+    pieces={p: struct(unreal.BuildingPieceInfo, mesh=asset(p), blocks=[box(b) for b in B.blocks(p)]) for p in sorted(B.PIECES)},
+    surfaces={s: need('%s/Materials/MI_Surface_%s' % (ROOT, s)) for s in SURFACES},
+    doors={k: cls('%s/BP_Door_%s' % (ACTORS, k)) for k in ('Wood', 'Metal', 'Shop')}, exits={k: cls('%s/BP_Exit_%s' % (ACTORS, k)) for k in ('Wood', 'Metal', 'Shop')},
+    devices={k: cls('%s/BP_%s' % (ACTORS, k)) for k in ('Generator', 'Radio')}, knocks={k: cls('%s/BP_Knock_%s' % (ACTORS, k)) for k in ('Bottle', 'CanStack', 'FloorLamp', 'PlantPot', 'TrafficCone')},
+    looks={n: look(n) for n in B.LOOKS}, emptied={n: fixed(B.emptied(n)) for n in B.LOOKS}, sets={n: fixed(B.made(n)) for n in B.FURNITURE}, kinds={n: kind(k) for n, k in B.KINDS.items()},
+    versions={n: version(n, v) for n, v in B.VERSIONS.items()}, places=B.PLACES,
+    guards=[cls('/Game/Blueprints/Characters/ExplorationEnemies/BP_StandingZombie')], walkers=[cls('/Game/Blueprints/Characters/ExplorationEnemies/BP_WanderingZombie')]))
+EAL.save_loaded_asset(da)
+for k in ('pieces', 'surfaces', 'doors', 'looks', 'emptied', 'sets', 'kinds', 'versions', 'places'): log('%s %d' % (k, len(da.get_editor_property(k))))
+if not len(da.get_editor_property('versions')): raise RuntimeError('DA_Building took nothing')
+log('DONE')

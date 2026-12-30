@@ -266,6 +266,21 @@ struct NEVERGONE_API FCycleLine
 	bool operator==(const FCycleLine&) const = default;
 };
 
+// The building of a place, from the moment somebody the player drives goes there.
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FCycleBuilding
+{
+	GENERATED_BODY()
+
+	UPROPERTY(SaveGame) FName Place;
+
+	// FBuildingPlan::Pack: the plan itself, and not the seed, so that the building
+	// is the same after the planner changes.
+	UPROPERTY(SaveGame) TArray<uint8> Plan;
+
+	bool operator==(const FCycleBuilding&) const = default;
+};
+
 USTRUCT(BlueprintType)
 struct NEVERGONE_API FCycleState
 {
@@ -301,6 +316,8 @@ struct NEVERGONE_API FCycleState
 	// Places somebody came back from. Nobody goes twice.
 	UPROPERTY(SaveGame) TArray<FName> Visited;
 
+	UPROPERTY(SaveGame) TArray<FCycleBuilding> Buildings;
+
 	UPROPERTY(SaveGame) int32 Shotguns = 0;
 
 	// Empty until the first night: everything is whole.
@@ -324,6 +341,9 @@ struct NEVERGONE_API FCycleState
 	const FCycleSurvivor* FindAt(FName Place) const;
 
 	const FCycleMounted* FindMounted(FName Point) const;
+
+	// Null for a place nobody is or was in.
+	const FCycleBuilding* FindBuilding(FName Place) const;
 
 	bool operator==(const FCycleState&) const = default;
 };

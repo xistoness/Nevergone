@@ -16,4 +16,8 @@ struct FLevelTransitionContext
 	UPROPERTY()
 	FName ToLevel;
 
+	// Of UInterfaceStyle, on the loading screen.
+	UPROPERTY()
+	FName Picture;
+
 };

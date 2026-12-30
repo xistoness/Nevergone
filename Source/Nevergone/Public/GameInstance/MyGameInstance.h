@@ -32,8 +32,11 @@ class NEVERGONE_API UMyGameInstance : public UGameInstance
 public:
 	
 	// Level Transition
-	void RequestLevelChange(FName TargetLevel, const FLevelTransitionContext& Context);
-	
+	void RequestLevelChange(FName TargetLevel, const FLevelTransitionContext& Context, const FString& Options = FString());
+
+	// From the last request to the level's first moment of play, in seconds.
+	double GetLastTransitionSeconds() const { return LastTransitionSeconds; }
+
 	/**
 	 * Attenuation for world sounds (SFX at a location or attached) whose asset
 	 * has none of its own, so no world sound plays at the same volume at any
@@ -142,6 +145,9 @@ private:
 	TSubclassOf<ULoadingScreenWidget> LoadingWidgetClass;
 
 	ELevelTransitionState TransitionState = ELevelTransitionState::Idle;
+
+	double TransitionStart = 0.0;
+	double LastTransitionSeconds = 0.0;
 
 	// Keep your existing pending context
 	FLevelTransitionContext PendingLevelTransition;

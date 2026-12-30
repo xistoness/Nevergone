@@ -246,7 +246,7 @@ float UExcursionNoiseSubsystem::GetHearingMaskAt(const FVector& Location, const 
 
 	for (const TWeakObjectPtr<AExcursionNoiseMaskVolume>& Volume : MaskVolumes)
 	{
-		if (Volume.IsValid() && Volume->MasksNoiseFrom(NoiseSource) && Volume->EncompassesPoint(Location))
+		if (Volume.IsValid() && Volume->MasksNoiseFrom(NoiseSource) && Volume->Covers(Location))
 		{
 			Multiplier = FMath::Min(Multiplier, Volume->GetHearingMultiplier());
 		}

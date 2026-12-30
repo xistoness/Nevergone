@@ -9,6 +9,7 @@
 #include "NightNav.generated.h"
 
 class ACharacter;
+class ARecastNavMesh;
 
 // Ground under a standing barrier.
 UCLASS()
@@ -65,7 +66,11 @@ public:
 
 	ANightNavBounds(const FObjectInitializer& ObjectInitializer);
 
-	static ANightNavBounds* Spawn(UWorld& World, const FVector& Extent, const FVector2D& Cell = FVector2D::ZeroVector);
+	static ANightNavBounds* Spawn(UWorld& World, const FVector& Extent, const FVector2D& Cell = FVector2D::ZeroVector, const FVector& Centre = FVector::ZeroVector);
+
+	// From now on nothing is built again: only what is walked at what cost
+	// changes, by area.
+	static void Lock(ARecastNavMesh& Mesh);
 
 private:
 

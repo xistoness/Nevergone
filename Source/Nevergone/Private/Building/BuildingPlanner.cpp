@@ -1,0 +1,2818 @@
+// Copyright Xyzto Works
+
+#include "Building/BuildingPlanner.h"
+
+#include "Building/BuildingConfig.h"
+#include "Building/BuildingGround.h"
+#include "Nevergone.h"
+
+#include "Algo/Count.h"
+#include "Algo/Reverse.h"
+
+namespace
+{
+	constexpr float Module = 300.0f;
+
+	// Half of a wall.
+	constexpr float WallHalf = 9.0f;
+
+	// From the floor to the top of the slab over it.
+	constexpr float Storey = 320.0f;
+	constexpr float CeilingHeight = 272.0f;
+
+	// In front of a door, on both sides, nothing stands.
+	constexpr float DoorDepth = 130.0f;
+	constexpr float DoorHalf = 75.0f;
+
+	constexpr float LeafLength = 120.0f;
+
+	// Along the paths, from the way in.
+	constexpr double ZombieFar = 800.0;
+	constexpr double ZombieFarSeen = 1500.0;
+
+	FVector2f Turned(const FVector2f& V, float Yaw)
+	{
+		const float Radians = FMath::DegreesToRadians(Yaw);
+		const float Sin = FMath::Sin(Radians), Cos = FMath::Cos(Radians);
+
+		return FVector2f(V.X * Cos - V.Y * Sin, V.X * Sin + V.Y * Cos);
+	}
+
+	FVector3f Lift(const FVector2f& V, float Z = 0.0f)
+	{
+		return FVector3f(V.X, V.Y, Z);
+	}
+
+	FVector2f Flat(const FVector3f& V)
+	{
+		return FVector2f(V.X, V.Y);
+	}
+
+	FBox Moved(const FBox& Box, const FVector3f& At, const FRotator3f& Turn)
+	{
+		return Box.TransformBy(FTransform(FRotator(Turn), FVector(At)));
+	}
+
+	bool Touches(const FBox2f& A, const FBox2f& B)
+	{
+		return A.Min.X < B.Max.X - 0.5f && B.Min.X < A.Max.X - 0.5f && A.Min.Y < B.Max.Y - 0.5f && B.Min.Y < A.Max.Y - 0.5f;
+	}
+
+	FBox2f FlatBox(const FBox& Box)
+	{
+		return FBox2f(FVector2f(Box.Min.X, Box.Min.Y), FVector2f(Box.Max.X, Box.Max.Y));
+	}
+
+	// How near the open leaves of two doors can come, each to either side.
+	double LeafDistance(const FBuildingDoor& A, const FBuildingDoor& B)
+	{
+		const auto Reach = [](const FBuildingDoor& Each, FVector& OutFrom, FVector& OutTo)
+		{
+			const FVector2f Along = Turned(FVector2f(1.0f, 0.0f), Each.Yaw);
+			const FVector2f Hinge = Flat(Each.At) + Turned(FVector2f(0.0f, -LeafLength * 0.5f), Each.Yaw);
+
+			OutFrom = FVector(Lift(Hinge - Along * LeafLength));
+			OutTo = FVector(Lift(Hinge + Along * LeafLength));
+		};
+
+		FVector A0, A1, B0, B1, PA, PB;
+
+		Reach(A, A0, A1);
+		Reach(B, B0, B1);
+		FMath::SegmentDistToSegmentSafe(A0, A1, B0, B1, PA, PB);
+
+		return FVector::Dist(PA, PB);
+	}
+
+	template <typename T>
+	void Shuffle(TArray<T>& Items, FRandomStream& Random)
+	{
+		for (int32 Index = Items.Num() - 1; Index > 0; --Index)
+		{
+			Items.Swap(Index, Random.RandRange(0, Index));
+		}
+	}
+
+	int32 Digit(const FString& Digits, int32 Index, int32 Otherwise)
+	{
+		return Digits.IsValidIndex(Index) && FChar::IsDigit(Digits[Index]) ? Digits[Index] - TEXT('0') : Otherwise;
+	}
+
+	const UBuildingKeyRoom* FindKeyRoom(const FBuildingVersion& Version, const FSoftObjectPath& Level)
+	{
+		for (const UBuildingKeyRoom* Each : Version.KeyRooms)
+		{
+			if (Each && Each->Level == Level)
+			{
+				return Each;
+			}
+		}
+
+		return nullptr;
+	}
+
+	const FBox CollapseBox(FVector(-137.0, 0.0, 0.0), FVector(132.0, 300.0, 237.0));
+
+	// Whether everything there is to go to keeps a way to where people came in,
+	// without counting on a latch somebody may be on the wrong side of.
+	bool IsCollapseSafe(const FBuildingPlan& Plan, FBuildingGround& Ground, const FBuildingCollapse& Collapse, int32 Start)
+	{
+		const FBox There = Moved(CollapseBox, Collapse.At, FRotator3f(0.0f, Collapse.Yaw, 0.0f));
+
+		Ground.Block(There);
+
+		FBuildingGround::FFlood How;
+		How.bLatchesShut = true;
+
+		const TArray<int32> Steps = Ground.Flood(Start, How);
+
+		// All of the floor, but for what is under it.
+		bool bSafe = Ground.IsFree(Start) && !Plan.Containers.ContainsByPredicate([&](const FBuildingContainer& Each) { return Steps[Ground.At(Flat(Each.Stand))] == INDEX_NONE; });
+
+		for (int32 Index = 0; bSafe && Index < Plan.Rooms.Num(); ++Index)
+		{
+			for (const FBox2f& Area : Plan.Rooms[Index].Areas)
+			{
+				const int32 Cell = Plan.Rooms[Index].bShut || Area.IsInside(Flat(FVector3f(There.GetCenter()))) ? INDEX_NONE : Ground.FindFree(Area.GetCenter(), 60.0);
+
+				bSafe &= Cell == INDEX_NONE || Steps[Cell] != INDEX_NONE;
+			}
+		}
+
+		Ground.Block(There, -1);
+
+		return bSafe;
+	}
+
+	// One try: everything decided so far.
+	class FDraw
+	{
+	public:
+
+		FDraw(const UBuildingConfig& InConfig, const FBuildingVersion& InVersion, const FBuildingOrder& InOrder, int32 Seed, FBuildingPlan& OutPlan)
+			: Config(InConfig), Version(InVersion), Order(InOrder), Random(Seed), Plan(OutPlan)
+		{
+		}
+
+		bool Draw(FString& OutWhy)
+		{
+			const auto Do = [&](bool (FDraw::*Part)(), const TCHAR* Name)
+			{
+				if ((this->*Part)())
+				{
+					return true;
+				}
+
+				OutWhy = FString::Printf(TEXT("%s: %s"), Name, *Why);
+				return false;
+			};
+
+			return Do(&FDraw::DrawCells, TEXT("cells")) && Do(&FDraw::DrawRooms, TEXT("rooms")) && Do(&FDraw::DrawLinks, TEXT("links"))
+				&& Do(&FDraw::PutKeyRoom, TEXT("key room")) && Do(&FDraw::PutShell, TEXT("shell")) && Do(&FDraw::PutFurniture, TEXT("furniture"))
+				&& Do(&FDraw::PutContainers, TEXT("containers")) && Do(&FDraw::PutZombies, TEXT("zombies")) && Do(&FDraw::PutMarks, TEXT("marks")) && Do(&FDraw::Finish, TEXT("finish"));
+		}
+
+	private:
+
+		// A wall between two modules, or between one and the outside.
+		struct FEdge
+		{
+			FVector2f From, To;
+			bool bAlongY = false;
+
+			// The rooms with the lower and the higher coordinate across it.
+			int32 Low = INDEX_NONE, High = INDEX_NONE;
+
+			EBuildingOpening Kind = EBuildingOpening::None;
+			int32 Door = INDEX_NONE;
+			FName Piece;
+
+			float Length() const { return FVector2f::Distance(From, To); }
+			FVector2f Middle() const { return (From + To) * 0.5f; }
+			// Towards High.
+			FVector2f Across() const { return bAlongY ? FVector2f(1.0f, 0.0f) : FVector2f(0.0f, 1.0f); }
+			int32 Other(int32 Room) const { return Room == Low ? High : Low; }
+			bool Has(int32 Room) const { return Low == Room || High == Room; }
+		};
+
+		struct FRoom
+		{
+			const FBuildingZone* Zone = nullptr;
+			TArray<FIntPoint> Cells;
+			// Which piece of its letter.
+			int32 Part = 0;
+			float Area = 0.0f;
+		};
+
+		// Something put against a wall or in the middle.
+		struct FPut
+		{
+			FName Set;
+			int32 Room = INDEX_NONE;
+			FVector2f At;
+			float Yaw = 0.0f;
+			FName Look;
+			FVector3f LookAt;
+			float LookYaw = 0.0f;
+			int32 Stand = INDEX_NONE;
+			bool bChosen = false;
+		};
+
+		bool Fail(const FString& Reason) { Why = Reason; return false; }
+
+		TCHAR LetterAt(int32 X, int32 Y) const { return Xs.IsValidIndex(X + 1) && X >= 0 && Ys.IsValidIndex(Y + 1) && Y >= 0 ? Letters[Y][X] : TEXT(' '); }
+		int32 RoomAt(int32 X, int32 Y) const { return LetterAt(X, Y) == TEXT(' ') ? INDEX_NONE : CellRooms[Y * (Xs.Num() - 1) + X]; }
+		FBox2f CellBox(const FIntPoint& Cell) const { return FBox2f(FVector2f(Xs[Cell.X], Ys[Cell.Y]), FVector2f(Xs[Cell.X + 1], Ys[Cell.Y + 1])); }
+		const FBuildingZone* FindZone(TCHAR Letter) const { return Version.Zones.FindByPredicate([Letter](const FBuildingZone& Each) { return Each.Letter.Len() == 1 && Each.Letter[0] == Letter; }); }
+		bool IsIn(int32 Room, const FString& Zones) const { return Zones.IsEmpty() || Zones.Contains(Rooms[Room].Zone->Letter, ESearchCase::CaseSensitive); }
+		bool IsPassage(int32 Room) const { return Rooms[Room].Zone->bPassage; }
+		bool Roll(int32 InTen) { return Random.RandRange(1, 10) <= InTen; }
+
+		// --- The grid of modules ---
+
+		bool DrawCells()
+		{
+			if (Version.Sketches.IsEmpty())
+			{
+				return Fail(TEXT("no sketch"));
+			}
+
+			const FBuildingSketch& Sketch = Version.Sketches[Random.RandRange(0, Version.Sketches.Num() - 1)];
+			const int32 Width = Sketch.Rows.IsEmpty() ? 0 : Sketch.Rows[0].Len();
+
+			TArray<int32> Columns, Lines;
+
+			const auto Repeat = [this](TArray<int32>& Out, int32 Count, const FString& Repeats)
+			{
+				for (int32 Index = 0; Index < Count; ++Index)
+				{
+					const int32 Most = Digit(Repeats, Index, 1);
+
+					for (int32 Times = Most > 1 ? Random.RandRange(1, Most) : Most == 0 ? Random.RandRange(0, 1) : 1; Times > 0; --Times)
+					{
+						Out.Add(Index);
+					}
+				}
+			};
+
+			Repeat(Columns, Width, Sketch.ColumnRepeats);
+			Repeat(Lines, Sketch.Rows.Num(), Sketch.RowRepeats);
+
+			if (Random.RandRange(0, 1))
+			{
+				Algo::Reverse(Columns);
+			}
+
+			Xs = { 0.0f };
+			Ys = { 0.0f };
+
+			for (const int32 Each : Columns) { Xs.Add(Xs.Last() + (Digit(Sketch.ColumnSizes, Each, 3) == 1 ? Module * 0.5f : Module)); }
+			for (const int32 Each : Lines) { Ys.Add(Ys.Last() + (Digit(Sketch.RowSizes, Each, 3) == 1 ? Module * 0.5f : Module)); }
+
+			for (const int32 Line : Lines)
+			{
+				FString& Row = Letters.AddDefaulted_GetRef();
+
+				for (const int32 Column : Columns)
+				{
+					Row.AppendChar(Sketch.Rows[Line].IsValidIndex(Column) ? Sketch.Rows[Line][Column] : TEXT(' '));
+
+					if (Row[Row.Len() - 1] != TEXT(' ') && !FindZone(Row[Row.Len() - 1]))
+					{
+						return Fail(FString::Printf(TEXT("no zone %c"), Row[Row.Len() - 1]));
+					}
+				}
+			}
+
+			CellRooms.Init(INDEX_NONE, Columns.Num() * Lines.Num());
+
+			return true;
+		}
+
+		// --- The rooms ---
+
+		float AreaOf(const TArray<FIntPoint>& Cells) const
+		{
+			float Area = 0.0f;
+
+			for (const FIntPoint& Each : Cells)
+			{
+				Area += CellBox(Each).GetArea() / FMath::Square(Module);
+			}
+
+			return Area;
+		}
+
+		// Whether rooms of a zone each need to touch another one: then a cut may not
+		// leave one of them behind.
+		bool TouchesItsLinks(const TArray<FIntPoint>& Cells, const FBuildingZone& Zone) const
+		{
+			for (const FBuildingLink& Link : Version.Links)
+			{
+				if (Link.From != Zone.Letter || Link.To == Zone.Letter || Link.To == TEXT(" ") || Link.bOnce || Link.InTen < 10 || Link.Kind == EBuildingOpening::Broken)
+				{
+					continue;
+				}
+
+				const bool bTouches = Cells.ContainsByPredicate([&](const FIntPoint& Cell)
+				{
+					for (const FIntPoint& Side : { FIntPoint(1, 0), FIntPoint(-1, 0), FIntPoint(0, 1), FIntPoint(0, -1) })
+					{
+						if (LetterAt(Cell.X + Side.X, Cell.Y + Side.Y) == Link.To[0])
+						{
+							return true;
+						}
+					}
+
+					return false;
+				});
+
+				if (!bTouches)
+				{
+					return false;
+				}
+			}
+
+			return true;
+		}
+
+		void Split(const TArray<FIntPoint>& Cells, const FBuildingZone& Zone, int32 Part)
+		{
+			const float Area = AreaOf(Cells);
+
+			if (Zone.Most > 0 && Area >= Zone.Least * 2.0f - 0.01f && (Area > Zone.Most + 0.01f || Roll(4)))
+			{
+				struct FCut { bool bColumn; int32 After; };
+				TArray<FCut> Cuts;
+
+				FIntRect Bounds(Cells[0], Cells[0]);
+
+				for (const FIntPoint& Each : Cells)
+				{
+					Bounds.Include(Each);
+				}
+
+				for (int32 X = Bounds.Min.X; X < Bounds.Max.X; ++X) { Cuts.Add({ true, X }); }
+				for (int32 Y = Bounds.Min.Y; Y < Bounds.Max.Y; ++Y) { Cuts.Add({ false, Y }); }
+
+				Shuffle(Cuts, Random);
+
+				// The long way first.
+				const bool bWide = Bounds.Width() >= Bounds.Height();
+				Cuts.StableSort([bWide](const FCut& A, const FCut& B) { return (A.bColumn == bWide) && (B.bColumn != bWide); });
+
+				for (const FCut& Cut : Cuts)
+				{
+					TArray<FIntPoint> Halves[2];
+
+					for (const FIntPoint& Each : Cells)
+					{
+						Halves[(Cut.bColumn ? Each.X : Each.Y) > Cut.After].Add(Each);
+					}
+
+					if (AreaOf(Halves[0]) >= Zone.Least - 0.01f && AreaOf(Halves[1]) >= Zone.Least - 0.01f && TouchesItsLinks(Halves[0], Zone) && TouchesItsLinks(Halves[1], Zone))
+					{
+						Split(Halves[0], Zone, Part);
+						Split(Halves[1], Zone, Part);
+						return;
+					}
+				}
+			}
+
+			FRoom& Room = Rooms.AddDefaulted_GetRef();
+			Room.Zone = &Zone;
+			Room.Cells = Cells;
+			Room.Part = Part;
+			Room.Area = Area;
+		}
+
+		bool DrawRooms()
+		{
+			const int32 Wide = Xs.Num() - 1;
+
+			TArray<bool> Seen;
+			Seen.SetNumZeroed(CellRooms.Num());
+
+			int32 Parts = 0;
+
+			for (int32 Start = 0; Start < CellRooms.Num(); ++Start)
+			{
+				const TCHAR Letter = LetterAt(Start % Wide, Start / Wide);
+
+				if (Seen[Start] || Letter == TEXT(' '))
+				{
+					continue;
+				}
+
+				TArray<FIntPoint> Cells = { FIntPoint(Start % Wide, Start / Wide) };
+				Seen[Start] = true;
+
+				for (int32 Next = 0; Next < Cells.Num(); ++Next)
+				{
+					for (const FIntPoint& Side : { FIntPoint(1, 0), FIntPoint(0, 1), FIntPoint(-1, 0), FIntPoint(0, -1) })
+					{
+						const FIntPoint There = Cells[Next] + Side;
+
+						if (LetterAt(There.X, There.Y) == Letter && !Seen[There.Y * Wide + There.X])
+						{
+							Seen[There.Y * Wide + There.X] = true;
+							Cells.Add(There);
+						}
+					}
+				}
+
+				Split(Cells, *FindZone(Letter), Parts++);
+			}
+
+			// --- What each one is: a different kind while there are, the small ones where they fit best ---
+
+			for (const FBuildingZone& Zone : Version.Zones)
+			{
+				TArray<int32> Mine;
+
+				for (int32 Index = 0; Index < Rooms.Num(); ++Index)
+				{
+					if (Rooms[Index].Zone == &Zone)
+					{
+						Mine.Add(Index);
+					}
+				}
+
+				if (Mine.IsEmpty())
+				{
+					continue;
+				}
+
+				if (Zone.Kinds.IsEmpty())
+				{
+					return Fail(FString::Printf(TEXT("zone %s has no kinds"), *Zone.Letter));
+				}
+
+				TArray<FName> Kinds;
+
+				while (Kinds.Num() < Mine.Num())
+				{
+					TArray<FName> More = Zone.Kinds;
+					Shuffle(More, Random);
+					Kinds.Append(More);
+				}
+
+				Kinds.SetNum(Mine.Num());
+
+				const auto IsSmall = [this](FName Kind) { const FBuildingKind* Found = Config.Kinds.Find(Kind); return Found && Found->bSmall; };
+
+				Kinds.StableSort([&](const FName& A, const FName& B) { return IsSmall(A) && !IsSmall(B); });
+				Mine.StableSort([this](int32 A, int32 B) { return Rooms[A].Area < Rooms[B].Area; });
+
+				for (int32 Index = 0; Index < Mine.Num(); ++Index)
+				{
+					Rooms[Mine[Index]].Zone = &Zone;
+					RoomKinds.Add(Mine[Index], Kinds[Index]);
+				}
+			}
+
+			for (int32 Index = 0; Index < Rooms.Num(); ++Index)
+			{
+				const FRoom& Room = Rooms[Index];
+
+				FBuildingRoom& New = Plan.Rooms.AddDefaulted_GetRef();
+				New.Kind = RoomKinds[Index];
+				New.Zone = Room.Zone->Letter;
+				New.bSky = Room.Zone->bSky;
+
+				if (!Config.Kinds.Contains(New.Kind))
+				{
+					return Fail(FString::Printf(TEXT("no kind %s"), *New.Kind.ToString()));
+				}
+
+				for (const FIntPoint& Cell : Room.Cells)
+				{
+					CellRooms[Cell.Y * Wide + Cell.X] = Index;
+					New.Areas.Add(CellBox(Cell));
+				}
+			}
+
+			// --- The ones nobody gets in ---
+
+			const bool bNeedsOne = Version.Posts.ContainsByPredicate([](const FBuildingPost& Each) { return Each.Duty == EBuildingDuty::Behind; });
+
+			TArray<int32> May;
+
+			for (int32 Index = 0; Index < Rooms.Num(); ++Index)
+			{
+				if (Rooms[Index].Zone->ShutInTen > 0)
+				{
+					May.Add(Index);
+					Plan.Rooms[Index].bShut = Roll(Rooms[Index].Zone->ShutInTen);
+				}
+			}
+
+			if (bNeedsOne && !May.IsEmpty() && !May.ContainsByPredicate([this](int32 Each) { return Plan.Rooms[Each].bShut; }))
+			{
+				Plan.Rooms[May[Random.RandRange(0, May.Num() - 1)]].bShut = true;
+			}
+
+			// --- The walls between them ---
+
+			const int32 Deep = Ys.Num() - 1;
+
+			for (int32 Y = 0; Y < Deep; ++Y)
+			{
+				for (int32 X = 0; X <= Wide; ++X)
+				{
+					AddEdge(FVector2f(Xs[X], Ys[Y]), FVector2f(Xs[X], Ys[Y + 1]), true, RoomAt(X - 1, Y), RoomAt(X, Y));
+				}
+			}
+
+			for (int32 Y = 0; Y <= Deep; ++Y)
+			{
+				for (int32 X = 0; X < Wide; ++X)
+				{
+					AddEdge(FVector2f(Xs[X], Ys[Y]), FVector2f(Xs[X + 1], Ys[Y]), false, RoomAt(X, Y - 1), RoomAt(X, Y));
+				}
+			}
+
+			return true;
+		}
+
+		void AddEdge(const FVector2f& From, const FVector2f& To, bool bAlongY, int32 Low, int32 High)
+		{
+			if (Low != High)
+			{
+				FEdge& Edge = Edges.AddDefaulted_GetRef();
+				Edge.From = From;
+				Edge.To = To;
+				Edge.bAlongY = bAlongY;
+				Edge.Low = Low;
+				Edge.High = High;
+			}
+		}
+
+		// --- What opens where ---
+
+		bool KeyRoomOpens(const FEdge& Edge) const
+		{
+			const int32 Key = Rooms.IndexOfByPredicate([](const FRoom& Each) { return Each.Zone->Letter == TEXT("K"); });
+
+			if (Key == INDEX_NONE || !Edge.Has(Key) || !KeyRoom || KeyRoom->Openings.IsEmpty())
+			{
+				return true;
+			}
+
+			// Into its own axes.
+			const FVector2f Local = Turned(Edge.Middle() - KeyAt, -KeyYaw);
+			const FVector2f Size(KeyRoom->Size.X * Module, KeyRoom->Size.Y * Module);
+
+			const int32 Side = Local.X < 1.0f ? 0 : Local.X > Size.X - 1.0f ? 1 : Local.Y < 1.0f ? 2 : 3;
+
+			return KeyRoom->Openings.Contains(FIntPoint(Side, FMath::FloorToInt32((Side < 2 ? Local.Y : Local.X) / Module)));
+		}
+
+		// A door there, hung on either side, if its leaf stays clear of the others.
+		bool TryDoor(int32 EdgeIndex, EBuildingOpening Kind, int32 LatchRoom)
+		{
+			FEdge& Edge = Edges[EdgeIndex];
+
+			FBuildingDoor Door;
+			Door.At = Lift(Edge.Middle());
+			Door.Kind = Kind == EBuildingOpening::Exit ? Version.Exit : Version.Door;
+			Door.bExit = Kind == EBuildingOpening::Exit;
+
+			const bool bFlip = Random.RandRange(0, 1) != 0;
+
+			for (int32 Way = 0; Way < 2; ++Way)
+			{
+				// A way out looks out.
+				const bool bToHigh = Door.bExit ? Edge.High == INDEX_NONE : (Way == 0) != bFlip;
+
+				Door.Yaw = (Edge.bAlongY ? 0.0f : 90.0f) + (bToHigh ? 0.0f : 180.0f);
+				Door.Back = bToHigh ? Edge.Low : Edge.High;
+				Door.Front = bToHigh ? Edge.High : Edge.Low;
+				Door.Latch = LatchRoom == INDEX_NONE ? 0 : LatchRoom == Door.Front ? 1 : -1;
+
+				const bool bClear = Kind == EBuildingOpening::Barred || !Plan.Doors.ContainsByPredicate([&](const FBuildingDoor& Each) { return LeafDistance(Each, Door) < Config.LeafGap; });
+
+				if (bClear)
+				{
+					Edge.Kind = Kind;
+
+					if (Kind != EBuildingOpening::Barred)
+					{
+						Edge.Door = Plan.Doors.Add(Door);
+					}
+
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		bool Open(const FBuildingLink& Link, TArray<int32> Candidates, int32 Least, int32 Most, int32 FromRoom)
+		{
+			// Whatever is left of them after the ones before.
+			Candidates.RemoveAll([&](int32 Each)
+			{
+				const FEdge& Edge = Edges[Each];
+				const bool bLong = Edge.Length() > Module - 1.0f;
+				const bool bWall = Link.Kind == EBuildingOpening::Wide || Link.Kind == EBuildingOpening::Broken || Link.Kind == EBuildingOpening::Window || Link.Kind == EBuildingOpening::Exit;
+
+				return Edge.Kind != EBuildingOpening::None || (bWall && !bLong) || (Link.Kind != EBuildingOpening::Window && Link.Kind != EBuildingOpening::Open && !KeyRoomOpens(Edge));
+			});
+
+			Shuffle(Candidates, Random);
+
+			const int32 Count = Most <= 0 ? Candidates.Num() : Random.RandRange(Least, Most);
+
+			TArray<FVector2f> Made;
+
+			if (Link.bFar)
+			{
+				for (const FEdge& Edge : Edges)
+				{
+					if (Edge.Door != INDEX_NONE && AreZones(Edge, Link))
+					{
+						Made.Add(Edge.Middle());
+					}
+				}
+			}
+
+			int32 Done = 0;
+
+			while (Done < Count && !Candidates.IsEmpty())
+			{
+				int32 Best = 0;
+
+				if (Link.bFar && !Made.IsEmpty())
+				{
+					double Farthest = -1.0;
+
+					for (int32 Index = 0; Index < Candidates.Num(); ++Index)
+					{
+						double Nearest = UE_BIG_NUMBER;
+
+						for (const FVector2f& Each : Made)
+						{
+							Nearest = FMath::Min<double>(Nearest, FVector2f::Distance(Each, Edges[Candidates[Index]].Middle()));
+						}
+
+						if (Nearest > Farthest + 1.0)
+						{
+							Farthest = Nearest;
+							Best = Index;
+						}
+					}
+				}
+
+				const int32 Chosen = Candidates[Best];
+				Candidates.RemoveAt(Best);
+
+				FEdge& Edge = Edges[Chosen];
+
+				const auto IsShut = [this](int32 Room) { return Room != INDEX_NONE && Plan.Rooms[Room].bShut; };
+				const bool bShut = IsShut(Edge.Low) || IsShut(Edge.High);
+
+				if (Link.Kind == EBuildingOpening::Door || Link.Kind == EBuildingOpening::Exit)
+				{
+					const int32 Latch = !Link.bLatched ? INDEX_NONE : FromRoom != INDEX_NONE ? FromRoom : IsRoomOf(Edge.Low, Link.From) ? Edge.Low : Edge.High;
+
+					if (!TryDoor(Chosen, bShut ? EBuildingOpening::Barred : Link.Kind, Latch))
+					{
+						continue;
+					}
+				}
+				else if (!bShut)
+				{
+					Edge.Kind = Link.Kind;
+				}
+
+				Made.Add(Edge.Middle());
+				++Done;
+			}
+
+			return Done >= FMath::Min(Least, Count);
+		}
+
+		bool IsRoomOf(int32 Room, const FString& Letter) const
+		{
+			return Room == INDEX_NONE ? Letter == TEXT(" ") : Rooms[Room].Zone->Letter.Equals(Letter, ESearchCase::CaseSensitive);
+		}
+
+		bool AreZones(const FEdge& Edge, const FBuildingLink& Link) const
+		{
+			return (IsRoomOf(Edge.Low, Link.From) && IsRoomOf(Edge.High, Link.To)) || (IsRoomOf(Edge.High, Link.From) && IsRoomOf(Edge.Low, Link.To));
+		}
+
+		bool DrawLinks()
+		{
+			if (!ChooseKeyRoom())
+			{
+				return false;
+			}
+
+			for (const FBuildingLink& Link : Version.Links)
+			{
+				const auto Between = [&](TFunctionRef<bool(const FEdge&)> Fits)
+				{
+					TArray<int32> Found;
+
+					for (int32 Index = 0; Index < Edges.Num(); ++Index)
+					{
+						// The way in is on the street, and any other way out is not.
+						if (AreZones(Edges[Index], Link) && Fits(Edges[Index]))
+						{
+							Found.Add(Index);
+						}
+					}
+
+					return Found;
+				};
+
+				// --- Between the rooms of one zone: all of them joined, and then some ---
+
+				if (Link.From == Link.To)
+				{
+					if (Link.Kind != EBuildingOpening::Door)
+					{
+						if (Roll(Link.InTen))
+						{
+							Open(Link, Between([](const FEdge&) { return true; }), 0, Link.Most, INDEX_NONE);
+						}
+
+						continue;
+					}
+
+					TArray<int32> Group;
+
+					for (int32 Index = 0; Index < Rooms.Num(); ++Index)
+					{
+						Group.Add(Index);
+					}
+
+					TArray<int32> Candidates = Between([](const FEdge&) { return true; });
+					Shuffle(Candidates, Random);
+
+					const auto Joined = [&Group](int32 Room) { while (Group[Room] != Room) { Room = Group[Room]; } return Room; };
+
+					for (const int32 Each : Candidates)
+					{
+						const int32 A = Joined(Edges[Each].Low), B = Joined(Edges[Each].High);
+
+						if (A != B && Edges[Each].Kind == EBuildingOpening::None && TryDoor(Each, EBuildingOpening::Door, INDEX_NONE))
+						{
+							Group[A] = B;
+						}
+					}
+
+					// Another door between two rooms that already have one is no other way.
+					Open(Link, Between([this](const FEdge& Edge) { return !AreJoined(Edge.Low, Edge.High); }), 0, Random.RandRange(Link.Least, FMath::Max(Link.Least, Link.Most)), INDEX_NONE);
+					continue;
+				}
+
+				const auto Street = [&Link, this](const FEdge& Edge)
+				{
+					// The first way out is on the street; the others are anywhere else.
+					const bool bFront = !Edge.bAlongY && Edge.From.Y < 1.0f;
+
+					return Link.Kind != EBuildingOpening::Exit || Plan.Doors.ContainsByPredicate([](const FBuildingDoor& Each) { return Each.bExit; }) != bFront;
+				};
+
+				// --- For a whole zone, or for each of its rooms ---
+
+				TSet<int32> Done;
+
+				for (int32 Room = 0; Room < Rooms.Num(); ++Room)
+				{
+					if (!IsRoomOf(Room, Link.From) || Done.Contains(Link.bOnce ? Rooms[Room].Part : Room) || !Roll(Link.InTen))
+					{
+						continue;
+					}
+
+					Done.Add(Link.bOnce ? Rooms[Room].Part : Room);
+
+					const TArray<int32> Candidates = Between([&](const FEdge& Edge)
+					{
+						const int32 Mine = IsRoomOf(Edge.Low, Link.From) ? Edge.Low : Edge.High;
+
+						return Street(Edge) && (Link.bOnce ? Rooms[Mine].Part == Rooms[Room].Part : Mine == Room);
+					});
+
+					if (!Open(Link, Candidates, Link.Least, Link.Most, Link.bOnce ? INDEX_NONE : Room) && Link.InTen >= 10)
+					{
+						return Fail(FString::Printf(TEXT("no %s from %s to '%s'"), *UEnum::GetValueAsString(Link.Kind), *Link.From, *Link.To));
+					}
+				}
+			}
+
+			return true;
+		}
+
+		bool AreJoined(int32 A, int32 B) const
+		{
+			return Edges.ContainsByPredicate([A, B](const FEdge& Each) { return Each.Has(A) && Each.Has(B) && Each.Kind != EBuildingOpening::None; });
+		}
+
+		// --- The key room ---
+
+		bool ChooseKeyRoom()
+		{
+			const int32 Room = Rooms.IndexOfByPredicate([](const FRoom& Each) { return Each.Zone->Letter == TEXT("K"); });
+
+			if (Room == INDEX_NONE)
+			{
+				return Version.KeyRooms.IsEmpty() || Fail(TEXT("no place for a key room"));
+			}
+
+			FBox2f Area(ForceInit);
+
+			for (const FBox2f& Each : Plan.Rooms[Room].Areas)
+			{
+				Area += Each;
+			}
+
+			const FVector2f Size = Area.GetSize();
+
+			struct FWay { const UBuildingKeyRoom* Room; int32 Turns; };
+			TArray<FWay> Ways;
+
+			for (const UBuildingKeyRoom* Each : Version.KeyRooms)
+			{
+				for (int32 Turns = 0; Each && Turns < 4; ++Turns)
+				{
+					const FVector2f Its(Each->Size.X * Module, Each->Size.Y * Module);
+
+					if (Size.Equals(Turns % 2 ? FVector2f(Its.Y, Its.X) : Its, 1.0f))
+					{
+						Ways.Add({ Each, Turns });
+					}
+				}
+			}
+
+			if (Ways.IsEmpty())
+			{
+				return Fail(TEXT("no key room of that size"));
+			}
+
+			Shuffle(Ways, Random);
+
+			// The first one that opens to all it is linked to.
+			for (const FWay& Way : Ways)
+			{
+				KeyRoom = Way.Room;
+				KeyYaw = Way.Turns * 90.0f;
+
+				// Its corner, so that it fills the area once turned.
+				const FVector2f Its(KeyRoom->Size.X * Module, KeyRoom->Size.Y * Module);
+				const FVector2f Far = Turned(Its, KeyYaw);
+
+				KeyAt = Area.Min - FVector2f(FMath::Min(0.0f, Far.X), FMath::Min(0.0f, Far.Y));
+
+				const bool bOpens = !Version.Links.ContainsByPredicate([&](const FBuildingLink& Link)
+				{
+					return Link.Kind == EBuildingOpening::Door && (Link.From == TEXT("K") || Link.To == TEXT("K"))
+						&& !Edges.ContainsByPredicate([&](const FEdge& Each) { return Each.Has(Room) && AreZones(Each, Link) && KeyRoomOpens(Each); });
+				});
+
+				if (bOpens)
+				{
+					return true;
+				}
+			}
+
+			return Fail(TEXT("the key room does not open to all its links"));
+		}
+
+		bool PutKeyRoom()
+		{
+			Ground = MakeUnique<FBuildingGround>(FBox2f(FVector2f::ZeroVector, FVector2f(Xs.Last(), Ys.Last())), Config.Passage * 0.5);
+
+			for (int32 Index = 0; Index < Plan.Rooms.Num(); ++Index)
+			{
+				for (const FBox2f& Area : Plan.Rooms[Index].Areas)
+				{
+					Ground->PutRoom(Area, Index);
+				}
+			}
+
+			if (!KeyRoom)
+			{
+				return true;
+			}
+
+			const int32 Room = Rooms.IndexOfByPredicate([](const FRoom& Each) { return Each.Zone->Letter == TEXT("K"); });
+
+			FBuildingKeyPlace& Place = Plan.KeyPlaces.AddDefaulted_GetRef();
+			Place.Level = KeyRoom->Level;
+			Place.At = Lift(KeyAt);
+			Place.Yaw = KeyYaw;
+
+			for (const FBox& Box : KeyRoom->Blocks)
+			{
+				const FBox There = Moved(Box, Place.At, FRotator3f(0.0f, KeyYaw, 0.0f));
+
+				Ground->Block(There);
+				Taken.Add(FlatBox(There));
+			}
+
+			for (const FBuildingMark& Mark : KeyRoom->Marks)
+			{
+				const FVector2f At = KeyAt + Turned(Flat(Mark.At), KeyYaw);
+				const float Yaw = FRotator3f::NormalizeAxis(Mark.Yaw + KeyYaw);
+
+				if (Mark.Kind == TEXT("Search"))
+				{
+					const FBuildingSet* Look = Config.Emptied.Find(Mark.What);
+
+					if (!Look)
+					{
+						return Fail(FString::Printf(TEXT("no look %s"), *Mark.What.ToString()));
+					}
+
+					for (const FBox& Box : Look->Blocks)
+					{
+						const FBox There = Moved(Box, Lift(At, Mark.At.Z), FRotator3f(0.0f, Yaw, 0.0f));
+
+						Ground->Block(There);
+						Taken.Add(FlatBox(There));
+					}
+
+					FPut& Put = Puts.AddDefaulted_GetRef();
+					Put.Room = Room;
+					Put.At = At;
+					Put.Yaw = Yaw;
+					Put.Look = Mark.What;
+					Put.LookAt = Lift(At, Mark.At.Z);
+					Put.LookYaw = Yaw;
+				}
+				else
+				{
+					FBuildingMark& New = Plan.Marks.Add_GetRef(Mark);
+					New.At = Lift(At, Mark.At.Z);
+					New.Yaw = Yaw;
+					New.Room = Room;
+				}
+			}
+
+			return true;
+		}
+
+		// --- Walls, floors and roofs ---
+
+		FBuildingPiece& AddPiece(FName Piece, const FVector3f& At, float Yaw, TArray<FName> Wear = {}, bool bGhost = false)
+		{
+			FBuildingPiece& New = Plan.Pieces.AddDefaulted_GetRef();
+			New.Piece = Piece;
+			New.At = At;
+			New.Turn = FRotator3f(0.0f, Yaw, 0.0f);
+			New.Wear = MoveTemp(Wear);
+			New.bGhost = bGhost;
+			return New;
+		}
+
+		FName WallOf(int32 Room) const
+		{
+			return Room == INDEX_NONE || Plan.Rooms[Room].bSky ? Version.Outside : Config.Kinds[Plan.Rooms[Room].Kind].Wall;
+		}
+
+		bool PutShell()
+		{
+			static const FName Core(TEXT("Brick"));
+
+			for (FEdge& Edge : Edges)
+			{
+				if (Edge.Kind == EBuildingOpening::None)
+				{
+					DrawWindow(Edge);
+				}
+
+				if (Edge.Kind == EBuildingOpening::Open)
+				{
+					continue;
+				}
+
+				const bool bLong = Edge.Length() > Module - 1.0f;
+
+				FName Piece = bLong ? TEXT("Wall_300") : TEXT("Wall_150");
+
+				switch (Edge.Kind)
+				{
+				case EBuildingOpening::Door:
+				case EBuildingOpening::Doorway:
+				case EBuildingOpening::Barred:
+				case EBuildingOpening::Exit: Piece = bLong ? TEXT("Wall_Door") : TEXT("Wall_150_Door"); break;
+				case EBuildingOpening::Wide: Piece = TEXT("Wall_Wide"); break;
+				case EBuildingOpening::Broken: Piece = TEXT("Wall_Broken"); break;
+				case EBuildingOpening::Window: Piece = Edge.Piece.IsNone() ? FName(TEXT("Wall_WindowPair")) : Edge.Piece; break;
+				default: break;
+				}
+
+				// Its +X is the outside of the building, or the higher side.
+				const bool bToHigh = Edge.High == INDEX_NONE || (Edge.Low != INDEX_NONE && !Plan.Rooms[Edge.Low].bSky);
+				const float Yaw = (Edge.bAlongY ? 0.0f : 90.0f) + (bToHigh ? 0.0f : 180.0f);
+				const FVector2f Out = Edge.Across() * (bToHigh ? 1.0f : -1.0f);
+				const FVector2f Run = Turned(FVector2f(0.0f, 1.0f), Yaw);
+				const FVector2f Start = Edge.Middle() - Run * (Edge.Length() * 0.5f);
+
+				const int32 Front = bToHigh ? Edge.High : Edge.Low;
+				const int32 Back = bToHigh ? Edge.Low : Edge.High;
+
+				FBuildingPiece& Wall = AddPiece(Piece, Lift(Start), Yaw, { WallOf(Front), WallOf(Back), Core });
+				Wall.Shift = FVector2f(Random.RandRange(0, 5) / 6.0f, Random.RandRange(1, 9) * 0.1f);
+
+				const auto In = [&](FName What, float Along, float Up, bool bGhost) { AddPiece(What, Lift(Start + Run * Along, Up), Yaw, {}, bGhost); };
+
+				const float Middle = Edge.Length() * 0.5f;
+
+				if (Edge.Kind == EBuildingOpening::Door || Edge.Kind == EBuildingOpening::Doorway || Edge.Kind == EBuildingOpening::Barred || Edge.Kind == EBuildingOpening::Exit)
+				{
+					In(TEXT("RoomDoor_Frame"), Middle, 0.0f, true);
+
+					if (Edge.Kind == EBuildingOpening::Barred)
+					{
+						// A leaf that is only a wall, and the planks on the side people come from.
+						const bool bShutFront = Front != INDEX_NONE && Plan.Rooms[Front].bShut;
+
+						AddPiece(*FString::Printf(TEXT("RoomDoor_%s"), *Version.Door.ToString()), Lift(Start + Run * (Middle - LeafLength * 0.5f)), Yaw);
+						AddPiece(TEXT("RoomDoor_Planks"), Lift(Edge.Middle()), Yaw + (bShutFront ? 180.0f : 0.0f), {}, true);
+					}
+				}
+
+				if (Edge.Kind == EBuildingOpening::Window)
+				{
+					const bool bOutside = Edge.Low == INDEX_NONE || Edge.High == INDEX_NONE;
+					const bool bBoarded = bOutside && Roll(Version.BoardedInTen);
+					const int32 Glass = Random.RandRange(0, 2);
+
+					const auto Window = [&](const TCHAR* Kind, float Along, float Up)
+					{
+						In(*FString::Printf(TEXT("%s_Frame"), Kind), Along, Up, true);
+
+						if (Glass < 2)
+						{
+							In(*FString::Printf(TEXT("%s_Glass%s"), Kind, Glass ? TEXT("Broken") : TEXT("")), Along, Up, Glass != 0);
+						}
+
+						if (bBoarded && Config.Pieces.Contains(*FString::Printf(TEXT("%s_Planks"), Kind)))
+						{
+							In(*FString::Printf(TEXT("%s_Planks"), Kind), Along, Up, true);
+						}
+					};
+
+					if (Piece == TEXT("Wall_WindowPair")) { Window(TEXT("Window"), 79.0f, 95.0f); Window(TEXT("Window"), 221.0f, 95.0f); }
+					else if (Piece == TEXT("Wall_WindowHigh")) { Window(TEXT("HighWindow"), 150.0f, 200.0f); }
+					else if (Piece == TEXT("Wall_Shopfront")) { Window(TEXT("ShopWindow"), 150.0f, 40.0f); }
+					else { Window(TEXT("Window"), 150.0f, 95.0f); }
+				}
+			}
+
+			PutPosts();
+			PutSlabs();
+
+			// --- In the way ---
+
+			for (const FBuildingPiece& Piece : Plan.Pieces)
+			{
+				if (!BlockPiece(*Ground, Piece))
+				{
+					return Fail(FString::Printf(TEXT("no piece %s"), *Piece.Piece.ToString()));
+				}
+			}
+
+			for (int32 Index = 0; Index < Plan.Doors.Num(); ++Index)
+			{
+				const FBuildingDoor& Door = Plan.Doors[Index];
+				const FVector2f Along = Turned(FVector2f(1.0f, 0.0f), Door.Yaw);
+
+				if (Door.bExit)
+				{
+					// It never opens: whoever uses it is gone.
+					Ground->Block(FBox(FVector(-3.0, -60.0, 0.0), FVector(3.0, 60.0, 199.0)).TransformBy(FTransform(FRotator(0.0, Door.Yaw, 0.0), FVector(Door.At))));
+				}
+				else
+				{
+					Ground->PutDoor(Index, Flat(Door.At), Along, Door.Latch);
+				}
+			}
+
+			for (const FEdge& Edge : Edges)
+			{
+				if (Edge.Kind != EBuildingOpening::None && Edge.Kind != EBuildingOpening::Window && Edge.Kind != EBuildingOpening::Open)
+				{
+					const FVector2f Half = Edge.bAlongY ? FVector2f(DoorDepth + WallHalf, 0.0f) : FVector2f(0.0f, DoorDepth + WallHalf);
+					const float Side = Edge.Kind == EBuildingOpening::Wide ? 130.0f : DoorHalf;
+					const FVector2f Along = Edge.bAlongY ? FVector2f(0.0f, Side) : FVector2f(Side, 0.0f);
+
+					Keep.Add(FBox2f(Edge.Middle() - Half - Along, Edge.Middle() + Half + Along));
+				}
+			}
+
+			// --- The way in ---
+
+			const FBuildingDoor* Way = Plan.Doors.FindByPredicate([](const FBuildingDoor& Each) { return Each.bExit; });
+
+			if (!Way)
+			{
+				return Fail(TEXT("no way in"));
+			}
+
+			Plan.Start = Way->At - Lift(Turned(FVector2f(110.0f, 0.0f), Way->Yaw));
+			Plan.StartYaw = FRotator3f::NormalizeAxis(Way->Yaw + 180.0f);
+			StartCell = Ground->FindFree(Flat(Plan.Start), 30.0);
+
+			return StartCell != INDEX_NONE || Fail(TEXT("no room at the way in"));
+		}
+
+		bool BlockPiece(FBuildingGround& Into, const FBuildingPiece& Piece) const
+		{
+			const FBuildingPieceInfo* Info = Config.Pieces.Find(Piece.Piece);
+
+			if (Info && !Piece.bGhost)
+			{
+				for (const FBox& Box : Info->Blocks)
+				{
+					Into.Block(Moved(Box, Piece.At, Piece.Turn));
+				}
+			}
+
+			return Info != nullptr;
+		}
+
+		void DrawWindow(FEdge& Edge)
+		{
+			const int32 Room = Edge.Low == INDEX_NONE ? Edge.High : Edge.High == INDEX_NONE ? Edge.Low : INDEX_NONE;
+
+			if (Room == INDEX_NONE || Plan.Rooms[Room].bSky || Edge.Length() < Module - 1.0f || Version.Windows.IsEmpty() || !Roll(Version.WindowsInTen))
+			{
+				return;
+			}
+
+			static const FName Shopfront(TEXT("Wall_Shopfront"));
+
+			const bool bFront = !Edge.bAlongY && Edge.From.Y < 1.0f;
+
+			TArray<FName> Kinds = Version.Windows;
+
+			// Only the street has shop windows, and it has them wherever it can.
+			if (bFront && Kinds.Contains(Shopfront))
+			{
+				Kinds = { Shopfront };
+			}
+			else
+			{
+				Kinds.Remove(Shopfront);
+			}
+
+			if (!Kinds.IsEmpty())
+			{
+				Edge.Kind = EBuildingOpening::Window;
+				Edge.Piece = Kinds[Random.RandRange(0, Kinds.Num() - 1)];
+			}
+		}
+
+		// A post hides where walls of different directions meet, or where one ends.
+		void PutPosts()
+		{
+			struct FMeet { int32 AlongX = 0; int32 AlongY = 0; int32 Room = INDEX_NONE; bool bOutside = false; };
+			TMap<FIntPoint, FMeet> Meets;
+
+			for (const FEdge& Edge : Edges)
+			{
+				if (Edge.Kind == EBuildingOpening::Open)
+				{
+					continue;
+				}
+
+				for (const FVector2f& End : { Edge.From, Edge.To })
+				{
+					FMeet& Meet = Meets.FindOrAdd(FIntPoint(FMath::RoundToInt32(End.X), FMath::RoundToInt32(End.Y)));
+
+					++(Edge.bAlongY ? Meet.AlongY : Meet.AlongX);
+					Meet.bOutside |= Edge.Low == INDEX_NONE || Edge.High == INDEX_NONE;
+
+					for (const int32 Room : { Edge.Low, Edge.High })
+					{
+						if (Room != INDEX_NONE && (Meet.Room == INDEX_NONE || IsPassage(Room)))
+						{
+							Meet.Room = Room;
+						}
+					}
+				}
+			}
+
+			Meets.KeySort([](const FIntPoint& A, const FIntPoint& B) { return A.X != B.X ? A.X < B.X : A.Y < B.Y; });
+
+			for (const TPair<FIntPoint, FMeet>& Each : Meets)
+			{
+				const FMeet& Meet = Each.Value;
+
+				if ((Meet.AlongX && Meet.AlongY) || Meet.AlongX + Meet.AlongY == 1)
+				{
+					AddPiece(TEXT("Wall_Post"), FVector3f(Each.Key.X, Each.Key.Y, 0.0f), 0.0f, { Meet.bOutside ? FName(TEXT("Concrete")) : WallOf(Meet.Room) });
+				}
+			}
+		}
+
+		void PutSlabs()
+		{
+			TArray<FIntPoint> Roofed;
+
+			const auto Slab = [this](const FBox2f& Area, float Z, const TArray<FName>& Wear, FName Whole)
+			{
+				const FVector2f Size = Area.GetSize();
+				const bool bWide = Size.X > Module - 1.0f, bDeep = Size.Y > Module - 1.0f;
+
+				if (bWide && bDeep) { AddPiece(Whole, Lift(Area.Min, Z), 0.0f, Wear); }
+				else if (bWide) { AddPiece(TEXT("Floor_300x150"), Lift(Area.Min, Z), 0.0f, Wear); }
+				else if (bDeep) { AddPiece(TEXT("Floor_300x150"), FVector3f(Area.Max.X, Area.Min.Y, Z), 90.0f, Wear); }
+				else { AddPiece(TEXT("Floor_150"), Lift(Area.Min, Z), 0.0f, Wear); }
+			};
+
+			for (int32 Index = 0; Index < Rooms.Num(); ++Index)
+			{
+				const FBuildingRoom& Room = Plan.Rooms[Index];
+				const FBuildingKind& Kind = Config.Kinds[Room.Kind];
+
+				for (const FIntPoint& Cell : Rooms[Index].Cells)
+				{
+					Slab(CellBox(Cell), 0.0f, { Kind.Floor }, TEXT("Floor_300"));
+
+					if (!Room.bSky && !Room.bShut && CellBox(Cell).GetArea() > FMath::Square(Module) - 1.0f)
+					{
+						Roofed.Add(Cell);
+					}
+				}
+			}
+
+			Shuffle(Roofed, Random);
+
+			const TArray<FIntPoint> Holes(Roofed.GetData(), FMath::Min(Version.Holes, Roofed.Num()));
+			const TArray<FIntPoint> Hanging = Roofed.Num() > Holes.Num() ? TArray<FIntPoint>(Roofed.GetData() + Holes.Num(), FMath::Min(Roofed.Num() / 8, Roofed.Num() - Holes.Num())) : TArray<FIntPoint>();
+
+			for (int32 Index = 0; Index < Rooms.Num(); ++Index)
+			{
+				const FBuildingRoom& Room = Plan.Rooms[Index];
+
+				if (Room.bSky)
+				{
+					continue;
+				}
+
+				// Only where all of it is whole modules: the ceiling has no smaller piece.
+				const bool bCeiling = Config.Kinds[Room.Kind].bCeiling && !Room.bShut && !Room.Areas.ContainsByPredicate([](const FBox2f& Each) { return Each.GetArea() < FMath::Square(Module) - 1.0f; });
+
+				for (const FIntPoint& Cell : Rooms[Index].Cells)
+				{
+					const bool bHole = Holes.Contains(Cell);
+
+					Slab(CellBox(Cell), Storey, { TEXT("Concrete") }, bHole ? TEXT("Floor_Broken") : TEXT("Floor_300"));
+
+					if (bCeiling && !bHole)
+					{
+						AddPiece(Hanging.Contains(Cell) ? TEXT("Ceiling_Broken") : TEXT("Ceiling_300"), Lift(CellBox(Cell).Min, CeilingHeight), 0.0f, {}, true);
+					}
+				}
+			}
+		}
+
+		// --- Furniture ---
+
+		// Where the ways through a room begin: its doors and openings.
+		TArray<int32> AnchorsOf(int32 Room) const
+		{
+			TArray<int32> Anchors;
+
+			for (const FEdge& Edge : Edges)
+			{
+				if (!Edge.Has(Room) || Edge.Kind == EBuildingOpening::None || Edge.Kind == EBuildingOpening::Window || Edge.Kind == EBuildingOpening::Broken || Edge.Kind == EBuildingOpening::Barred)
+				{
+					continue;
+				}
+
+				const FVector2f Point = Edge.Middle() + Edge.Across() * (Edge.High == Room ? 70.0f : -70.0f);
+				const int32 Cell = Ground->FindFree(Point, Edge.Kind == EBuildingOpening::Open ? 100.0 : 25.0);
+
+				if (Cell != INDEX_NONE && Ground->RoomAt(Cell) == Room)
+				{
+					Anchors.AddUnique(Cell);
+				}
+			}
+
+			return Anchors;
+		}
+
+		bool TryPut(int32 Room, FName SetName, const FBuildingSet& Set, const FVector2f& At, float Yaw, const TArray<int32>& Anchors, TArray<int32>& Stands)
+		{
+			const FBox2f Space = FlatBox(Moved(Set.Space, Lift(At), FRotator3f(0.0f, Yaw, 0.0f)));
+
+			for (float X = Space.Min.X + 1.0f; ; X = FMath::Min(X + 40.0f, Space.Max.X - 1.0f))
+			{
+				for (float Y = Space.Min.Y + 1.0f; ; Y = FMath::Min(Y + 40.0f, Space.Max.Y - 1.0f))
+				{
+					const int32 Cell = Ground->At(FVector2f(X, Y));
+
+					if (Cell == INDEX_NONE || (Ground->RoomAt(Cell) != Room && Plan.FindRoom(FVector2f(X, Y)) != Room))
+					{
+						return false;
+					}
+
+					if (Y >= Space.Max.Y - 1.5f) { break; }
+				}
+
+				if (X >= Space.Max.X - 1.5f) { break; }
+			}
+
+			const auto Hits = [&Space](const FBox2f& Each) { return Touches(Space, Each); };
+
+			if (Taken.ContainsByPredicate(Hits) || Keep.ContainsByPredicate(Hits))
+			{
+				return false;
+			}
+
+			TArray<FBox, TInlineAllocator<12>> There;
+
+			for (const FBox& Box : Set.Blocks)
+			{
+				There.Add(Moved(Box, Lift(At), FRotator3f(0.0f, Yaw, 0.0f)));
+				Ground->Block(There.Last());
+			}
+
+			FPut Put;
+			Put.Set = SetName;
+			Put.Room = Room;
+			Put.At = At;
+			Put.Yaw = Yaw;
+			Put.Look = Set.Look;
+
+			bool bGood = true;
+
+			if (!Set.Look.IsNone())
+			{
+				Put.LookAt = Lift(At + Turned(FVector2f(Set.LookAt.X, Set.LookAt.Y), Yaw), Set.LookAt.Z);
+				Put.LookYaw = FRotator3f::NormalizeAxis(Yaw + Set.LookTurn.Yaw);
+				Put.Stand = FindStand(Put);
+				bGood = Put.Stand != INDEX_NONE;
+			}
+
+			if (!Set.Device.IsNone())
+			{
+				Put.Stand = FindFront(At, Yaw, Set.Space.Max.X, Room);
+				bGood = Put.Stand != INDEX_NONE;
+			}
+
+			// Everything in the room can still be walked to.
+			if (bGood && !Anchors.IsEmpty() && !There.IsEmpty())
+			{
+				FBuildingGround::FFlood Inside;
+				Inside.Room = Room;
+
+				const TArray<int32> Steps = Ground->Flood(Anchors[0], Inside);
+
+				const auto IsLost = [&Steps](int32 Cell) { return Steps[Cell] == INDEX_NONE; };
+
+				bGood = !Anchors.ContainsByPredicate(IsLost) && !Stands.ContainsByPredicate(IsLost) && (Put.Stand == INDEX_NONE || !IsLost(Put.Stand));
+			}
+
+			if (!bGood)
+			{
+				for (const FBox& Box : There)
+				{
+					Ground->Block(Box, -1);
+				}
+
+				return false;
+			}
+
+			if (Put.Stand != INDEX_NONE)
+			{
+				Stands.Add(Put.Stand);
+			}
+
+			Taken.Add(Space);
+			Puts.Add(Put);
+
+			return true;
+		}
+
+		// In front of it, as near as a body gets.
+		int32 FindStand(const FPut& Put) const
+		{
+			const FBuildingSet* Look = Config.Emptied.Find(Put.Look);
+
+			if (!Look)
+			{
+				return INDEX_NONE;
+			}
+
+			// Its drawers and doors, open, are not in the way; its body is.
+			float Depth = 0.0f;
+
+			for (const FBox& Box : Look->Blocks)
+			{
+				Depth = FMath::Max<float>(Depth, Box.Max.X);
+			}
+
+			return FindFront(Flat(Put.LookAt), Put.LookYaw, Depth, Put.Room);
+		}
+
+		int32 FindFront(const FVector2f& At, float Yaw, float Depth, int32 Room) const
+		{
+			const FVector2f Front = Turned(FVector2f(1.0f, 0.0f), Yaw);
+
+			for (float Away = Depth + Config.Passage * 0.5f + 5.0f; Away < Depth + 115.0f; Away += 10.0f)
+			{
+				const int32 Cell = Ground->FindFree(At + Front * Away, 11.0);
+
+				if (Cell != INDEX_NONE && Ground->RoomAt(Cell) == Room)
+				{
+					return Cell;
+				}
+			}
+
+			return INDEX_NONE;
+		}
+
+		bool PutOne(int32 Room, FName SetName, const TArray<int32>& Anchors, TArray<int32>& Stands)
+		{
+			const FBuildingSet* Set = Config.Sets.Find(SetName);
+
+			if (!Set)
+			{
+				UE_LOG(LogNevergone, Error, TEXT("[BuildingPlanner] No set %s"), *SetName.ToString());
+				return false;
+			}
+
+			if (!Set->bWall)
+			{
+				const FBuildingRoom& There = Plan.Rooms[Room];
+
+				for (int32 Try = 0; Try < 14; ++Try)
+				{
+					const FBox2f& Area = There.Areas[Random.RandRange(0, There.Areas.Num() - 1)];
+					const FVector2f At(FMath::GridSnap(Random.FRandRange(Area.Min.X, Area.Max.X), 10.0f), FMath::GridSnap(Random.FRandRange(Area.Min.Y, Area.Max.Y), 10.0f));
+
+					if (TryPut(Room, SetName, *Set, At, Random.RandRange(0, 3) * 90.0f, Anchors, Stands))
+					{
+						return true;
+					}
+				}
+
+				return false;
+			}
+
+			// Along the walls of the room.
+			TArray<const FEdge*> Walls;
+
+			for (const FEdge& Edge : Edges)
+			{
+				if (Edge.Has(Room) && Edge.Kind != EBuildingOpening::Open && Edge.Kind != EBuildingOpening::Wide)
+				{
+					Walls.Add(&Edge);
+				}
+			}
+
+			for (int32 Try = 0; Try < 16 && !Walls.IsEmpty(); ++Try)
+			{
+				const FEdge& Edge = *Walls[Random.RandRange(0, Walls.Num() - 1)];
+				const FVector2f In = Edge.Across() * (Edge.High == Room ? 1.0f : -1.0f);
+				const float Yaw = Edge.bAlongY ? (In.X > 0.0f ? 0.0f : 180.0f) : (In.Y > 0.0f ? 90.0f : -90.0f);
+				const FVector2f Run = Turned(FVector2f(0.0f, 1.0f), Yaw);
+
+				const FVector2f At = Edge.Middle() + Run * FMath::GridSnap(Random.FRandRange(-Edge.Length() * 0.5f, Edge.Length() * 0.5f), 10.0f) + In * (WallHalf + 0.5f);
+
+				if (HasWallBehind(Room, *Set, At, Run, In) && TryPut(Room, SetName, *Set, At, Yaw, Anchors, Stands))
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		// All along its back, and not over a window it would cover.
+		bool HasWallBehind(int32 Room, const FBuildingSet& Set, const FVector2f& At, const FVector2f& Run, const FVector2f& In) const
+		{
+			for (double Along = Set.Space.Min.Y + 1.0; ; Along = FMath::Min(Along + 60.0, Set.Space.Max.Y - 1.0))
+			{
+				const FVector2f Point = At + Run * static_cast<float>(Along) - In * (WallHalf + 0.5f);
+
+				const FEdge* Edge = Edges.FindByPredicate([&](const FEdge& Each)
+				{
+					return Each.Has(Room) && Each.bAlongY == (FMath::Abs(In.X) > 0.5f) && FVector2f::Distance(Each.Middle(), Point) <= Each.Length() * 0.5f + 0.5f
+						&& FMath::Abs(FVector2f::DotProduct(Each.Middle() - Point, In)) < 1.0f;
+				});
+
+				if (!Edge || Edge->Kind == EBuildingOpening::Open || Edge->Kind == EBuildingOpening::Wide
+					|| (Edge->Kind == EBuildingOpening::Window && Set.Space.Max.Z > (Edge->Piece == TEXT("Wall_WindowHigh") ? 200.0 : Edge->Piece == TEXT("Wall_Shopfront") ? 60.0 : 100.0)))
+				{
+					return false;
+				}
+
+				if (Along >= Set.Space.Max.Y - 1.5)
+				{
+					return true;
+				}
+			}
+		}
+
+		bool PutFurniture()
+		{
+			// The device first, in a room of its own if it can.
+			TArray<int32> Quiet;
+
+			for (int32 Index = 0; Index < Rooms.Num(); ++Index)
+			{
+				if (!IsPassage(Index) && !Plan.Rooms[Index].bShut)
+				{
+					Quiet.Add(Index);
+				}
+			}
+
+			Shuffle(Quiet, Random);
+
+			TMap<int32, TArray<int32>> Stands;
+
+			for (const FName Device : Version.Devices)
+			{
+				if (!Quiet.ContainsByPredicate([&](int32 Room) { return PutOne(Room, Device, AnchorsOf(Room), Stands.FindOrAdd(Room)); }))
+				{
+					return Fail(FString::Printf(TEXT("no place for the %s"), *Device.ToString()));
+				}
+			}
+
+			// What the key room has to search, reachable from where it opens.
+			for (FPut& Put : Puts)
+			{
+				if (Put.Set.IsNone())
+				{
+					Put.Stand = FindStand(Put);
+
+					if (Put.Stand == INDEX_NONE)
+					{
+						return Fail(FString::Printf(TEXT("nobody reaches the %s of the key room"), *Put.Look.ToString()));
+					}
+
+					Stands.FindOrAdd(Put.Room).Add(Put.Stand);
+				}
+			}
+
+			for (int32 Room = 0; Room < Rooms.Num(); ++Room)
+			{
+				const FBuildingKind& Kind = Config.Kinds[Plan.Rooms[Room].Kind];
+
+				if (Plan.Rooms[Room].bShut || Kind.Sets.IsEmpty())
+				{
+					continue;
+				}
+
+				const TArray<int32> Anchors = AnchorsOf(Room);
+				TArray<int32>& Mine = Stands.FindOrAdd(Room);
+
+				int32 Left = FMath::RoundToInt32(Kind.Fill * Rooms[Room].Area + Random.FRandRange(-0.5f, 0.5f));
+
+				TArray<int32> Used;
+				Used.SetNumZeroed(Kind.Sets.Num());
+
+				for (int32 Index = 0; Index < Kind.Sets.Num(); ++Index)
+				{
+					if (Kind.Sets[Index].bFirst && PutOne(Room, Kind.Sets[Index].Set, Anchors, Mine))
+					{
+						++Used[Index];
+						--Left;
+					}
+				}
+
+				for (int32 Misses = 0; Left > 0 && Misses < 6;)
+				{
+					float Total = 0.0f;
+
+					for (int32 Index = 0; Index < Kind.Sets.Num(); ++Index)
+					{
+						Total += Used[Index] < Kind.Sets[Index].Most ? Kind.Sets[Index].Odds : 0.0f;
+					}
+
+					float Drawn = Random.FRand() * Total;
+					int32 Chosen = INDEX_NONE;
+
+					for (int32 Index = 0; Index < Kind.Sets.Num() && Chosen == INDEX_NONE; ++Index)
+					{
+						Drawn -= Used[Index] < Kind.Sets[Index].Most ? Kind.Sets[Index].Odds : 0.0f;
+						Chosen = Drawn <= 0.0f && Used[Index] < Kind.Sets[Index].Most ? Index : INDEX_NONE;
+					}
+
+					if (Chosen == INDEX_NONE)
+					{
+						break;
+					}
+
+					if (PutOne(Room, Kind.Sets[Chosen].Set, Anchors, Mine))
+					{
+						++Used[Chosen];
+						--Left;
+					}
+					else
+					{
+						++Misses;
+					}
+				}
+			}
+
+			FromStart = Ground->Flood(StartCell);
+
+			return true;
+		}
+
+		// --- What there is to find ---
+
+		bool PutContainers()
+		{
+			TArray<int32> May;
+
+			for (int32 Index = 0; Index < Puts.Num(); ++Index)
+			{
+				if (!Puts[Index].Look.IsNone() && Puts[Index].Stand != INDEX_NONE && FromStart[Puts[Index].Stand] != INDEX_NONE)
+				{
+					May.Add(Index);
+				}
+			}
+
+			// --- The main one: far, where the version keeps it ---
+
+			TArray<int32> Main = May.FilterByPredicate([this](int32 Each) { return Rooms[Puts[Each].Room].Zone->bMain; });
+
+			if (Main.IsEmpty())
+			{
+				return Fail(TEXT("nowhere for the main one"));
+			}
+
+			Main.StableSort([this](int32 A, int32 B) { return FromStart[Puts[A].Stand] > FromStart[Puts[B].Stand]; });
+
+			TArray<int32> Chosen = { Main[Random.RandRange(0, FMath::Min(3, Main.Num()) - 1)] };
+
+			// --- A third of the rooms with nothing, on purpose ---
+
+			TArray<int32> Quiet;
+
+			for (int32 Index = 0; Index < Rooms.Num(); ++Index)
+			{
+				if (!IsPassage(Index) && !Plan.Rooms[Index].bShut)
+				{
+					Quiet.Add(Index);
+				}
+			}
+
+			Shuffle(Quiet, Random);
+
+			const auto HasAny = [&](int32 Room) { return May.ContainsByPredicate([&](int32 Each) { return Puts[Each].Room == Room; }); };
+
+			// The ones with nothing to search are empty already.
+			Quiet.StableSort([&](int32 A, int32 B) { return !HasAny(A) && HasAny(B); });
+
+			for (int32 Left = FMath::RoundToInt32(Quiet.Num() / 3.0f), Index = 0; Index < Quiet.Num() && Left > 0; ++Index)
+			{
+				if (Quiet[Index] != Puts[Chosen[0]].Room)
+				{
+					Plan.Rooms[Quiet[Index]].bEmpty = true;
+					--Left;
+				}
+			}
+
+			// --- The others, a room at a time ---
+
+			May.RemoveAll([&](int32 Each) { return Each == Chosen[0] || Plan.Rooms[Puts[Each].Room].bEmpty; });
+			Shuffle(May, Random);
+
+			const int32 Wanted = FMath::Max(Order.Crates, Version.Containers);
+
+			for (int32 Round = 1; Chosen.Num() < Wanted && Round < 6; ++Round)
+			{
+				for (const int32 Each : May)
+				{
+					if (Chosen.Num() < Wanted && !Chosen.Contains(Each) && Algo::CountIf(Chosen, [&](int32 Other) { return Puts[Other].Room == Puts[Each].Room; }) < Round)
+					{
+						Chosen.Add(Each);
+					}
+				}
+			}
+
+			if (Chosen.Num() < Order.Crates)
+			{
+				return Fail(FString::Printf(TEXT("%d containers"), Chosen.Num()));
+			}
+
+			// --- The last crates are the locked ones ---
+
+			for (int32 Crate = Order.Crates - 1, Moved = 0; Crate > 0 && Moved < 2; --Crate, ++Moved)
+			{
+				const auto Locks = [&](int32 Index) { const FContainerLook* Look = Config.Looks.Find(Puts[Chosen[Index]].Look); return Look && Look->Padlock; };
+
+				for (int32 Index = 1; Index < Chosen.Num() && !Locks(Crate); ++Index)
+				{
+					if ((Index < Crate || Index >= Order.Crates) && Locks(Index))
+					{
+						Chosen.Swap(Index, Crate);
+					}
+				}
+			}
+
+			for (int32 Index = 0; Index < Chosen.Num(); ++Index)
+			{
+				FPut& Put = Puts[Chosen[Index]];
+				Put.bChosen = true;
+
+				FBuildingContainer& New = Plan.Containers.AddDefaulted_GetRef();
+				New.Name = *FString::Printf(TEXT("Container_%d"), Index + 1);
+				New.Look = Put.Look;
+				New.At = Put.LookAt;
+				New.Turn = FRotator3f(0.0f, Put.LookYaw, 0.0f);
+				New.Stand = Lift(Ground->Where(Put.Stand));
+				New.Room = Put.Room;
+				New.bMain = Index == 0;
+				New.Crate = Index < Order.Crates ? Index : INDEX_NONE;
+			}
+
+			// --- All the furniture, and what was already emptied ---
+
+			const auto Add = [this](const TArray<FBuildingItem>& Items, const FVector3f& At, float Yaw)
+			{
+				for (const FBuildingItem& Item : Items)
+				{
+					FBuildingPiece& New = AddPiece(Item.Piece, At + Lift(Turned(FVector2f(Item.At.X, Item.At.Y), Yaw), Item.At.Z), 0.0f);
+					New.Turn = FRotator3f(Item.Turn.Pitch, FRotator3f::NormalizeAxis(Item.Turn.Yaw + Yaw), Item.Turn.Roll);
+				}
+			};
+
+			for (const FPut& Put : Puts)
+			{
+				if (const FBuildingSet* Set = Config.Sets.Find(Put.Set))
+				{
+					Add(Set->Items, Lift(Put.At), Put.Yaw);
+
+					if (!Set->Device.IsNone())
+					{
+						AddMark(TEXT("Device"), Set->Device, Lift(Put.At + Turned(FVector2f(Set->DeviceAt.X, Set->DeviceAt.Y), Put.Yaw), Set->DeviceAt.Z), Put.Yaw, Put.Room);
+					}
+				}
+
+				if (!Put.Look.IsNone() && !Put.bChosen)
+				{
+					Add(Config.Emptied[Put.Look].Items, Put.LookAt, Put.LookYaw);
+				}
+			}
+
+			return true;
+		}
+
+		void AddMark(FName Kind, FName What, const FVector3f& At, float Yaw, int32 Room)
+		{
+			FBuildingMark& New = Plan.Marks.AddDefaulted_GetRef();
+			New.Kind = Kind;
+			New.What = What;
+			New.At = At;
+			New.Yaw = Yaw;
+			New.Room = Room;
+		}
+
+		// --- Who is there ---
+
+		int32 FreeCell(int32 Room, TFunctionRef<bool(int32)> Fits, int32 Tries = 60)
+		{
+			const TArray<FBox2f>& Areas = Plan.Rooms[Room].Areas;
+
+			for (int32 Try = 0; Try < Tries; ++Try)
+			{
+				const FBox2f& Area = Areas[Random.RandRange(0, Areas.Num() - 1)];
+				const int32 Cell = Ground->At(FVector2f(Random.FRandRange(Area.Min.X, Area.Max.X), Random.FRandRange(Area.Min.Y, Area.Max.Y)));
+
+				if (Ground->IsFree(Cell) && Ground->RoomAt(Cell) == Room && Fits(Cell))
+				{
+					return Cell;
+				}
+			}
+
+			return INDEX_NONE;
+		}
+
+		bool IsFarFromStart(int32 Cell) const
+		{
+			// In an open hall, at the other end of it.
+			return FromStart[Cell] * FBuildingGround::Step >= ZombieFar
+				&& (FromStart[Cell] * FBuildingGround::Step >= ZombieFarSeen || !Ground->Sees(Ground->Where(StartCell), Ground->Where(Cell)));
+		}
+
+		bool IsNearDoor(const FVector2f& Point, double Distance) const
+		{
+			return Plan.Doors.ContainsByPredicate([&](const FBuildingDoor& Each) { return FVector2f::Distance(Flat(Each.At), Point) < Distance; });
+		}
+
+		FBuildingZombie& AddZombie(EBuildingDuty Duty, int32 Cell, int32 Room)
+		{
+			FBuildingZombie& New = Plan.Zombies.AddDefaulted_GetRef();
+			New.Name = *FString::Printf(TEXT("Zombie_%d_%d"), FMath::Abs(Order.Seed), Plan.Zombies.Num());
+			New.Duty = Duty;
+			New.At = Lift(Ground->Where(Cell));
+			New.Yaw = Random.RandRange(0, 7) * 45.0f - 180.0f;
+			New.Room = Room;
+			return New;
+		}
+
+		bool PutGuard(const FString& Zones)
+		{
+			TArray<int32> May;
+
+			for (int32 Index = 0; Index < Plan.Containers.Num(); ++Index)
+			{
+				const FBuildingContainer& Each = Plan.Containers[Index];
+
+				if (IsIn(Each.Room, Zones) && !Plan.Zombies.ContainsByPredicate([&](const FBuildingZombie& Other) { return Other.Guards == Each.Name || (Other.Duty == EBuildingDuty::Guard && Other.Room == Each.Room && FVector3f::Distance(Other.At, Each.At) < 900.0f); }))
+				{
+					May.Add(Index);
+				}
+			}
+
+			Shuffle(May, Random);
+
+			// What is worth most first.
+			May.StableSort([this](int32 A, int32 B) { return Plan.Containers[A].bMain && !Plan.Containers[B].bMain; });
+
+			for (const int32 Each : May)
+			{
+				const FBuildingContainer& Target = Plan.Containers[Each];
+				const FVector2f Stand = Flat(Target.Stand);
+
+				const int32 Cell = FreeCell(Target.Room, [&](int32 There)
+				{
+					const double Distance = FVector2f::Distance(Ground->Where(There), Stand);
+
+					return Distance > 90.0 && Distance < 400.0 && !IsNearDoor(Ground->Where(There), 170.0) && FromStart[There] != INDEX_NONE && IsFarFromStart(There);
+				});
+
+				if (Cell != INDEX_NONE)
+				{
+					FBuildingZombie& New = AddZombie(EBuildingDuty::Guard, Cell, Target.Room);
+					New.Guards = Target.Name;
+
+					// Never straight at a door: somebody has to be able to look in.
+					const FVector2f Here = Flat(New.At);
+
+					for (int32 Turn = 0; Turn < 8; ++Turn, New.Yaw += 45.0f)
+					{
+						const FVector2f Ahead = Turned(FVector2f(1.0f, 0.0f), New.Yaw);
+
+						const bool bAtDoor = Plan.Doors.ContainsByPredicate([&](const FBuildingDoor& Door)
+						{
+							return (Door.Back == New.Room || Door.Front == New.Room) && FVector2f::DotProduct((Flat(Door.At) - Here).GetSafeNormal(), Ahead) > 0.4f;
+						});
+
+						if (!bAtDoor)
+						{
+							break;
+						}
+					}
+
+					New.Yaw = FRotator3f::NormalizeAxis(New.Yaw);
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		bool PutPatrol(const FString& Zones)
+		{
+			// One point in each module of those zones, and around their middle.
+			TArray<int32> Points;
+			FVector2f Middle(0.0f, 0.0f);
+
+			for (int32 Room = 0; Room < Rooms.Num(); ++Room)
+			{
+				if (!IsIn(Room, Zones) || Plan.Rooms[Room].bShut)
+				{
+					continue;
+				}
+
+				for (const FBox2f& Area : Plan.Rooms[Room].Areas)
+				{
+					const int32 Cell = Ground->FindFree(Area.GetCenter(), 100.0);
+
+					if (Cell != INDEX_NONE && FromStart[Cell] != INDEX_NONE)
+					{
+						Points.AddUnique(Cell);
+						Middle += Ground->Where(Cell);
+					}
+				}
+			}
+
+			if (Points.Num() < 2)
+			{
+				return false;
+			}
+
+			Middle /= Points.Num();
+
+			// A slice of the way around for each stop, and in it one of the farthest: a
+			// round that follows a ring or a hall instead of cutting it.
+			const int32 Slices = FMath::Clamp(Points.Num() / 2, 3, 6);
+			const float First = Random.FRandRange(0.0f, 360.0f);
+
+			TArray<TArray<int32>> Around;
+			Around.SetNum(Slices);
+
+			for (const int32 Each : Points)
+			{
+				const FVector2f Arm = Ground->Where(Each) - Middle;
+
+				Around[FMath::Clamp(FMath::FloorToInt32(FRotator3f::ClampAxis(FMath::RadiansToDegrees(FMath::Atan2(Arm.Y, Arm.X)) - First) / 360.0f * Slices), 0, Slices - 1)].Add(Each);
+			}
+
+			TArray<int32> Stops;
+
+			for (TArray<int32>& Slice : Around)
+			{
+				if (!Slice.IsEmpty())
+				{
+					Slice.StableSort([&](int32 A, int32 B) { return FVector2f::DistSquared(Ground->Where(A), Middle) > FVector2f::DistSquared(Ground->Where(B), Middle); });
+					Stops.Add(Slice[Random.RandRange(0, FMath::DivideAndRoundUp(Slice.Num(), 2) - 1)]);
+				}
+			}
+
+			for (int32 Index = Stops.Num() - 1; Index >= 0 && Stops.Num() > 2; --Index)
+			{
+				if (FVector2f::Distance(Ground->Where(Stops[Index]), Ground->Where(Stops[(Index + 1) % Stops.Num()])) < 250.0f)
+				{
+					Stops.RemoveAt(Index);
+				}
+			}
+
+			if (Stops.Num() < 2)
+			{
+				return false;
+			}
+
+			if (Random.RandRange(0, 1))
+			{
+				Algo::Reverse(Stops);
+			}
+
+			// From the stop farthest from the way in.
+			int32 Farthest = 0;
+
+			for (int32 Index = 1; Index < Stops.Num(); ++Index)
+			{
+				Farthest = FromStart[Stops[Index]] > FromStart[Stops[Farthest]] ? Index : Farthest;
+			}
+
+			if (!IsFarFromStart(Stops[Farthest]))
+			{
+				return false;
+			}
+
+			FBuildingZombie& New = AddZombie(EBuildingDuty::Patrol, Stops[Farthest], Ground->RoomAt(Stops[Farthest]));
+
+			for (int32 Index = 0; Index < Stops.Num(); ++Index)
+			{
+				New.Round.Add(Lift(Ground->Where(Stops[(Farthest + Index) % Stops.Num()])));
+				New.Pauses.Add(Random.RandRange(3, 12) * 0.5f);
+			}
+
+			const FVector2f Ahead = Flat(New.Round[1]) - Flat(New.Round[0]);
+			New.Yaw = FMath::RadiansToDegrees(FMath::Atan2(Ahead.Y, Ahead.X));
+
+			// What it is there for: the nearest thing worth taking.
+			double Nearest = UE_BIG_NUMBER;
+
+			for (const FBuildingContainer& Each : Plan.Containers)
+			{
+				for (const FVector3f& Stop : New.Round)
+				{
+					const double Distance = FVector3f::Distance(Stop, Each.Stand) - (Each.bMain ? 600.0 : 0.0);
+
+					if (Distance < Nearest)
+					{
+						Nearest = Distance;
+						New.Guards = Each.Name;
+					}
+				}
+			}
+
+			return true;
+		}
+
+		bool PutBehind()
+		{
+			TArray<int32> Shut;
+
+			for (int32 Index = 0; Index < Edges.Num(); ++Index)
+			{
+				if (Edges[Index].Kind == EBuildingOpening::Barred)
+				{
+					Shut.Add(Index);
+				}
+			}
+
+			Shuffle(Shut, Random);
+
+			for (const int32 Each : Shut)
+			{
+				const FEdge& Edge = Edges[Each];
+				const int32 Room = Edge.Low != INDEX_NONE && Plan.Rooms[Edge.Low].bShut ? Edge.Low : Edge.High;
+
+				if (Plan.Zombies.ContainsByPredicate([Room](const FBuildingZombie& Other) { return Other.Room == Room; }))
+				{
+					continue;
+				}
+
+				const FVector2f In = Edge.Across() * (Edge.High == Room ? 1.0f : -1.0f);
+				const int32 Cell = Ground->FindFree(Edge.Middle() + In * 120.0f, 40.0);
+
+				if (Cell != INDEX_NONE && Ground->RoomAt(Cell) == Room)
+				{
+					FBuildingZombie& New = AddZombie(EBuildingDuty::Behind, Cell, Room);
+					New.Yaw = FMath::RadiansToDegrees(FMath::Atan2(-In.Y, -In.X));
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		bool PutZombies()
+		{
+			const int32 Wanted = FMath::Clamp(Order.Zombies, Version.FewestZombies, Version.MostZombies);
+
+			for (const FBuildingPost& Post : Version.Posts)
+			{
+				if (Plan.Zombies.Num() >= Wanted)
+				{
+					break;
+				}
+
+				if (Order.Zombies < Post.From)
+				{
+					continue;
+				}
+
+				switch (Post.Duty)
+				{
+				case EBuildingDuty::Guard: PutGuard(Post.Zones); break;
+				case EBuildingDuty::Patrol: PutPatrol(Post.Zones); break;
+				default: PutBehind(); break;
+				}
+			}
+
+			while (Plan.Zombies.Num() < Wanted && PutGuard(FString())) {}
+
+			return Plan.Zombies.Num() >= Version.FewestZombies || Fail(FString::Printf(TEXT("%d zombies"), Plan.Zombies.Num()));
+		}
+
+		// --- Everything else ---
+
+		bool PutMarks()
+		{
+			// Somebody waiting to be found: in a room with no zombie, away from the way in.
+			TArray<int32> Quiet;
+
+			for (int32 Index = 0; Index < Rooms.Num(); ++Index)
+			{
+				const bool bZombie = Plan.Zombies.ContainsByPredicate([Index](const FBuildingZombie& Each) { return Each.Room == Index; });
+
+				if (!IsPassage(Index) && !Plan.Rooms[Index].bShut && !bZombie)
+				{
+					Quiet.Add(Index);
+				}
+			}
+
+			Shuffle(Quiet, Random);
+
+			const bool bFound = Quiet.ContainsByPredicate([this](int32 Room)
+			{
+				const int32 Cell = FreeCell(Room, [&](int32 There)
+				{
+					return FromStart[There] * FBuildingGround::Step > 600.0 && !IsNearDoor(Ground->Where(There), 160.0)
+						&& !Plan.Containers.ContainsByPredicate([&](const FBuildingContainer& Each) { return FVector2f::Distance(Flat(Each.Stand), Ground->Where(There)) < 100.0f; });
+				});
+
+				if (Cell != INDEX_NONE)
+				{
+					AddMark(TEXT("Survivor"), NAME_None, Lift(Ground->Where(Cell)), Random.RandRange(0, 7) * 45.0f, Room);
+				}
+
+				return Cell != INDEX_NONE;
+			});
+
+			if (!bFound)
+			{
+				return Fail(TEXT("nowhere for the survivor"));
+			}
+
+			PutKnocks();
+			PutBodies();
+			PutCollapses();
+
+			return true;
+		}
+
+		// What falls when somebody brushes past, one within earshot of each zombie.
+		void PutKnocks()
+		{
+			TArray<FName> Kinds;
+			Config.Knocks.GetKeys(Kinds);
+			Kinds.Sort(FNameLexicalLess());
+
+			if (Kinds.IsEmpty())
+			{
+				return;
+			}
+
+			TArray<int32> May;
+
+			for (int32 Index = 0; Index < Rooms.Num(); ++Index)
+			{
+				if (!Plan.Rooms[Index].bShut)
+				{
+					May.Add(Index);
+				}
+			}
+
+			const auto TryOne = [&](TFunctionRef<bool(const FVector2f&)> Fits)
+			{
+				for (int32 Try = 0; Try < 120; ++Try)
+				{
+					const int32 Room = May[Random.RandRange(0, May.Num() - 1)];
+					const FBox2f& Area = Plan.Rooms[Room].Areas[Random.RandRange(0, Plan.Rooms[Room].Areas.Num() - 1)];
+					const FVector2f At(Random.FRandRange(Area.Min.X + 40.0f, Area.Max.X - 40.0f), Random.FRandRange(Area.Min.Y + 40.0f, Area.Max.Y - 40.0f));
+					const FBox2f Space(At - FVector2f(30.0f, 30.0f), At + FVector2f(30.0f, 30.0f));
+
+					const auto Hits = [&Space](const FBox2f& Each) { return Touches(Space, Each); };
+
+					// Near a wall or some furniture, and in nobody's way.
+					if (Ground->IsFree(Ground->At(At)) || Taken.ContainsByPredicate(Hits) || Keep.ContainsByPredicate(Hits) || Ground->FindFree(At, 70.0) == INDEX_NONE || FromStart[Ground->FindFree(At, 70.0)] == INDEX_NONE
+						|| IsInWall(Space) || !Fits(At))
+					{
+						continue;
+					}
+
+					Taken.Add(Space);
+					AddMark(TEXT("Knock"), Kinds[Random.RandRange(0, Kinds.Num() - 1)], Lift(At), Random.RandRange(0, 359), Room);
+					return;
+				}
+			};
+
+			for (const FBuildingZombie& Zombie : Plan.Zombies)
+			{
+				const FVector2f Here = Flat(Zombie.At);
+
+				const auto IsHeard = [&Here](const FVector2f& At) { const double Distance = FVector2f::Distance(At, Here); return Distance > 300.0 && Distance < 1100.0; };
+
+				if (!Plan.Marks.ContainsByPredicate([&](const FBuildingMark& Each) { return Each.Kind == TEXT("Knock") && IsHeard(Flat(Each.At)); }))
+				{
+					TryOne(IsHeard);
+				}
+			}
+
+			for (int32 More = Random.RandRange(1, 3); More > 0; --More)
+			{
+				TryOne([](const FVector2f&) { return true; });
+			}
+		}
+
+		bool IsInWall(const FBox2f& Space) const
+		{
+			return Edges.ContainsByPredicate([&Space](const FEdge& Edge)
+			{
+				const FVector2f Half = Edge.bAlongY ? FVector2f(WallHalf + 1.0f, 0.0f) : FVector2f(0.0f, WallHalf + 1.0f);
+
+				return Edge.Kind != EBuildingOpening::Open && Touches(Space, FBox2f(Edge.From - Half, Edge.To + Half));
+			});
+		}
+
+		// The dead: at the end of a corridor, behind a door, in a washroom, where
+		// somebody ran out of ways.
+		void PutBodies()
+		{
+			struct FEnd { FVector2f At; int32 Room; float Worth; };
+			TArray<FEnd> Ends;
+
+			for (int32 Index = 0; Index < Rooms.Num(); ++Index)
+			{
+				if (Plan.Rooms[Index].bShut)
+				{
+					continue;
+				}
+
+				const FBuildingKind& Kind = Config.Kinds[Plan.Rooms[Index].Kind];
+
+				for (const FIntPoint& Cell : Rooms[Index].Cells)
+				{
+					int32 Ways = 0;
+
+					for (const FIntPoint& Side : { FIntPoint(1, 0), FIntPoint(-1, 0), FIntPoint(0, 1), FIntPoint(0, -1) })
+					{
+						Ways += RoomAt(Cell.X + Side.X, Cell.Y + Side.Y) == Index;
+					}
+
+					const float Worth = (Ways <= 1 && IsPassage(Index) ? 2.0f : 0.0f) + (Kind.bSmall ? 1.5f : 0.0f) + (Plan.Rooms[Index].bEmpty ? 1.0f : 0.0f) + Random.FRand();
+					const FBox2f Box = CellBox(Cell);
+					const FVector2f At = Box.GetCenter() + FVector2f(Random.FRandRange(-60.0f, 60.0f), Random.FRandRange(-60.0f, 60.0f));
+
+					Ends.Add({ At, Index, Worth });
+				}
+			}
+
+			Ends.StableSort([](const FEnd& A, const FEnd& B) { return A.Worth > B.Worth; });
+
+			int32 Wanted = Random.RandRange(2, 3);
+
+			for (const FEnd& Each : Ends)
+			{
+				const int32 Cell = Ground->FindFree(Each.At, 60.0);
+
+				if (Wanted <= 0)
+				{
+					break;
+				}
+
+				if (Cell == INDEX_NONE || FromStart[Cell] == INDEX_NONE || FromStart[Cell] * FBuildingGround::Step < 500.0 || Ground->RoomAt(Cell) != Each.Room
+					|| Plan.Marks.ContainsByPredicate([&](const FBuildingMark& Other) { return FVector2f::Distance(Flat(Other.At), Ground->Where(Cell)) < (Other.Kind == TEXT("Body") ? 700.0f : 180.0f); })
+					|| Plan.Zombies.ContainsByPredicate([&](const FBuildingZombie& Other) { return FVector2f::Distance(Flat(Other.At), Ground->Where(Cell)) < 200.0f; }))
+				{
+					continue;
+				}
+
+				AddMark(TEXT("Body"), NAME_None, Lift(Ground->Where(Cell)), Random.RandRange(0, 359), Each.Room);
+				--Wanted;
+			}
+		}
+
+		// Where a passage may fall in without shutting anybody in.
+		void PutCollapses()
+		{
+			TArray<TPair<FVector2f, float>> May;
+
+			for (int32 Index = 0; Index < Rooms.Num(); ++Index)
+			{
+				if (!IsPassage(Index) || Plan.Rooms[Index].bSky)
+				{
+					continue;
+				}
+
+				for (const FIntPoint& Cell : Rooms[Index].Cells)
+				{
+					const FBox2f Box = CellBox(Cell);
+
+					if (!Box.GetSize().Equals(FVector2f(Module, Module), 1.0f))
+					{
+						continue;
+					}
+
+					// Walls on both sides: then what falls closes it.
+					const bool bAlongX = RoomAt(Cell.X, Cell.Y - 1) != Index && RoomAt(Cell.X, Cell.Y + 1) != Index;
+					const bool bAlongY = RoomAt(Cell.X - 1, Cell.Y) != Index && RoomAt(Cell.X + 1, Cell.Y) != Index;
+
+					if (bAlongX != bAlongY)
+					{
+						// The piece runs along its Y, across the passage.
+						May.Add({ bAlongX ? FVector2f(Box.GetCenter().X, Box.Min.Y) : FVector2f(Box.Max.X, Box.GetCenter().Y), bAlongX ? 0.0f : 90.0f });
+					}
+				}
+			}
+
+			Shuffle(May, Random);
+
+			for (const TPair<FVector2f, float>& Each : May)
+			{
+				FBuildingCollapse New;
+				New.At = Lift(Each.Key);
+				New.Yaw = Each.Value;
+
+				if (Plan.Collapses.Num() < 4 && IsCollapseSafe(Plan, *Ground, New, StartCell))
+				{
+					Plan.Collapses.Add(New);
+				}
+			}
+		}
+
+		// The way in goes to the origin, looking along +Y.
+		bool Finish()
+		{
+			const FVector3f By = -Plan.Start;
+			const FVector2f Flatly = Flat(By);
+
+			Plan.Start = FVector3f::ZeroVector;
+			Plan.Bounds = FBox2f(Flatly, FVector2f(Xs.Last(), Ys.Last()) + Flatly);
+
+			for (FBuildingRoom& Room : Plan.Rooms) { for (FBox2f& Area : Room.Areas) { Area = Area.ShiftBy(Flatly); } }
+			for (FBuildingPiece& Each : Plan.Pieces) { Each.At += By; }
+			for (FBuildingKeyPlace& Each : Plan.KeyPlaces) { Each.At += By; }
+			for (FBuildingDoor& Each : Plan.Doors) { Each.At += By; }
+			for (FBuildingContainer& Each : Plan.Containers) { Each.At += By; Each.Stand += By; }
+			for (FBuildingMark& Each : Plan.Marks) { Each.At += By; }
+			for (FBuildingCollapse& Each : Plan.Collapses) { Each.At += By; }
+
+			for (FBuildingZombie& Each : Plan.Zombies)
+			{
+				Each.At += By;
+				for (FVector3f& Stop : Each.Round) { Stop += By; }
+			}
+
+			for (int32 Index = 0; Index < Plan.Doors.Num(); ++Index)
+			{
+				Plan.Doors[Index].Name = *FString::Printf(TEXT("%s_%d"), Plan.Doors[Index].bExit ? TEXT("Exit") : TEXT("Door"), Index + 1);
+			}
+
+			return true;
+		}
+
+		const UBuildingConfig& Config;
+		const FBuildingVersion& Version;
+		const FBuildingOrder& Order;
+		FRandomStream Random;
+		FBuildingPlan& Plan;
+		FString Why;
+
+		// Where each column and each row of modules begins, and the end of the last.
+		TArray<float> Xs, Ys;
+		TArray<FString> Letters;
+		TArray<int32> CellRooms;
+
+		TArray<FRoom> Rooms;
+		TMap<int32, FName> RoomKinds;
+		TArray<FEdge> Edges;
+
+		const UBuildingKeyRoom* KeyRoom = nullptr;
+		FVector2f KeyAt = FVector2f::ZeroVector;
+		float KeyYaw = 0.0f;
+
+		TUniquePtr<FBuildingGround> Ground;
+		int32 StartCell = INDEX_NONE;
+		TArray<int32> FromStart;
+
+		TArray<FPut> Puts;
+
+		// Where nothing else goes: what is there, and what has to stay clear.
+		TArray<FBox2f> Taken, Keep;
+	};
+}
+
+int32 BuildingPlanner::GetTrySeed(int32 Seed, int32 Try)
+{
+	return Try == 0 ? Seed : static_cast<int32>(HashCombineFast(GetTypeHash(Seed), GetTypeHash(Try)) & 0x7fffffff);
+}
+
+bool BuildingPlanner::TryPlan(const UBuildingConfig& Config, const FBuildingOrder& Order, int32 Seed, FBuildingPlan& OutPlan, FString& OutWhy)
+{
+	OutPlan = FBuildingPlan();
+
+	const FBuildingVersion* Version = Config.Versions.Find(Order.Version);
+
+	if (!Version)
+	{
+		OutWhy = FString::Printf(TEXT("no version %s"), *Order.Version.ToString());
+		return false;
+	}
+
+	OutPlan.Seed = Order.Seed;
+	OutPlan.DrawnSeed = Seed;
+
+	if (!FDraw(Config, *Version, Order, Seed, OutPlan).Draw(OutWhy))
+	{
+		return false;
+	}
+
+	OutPlan.Version = Order.Version;
+
+	const TArray<FString> Faults = Check(Config, OutPlan);
+
+	OutWhy = FString::Join(Faults, TEXT("; "));
+
+	return Faults.IsEmpty();
+}
+
+FBuildingPlan BuildingPlanner::Plan(const UBuildingConfig& Config, const FBuildingOrder& Order)
+{
+	FBuildingPlan Plan;
+	FString Why;
+
+	for (int32 Try = 0; Try < Config.Tries; ++Try)
+	{
+		if (TryPlan(Config, Order, GetTrySeed(Order.Seed, Try), Plan, Why))
+		{
+			return Plan;
+		}
+	}
+
+	UE_LOG(LogNevergone, Warning, TEXT("[BuildingPlanner] %s: seed %d gave nothing good in %d tries (%s): the reserve"), *Order.Version.ToString(), Order.Seed, Config.Tries, *Why);
+
+	return Reserve(Config, Order);
+}
+
+FBuildingPlan BuildingPlanner::Reserve(const UBuildingConfig& Config, const FBuildingOrder& Order)
+{
+	FBuildingPlan Plan;
+	FString Why;
+
+	const FBuildingVersion* Version = Config.Versions.Find(Order.Version);
+
+	// Its own numbers: what the place asks for may be what was wrong.
+	if (Version && (TryPlan(Config, Order, Version->ReserveSeed, Plan, Why) || TryPlan(Config, { Order.Version, Order.Seed, 0, Order.Crates }, Version->ReserveSeed, Plan, Why)))
+	{
+		Plan.bReserve = true;
+		return Plan;
+	}
+
+	UE_LOG(LogNevergone, Error, TEXT("[BuildingPlanner] The reserve of %s is no good: %s"), *Order.Version.ToString(), *Why);
+
+	return FBuildingPlan();
+}
+
+TArray<FString> BuildingPlanner::Check(const UBuildingConfig& Config, const FBuildingPlan& Plan)
+{
+	TArray<FString> Faults;
+
+	const FBuildingVersion* Version = Config.Versions.Find(Plan.Version);
+
+	if (!Version)
+	{
+		return { TEXT("no such version") };
+	}
+
+	// --- What is in the way, from the plan alone ---
+
+	FBuildingGround Ground(Plan.Bounds, Config.Passage * 0.5);
+
+	const auto Block = [&Ground](const TArray<FBox>& Boxes, const FVector3f& At, const FRotator3f& Turn)
+	{
+		for (const FBox& Box : Boxes)
+		{
+			Ground.Block(Moved(Box, At, Turn));
+		}
+	};
+
+	for (int32 Index = 0; Index < Plan.Rooms.Num(); ++Index)
+	{
+		for (const FBox2f& Area : Plan.Rooms[Index].Areas)
+		{
+			Ground.PutRoom(Area, Index);
+		}
+	}
+
+	for (const FBuildingPiece& Piece : Plan.Pieces)
+	{
+		const FBuildingPieceInfo* Info = Config.Pieces.Find(Piece.Piece);
+
+		if (!Info)
+		{
+			Faults.Add(FString::Printf(TEXT("no piece %s"), *Piece.Piece.ToString()));
+		}
+		else if (!Piece.bGhost)
+		{
+			Block(Info->Blocks, Piece.At, Piece.Turn);
+		}
+	}
+
+	for (const FBuildingKeyPlace& Place : Plan.KeyPlaces)
+	{
+		if (const UBuildingKeyRoom* Room = FindKeyRoom(*Version, Place.Level))
+		{
+			Block(Room->Blocks, Place.At, FRotator3f(0.0f, Place.Yaw, 0.0f));
+		}
+		else
+		{
+			Faults.Add(FString::Printf(TEXT("no key room %s"), *Place.Level.ToString()));
+		}
+	}
+
+	for (const FBuildingContainer& Each : Plan.Containers)
+	{
+		const FBuildingSet* Look = Config.Emptied.Find(Each.Look);
+
+		if (Look && Config.Looks.Contains(Each.Look))
+		{
+			Block(Look->Blocks, Each.At, Each.Turn);
+		}
+		else
+		{
+			Faults.Add(FString::Printf(TEXT("no look %s"), *Each.Look.ToString()));
+		}
+	}
+
+	for (const FBuildingMark& Mark : Plan.Marks)
+	{
+		if (Mark.Kind == TEXT("Device") && Mark.At.Z < 10.0f)
+		{
+			if (const FBuildingPieceInfo* Info = Config.Pieces.Find(Mark.What))
+			{
+				Block(Info->Blocks, Mark.At, FRotator3f(0.0f, Mark.Yaw, 0.0f));
+			}
+		}
+	}
+
+	for (int32 Index = 0; Index < Plan.Doors.Num(); ++Index)
+	{
+		const FBuildingDoor& Door = Plan.Doors[Index];
+
+		if (Door.bExit)
+		{
+			Block({ FBox(FVector(-3.0, -60.0, 0.0), FVector(3.0, 60.0, 199.0)) }, Door.At, FRotator3f(0.0f, Door.Yaw, 0.0f));
+		}
+		else
+		{
+			Ground.PutDoor(Index, Flat(Door.At), Turned(FVector2f(1.0f, 0.0f), Door.Yaw), Door.Latch);
+		}
+	}
+
+	if (!Faults.IsEmpty())
+	{
+		return Faults;
+	}
+
+	// --- Everywhere can be walked to ---
+
+	const int32 Start = Ground.At(Flat(Plan.Start));
+	const TArray<int32> Steps = Ground.Flood(Start);
+
+	const auto Reached = [&](const FVector2f& Point, double Near) { const int32 Cell = Ground.FindFree(Point, Near); return Cell != INDEX_NONE && Steps[Cell] != INDEX_NONE; };
+
+	if (!Ground.IsFree(Start))
+	{
+		return { TEXT("the way in is not free") };
+	}
+
+	TArray<bool> RoomReached;
+	RoomReached.SetNumZeroed(Plan.Rooms.Num());
+
+	for (int32 Cell = 0; Cell < Ground.Num(); ++Cell)
+	{
+		if (Steps[Cell] != INDEX_NONE && Ground.RoomAt(Cell) != INDEX_NONE)
+		{
+			RoomReached[Ground.RoomAt(Cell)] = true;
+		}
+	}
+
+	for (int32 Index = 0; Index < Plan.Rooms.Num(); ++Index)
+	{
+		if (RoomReached[Index] == Plan.Rooms[Index].bShut)
+		{
+			Faults.Add(FString::Printf(TEXT("room %d (%s) is %s"), Index, *Plan.Rooms[Index].Kind.ToString(), RoomReached[Index] ? TEXT("not shut") : TEXT("out of reach")));
+		}
+	}
+
+	const FBuildingContainer* Main = Plan.FindMain();
+
+	if (!Main)
+	{
+		return { TEXT("nothing to come for") };
+	}
+
+	for (const FBuildingContainer& Each : Plan.Containers)
+	{
+		if (!Reached(Flat(Each.Stand), 1.0))
+		{
+			Faults.Add(FString::Printf(TEXT("%s is out of reach"), *Each.Name.ToString()));
+		}
+	}
+
+	for (const FBuildingMark& Mark : Plan.Marks)
+	{
+		if (Mark.Kind != TEXT("Body") && Mark.Kind != TEXT("Lamp") && !Reached(Flat(Mark.At), 130.0))
+		{
+			Faults.Add(FString::Printf(TEXT("the %s is out of reach"), *Mark.Kind.ToString()));
+		}
+	}
+
+	// --- Every door can be used, and its leaf is clear of the others ---
+
+	TArray<int32> Exits;
+
+	for (int32 Index = 0; Index < Plan.Doors.Num(); ++Index)
+	{
+		const FBuildingDoor& Door = Plan.Doors[Index];
+		const FVector2f Along = Turned(FVector2f(1.0f, 0.0f), Door.Yaw) * 80.0f;
+
+		const bool bBack = Reached(Flat(Door.At) - Along, 15.0), bFront = Door.bExit || Reached(Flat(Door.At) + Along, 15.0);
+
+		if (!bBack || !bFront)
+		{
+			Faults.Add(FString::Printf(TEXT("%s has no way to it"), *Door.Name.ToString()));
+		}
+
+		if (Door.bExit)
+		{
+			Exits.Add(Ground.FindFree(Flat(Door.At) - Along, 15.0));
+		}
+
+		for (int32 Other = Index + 1; Other < Plan.Doors.Num(); ++Other)
+		{
+			if (LeafDistance(Door, Plan.Doors[Other]) < Config.LeafGap)
+			{
+				Faults.Add(FString::Printf(TEXT("the leaves of %s and %s meet"), *Door.Name.ToString(), *Plan.Doors[Other].Name.ToString()));
+			}
+		}
+	}
+
+	if (!Faults.IsEmpty() || Exits.IsEmpty())
+	{
+		Faults.Add(Exits.IsEmpty() ? TEXT("no way out") : TEXT("so nothing else was looked at"));
+		return Faults;
+	}
+
+	// --- Two ways back that share no door, but for the only one of the room ---
+
+	const int32 MainCell = Ground.At(Flat(Main->Stand));
+	const TArray<int32> Back = Ground.Flood(MainCell);
+
+	const auto GetsOut = [&Exits](const TArray<int32>& From) { return Exits.ContainsByPredicate([&From](int32 Exit) { return From[Exit] != INDEX_NONE; }); };
+
+	if (!GetsOut(Back))
+	{
+		Faults.Add(TEXT("no way back"));
+	}
+	else if (Version->bTwoWays)
+	{
+		const int32 DoorsOfMain = Algo::CountIf(Plan.Doors, [Main](const FBuildingDoor& Each) { return !Each.bExit && (Each.Back == Main->Room || Each.Front == Main->Room); });
+
+		for (const int32 Door : Ground.DoorsOnWay(Back, Start))
+		{
+			const bool bOnlyOne = DoorsOfMain == 1 && (Plan.Doors[Door].Back == Main->Room || Plan.Doors[Door].Front == Main->Room);
+
+			FBuildingGround::FFlood Without;
+			Without.ShutDoor = Door;
+
+			if (!bOnlyOne && !GetsOut(Ground.Flood(MainCell, Without)))
+			{
+				Faults.Add(FString::Printf(TEXT("everything goes through %s"), *Plan.Doors[Door].Name.ToString()));
+			}
+		}
+	}
+
+	// --- A passage that falls in leaves another way ---
+
+	for (const FBuildingCollapse& Each : Plan.Collapses)
+	{
+		if (!IsCollapseSafe(Plan, Ground, Each, Start))
+		{
+			Faults.Add(TEXT("a collapse shuts somebody in"));
+		}
+	}
+
+	// --- About a third of the rooms with nothing ---
+
+	int32 Quiet = 0, Empty = 0;
+
+	for (int32 Index = 0; Index < Plan.Rooms.Num(); ++Index)
+	{
+		const FBuildingRoom& Room = Plan.Rooms[Index];
+		const FBuildingZone* Zone = Version->Zones.FindByPredicate([&Room](const FBuildingZone& Each) { return Each.Letter.Equals(Room.Zone, ESearchCase::CaseSensitive); });
+
+		if (Zone && !Zone->bPassage && !Room.bShut)
+		{
+			++Quiet;
+			Empty += Room.bEmpty;
+
+			if (Room.bEmpty && (Plan.Containers.ContainsByPredicate([Index](const FBuildingContainer& Each) { return Each.Room == Index; }) || Plan.Zombies.ContainsByPredicate([Index](const FBuildingZombie& Each) { return Each.Room == Index; })))
+			{
+				Faults.Add(FString::Printf(TEXT("room %d is not empty"), Index));
+			}
+		}
+	}
+
+	if (Quiet > 2 && (Empty * 5 < Quiet || Empty * 2 > Quiet))
+	{
+		Faults.Add(FString::Printf(TEXT("%d of %d rooms are empty"), Empty, Quiet));
+	}
+
+	// --- The six rules of the zombies ---
+
+	bool bMainGuarded = false;
+
+	for (const FBuildingZombie& Zombie : Plan.Zombies)
+	{
+		const FString Name = Zombie.Name.ToString();
+		const FVector2f Here = Flat(Zombie.At);
+		const int32 Cell = Ground.At(Here);
+
+		if (!Ground.IsFree(Cell))
+		{
+			Faults.Add(Name + TEXT(" stands in something"));
+			continue;
+		}
+
+		// None behind a door that does not open, but the one put there to be heard.
+		if ((Steps[Cell] == INDEX_NONE) != (Zombie.Duty == EBuildingDuty::Behind))
+		{
+			Faults.Add(Name + (Steps[Cell] == INDEX_NONE ? TEXT(" is shut in") : TEXT(" is not shut in")));
+			continue;
+		}
+
+		if (Zombie.Duty == EBuildingDuty::Behind)
+		{
+			continue;
+		}
+
+		if (Steps[Cell] * FBuildingGround::Step < ZombieFar)
+		{
+			Faults.Add(Name + TEXT(" is at the way in"));
+		}
+
+		// 1: each guards something.
+		const FBuildingContainer* Guarded = Plan.Containers.FindByPredicate([&Zombie](const FBuildingContainer& Each) { return Each.Name == Zombie.Guards; });
+
+		if (!Guarded)
+		{
+			Faults.Add(Name + TEXT(" guards nothing"));
+			continue;
+		}
+
+		bMainGuarded |= Guarded->bMain;
+
+		FBuildingGround::FFlood Away;
+		Away.Avoid.Add(Here);
+		Away.AvoidRadius = 250.0;
+
+		const TArray<int32> Around = Ground.Flood(Start, Away);
+
+		// 2: somewhere to look at it from, before it, a step away from hiding.
+		bool bWatched = false;
+
+		for (int32 Point = 0; Point < Ground.Num() && !bWatched; Point += 3)
+		{
+			if (Around[Point] == INDEX_NONE)
+			{
+				continue;
+			}
+
+			const FVector2f Where = Ground.Where(Point);
+			const double Distance = FVector2f::Distance(Where, Here);
+
+			if (Distance < 300.0 || Distance > 1500.0 || !Ground.Sees(Where, Here))
+			{
+				continue;
+			}
+
+			for (const FVector2f& Side : { FVector2f(90.0f, 0.0f), FVector2f(-90.0f, 0.0f), FVector2f(0.0f, 90.0f), FVector2f(0.0f, -90.0f) })
+			{
+				const int32 Hidden = Ground.At(Where + Side);
+
+				bWatched |= Hidden != INDEX_NONE && Around[Hidden] != INDEX_NONE && !Ground.Sees(Where + Side, Here);
+			}
+		}
+
+		// Through a door that has to be opened, there is the slit of the door.
+		bWatched |= Plan.Doors.ContainsByPredicate([&](const FBuildingDoor& Door)
+		{
+			return !Door.bExit && (Door.Back == Zombie.Room || Door.Front == Zombie.Room) && Reached(Flat(Door.At), 90.0) && FVector2f::Distance(Flat(Door.At), Here) > 150.0f;
+		});
+
+		if (!bWatched)
+		{
+			Faults.Add(Name + TEXT(" cannot be watched"));
+		}
+
+		// 3: two of going around, waiting, a noise somewhere else and a door to shut.
+		const int32 Target = Ground.At(Flat(Guarded->Stand));
+
+		const bool bGoAround = Around[Target] != INDEX_NONE;
+		const bool bWait = Zombie.Duty == EBuildingDuty::Patrol;
+		const bool bDistract = Plan.Marks.ContainsByPredicate([&](const FBuildingMark& Each) { const double Distance = FVector2f::Distance(Flat(Each.At), Here); return (Each.Kind == TEXT("Knock") || Each.Kind == TEXT("Device")) && Distance > 250.0 && Distance < 1500.0; });
+		const bool bDoor = Plan.Doors.ContainsByPredicate([&](const FBuildingDoor& Each) { return !Each.bExit && (Each.Back == Zombie.Room || Each.Front == Zombie.Room); });
+
+		if (bGoAround + bWait + bDistract + bDoor < 2)
+		{
+			Faults.Add(Name + TEXT(" has one solution or none"));
+		}
+
+		// 6: a round with pauses, and hardly ever straight back.
+		if (Zombie.Duty == EBuildingDuty::Patrol)
+		{
+			int32 TurnedBack = 0;
+
+			for (int32 Index = 0; Index < Zombie.Round.Num(); ++Index)
+			{
+				const int32 Count = Zombie.Round.Num();
+				const FVector2f Stop = Flat(Zombie.Round[Index]);
+				const FVector2f In = (Stop - Flat(Zombie.Round[(Index + Count - 1) % Count])).GetSafeNormal();
+				const FVector2f Out = (Flat(Zombie.Round[(Index + 1) % Count]) - Stop).GetSafeNormal();
+
+				TurnedBack += FVector2f::DotProduct(In, Out) < -0.87f;
+
+				const int32 StopCell = Ground.At(Stop);
+
+				if (!Ground.IsFree(StopCell) || Steps[StopCell] == INDEX_NONE)
+				{
+					Faults.Add(Name + TEXT(" walks into something"));
+				}
+			}
+
+			if (Zombie.Round.Num() < 2 || Zombie.Pauses.Num() != Zombie.Round.Num() || TurnedBack > 2)
+			{
+				Faults.Add(Name + TEXT(" has a poor round"));
+			}
+		}
+	}
+
+	if (!bMainGuarded)
+	{
+		Faults.Add(TEXT("nobody guards the main one"));
+	}
+
+	return Faults;
+}

@@ -85,7 +85,12 @@ public:
 	// and the point a giving-up enemy returns to.
 	const FVector& GetHomeLocation() const { return HomeLocation; }
 
-	const TArray<TObjectPtr<AActor>>& GetPatrolWaypoints() const { return PatrolWaypoints; }
+	// The round it walks, in order; after the last stop comes the first.
+	const TArray<FExplorationRoundStop>& GetRound() const { return Round; }
+
+	// For one placed by code, before it begins play: walks this round, or guards
+	// where it stands when there is none, whatever its type does.
+	void SetRound(const TArray<FExplorationRoundStop>& Stops);
 
 	// Effective patrol mode, downgraded to Stationary when Route is configured
 	// without at least two usable waypoints.
@@ -140,6 +145,10 @@ private:
 	EExplorationEnemyState BehaviorState = EExplorationEnemyState::Idle;
 
 	bool bEating = false;
+
+	TArray<FExplorationRoundStop> Round;
+
+	bool bRoundGiven = false;
 
 	FVector HomeLocation = FVector::ZeroVector;
 

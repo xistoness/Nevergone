@@ -1,6 +1,7 @@
 # Everything the cycle needs that is not in the project: sounds, the strike's
 # input and noise, the new items, what containers hold and DA_Cycle. The props
-# come from Scripts/night/import_assets.py: run it before when one changes. Run make_sounds.py (normal Python) first, then:
+# come from Scripts/night/import_assets.py: run it before when one changes. The building kit too (Scripts/building: import_kit.py,
+# build_actors.py, build_data.py). Run make_sounds.py (normal Python) first, then:
 # bash Scripts/cycle/run-py.sh build_assets.py
 # The code finds them through UCycleAssetSettings, in Config/DefaultGame.ini.
 import os, unreal
@@ -9,7 +10,7 @@ def log(m): unreal.log('[night] ' + str(m))
 EAL = unreal.EditorAssetLibrary
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 ROOT = '/Game/Cycle'
-LEVEL_01 = '/Game/Blueprints/Level/LevelPrototype/Level_01/Level_01.Level_01'
+BUILDING = '/Game/Cycle/BuildingKit/Maps/L_Building.L_Building'
 WAVS = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), 'Saved', 'Automation', 'CycleSounds')
 
 def fresh(path):
@@ -130,17 +131,16 @@ items = {
     'Medicine': item('Medicine', 'Medicine', K.CONSUMABLE, 5, 0.1),
     'Food': item('Food', 'Food', K.CONSUMABLE, 10, 0.1),
 }
-guard = [p for p in EAL.list_assets('/Game/Data/ItemDefinition/Equipment/Safeguards', True)]
-guards = [a for a in (unreal.load_asset(p) for p in guard) if a and 'Item.Safeguard' in a.get_editor_property('item_tags').export_text()]
-if not guards: raise RuntimeError('no safeguard in the project')
-items['Safeguard'] = guards[0]
-log('safeguard %s' % guards[0].get_name())
-bait = need('/Game/Data/ItemDefinition/Throwable/ID_ScentBait'); canteen = need('/Game/Data/ItemDefinition/Throwable/ID_Throwable_Canteen')
+# Made by Scripts/building/build_actors.py, with our own meshes.
+KIT = f'{ROOT}/BuildingKit'
+items['Safeguard'] = need(f'{KIT}/Items/ID_Hammer')
+if 'Item.Safeguard' not in items['Safeguard'].get_editor_property('item_tags').export_text(): raise RuntimeError('ID_Hammer is no safeguard')
+bait, bottle, brick = (need(f'{KIT}/Items/ID_{n}') for n in ('Bait', 'Bottle', 'Brick'))
 
 # --- What a container may hold besides its share of the place: chance, from, to ---
 loot = data_asset('LT_Cycle', f'{ROOT}/Data', '/Script/Nevergone.LootTable')
 rows = []
-for a, chance, lo, hi in ((items['Safeguard'], .10, 1, 1), (canteen, .15, 1, 1), (bait, .08, 1, 1)):
+for a, chance, lo, hi in ((items['Safeguard'], .10, 1, 1), (bottle, .10, 1, 1), (brick, .05, 1, 1), (bait, .08, 1, 1)):
     r = unreal.LootEntry(); r.import_text(f'(ItemDef="{a.get_path_name()}",DropChance={chance},MinQuantity={lo},MaxQuantity={hi})'); rows.append(r)
     if r.get_editor_property('item_def') != a: raise RuntimeError('LT_Cycle did not take ' + a.get_name())
 loot.set_editor_property('entries', rows); EAL.save_loaded_asset(loot)
@@ -152,7 +152,7 @@ crate.set_editor_property('display_name', unreal.Text('Crate')); EAL.save_loaded
 da = data_asset('DA_Cycle', ROOT, '/Script/Nevergone.CycleConfig')
 da.set_editor_properties(dict(items=items, loot=loot, container=crate, meshes=meshes, sounds=sounds, props=[prop(*p) for p in PLACES],
     places=[unreal.Transform(unreal.Vector(x, y, 2), unreal.Rotator(0, 0, yaw), unreal.Vector(1, 1, 1)) for (x, y), yaw in PEOPLE],
-    shelter_level=unreal.SoftObjectPath('/Game/Night/Maps/L_Night.L_Night'), excursion_level=unreal.SoftObjectPath(LEVEL_01)))
+    shelter_level=unreal.SoftObjectPath('/Game/Night/Maps/L_Night.L_Night'), excursion_level=unreal.SoftObjectPath(BUILDING), building=need(f'{KIT}/Data/DA_Building')))
 EAL.save_loaded_asset(da)
 for k in ('items', 'meshes', 'props', 'places'):
     if not len(da.get_editor_property(k)): raise RuntimeError('DA_Cycle did not take ' + k)

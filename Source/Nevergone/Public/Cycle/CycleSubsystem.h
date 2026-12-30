@@ -115,6 +115,9 @@ private:
 
 	bool Report(bool bChanged);
 
+	// Draws the building of whoever the player drives, when there is none yet.
+	void DrawBuilding();
+
 	// Saves, or erases a campaign that is over: nobody is brought back.
 	void Save();
 

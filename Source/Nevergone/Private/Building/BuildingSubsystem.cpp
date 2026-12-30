@@ -1,0 +1,528 @@
+// Copyright Xyzto Works
+
+#include "Building/BuildingSubsystem.h"
+
+#include "ActorComponents/SaveableComponent.h"
+#include "Actors/ContainerActor.h"
+#include "Actors/Door.h"
+#include "Actors/ExcursionDevice.h"
+#include "Actors/ExcursionExit.h"
+#include "Actors/ExcursionNoiseMaskVolume.h"
+#include "Building/BuildingConfig.h"
+#include "Characters/ExplorationEnemyCharacter.h"
+#include "Cycle/CycleConfig.h"
+#include "Data/ContainerDefinition.h"
+#include "Data/LootTable.h"
+#include "Nevergone.h"
+#include "Night/NightNav.h"
+
+#include "Components/CapsuleComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/LevelStreamingDynamic.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Materials/MaterialInterface.h"
+#include "NavigationPath.h"
+#include "NavigationSystem.h"
+#include "NavMesh/RecastNavMesh.h"
+
+namespace
+{
+	// The grain of the paths: in the project's, of 10 by 10, nobody finds the way
+	// through an opening of 120.
+	constexpr double PathCell = 5.0;
+
+	// Of floor past the walls, for the way in.
+	constexpr double Around = 400.0;
+
+	constexpr double StoreyHeight = 320.0;
+
+	// What walks these floors.
+	constexpr float BodyRadius = 42.0f;
+	constexpr float BodyHalfHeight = 96.0f;
+
+	// How far what a device covers reaches, on each side.
+	constexpr double MaskReach = 900.0;
+
+	FVector ToWorld(const FVector3f& At) { return FVector(At); }
+}
+
+UBuildingSubsystem* UBuildingSubsystem::Get(const UObject* Context)
+{
+	const UWorld* World = Context ? Context->GetWorld() : nullptr;
+
+	return World ? World->GetSubsystem<UBuildingSubsystem>() : nullptr;
+}
+
+bool UBuildingSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
+{
+	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
+}
+
+AActor* UBuildingSubsystem::Find(FName Name) const
+{
+	const TObjectPtr<AActor>* Found = Named.Find(Name);
+
+	return Found && IsValid(*Found) ? Found->Get() : nullptr;
+}
+
+AActor* UBuildingSubsystem::Spawn(UClass* Class, FName Name, const FVector& At, const FRotator& Turn)
+{
+	FActorSpawnParameters Parameters;
+	Parameters.Name = Name;
+	Parameters.NameMode = FActorSpawnParameters::ESpawnActorNameMode::Required_ErrorAndReturnNull;
+	Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	AActor* New = Class ? GetWorld()->SpawnActor(Class, &At, &Turn, Parameters) : nullptr;
+
+	if (!New)
+	{
+		UE_LOG(LogNevergone, Error, TEXT("[BuildingSubsystem] Could not put %s (%s) in %s"), *Name.ToString(), *GetNameSafe(Class), *GetNameSafe(GetWorld()));
+		return nullptr;
+	}
+
+	if (USaveableComponent* Saveable = New->FindComponentByClass<USaveableComponent>())
+	{
+		Saveable->SetSaveIdentifier(Name);
+	}
+
+	Actors.Add(New);
+	Named.Add(Name, New);
+
+	return New;
+}
+
+// ---------------------------------------------------------------------------
+// Building
+// ---------------------------------------------------------------------------
+
+bool UBuildingSubsystem::Build(const FBuildingPlan& InPlan)
+{
+	const UBuildingConfig* Config = UBuildingConfig::Get();
+
+	Clear();
+
+	if (!Config || !InPlan.IsValid())
+	{
+		UE_LOG(LogNevergone, Error, TEXT("[BuildingSubsystem] No plan to build in %s"), *GetNameSafe(GetWorld()));
+		return false;
+	}
+
+	const double Before = FPlatformTime::Seconds();
+
+	Plan = InPlan;
+
+	PutPieces(*Config);
+	PutKeyRooms();
+	PutContainers(*Config);
+	PutMarks(*Config);
+
+	// Before the paths: what a door leaves of its opening is cut out of them.
+	PutDoors(*Config);
+
+	MakePaths();
+
+	const TArray<FString> Faults = Check();
+
+	for (const FString& Fault : Faults)
+	{
+		UE_LOG(LogNevergone, Error, TEXT("[BuildingSubsystem] %s, seed %d: %s"), *Plan.Version.ToString(), Plan.DrawnSeed, *Fault);
+	}
+
+	BuildSeconds = FPlatformTime::Seconds() - Before;
+
+	UE_LOG(LogNevergone, Log, TEXT("[BuildingSubsystem] %s, seed %d (%d)%s: %d pieces, %d doors, %d containers in %.2f s, %.2f of them for the paths"),
+		*Plan.Version.ToString(), Plan.Seed, Plan.DrawnSeed, Plan.bReserve ? TEXT(", the reserve") : TEXT(""), Plan.Pieces.Num(), Plan.Doors.Num(), Plan.Containers.Num(), BuildSeconds, PathSeconds);
+
+	if (!Faults.IsEmpty())
+	{
+		Clear();
+		return false;
+	}
+
+	bBuilt = true;
+
+	return true;
+}
+
+void UBuildingSubsystem::Clear()
+{
+	for (AActor* Each : Actors)
+	{
+		if (IsValid(Each))
+		{
+			// Its name is free for the next one.
+			Each->Rename(nullptr, nullptr, REN_DontCreateRedirectors | REN_NonTransactional);
+			Each->Destroy();
+		}
+	}
+
+	for (ULevelStreamingDynamic* Each : KeyRooms)
+	{
+		if (Each)
+		{
+			Each->SetIsRequestingUnloadAndRemoval(true);
+		}
+	}
+
+	Actors.Reset();
+	Named.Reset();
+	KeyRooms.Reset();
+	Plan = FBuildingPlan();
+	bBuilt = false;
+}
+
+void UBuildingSubsystem::PutPieces(const UBuildingConfig& Config)
+{
+	UWorld& World = *GetWorld();
+
+	for (const FBuildingPiece& Piece : Plan.Pieces)
+	{
+		const FBuildingPieceInfo* Info = Config.Pieces.Find(Piece.Piece);
+		UStaticMesh* Mesh = Info ? Info->Mesh.LoadSynchronous() : nullptr;
+
+		if (!Mesh)
+		{
+			UE_LOG(LogNevergone, Error, TEXT("[BuildingSubsystem] No mesh for %s"), *Piece.Piece.ToString());
+			continue;
+		}
+
+		AActor* Actor = World.SpawnActor<AActor>();
+
+		// Made and set before it is registered: from then on it stands still.
+		UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(Actor);
+		Part->SetMobility(EComponentMobility::Static);
+		Part->SetStaticMesh(Mesh);
+		Part->SetRelativeLocationAndRotation(ToWorld(Piece.At), FRotator(Piece.Turn));
+
+		for (int32 Slot = 0; Slot < Piece.Wear.Num(); ++Slot)
+		{
+			if (const TSoftObjectPtr<UMaterialInterface>* Surface = Config.Surfaces.Find(Piece.Wear[Slot]))
+			{
+				Part->SetMaterial(Slot, Surface->LoadSynchronous());
+			}
+		}
+
+		Part->SetCustomPrimitiveDataFloat(0, Piece.Shift.X);
+		Part->SetCustomPrimitiveDataFloat(1, Piece.Shift.Y);
+
+		if (Piece.bGhost)
+		{
+			Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Part->SetCanEverAffectNavigation(false);
+		}
+
+		Actor->SetRootComponent(Part);
+		Part->RegisterComponent();
+		Actor->AddInstanceComponent(Part);
+
+		Actors.Add(Actor);
+	}
+}
+
+void UBuildingSubsystem::PutKeyRooms()
+{
+	UWorld& World = *GetWorld();
+
+	for (const FBuildingKeyPlace& Place : Plan.KeyPlaces)
+	{
+		bool bLoaded = false;
+
+		ULevelStreamingDynamic* Room = ULevelStreamingDynamic::LoadLevelInstanceBySoftObjectPtr(&World, TSoftObjectPtr<UWorld>(Place.Level), ToWorld(Place.At), FRotator(0.0, Place.Yaw, 0.0), bLoaded);
+
+		if (!Room)
+		{
+			UE_LOG(LogNevergone, Error, TEXT("[BuildingSubsystem] No level %s"), *Place.Level.ToString());
+			continue;
+		}
+
+		Room->bShouldBlockOnLoad = true;
+
+		KeyRooms.Add(Room);
+	}
+
+	if (!KeyRooms.IsEmpty())
+	{
+		World.FlushLevelStreaming();
+	}
+
+	for (const ULevelStreamingDynamic* Room : KeyRooms)
+	{
+		UE_CLOG(!Room->IsLevelVisible(), LogNevergone, Error, TEXT("[BuildingSubsystem] %s did not load"), *Room->GetWorldAssetPackageName());
+	}
+}
+
+void UBuildingSubsystem::PutDoors(const UBuildingConfig& Config)
+{
+	for (const FBuildingDoor& Door : Plan.Doors)
+	{
+		const FRotator Turn(0.0, Door.Yaw, 0.0);
+
+		if (Door.bExit)
+		{
+			Spawn(Config.Exits.FindRef(Door.Kind).LoadSynchronous(), Door.Name, ToWorld(Door.At), Turn);
+			continue;
+		}
+
+		if (ADoor* New = Cast<ADoor>(Spawn(Config.Doors.FindRef(Door.Kind).LoadSynchronous(), Door.Name, ToWorld(Door.At), Turn)))
+		{
+			New->SetUp(Door.Latch > 0 ? EDoorLatchSide::Front : Door.Latch < 0 ? EDoorLatchSide::Back : EDoorLatchSide::None);
+
+			ISaveParticipant::Execute_OnPostRestore(New);
+		}
+	}
+}
+
+void UBuildingSubsystem::PutContainers(const UBuildingConfig& Config)
+{
+	UContainerDefinition* Definition = UCycleConfig::Get()->Container.LoadSynchronous();
+
+	for (const FBuildingContainer& Each : Plan.Containers)
+	{
+		const FContainerLook* Look = Config.Looks.Find(Each.Look);
+
+		if (!Look || !Look->Body)
+		{
+			UE_LOG(LogNevergone, Error, TEXT("[BuildingSubsystem] No look %s"), *Each.Look.ToString());
+			continue;
+		}
+
+		// The actor is in the middle of its body, where a hand goes.
+		const double Middle = Look->Body->GetBoundingBox().GetCenter().Z;
+
+		AContainerActor* Container = Cast<AContainerActor>(Spawn(AContainerActor::StaticClass(), Each.Name, ToWorld(Each.At) + FVector(0.0, 0.0, Middle), FRotator(Each.Turn)));
+
+		if (Container)
+		{
+			Container->Stock(Definition, *Look, -Middle, {});
+		}
+	}
+}
+
+void UBuildingSubsystem::PutMarks(const UBuildingConfig& Config)
+{
+	for (int32 Index = 0; Index < Plan.Marks.Num(); ++Index)
+	{
+		const FBuildingMark& Mark = Plan.Marks[Index];
+		const FName Name(*FString::Printf(TEXT("%s_%d"), *Mark.Kind.ToString(), Index + 1));
+
+		if (Mark.Kind == TEXT("Knock"))
+		{
+			Spawn(Config.Knocks.FindRef(Mark.What).LoadSynchronous(), Name, ToWorld(Mark.At), FRotator(0.0, Mark.Yaw, 0.0));
+		}
+		else if (Mark.Kind == TEXT("Device"))
+		{
+			AExcursionDevice* Device = Cast<AExcursionDevice>(Spawn(Config.Devices.FindRef(Mark.What).LoadSynchronous(), Name, ToWorld(Mark.At), FRotator(0.0, Mark.Yaw, 0.0)));
+
+			AExcursionNoiseMaskVolume* Mask = Device ? Cast<AExcursionNoiseMaskVolume>(Spawn(AExcursionNoiseMaskVolume::StaticClass(), FName(*(Name.ToString() + TEXT("_Mask"))), ToWorld(Mark.At), FRotator::ZeroRotator)) : nullptr;
+
+			if (Mask)
+			{
+				Mask->SetBox(FVector(MaskReach, MaskReach, StoreyHeight));
+				Device->SetMaskVolume(Mask);
+			}
+		}
+	}
+}
+
+void UBuildingSubsystem::MakePaths()
+{
+	UWorld& World = *GetWorld();
+
+	const double Before = FPlatformTime::Seconds();
+
+	const FBox2f Floor = Plan.Bounds.ExpandBy(Around);
+
+	int32 Floors = 1;
+
+	for (const FBuildingRoom& Room : Plan.Rooms)
+	{
+		Floors = FMath::Max(Floors, Room.Floor + 1);
+	}
+
+	const double Height = Floors * StoreyHeight * 0.5 + 100.0;
+
+	ANightNavBounds* Bounds = ANightNavBounds::Spawn(World, FVector(Floor.GetExtent().X, Floor.GetExtent().Y, Height), FVector2D(PathCell, PathCell), FVector(Floor.GetCenter().X, Floor.GetCenter().Y, Floors * StoreyHeight * 0.5));
+
+	UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(&World);
+
+	if (!Bounds || !Navigation)
+	{
+		UE_LOG(LogNevergone, Error, TEXT("[BuildingSubsystem] No paths in %s"), *GetNameSafe(&World));
+		return;
+	}
+
+	Actors.Add(Bounds);
+
+	// Whole and at once.
+	Navigation->Build();
+
+	if (ARecastNavMesh* Paths = Cast<ARecastNavMesh>(Navigation->GetDefaultNavDataInstance()))
+	{
+		ANightNavBounds::Lock(*Paths);
+		Actors.Add(Paths);
+	}
+
+	PathSeconds = FPlatformTime::Seconds() - Before;
+}
+
+// ---------------------------------------------------------------------------
+// The world against the plan
+// ---------------------------------------------------------------------------
+
+TArray<FString> UBuildingSubsystem::Check() const
+{
+	const UWorld& World = *GetWorld();
+
+	const UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(&World);
+	const ANavigationData* Paths = Navigation ? Navigation->GetDefaultNavDataInstance() : nullptr;
+
+	if (!Paths)
+	{
+		return { TEXT("no paths") };
+	}
+
+	TArray<FString> Faults;
+
+	const FVector Near(60.0, 60.0, 150.0);
+
+	const auto Reaches = [&](const FVector& From, const FVector& To, const FVector& Extent)
+	{
+		FNavLocation A, B;
+
+		if (!Navigation->ProjectPointToNavigation(From, A, Near, Paths) || !Navigation->ProjectPointToNavigation(To, B, Extent, Paths))
+		{
+			return false;
+		}
+
+		FPathFindingQuery Query(nullptr, *Paths, A.Location, B.Location);
+		Query.SetAllowPartialPaths(false);
+
+		return const_cast<UNavigationSystemV1*>(Navigation)->FindPathSync(Query).IsSuccessful();
+	};
+
+	const FVector Start = ToWorld(Plan.Start);
+
+	for (const FBuildingContainer& Each : Plan.Containers)
+	{
+		if (!Reaches(Start, ToWorld(Each.Stand), Near))
+		{
+			Faults.Add(FString::Printf(TEXT("no path to %s"), *Each.Name.ToString()));
+		}
+
+		if (!Find(Each.Name))
+		{
+			Faults.Add(FString::Printf(TEXT("%s is not there"), *Each.Name.ToString()));
+		}
+	}
+
+	for (int32 Index = 0; Index < Plan.Rooms.Num(); ++Index)
+	{
+		const FBuildingRoom& Room = Plan.Rooms[Index];
+
+		// Somewhere in it: its middle may be a table.
+		const bool bReached = Room.Areas.ContainsByPredicate([&](const FBox2f& Area)
+		{
+			for (const FVector2f& Part : { FVector2f(0.5f, 0.5f), FVector2f(0.25f, 0.25f), FVector2f(0.75f, 0.25f), FVector2f(0.25f, 0.75f), FVector2f(0.75f, 0.75f) })
+			{
+				if (Reaches(Start, FVector(FMath::Lerp(Area.Min.X, Area.Max.X, Part.X), FMath::Lerp(Area.Min.Y, Area.Max.Y, Part.Y), Room.Floor * StoreyHeight), FVector(70.0, 70.0, 100.0)))
+				{
+					return true;
+				}
+			}
+
+			return false;
+		});
+
+		if (bReached == Room.bShut)
+		{
+			Faults.Add(FString::Printf(TEXT("room %d (%s) %s"), Index, *Room.Kind.ToString(), bReached ? TEXT("should be shut") : TEXT("has no path to it")));
+		}
+	}
+
+	FCollisionQueryParams Ignoring(NAME_None, false);
+
+	for (const FBuildingDoor& Door : Plan.Doors)
+	{
+		if (const AActor* Actor = Find(Door.Name))
+		{
+			Ignoring.AddIgnoredActor(Actor);
+		}
+		else
+		{
+			Faults.Add(FString::Printf(TEXT("%s is not there"), *Door.Name.ToString()));
+		}
+	}
+
+	for (const FBuildingDoor& Door : Plan.Doors)
+	{
+		const FVector Along = FRotator(0.0, Door.Yaw, 0.0).Vector();
+		const FVector At = ToWorld(Door.At);
+
+		for (const double Side : { -110.0, 110.0 })
+		{
+			if (!(Door.bExit && Side > 0.0) && !Reaches(Start, At + Along * Side, FVector(45.0, 45.0, 150.0)))
+			{
+				Faults.Add(FString::Printf(TEXT("no path to %s"), *Door.Name.ToString()));
+				break;
+			}
+		}
+
+		// A body, in the opening itself. The way out is never walked through.
+		if (!Door.bExit)
+		{
+			FHitResult Hit;
+
+			if (World.SweepSingleByObjectType(Hit, At + Along * -50.0 + FVector(0.0, 0.0, BodyHalfHeight + 6.0), At + Along * 50.0 + FVector(0.0, 0.0, BodyHalfHeight + 6.0), FQuat::Identity,
+				FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeCapsule(BodyRadius, BodyHalfHeight), Ignoring))
+			{
+				Faults.Add(FString::Printf(TEXT("%s does not let a body through: %s"), *Door.Name.ToString(), *GetNameSafe(Hit.GetComponent() ? Cast<UStaticMeshComponent>(Hit.GetComponent()) ? static_cast<const UObject*>(Cast<UStaticMeshComponent>(Hit.GetComponent())->GetStaticMesh()) : Hit.GetComponent() : nullptr)));
+			}
+		}
+	}
+
+	return Faults;
+}
+
+// ---------------------------------------------------------------------------
+// Who is in it
+// ---------------------------------------------------------------------------
+
+void UBuildingSubsystem::PutZombies()
+{
+	const UBuildingConfig* Config = UBuildingConfig::Get();
+
+	for (const FBuildingZombie& Each : Plan.Zombies)
+	{
+		const TArray<TSoftClassPtr<AExplorationEnemyCharacter>>& Kinds = Each.Duty == EBuildingDuty::Patrol ? Config->Walkers : Config->Guards;
+
+		// From the text of its name, like its looks.
+		UClass* Kind = Kinds.IsEmpty() ? nullptr : Kinds[FCrc::StrCrc32(*Each.Name.ToString()) % Kinds.Num()].LoadSynchronous();
+
+		const AExplorationEnemyCharacter* Body = Kind ? Kind->GetDefaultObject<AExplorationEnemyCharacter>() : nullptr;
+
+		const double Up = Body ? Body->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.0 : 0.0;
+
+		AExplorationEnemyCharacter* Zombie = Cast<AExplorationEnemyCharacter>(Spawn(Kind, Each.Name, ToWorld(Each.At) + FVector(0.0, 0.0, Up), FRotator(0.0, Each.Yaw, 0.0)));
+
+		if (!Zombie)
+		{
+			continue;
+		}
+
+		TArray<FExplorationRoundStop> Round;
+
+		for (int32 Index = 0; Index < Each.Round.Num(); ++Index)
+		{
+			Round.Add({ ToWorld(Each.Round[Index]), Each.Pauses.IsValidIndex(Index) ? Each.Pauses[Index] : 0.0f });
+		}
+
+		Zombie->SetRound(Round);
+
+		if (!Zombie->GetController())
+		{
+			Zombie->SpawnDefaultController();
+		}
+	}
+}

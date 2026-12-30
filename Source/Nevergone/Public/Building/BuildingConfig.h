@@ -1,0 +1,325 @@
+// Copyright Xyzto Works
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Building/BuildingTypes.h"
+#include "Engine/DataAsset.h"
+#include "Types/ContainerLook.h"
+#include "BuildingConfig.generated.h"
+
+class ADoor;
+class AExplorationEnemyCharacter;
+class AExcursionExit;
+class UMaterialInterface;
+class UStaticMesh;
+
+// A mesh of the kit, and what the planner has to know of it.
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FBuildingPieceInfo
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Building") TSoftObjectPtr<UStaticMesh> Mesh;
+
+	// What of it stops a body or hides one, in its own axes. An opening is
+	// what is not in any.
+	UPROPERTY(EditAnywhere, Category = "Building") TArray<FBox> Blocks;
+};
+
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FBuildingItem
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Building") FName Piece;
+	UPROPERTY(EditAnywhere, Category = "Building") FVector At = FVector::ZeroVector;
+	UPROPERTY(EditAnywhere, Category = "Building") FRotator Turn = FRotator::ZeroRotator;
+};
+
+// Furniture that goes together: a desk with its chair, a bed with its stand.
+// Its front is +X. One for a wall has the face of that wall at X = 0.
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FBuildingSet
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Building") bool bWall = true;
+
+	// Without the parts of the container, when there is one.
+	UPROPERTY(EditAnywhere, Category = "Building") TArray<FBuildingItem> Items;
+
+	// What can be searched in it: a key of UBuildingConfig::Looks.
+	UPROPERTY(EditAnywhere, Category = "Building") FName Look;
+	UPROPERTY(EditAnywhere, Category = "Building") FVector LookAt = FVector::ZeroVector;
+	UPROPERTY(EditAnywhere, Category = "Building") FRotator LookTurn = FRotator::ZeroRotator;
+
+	// The whole of it, and what of it is in the way of a body.
+	UPROPERTY(EditAnywhere, Category = "Building") FBox Space = FBox(ForceInit);
+	UPROPERTY(EditAnywhere, Category = "Building") TArray<FBox> Blocks;
+
+	// Room for a device, and where it goes: a key of UBuildingConfig::Devices.
+	UPROPERTY(EditAnywhere, Category = "Building") FName Device;
+	UPROPERTY(EditAnywhere, Category = "Building") FVector DeviceAt = FVector::ZeroVector;
+};
+
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FBuildingSetOdds
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Building") FName Set;
+	UPROPERTY(EditAnywhere, Category = "Building") float Odds = 1.0f;
+
+	// In one room.
+	UPROPERTY(EditAnywhere, Category = "Building") int32 Most = 1;
+
+	// Goes in before the others, once, whenever it fits.
+	UPROPERTY(EditAnywhere, Category = "Building") bool bFirst = false;
+};
+
+// A kind of room.
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FBuildingKind
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Building") FName Wall;
+	UPROPERTY(EditAnywhere, Category = "Building") FName Floor;
+
+	// Goes to the smallest rooms of its zone.
+	UPROPERTY(EditAnywhere, Category = "Building") bool bSmall = false;
+
+	// Whether there is a ceiling under the slab.
+	UPROPERTY(EditAnywhere, Category = "Building") bool bCeiling = true;
+
+	UPROPERTY(EditAnywhere, Category = "Building") TArray<FBuildingSetOdds> Sets;
+
+	// Sets in each 300 by 300 of floor.
+	UPROPERTY(EditAnywhere, Category = "Building") float Fill = 1.0f;
+};
+
+// Letters on a grid, one for each zone. A space is the outside. The rows go
+// along Y, from the street in.
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FBuildingSketch
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Building") TArray<FString> Rows;
+
+	// One digit for each column and each row: 3 is 300 wide, 1 is 150.
+	UPROPERTY(EditAnywhere, Category = "Building") FString ColumnSizes;
+	UPROPERTY(EditAnywhere, Category = "Building") FString RowSizes;
+
+	// One digit each: up to how many times it is repeated.
+	UPROPERTY(EditAnywhere, Category = "Building") FString ColumnRepeats;
+	UPROPERTY(EditAnywhere, Category = "Building") FString RowRepeats;
+};
+
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FBuildingZone
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Building") FString Letter;
+
+	// One of them for each room, a different one while there are.
+	UPROPERTY(EditAnywhere, Category = "Building") TArray<FName> Kinds;
+
+	// Modules of 300 by 300 in each room. 0 leaves the zone whole.
+	UPROPERTY(EditAnywhere, Category = "Building") int32 Most = 0;
+	UPROPERTY(EditAnywhere, Category = "Building") int32 Least = 2;
+
+	// Rooms of it nobody gets in, of each ten.
+	UPROPERTY(EditAnywhere, Category = "Building") int32 ShutInTen = 0;
+
+	UPROPERTY(EditAnywhere, Category = "Building") bool bSky = false;
+
+	// People pass here: nothing to search, no survivor waiting.
+	UPROPERTY(EditAnywhere, Category = "Building") bool bPassage = false;
+
+	// What the building is worth coming for may be here.
+	UPROPERTY(EditAnywhere, Category = "Building") bool bMain = false;
+};
+
+// How the rooms of one zone meet those of another.
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FBuildingLink
+{
+	GENERATED_BODY()
+
+	// Letters. A space, in To, is the outside.
+	UPROPERTY(EditAnywhere, Category = "Building") FString From;
+	UPROPERTY(EditAnywhere, Category = "Building") FString To;
+
+	UPROPERTY(EditAnywhere, Category = "Building") EBuildingOpening Kind = EBuildingOpening::Door;
+
+	// For each room of From. Between rooms of the same zone, how many besides
+	// the ones that join them all. A Most of 0 is wherever they meet.
+	UPROPERTY(EditAnywhere, Category = "Building") int32 Least = 1;
+	UPROPERTY(EditAnywhere, Category = "Building") int32 Most = 1;
+
+	// Only with this chance, of each ten.
+	UPROPERTY(EditAnywhere, Category = "Building") int32 InTen = 10;
+
+	// Bolted from inside From.
+	UPROPERTY(EditAnywhere, Category = "Building") bool bLatched = false;
+
+	// As far as can be from the ones already there between the same zones.
+	UPROPERTY(EditAnywhere, Category = "Building") bool bFar = false;
+
+	// Least and Most are for the whole zone, not for each of its rooms.
+	UPROPERTY(EditAnywhere, Category = "Building") bool bOnce = false;
+};
+
+// One zombie, or several for the same thing.
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FBuildingPost
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Building") EBuildingDuty Duty = EBuildingDuty::Guard;
+
+	// The zones of its round, or where what it guards is. Empty is anywhere.
+	UPROPERTY(EditAnywhere, Category = "Building") FString Zones;
+
+	// Only with at least this many zombies in the building.
+	UPROPERTY(EditAnywhere, Category = "Building") int32 From = 0;
+};
+
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FBuildingVersion
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Building") FText Name;
+
+	UPROPERTY(EditAnywhere, Category = "Building") TArray<FBuildingSketch> Sketches;
+	UPROPERTY(EditAnywhere, Category = "Building") TArray<FBuildingZone> Zones;
+
+	// In order: a later one takes what the ones before left.
+	UPROPERTY(EditAnywhere, Category = "Building") TArray<FBuildingLink> Links;
+
+	// The letter K of the sketch, one of these.
+	UPROPERTY(EditAnywhere, Category = "Building") TArray<TObjectPtr<class UBuildingKeyRoom>> KeyRooms;
+
+	// The outside of the building, and what its walls have of windows, of each
+	// ten modules.
+	UPROPERTY(EditAnywhere, Category = "Building") FName Outside;
+	UPROPERTY(EditAnywhere, Category = "Building") int32 WindowsInTen = 4;
+	UPROPERTY(EditAnywhere, Category = "Building") TArray<FName> Windows;
+
+	// Of each ten windows, how many are boarded up.
+	UPROPERTY(EditAnywhere, Category = "Building") int32 BoardedInTen = 4;
+
+	// Holes in the roof.
+	UPROPERTY(EditAnywhere, Category = "Building") int32 Holes = 2;
+
+	// The leaf of its doors: a key of Doors.
+	UPROPERTY(EditAnywhere, Category = "Building") FName Door;
+	UPROPERTY(EditAnywhere, Category = "Building") FName Exit;
+
+	// Two ways from the way in to the main thing that share no door.
+	UPROPERTY(EditAnywhere, Category = "Building") bool bTwoWays = true;
+
+	// The least that can be searched, whatever the crates of the place.
+	UPROPERTY(EditAnywhere, Category = "Building") int32 Containers = 6;
+
+	// In order, as far as the zombies go; what is left over guards containers.
+	UPROPERTY(EditAnywhere, Category = "Building") TArray<FBuildingPost> Posts;
+
+	// The least and the most, whatever the place asks for.
+	UPROPERTY(EditAnywhere, Category = "Building") int32 FewestZombies = 3;
+	UPROPERTY(EditAnywhere, Category = "Building") int32 MostZombies = 5;
+
+	// Keys of Sets, each with its device.
+	UPROPERTY(EditAnywhere, Category = "Building") TArray<FName> Devices;
+
+	// Gives a good plan: for when a seed gives none in Tries.
+	UPROPERTY(EditAnywhere, Category = "Building") int32 ReserveSeed = 1;
+};
+
+// ---------------------------------------------------------------------------
+// UBuildingKeyRoom
+//
+// A room made by hand, or by Scripts/building/build_rooms.py, that a version
+// is planned around: a small level and what the planner has to know of it. Its
+// level has what is inside, with the corner of the room at the origin; the
+// walls and the floor come with the building.
+// ---------------------------------------------------------------------------
+UCLASS(BlueprintType)
+class NEVERGONE_API UBuildingKeyRoom : public UDataAsset
+{
+	GENERATED_BODY()
+
+public:
+
+	UPROPERTY(EditAnywhere, Category = "Building", meta = (AllowedClasses = "/Script/Engine.World")) FSoftObjectPath Level;
+
+	// Modules of 300 along X and Y.
+	UPROPERTY(EditAnywhere, Category = "Building") FIntPoint Size = FIntPoint(2, 2);
+
+	// Where its walls may open: the side (0 is the low X, 1 the high X, 2 the
+	// low Y, 3 the high Y) and the module along it. None is anywhere.
+	UPROPERTY(EditAnywhere, Category = "Building") TArray<FIntPoint> Openings;
+
+	// What of it is in the way of a body.
+	UPROPERTY(EditAnywhere, Category = "Building") TArray<FBox> Blocks;
+
+	// Search puts the look named What there.
+	UPROPERTY(EditAnywhere, Category = "Building") TArray<FBuildingMark> Marks;
+};
+
+// ---------------------------------------------------------------------------
+// UBuildingConfig
+//
+// The kit, the furniture and the versions of the generated buildings. Made by
+// Scripts/building/build_data.py. A new version is one more entry of Versions
+// and one more line there: it needs no code.
+// ---------------------------------------------------------------------------
+UCLASS(BlueprintType)
+class NEVERGONE_API UBuildingConfig : public UDataAsset
+{
+	GENERATED_BODY()
+
+public:
+
+	// The one of the campaign (UCycleConfig::Building). Null, and an Error in the
+	// log, without the asset.
+	static const UBuildingConfig* Get();
+
+	UPROPERTY(EditAnywhere, Category = "Kit") TMap<FName, FBuildingPieceInfo> Pieces;
+	UPROPERTY(EditAnywhere, Category = "Kit") TMap<FName, TSoftObjectPtr<UMaterialInterface>> Surfaces;
+	UPROPERTY(EditAnywhere, Category = "Kit") TMap<FName, TSoftClassPtr<ADoor>> Doors;
+	UPROPERTY(EditAnywhere, Category = "Kit") TMap<FName, TSoftClassPtr<AExcursionExit>> Exits;
+	UPROPERTY(EditAnywhere, Category = "Kit") TMap<FName, TSoftClassPtr<AActor>> Devices;
+	UPROPERTY(EditAnywhere, Category = "Kit") TMap<FName, TSoftClassPtr<AActor>> Knocks;
+
+	// The bodies of whoever stands by something, and of whoever walks a round.
+	UPROPERTY(EditAnywhere, Category = "Zombies") TArray<TSoftClassPtr<AExplorationEnemyCharacter>> Guards;
+	UPROPERTY(EditAnywhere, Category = "Zombies") TArray<TSoftClassPtr<AExplorationEnemyCharacter>> Walkers;
+
+	// What can be searched. The pivot is the one of its body.
+	UPROPERTY(EditAnywhere, Category = "Kit") TMap<FName, FContainerLook> Looks;
+
+	// Each look standing open: what cannot be searched has been.
+	UPROPERTY(EditAnywhere, Category = "Kit") TMap<FName, FBuildingSet> Emptied;
+
+	UPROPERTY(EditAnywhere, Category = "Furniture") TMap<FName, FBuildingSet> Sets;
+	UPROPERTY(EditAnywhere, Category = "Furniture") TMap<FName, FBuildingKind> Kinds;
+
+	UPROPERTY(EditAnywhere, Category = "Versions") TMap<FName, FBuildingVersion> Versions;
+
+	// The version of each place of the city.
+	UPROPERTY(EditAnywhere, Category = "Versions") TMap<FName, FName> Places;
+
+	// Seeds tried before the reserve.
+	UPROPERTY(EditAnywhere, Category = "Building") int32 Tries = 50;
+
+	// Free for a body to pass, wherever a way has to be.
+	UPROPERTY(EditAnywhere, Category = "Building") float Passage = 110.0f;
+
+	// Between the open leaves of two doors.
+	UPROPERTY(EditAnywhere, Category = "Building") float LeafGap = 100.0f;
+};

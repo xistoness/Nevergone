@@ -1,8 +1,8 @@
-# Brings the pilot of the building kit and its furniture into
+# Brings the building kit, what fills its openings and its furniture into
 # /Game/Cycle/BuildingKit (kit_list.py), with the importer of the night's
 # assets: same settings, every piece measured against its MANUAL.md.
-# The pieces of the building wear surfaces, up to three slots, and bring their
-# collision in the file. The originals are only read, and nothing outside that
+# The pieces of the building wear surfaces and bring their collision in the
+# file. The originals are only read, and nothing outside that
 # folder is written, but for pieces.json: the measures the plan needs.
 # Run: bash Scripts/building/run-py.sh import_kit.py
 # What disagrees with a manual is listed and does not stop the rest.
@@ -11,7 +11,7 @@ sys.dont_write_bytecode = True
 SCRIPTS = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), 'Scripts')
 sys.path[:0] = [os.path.join(SCRIPTS, 'building'), os.path.join(SCRIPTS, 'night')]
 from importer import EAL, MEL, SOURCE, being_corrected, bring, log, make_instance, measure, need_file, options, page_of, texture_set, tools, wrap
-from kit_list import DECALS, PILOT, PROPS, PROPS_ROOT, ROOT, SEE_THROUGH, SHINES, SOLID, SURFACES, WIRE
+from kit_list import BARE, DECALS, KIT, OPAQUE, PROPS, PROPS_ROOT, ROOT, SEE_THROUGH, SHINES, SOLID, SURFACES, WIRE, wear_of
 MP, ST = unreal.MaterialProperty, unreal.MaterialSamplerType
 if ROOT != '/Game/Cycle/BuildingKit': raise RuntimeError('this only writes to its own folder')
 MATERIALS = ROOT + '/Materials'
@@ -19,7 +19,6 @@ broken = being_corrected()
 
 # --- Textures ---
 sets = {n: texture_set('Environment/Surfaces', ROOT + '/Surfaces', n) for n in SURFACES}
-sets['Openings'] = texture_set('Environment/Doors/Openings', ROOT + '/Openings', 'Openings')
 for f in PROPS: sets[f.split('/')[-1]] = texture_set(f, '%s/%s' % (PROPS_ROOT, f.split('/')[-1]), f.split('/')[-1])
 sets['SedanBurnt'] = texture_set('Vehicles/Sedan', PROPS_ROOT + '/Sedan', 'SedanBurnt')
 sets['ChainLink'] = texture_set('Environment/Structures/Fences', PROPS_ROOT + '/Fences', 'ChainLink')
@@ -100,7 +99,7 @@ if len(lit) != len(SHINES): raise RuntimeError('SHINES names what does not exist
 
 def materials_for(set_name, mesh, slots):
     # The materials, and whether it can be Nanite: what is see-through cannot.
-    if mesh.endswith(SEE_THROUGH): return [glass] * slots, False
+    if mesh.endswith(SEE_THROUGH) and mesh not in OPAQUE: return [glass] * slots, False
     if mesh.endswith(WIRE): return [wires] * slots, False
     if mesh.endswith('_Crack'): return [crack] * slots, False
     if mesh in SHINES: return [lit[mesh]] * slots, True
@@ -118,9 +117,9 @@ def finish(s, n, folder, materials, nanite, collide):
     if ns.enabled != nanite: ns.enabled = nanite; s.set_editor_property('nanite_settings', ns)
     if collide: wrap(s, collide)
     line, off = measure(s, n, page_of(folder, n))
-    has = shapes(s) if collide or folder == 'Environment/Building' else 0
+    has = shapes(s) if collide or folder == KIT else 0
     line += ' shapes %d triangles %d' % (has, s.get_num_triangles(0))
-    if folder == 'Environment/Building' and not has: off += 1; line += '  <-- no collision in the file'
+    if folder == KIT and not has and not n.startswith(BARE): off += 1; line += '  <-- no collision in the file'
     if off: wrong.append(line)
     b = s.get_bounding_box(); sockets = {}
     for k in s.get_sockets_by_tag(''):
@@ -129,18 +128,15 @@ def finish(s, n, folder, materials, nanite, collide):
     facts[n] = dict(box=[round(v, 1) + 0.0 for v in (b.min.x, b.max.x, b.min.y, b.max.y, b.min.z, b.max.z)], path=s.get_path_name().split('.')[0], sockets=sockets)
     log(line); EAL.save_loaded_asset(s)
 
-for folder, pieces in PILOT.items():
-    if any('`SM_%s`' % n in broken for n in pieces): raise RuntimeError('something in %s is being corrected' % folder)
-    made = bring([(need_file(folder, 'SM_%s.fbx' % n), ROOT + ('/Openings' if 'Openings' in folder else '/Building'), 'SM_' + n) for n in pieces], options())
-    for (n, wear), s in zip(pieces.items(), made):
-        slots = len(s.static_materials)
-        if wear and slots != len(wear): wrong.append('%s has %d slots, %d expected' % (n, slots, len(wear)))
-        mats, nanite = ([worn[w] for w in wear][:slots], True) if wear else materials_for('Openings', n, slots)
-        finish(s, n, folder, mats, nanite, SOLID.get(n))
-for folder in PROPS:
-    name = folder.split('/')[-1]
+def pieces_of(folder):
     pieces = sorted(f[3:-4] for f in os.listdir(os.path.join(SOURCE, folder)) if f.startswith('SM_') and f.endswith('.fbx'))
     if any('`SM_%s`' % n in broken for n in pieces): raise RuntimeError('something in %s is being corrected' % folder)
+    return pieces
+pieces = pieces_of(KIT)
+for n, s in zip(pieces, bring([(need_file(KIT, 'SM_%s.fbx' % n), ROOT + '/Building', 'SM_' + n) for n in pieces], options())):
+    finish(s, n, KIT, [worn[w] for w in wear_of(n, len(s.static_materials))], True, None)
+for folder in PROPS:
+    name = folder.split('/')[-1]; pieces = pieces_of(folder)
     made = bring([(need_file(folder, 'SM_%s.fbx' % n), '%s/%s' % (PROPS_ROOT, name), 'SM_' + n) for n in pieces], options())
     for n, s in zip(pieces, made):
         mats, nanite = materials_for(name, n, len(s.static_materials)); finish(s, n, folder, mats, nanite, SOLID.get(n))

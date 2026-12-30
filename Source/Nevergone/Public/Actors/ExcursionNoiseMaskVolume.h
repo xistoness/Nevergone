@@ -33,6 +33,11 @@ public:
 
 	void SetMaskActive(bool bActive);
 
+	// For one placed by code, which has no brush: a box of that half size around it.
+	void SetBox(const FVector& HalfSize) { Box = HalfSize; }
+
+	bool Covers(const FVector& Location) const;
+
 	// The device that switches this volume, or null.
 	const AActor* GetDevice() const { return Device.Get(); }
 
@@ -58,6 +63,8 @@ protected:
 	float HearingMultiplier = 0.5f;
 
 private:
+
+	FVector Box = FVector::ZeroVector;
 
 	// Switched by the device; never saved (the excursion never saves halfway).
 	bool bMaskActive = true;

@@ -1048,6 +1048,11 @@ bool ADoor::TryBreak(AActor* Breaker)
         EndHold(TEXT("an enemy broke the door down"));
     }
 
+    if (BrokenLeaf)
+    {
+        DoorMesh->SetStaticMesh(BrokenLeaf);
+    }
+
     SetState(EDoorState::Broken);
 
     // Thrown open away from the one who broke it, for good.
@@ -1784,6 +1789,13 @@ void ADoor::ReadSaveData_Implementation(const FActorSaveData& InData)
         bIsUnlocked ? TEXT("true") : TEXT("false"));
 }
 
+void ADoor::SetUp(EDoorLatchSide Side)
+{
+    bStartLocked = false;
+    LatchSide = Side;
+    bStartLatched = Side != EDoorLatchSide::None;
+}
+
 void ADoor::OnPostRestore_Implementation()
 {
     // Two-path initialization, runs once per level load BEFORE BeginPlay:
@@ -1795,7 +1807,7 @@ void ADoor::OnPostRestore_Implementation()
     // state to it.
     SetState(bIsUnlocked
         ? EDoorState::Closed
-        : (bStartLocked ? EDoorState::Locked : EDoorState::Closed));
+        : (bStartLocked ? EDoorState::Locked : bStartLatched ? EDoorState::Latched : EDoorState::Closed));
 
     UE_LOG(LogTemp, Log, TEXT("[Door] '%s' OnPostRestore: bIsUnlocked=%d → state=%s"),
         *GetName(),

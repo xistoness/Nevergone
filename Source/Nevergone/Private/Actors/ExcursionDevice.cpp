@@ -19,7 +19,9 @@
 
 AExcursionDevice::AExcursionDevice()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	// Only while it is on and has something that turns.
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
 
 	// Takes the interact trace: UInteractableComponent makes every primitive
 	// with collision block the Interactable channel.
@@ -82,6 +84,18 @@ void AExcursionDevice::BeginPlay()
 	if (Audio && !LoopAudio->SoundClassOverride)
 	{
 		LoopAudio->SoundClassOverride = Audio->ResolveWorldSoundClass(LoopAudio->Sound, this);
+	}
+
+	for (const FExcursionDevicePart& Part : Parts)
+	{
+		UStaticMeshComponent* Mesh = NewObject<UStaticMeshComponent>(this);
+		// Before the mesh: given one, it goes into the navmesh at once.
+		Mesh->SetCanEverAffectNavigation(false);
+		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Mesh->SetStaticMesh(Part.Mesh);
+		Mesh->SetupAttachment(DeviceMesh, Part.Socket);
+		Mesh->RegisterComponent();
+		PartMeshes.Add(Mesh);
 	}
 
 	// The placed state, silently: nobody switched it on.
@@ -199,6 +213,28 @@ void AExcursionDevice::ApplyState()
 		MaskVolume->SetMaskActive(bIsOn);
 	}
 
+	bool bSpins = false;
+
+	for (int32 Index = 0; Index < PartMeshes.Num(); ++Index)
+	{
+		const FExcursionDevicePart& Part = Parts[Index];
+
+		bSpins |= !Part.Spin.IsNearlyZero();
+
+		if (!Part.Tip.IsNearlyZero())
+		{
+			PartMeshes[Index]->SetRelativeRotation(Part.Tip * (bIsOn ? 1.0 : -1.0));
+		}
+
+		if (Part.Off)
+		{
+			// None gives back the mesh's own.
+			PartMeshes[Index]->SetMaterial(0, bIsOn ? nullptr : Part.Off.Get());
+		}
+	}
+
+	SetActorTickEnabled(bIsOn && bSpins);
+
 	// LoopSound, or a sound set on the component in the Blueprint.
 	if (!LoopAudio->Sound)
 	{
@@ -212,6 +248,19 @@ void AExcursionDevice::ApplyState()
 	else if (!bIsOn)
 	{
 		LoopAudio->Stop();
+	}
+}
+
+void AExcursionDevice::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	for (int32 Index = 0; Index < PartMeshes.Num(); ++Index)
+	{
+		if (!Parts[Index].Spin.IsNearlyZero())
+		{
+			PartMeshes[Index]->AddLocalRotation(Parts[Index].Spin * DeltaSeconds);
+		}
 	}
 }
 

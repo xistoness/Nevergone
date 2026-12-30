@@ -34,7 +34,10 @@
 
 AContainerActor::AContainerActor()
 {
-    PrimaryActorTick.bCanEverTick = false;
+    // Only while a part moves. A screen, with the world paused, is what opens it.
+    PrimaryActorTick.bCanEverTick = true;
+    PrimaryActorTick.bStartWithTickEnabled = false;
+    PrimaryActorTick.bTickEvenWhenPaused = true;
 
     InteractionSphere = CreateDefaultSubobject<USphereComponent>(TEXT("InteractionSphere"));
     InteractionSphere->SetSphereRadius(80.f);
@@ -81,26 +84,36 @@ void AContainerActor::BeginPlay()
     }
 }
 
-void AContainerActor::Stock(UContainerDefinition* InDefinition, UStaticMesh* Body, UStaticMesh* Lid, double Depth, const TArray<FRolledLoot>& Contents)
+void AContainerActor::Stock(UContainerDefinition* InDefinition, const FContainerLook& InLook, double Depth, const TArray<FRolledLoot>& Contents)
 {
     Definition = InDefinition;
+    Look = InLook;
 
-    ContainerMesh->SetStaticMesh(Body);
+    // Where it goes before what it is: with a mesh and a collision, it cuts the
+    // paths where it stands.
     ContainerMesh->SetRelativeLocation(FVector(0.0, 0.0, Depth));
     ContainerMesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+    ContainerMesh->SetStaticMesh(Look.Body);
 
-    if (Lid && Body)
+    for (const FContainerPart& Part : Look.Parts)
     {
-        UStaticMeshComponent* Top = NewObject<UStaticMeshComponent>(this, TEXT("LidMesh"));
+        UStaticMeshComponent* Mesh = NewObject<UStaticMeshComponent>(this);
         // Before the mesh: given one, it goes into the navmesh at once.
-        Top->SetCanEverAffectNavigation(false);
-        Top->SetStaticMesh(Lid);
-        Top->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Top->SetupAttachment(ContainerMesh);
-        Top->SetRelativeLocation(FVector(0.0, 0.0, Body->GetBoundingBox().Max.Z));
-        Top->RegisterComponent();
+        Mesh->SetCanEverAffectNavigation(false);
+        Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Mesh->SetStaticMesh(Part.Mesh);
+        Mesh->SetupAttachment(PartMeshes.IsValidIndex(Part.On) ? PartMeshes[Part.On].Get() : ContainerMesh, Part.Socket);
+        Mesh->RegisterComponent();
+        PartMeshes.Add(Mesh);
     }
 
+    PlaceParts();
+
+    Put(Contents);
+}
+
+void AContainerActor::Put(const TArray<FRolledLoot>& Contents)
+{
     for (const FRolledLoot& Each : Contents)
     {
         AddInternal(Each.ItemDef, Each.Quantity);
@@ -119,6 +132,30 @@ void AContainerActor::Lock(int32 Skill, int32 Straps, UStaticMesh* Bar, USoundBa
     RequiredSkill = Skill;
     RattleSound = Rattle;
     UnlockedSound = Unlocked;
+
+    static const FName LockSocket(TEXT("Lock"));
+
+    if (Look.Padlock)
+    {
+        TArray<UStaticMeshComponent*> Holders = { ContainerMesh };
+        Holders.Append(PartMeshes);
+
+        for (UStaticMeshComponent* Holder : Holders)
+        {
+            if (Holder->DoesSocketExist(LockSocket))
+            {
+                UStaticMeshComponent* Mesh = NewObject<UStaticMeshComponent>(this);
+                Mesh->SetCanEverAffectNavigation(false);
+                Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                Mesh->SetStaticMesh(Look.Padlock);
+                Mesh->SetupAttachment(Holder, LockSocket);
+                Mesh->RegisterComponent();
+                LockParts.Add(Mesh);
+
+                return;
+            }
+        }
+    }
 
     const UStaticMesh* Body = ContainerMesh->GetStaticMesh();
 
@@ -260,12 +297,46 @@ void AContainerActor::Interact_Implementation(AActor* Interactor)
 
 void AContainerActor::OnContainerOpen()
 {
+    OpeningGoal = 1.0;
+    SetActorTickEnabled(PartMeshes.Num() > 0);
+
     BP_ContainerOpen();
 }
 
 void AContainerActor::OnContainerClose()
 {
+    OpeningGoal = 0.0;
+    SetActorTickEnabled(PartMeshes.Num() > 0);
+
     BP_ContainerClose();
+}
+
+void AContainerActor::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+
+    constexpr double Seconds = 0.45;
+
+    Opening = FMath::FInterpConstantTo(Opening, OpeningGoal, static_cast<double>(DeltaSeconds), 1.0 / Seconds);
+
+    PlaceParts();
+
+    if (Opening == OpeningGoal)
+    {
+        SetActorTickEnabled(false);
+    }
+}
+
+void AContainerActor::PlaceParts()
+{
+    const double Share = FMath::SmoothStep(0.0, 1.0, Opening);
+
+    for (int32 Index = 0; Index < PartMeshes.Num(); ++Index)
+    {
+        const FContainerPart& Part = Look.Parts[Index];
+
+        PartMeshes[Index]->SetRelativeLocationAndRotation(Part.Offset + Part.Slide * Share, Part.Turn * Share);
+    }
 }
 
 // ===========================================================================
