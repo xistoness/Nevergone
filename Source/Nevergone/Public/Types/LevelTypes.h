@@ -46,6 +46,4 @@ struct FLevelTransitionContext
 	UPROPERTY()
 	FName ToLevel;
 
-	UPROPERTY()
-	FName EntryPortalID;
 };

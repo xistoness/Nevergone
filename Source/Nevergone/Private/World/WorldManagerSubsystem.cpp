@@ -79,9 +79,6 @@ void UWorldManagerSubsystem::HandleWorldInitializedActors(const FActorsInitializ
 
 	RestoreWorldState();
 
-	// NOTE: GameContextManager::HandleSaveLoaded is NOT called here —
-	// GetAuthGameMode() returns null at this point. It is called from
-	// TowerFloorGameMode::BeginPlay instead.
 	bDidRestoreMidCombat = true;
 
 	GameInstance->OnPostLevelLoad();

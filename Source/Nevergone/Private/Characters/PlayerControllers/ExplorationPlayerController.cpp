@@ -19,7 +19,6 @@
 #include "ActorComponents/ExplorationModeComponent.h"
 #include "Characters/CharacterBase.h"
 #include "Characters/PlayerControllers/CommonControls.h"
-#include "GameInstance/GameContextManager.h"
 #include "Interfaces/ExplorationInputReceiver.h"
 #include "World/CycleAssetSettings.h"
 #include "Party/PartyManagerSubsystem.h"
@@ -1295,14 +1294,6 @@ void AExplorationPlayerController::OnPossess(APawn* InPawn)
         PossessedCharacter->EnableExplorationMode();
 
         CycleExcursionLink::ApplySurvivor(*PossessedCharacter);
-    }
-
-    if (UGameInstance* GI = GetGameInstance())
-    {
-        if (UGameContextManager* ContextManager = GI->GetSubsystem<UGameContextManager>())
-        {
-            SetControlRotation(ContextManager->GetSavedExplorationControlRotation());
-        }
     }
 
     CreatePartyManagerWidget();

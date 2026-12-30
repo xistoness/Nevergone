@@ -21,7 +21,7 @@ struct FPartyMemberData
 
 	// Exploration pawn BP (ACharacterBase subclass) — the actor spawned in
 	// the world when this member is the party leader.
-	// Leave null to fall back to TowerFloorGameMode::ExplorationCharacterClass
+	// Leave null to fall back to the game mode's Default Pawn
 	// (prototype default).
 	UPROPERTY()
 	TSubclassOf<ACharacter> ExplorationPawnClass;

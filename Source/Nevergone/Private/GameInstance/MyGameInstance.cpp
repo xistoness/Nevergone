@@ -4,9 +4,8 @@
 #include "GameInstance/MyGameInstance.h"
 
 #include "GameInstance/MySaveGame.h"
-#include "GameMode/TowerFloorGameMode.h"
+#include "GameMode/ExcursionGameMode.h"
 #include "Data/SaveSlotInfo.h"
-#include "Level/LevelPortal.h"
 
 #include "Blueprint/UserWidget.h"
 #include "EngineUtils.h"
@@ -575,9 +574,6 @@ void UMyGameInstance::RequestLevelChange(FName TargetLevel, const FLevelTransiti
 	PendingLevelTransition = Context;
 	PendingLevelTransition.ToLevel = TargetLevel;
 
-	// Mark that we want to apply an entry point after the next map loads
-	bHasPendingEntryPoint = !PendingLevelTransition.EntryPortalID.IsNone();
-
 	BeginLevelTransition();
 
 	UGameplayStatics::OpenLevel(this, TargetLevel);
@@ -625,21 +621,6 @@ void UMyGameInstance::EndLevelTransition(UWorld* LoadedWorld)
 		SetInputLocked(false);
 		return;
 	}
-
-	// WorldManagerSubsystem::HandleWorldInitializedActors is the authoritative restore
-	// path — it runs before BeginPlay and has GameInstance fully wired at that point.
-	// Calling RestoreWorldState again here would run RestoreSaveableActors a second time,
-	// which destroys the exploration pawn that TowerFloorGameMode just spawned between
-	// the two calls (the pawn's GUID is in KnownGuids from the AutoSave, so it matches
-	// the discrepancy check and gets incorrectly identified as a collected item).
-
-	// NOTE: ApplyPendingEntryPoint is intentionally NOT called here.
-	// It must run after the exploration pawn is spawned and possessed, which
-	// happens in TowerFloorGameMode::HandleGameContextChanged (Exploration case).
-	// Calling it here via a deferred timer was unreliable because the timer could
-	// fire before TowerFloorGameMode::BeginPlay had a chance to spawn the pawn,
-	// resulting in "No player pawn found" and no teleportation to the portal.
-	UE_LOG(LogTemp, Log, TEXT("[MyGameInstance] EndLevelTransition: world restored. Entry point will be applied after pawn possession."));
 
 	ApplyPersistentStateToWorld(LoadedWorld);
 	HideLoadingScreen();
@@ -716,12 +697,12 @@ void UMyGameInstance::AutoSaveBeforeTravel(UWorld* WorldToSave)
 
     ActiveSave->LastSavedAt = FDateTime::UtcNow();
 
-    // Only update SavedLevelName when leaving a gameplay level (TowerFloorGameMode).
+    // Only update SavedLevelName when leaving a gameplay level (AExcursionGameMode).
     // When leaving the MainMenu, preserving the previously saved level name ensures
     // that Continue always brings the player back to where they actually played,
     // not to the MainMenu itself.
     if (WorldToSave->GetAuthGameMode() &&
-        WorldToSave->GetAuthGameMode()->IsA<ATowerFloorGameMode>())
+        WorldToSave->GetAuthGameMode()->IsA<AExcursionGameMode>())
     {
         ActiveSave->SavedLevelName = GetSanitizedLevelName();
 
@@ -763,76 +744,6 @@ void UMyGameInstance::AutoSaveBeforeTravel(UWorld* WorldToSave)
     {
         UE_LOG(LogTemp, Error, TEXT("[MyGameInstance] AutoSaveBeforeTravel: SaveGameToSlot failed"));
     }
-}
-
-void UMyGameInstance::ApplyPendingEntryPoint(UWorld* World)
-{
-	// If there's no pending entry point, do nothing
-	if (!bHasPendingEntryPoint)
-	{
-		return;
-	}
-
-	// Clear immediately to avoid reapplying on future loads
-	bHasPendingEntryPoint = false;
-
-	if (!World)
-	{
-		UE_LOG(LogTemp, Error, TEXT("[MyGameInstance] ApplyPendingEntryPoint: World is null"));
-		return;
-	}
-
-	if (PendingLevelTransition.EntryPortalID.IsNone())
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[MyGameInstance] ApplyPendingEntryPoint: EntryPortalID is None — skipping teleport"));
-		return;
-	}
-
-	// Find the portal with the requested PortalID
-	ALevelPortal* EntryPortal = nullptr;
-
-	for (TActorIterator<ALevelPortal> It(World); It; ++It)
-	{
-		ALevelPortal* Portal = *It;
-		if (!IsValid(Portal))
-		{
-			continue;
-		}
-
-		if (Portal->PortalID == PendingLevelTransition.EntryPortalID)
-		{
-			EntryPortal = Portal;
-			break;
-		}
-	}
-
-	if (!EntryPortal)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[MyGameInstance] ApplyPendingEntryPoint: No LevelPortal found with PortalID '%s'"),
-			*PendingLevelTransition.EntryPortalID.ToString());
-		return;
-	}
-
-	APlayerController* PC = UGameplayStatics::GetPlayerController(World, 0);
-	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
-
-	if (!Pawn)
-	{
-		// This should no longer happen since TowerFloorGameMode calls this after Possess.
-		// If it still fires, the pawn spawn itself failed — check SpawnExplorationActorFromClass logs.
-		UE_LOG(LogTemp, Error, TEXT("[MyGameInstance] ApplyPendingEntryPoint: No player pawn found — pawn spawn may have failed"));
-		return;
-	}
-
-	// Use the portal's entry transform (actor transform + configurable offset)
-	const FTransform TargetTransform = EntryPortal->GetEntryTransform();
-	Pawn->TeleportTo(TargetTransform.GetLocation(), TargetTransform.Rotator());
-	PC->SetControlRotation(TargetTransform.Rotator());
-
-	UE_LOG(LogTemp, Log, TEXT("[MyGameInstance] ApplyPendingEntryPoint: teleported '%s' to portal '%s' at %s"),
-		*GetNameSafe(Pawn),
-		*PendingLevelTransition.EntryPortalID.ToString(),
-		*TargetTransform.GetTranslation().ToString());
 }
 
 void UMyGameInstance::OnPreLevelUnload() const

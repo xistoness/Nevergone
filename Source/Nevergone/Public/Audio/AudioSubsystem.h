@@ -63,7 +63,7 @@ enum class EUISoundEvent : uint8
  *   This makes per-floor, per-boss, per-scene music trivially easy to support.
  *
  * Typical callers:
- *   TowerFloorGameMode  → PlayMusic(ExplorationMusic, EMusicState::Exploration)
+ *   AExcursionGameMode  → PlayMusic(Music,            EMusicState::Exploration)
  *                         PlayMusic(BattleMusic,      EMusicState::Battle)
  *   MainMenuController  → PlayMusic(MenuMusic,        EMusicState::MainMenu)
  *
@@ -309,7 +309,7 @@ private:
 	/**
 	 * Subscribed to UGameContextManager::OnGameContextChanged.
 	 * Only handles the Transition state (fade out before level travel).
-	 * All other music changes are driven by TowerFloorGameMode directly.
+	 * All other music changes are driven by the game modes directly.
 	 */
 	void HandleGameContextChanged(EGameContextState NewState);
 

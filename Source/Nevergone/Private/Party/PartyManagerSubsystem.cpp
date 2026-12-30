@@ -66,9 +66,6 @@ void UPartyManagerSubsystem::AddPartyMember(const FPartyMemberData& NewMember)
 
     FPartyMemberData& Added = PartyData.Members.Add_GetRef(NewMember);
 
-    ResolveInitialHP(Added);
-    ResolveDisplayName(Added);
-    ResolveDisplayName(Added);
 
     // Auto-activate if there is room in the active party
     if (GetActiveMemberCount() < PartyData.MaxPartySize)
@@ -102,80 +99,6 @@ void UPartyManagerSubsystem::AddPartyMember(const FPartyMemberData& NewMember)
 
     OnRosterChanged.Broadcast();
     FlushToGameInstance();
-}
-
-void UPartyManagerSubsystem::ResolveDisplayName(FPartyMemberData& InOutMember) const
-{
-    // Skip if DisplayName was already set (e.g. loaded from save).
-    if (!InOutMember.DisplayName.IsEmpty()) { return; }
-    if (!InOutMember.CharacterClass) { return; }
-
-    // Read DisplayName and ClassName from the UnitDefinition on the CDO.
-    // Same CDO access pattern as ResolveInitialHP — no actor spawned.
-    APlayerUnitBase* CDO = InOutMember.CharacterClass->GetDefaultObject<APlayerUnitBase>();
-    if (!CDO) { return; }
-
-    UUnitStatsComponent* StatsComp = CDO->GetUnitStats();
-    if (!StatsComp) { return; }
-
-    const UUnitDefinition* Def = StatsComp->GetDefinition();
-    if (!Def) { return; }
-
-    InOutMember.DisplayName = Def->DisplayName;
-    InOutMember.ClassName   = Def->GetClassName();
-    InOutMember.UnitClass   = Def->UnitClass;
-
-    UE_LOG(LogTemp, Log,
-        TEXT("[PartyManagerSubsystem] ResolveDisplayName: '%s' (%s) class=%d."),
-        *InOutMember.DisplayName.ToString(), *InOutMember.ClassName.ToString(),
-        (int32)InOutMember.UnitClass);
-}
-
-void UPartyManagerSubsystem::ResolveInitialHP(FPartyMemberData& InOutMember) const
-{
-    if (!InOutMember.CharacterClass) { return; }
-    if (InOutMember.MaxHP > 0.f) { return; }
-
-    APlayerUnitBase* CDO = InOutMember.CharacterClass->GetDefaultObject<APlayerUnitBase>();
-    if (!CDO)
-    {
-        UE_LOG(LogTemp, Warning,
-            TEXT("[PartyManagerSubsystem] ResolveInitialHP: CDO is not APlayerUnitBase for %s."),
-            *InOutMember.CharacterClass->GetName());
-        return;
-    }
-
-    UUnitStatsComponent* StatsComp = CDO->GetUnitStats();
-    if (!StatsComp || !StatsComp->GetDefinition())
-    {
-        UE_LOG(LogTemp, Warning,
-            TEXT("[PartyManagerSubsystem] ResolveInitialHP: missing StatsComp or Definition on CDO of %s."),
-            *InOutMember.CharacterClass->GetName());
-        return;
-    }
-
-    // Temporarily apply the member's level to the CDO so GetMaxHP() returns
-    // the correct value. The CDO level is restored immediately after.
-    // This avoids duplicating the MaxHP formula and guarantees parity with
-    // whatever GetMaxHP() returns at combat init time.
-    const int32 OriginalLevel = StatsComp->Level;
-    StatsComp->Level = InOutMember.Level;
-    const float DerivedMaxHP = static_cast<float>(StatsComp->GetMaxHP());
-    StatsComp->Level = OriginalLevel;
-
-    InOutMember.MaxHP = DerivedMaxHP;
-
-    if (InOutMember.CurrentHP <= 0.f)
-    {
-        InOutMember.CurrentHP = DerivedMaxHP;
-    }
-
-    UE_LOG(LogTemp, Log,
-        TEXT("[PartyManagerSubsystem] ResolveInitialHP: %s Lv%d -> MaxHP=%.0f, CurrentHP=%.0f"),
-        *InOutMember.CharacterClass->GetName(),
-        InOutMember.Level,
-        InOutMember.MaxHP,
-        InOutMember.CurrentHP);
 }
 
 void UPartyManagerSubsystem::ClearParty()

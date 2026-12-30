@@ -4,7 +4,6 @@
 #include "GameInstance/GameContextManager.h"
 
 #include "Characters/CharacterBase.h"
-#include "GameMode/TowerFloorGameMode.h"
 #include "GameMode/CombatManager.h"
 #include "GameMode/BattlePreparationContext.h"
 #include "Actors/BattlefieldSpawnZone.h"
@@ -26,42 +25,6 @@
 #include "Kismet/GameplayStatics.h"
 #include "World/WorldManagerSubsystem.h"
 
-
-void UGameContextManager::RequestInitialState(EGameContextState InitialState)
-{
-    // If a mid-combat restore was completed by HandleSaveLoaded, ignore the
-    // GameMode's requested initial state and enter Battle instead.
-    // This handles the timing gap where TowerFloorGameMode::BeginPlay fires
-    // AFTER HandleWorldInitializedActors has already wired the combat session.
-    if (bPendingCombatRestore)
-    {
-        bPendingCombatRestore = false;
-
-        UE_LOG(LogTemp, Warning,
-            TEXT("[GameContextManager] RequestInitialState: mid-combat restore pending — entering Battle instead of state %d"),
-            (int32)InitialState);
-
-        EnterState(EGameContextState::Battle);
-        return;
-    }
-
-	// Reset CurrentState to None before entering the initial state.
-	// GameContextManager persists across level transitions via GameInstance.
-	// Without this reset, EnterState's same-state guard fires when the player
-	// travels between two levels that share the same initial state (e.g. both
-	// start in Exploration), blocking the broadcast and leaving the new level
-	// without a spawned pawn or controller swap.
-	UE_LOG(LogTemp, Log,
-		TEXT("[GameContextManager] RequestInitialState: resetting CurrentState from %d to None before entering %d."),
-		(int32)CurrentState, (int32)InitialState);
-
-	CurrentState = EGameContextState::None;
-
-	// Bypass CanEnterState — at BeginPlay the world is not fully set up yet,
-	// and this is an explicit instruction from the floor's GameMode, not a
-	// runtime request that needs validation.
-	EnterState(InitialState);
-}
 
 void UGameContextManager::RequestExploration()
 {
@@ -338,18 +301,14 @@ ACharacterBase* UGameContextManager::SpawnExplorationActor()
 
 bool UGameContextManager::CanEnterState(EGameContextState TargetState) const
 {
-	const ATowerFloorGameMode* FloorGM = GetActiveFloorGameMode();
-	if (!FloorGM)
-		return false;
-	
 	switch (TargetState)
 	{
 	case EGameContextState::Exploration:
-		return FloorGM->AllowsExploration();
+		return true;
 
 	case EGameContextState::BattlePreparation:
 	case EGameContextState::Battle:
-		return FloorGM->AllowsCombat();
+		return true;
 	case EGameContextState::BattleResults:
 
 	default:
@@ -470,14 +429,6 @@ UBattleResultsContext* UGameContextManager::GetActiveResultsContext() const
 	return ActiveResultsContext;
 }
 
-ATowerFloorGameMode* UGameContextManager::GetActiveFloorGameMode() const
-{
-	if (!GetWorld())
-		return nullptr;
-
-	return GetWorld()->GetAuthGameMode<ATowerFloorGameMode>();
-}
-
 ACharacterBase* UGameContextManager::GetSavedExplorationCharacter() const
 {
 	return ActiveBattleSession.ExplorationCharacter;
@@ -498,67 +449,14 @@ float UGameContextManager::GetSavedExplorationArmLength() const
 	return ActiveBattleSession.ExplorationArmLength;
 }
 
-void UGameContextManager::ClearBattleSession()
-{
-	ActiveBattleSession.Reset();
-}
-
 FRotator UGameContextManager::GetSavedExplorationControlRotation() const
 {
 	return ActiveBattleSession.ExplorationControlRotation;
 }
 
-ACharacterBase* UGameContextManager::SpawnExplorationActorFromClass(
-	TSubclassOf<ACharacterBase> CharacterClass)
+void UGameContextManager::ClearBattleSession()
 {
-	UWorld* World = GetWorld();
-	if (!World || !CharacterClass) { return nullptr; }
-
-	FTransform SpawnTransform = ActiveBattleSession.ExplorationCharacterTransform;
-
-	// If transform is zero (new game — no save data yet), find the PlayerStart.
-	// FTransform default-constructs to identity with translation (0,0,0), so
-	// IsNearlyZero() on the translation is a reliable "not set" check.
-	if (SpawnTransform.GetTranslation().IsNearlyZero())
-	{
-		if (AGameModeBase* GM = World->GetAuthGameMode())
-		{
-			if (AActor* StartSpot = GM->ChoosePlayerStart(nullptr))
-			{
-				SpawnTransform = StartSpot->GetActorTransform();
-
-				UE_LOG(LogTemp, Log,
-					TEXT("[GameContextManager] SpawnExplorationActorFromClass: "
-						 "no saved transform — using PlayerStart '%s'."),
-					*GetNameSafe(StartSpot));
-			}
-		}
-	}
-
-	FActorSpawnParameters SpawnParams;
-	SpawnParams.SpawnCollisionHandlingOverride =
-		ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-
-	ACharacterBase* NewCharacter = World->SpawnActor<ACharacterBase>(
-		CharacterClass, SpawnTransform, SpawnParams);
-
-	if (IsValid(NewCharacter))
-	{
-		ActiveBattleSession.ExplorationCharacter      = NewCharacter;
-		ActiveBattleSession.ExplorationCharacterClass = CharacterClass;
-
-		UE_LOG(LogTemp, Log,
-			TEXT("[GameContextManager] SpawnExplorationActorFromClass: spawned %s."),
-			*GetNameSafe(NewCharacter));
-	}
-	else
-	{
-		UE_LOG(LogTemp, Error,
-			TEXT("[GameContextManager] SpawnExplorationActorFromClass: spawn failed for class %s."),
-			*GetNameSafe(CharacterClass));
-	}
-
-	return NewCharacter;
+	ActiveBattleSession.Reset();
 }
 
 void UGameContextManager::DestroyExplorationCharacter(ACharacterBase* Character)
@@ -580,381 +478,6 @@ void UGameContextManager::DestroyExplorationCharacter(ACharacterBase* Character)
 	Character->Destroy();
 }
 
-TSubclassOf<ACharacterBase> UGameContextManager::ResolveExplorationPawnClass(
-    TSubclassOf<ACharacterBase> FallbackClass) const
-{
-    UGameInstance* GI = GetGameInstance();
-    if (!GI) { return FallbackClass; }
-
-    UPartyManagerSubsystem* PartyMgr = GI->GetSubsystem<UPartyManagerSubsystem>();
-    if (!PartyMgr) { return FallbackClass; }
-
-    const FPartyMemberData* Leader = PartyMgr->GetPartyLeader();
-    if (!Leader) { return FallbackClass; }
-
-    // Use the leader's dedicated exploration pawn if assigned,
-    // otherwise fall back to the GameMode's prototype class.
-    if (Leader->ExplorationPawnClass)
-    {
-        return TSubclassOf<ACharacterBase>(Leader->ExplorationPawnClass);
-    }
-
-    return FallbackClass;
-}
-
-void UGameContextManager::HandleLeaderChanged()
-{
-    // Only relevant during exploration — during combat the pawn is a battle unit
-    if (CurrentState != EGameContextState::Exploration) { return; }
-
-    ACharacterBase* OldPawn = ActiveBattleSession.ExplorationCharacter;
-    if (!IsValid(OldPawn)) { return; }
-
-    // Save the current position so the new leader spawns in the same spot
-    ActiveBattleSession.ExplorationCharacterTransform = OldPawn->GetActorTransform();
-
-    // Find the controller that currently possesses the old pawn
-    APlayerController* PC = OldPawn->GetController<APlayerController>();
-
-    // Destroy old pawn
-    ActiveBattleSession.ExplorationCharacter = nullptr;
-    if (PC) { PC->UnPossess(); }
-    OldPawn->Destroy();
-
-    // Resolve the new leader's pawn class
-    UGameInstance* GI = GetGameInstance();
-    if (!GI) { return; }
-
-    ATowerFloorGameMode* GM = GetActiveFloorGameMode();
-    TSubclassOf<ACharacterBase> FallbackClass =
-        GM ? GM->GetExplorationCharacterClass() : nullptr;
-
-    TSubclassOf<ACharacterBase> NewPawnClass = ResolveExplorationPawnClass(FallbackClass);
-    if (!NewPawnClass)
-    {
-        UE_LOG(LogTemp, Error,
-            TEXT("[GameContextManager] HandleLeaderChanged: no pawn class available."));
-        return;
-    }
-
-    ACharacterBase* NewPawn = SpawnExplorationActorFromClass(NewPawnClass);
-
-    if (NewPawn && PC)
-    {
-        PC->Possess(NewPawn);
-
-        UE_LOG(LogTemp, Log,
-            TEXT("[GameContextManager] HandleLeaderChanged: new leader pawn possessed: %s"),
-            *GetNameSafe(NewPawn));
-    }
-}
-
-void UGameContextManager::Initialize(FSubsystemCollectionBase& Collection)
-{
-	Super::Initialize(Collection);
-
-	// Bind to PartyManagerSubsystem so leader changes trigger exploration pawn swaps.
-	// Subsystems are guaranteed to exist at this point since the collection manages
-	// initialization order — no null check needed here.
-	if (UPartyManagerSubsystem* PartyMgr = GetGameInstance()->GetSubsystem<UPartyManagerSubsystem>())
-	{
-		PartyMgr->OnLeaderChanged.AddUObject(this, &UGameContextManager::HandleLeaderChanged);
-		UE_LOG(LogTemp, Log, TEXT("[GameContextManager] Initialize: bound to PartyManagerSubsystem::OnLeaderChanged."));
-	}
-}
-
-void UGameContextManager::Deinitialize()
-{
-	if (UPartyManagerSubsystem* PartyMgr = GetGameInstance()->GetSubsystem<UPartyManagerSubsystem>())
-	{
-		PartyMgr->OnLeaderChanged.RemoveAll(this);
-	}
-
-	Super::Deinitialize();
-}
-
 // ---------------------------------------------------------------------------
 // Mid-combat save restore
 // ---------------------------------------------------------------------------
-
-void UGameContextManager::HandleSaveLoaded()
-{
-    UMyGameInstance* MyGI = Cast<UMyGameInstance>(GetGameInstance());
-    if (!MyGI) { return; }
-
-    UMySaveGame* Save = MyGI->GetActiveSave();
-    if (!Save) { return; }
-
-    // --- Mid-combat restore path ---
-    if (Save->bSavedMidCombat)
-    {
-        UWorld* World = GetWorld();
-        if (!World)
-        {
-            UE_LOG(LogTemp, Error,
-                TEXT("[GameContextManager] HandleSaveLoaded: World is null — cannot restore combat"));
-            return;
-        }
-
-        UE_LOG(LogTemp, Warning,
-            TEXT("[GameContextManager] HandleSaveLoaded: mid-combat save detected — restoring battle"));
-
-        RequestBattleCombatRestore(Save->SavedCombatSession);
-        return;
-    }
-
-    // --- Normal exploration load path ---
-    // Read the player's saved transform from the actor save data and store it
-    // in ActiveBattleSession so SpawnExplorationActor uses it instead of
-    // spawning at PlayerStart. This must happen before RequestInitialState
-    // (called by TowerFloorGameMode::BeginPlay) triggers pawn spawn.
-    UWorld* World = GetWorld();
-    if (!World) { return; }
-
-    ATowerFloorGameMode* GM = GetActiveFloorGameMode();
-    if (!GM) { return; }
-
-    // Resolve the exploration character class from the GameMode
-    if (GM->GetExplorationCharacterClass())
-    {
-        ActiveBattleSession.ExplorationCharacterClass = GM->GetExplorationCharacterClass();
-    }
-
-    // Find the player's saved transform by searching SavedActorsByLevel for
-    // an entry whose class matches ExplorationCharacterClass
-    if (ActiveBattleSession.ExplorationCharacterClass)
-    {
-    	if (UWorldManagerSubsystem* WorldMgr = World->GetSubsystem<UWorldManagerSubsystem>())
-    	{
-    		const FName LevelKey = WorldMgr->GetSanitizedLevelKey();
-    		const TArray<FActorSaveData>& SavedActors = MyGI->GetSavedActorsForLevel(LevelKey);
-
-    		for (const FActorSaveData& Data : SavedActors)
-    		{
-    			if (Data.ActorClass.IsNull()) { continue; }
-
-    			UClass* SavedClass = Data.ActorClass.LoadSynchronous();
-    			if (SavedClass && SavedClass->IsChildOf(ActiveBattleSession.ExplorationCharacterClass))
-    			{
-    				ActiveBattleSession.ExplorationCharacterTransform = Data.Transform;
-
-    				UE_LOG(LogTemp, Log,
-						TEXT("[GameContextManager] HandleSaveLoaded: restored player transform from save data."));
-    				UE_LOG(LogTemp, Log,
-						TEXT("[GameContextManager] HandleSaveLoaded: searching level key '%s', found %d saved actors."),
-						*LevelKey.ToString(), SavedActors.Num());
-    				break;
-    			}
-    		}
-    	}
-    }
-}
-
-void UGameContextManager::RequestBattleCombatRestore(const FSavedCombatSession& SavedSession)
-{
-    UE_LOG(LogTemp, Warning,
-        TEXT("[GameContextManager] RequestBattleCombatRestore: reconstructing combat from save"));
-
-    UWorld* World = GetWorld();
-    if (!World)
-    {
-        UE_LOG(LogTemp, Error,
-            TEXT("[GameContextManager] RequestBattleCombatRestore: World is null — aborting"));
-        return;
-    }
-
-    // --- 1. Find the EncounterVolume by its SaveableComponent guid ---
-    AFloorEncounterVolume* EncounterVolume = nullptr;
-    for (TActorIterator<AFloorEncounterVolume> It(World); It; ++It)
-    {
-        USaveableComponent* SaveComp = It->FindComponentByClass<USaveableComponent>();
-        if (SaveComp && SaveComp->GetSaveIdentifier() == SavedSession.EncounterVolumeId)
-        {
-            EncounterVolume = *It;
-            break;
-        }
-    }
-
-    if (!EncounterVolume)
-    {
-        UE_LOG(LogTemp, Error,
-            TEXT("[GameContextManager] RequestBattleCombatRestore: EncounterVolume with guid %s not found — aborting"),
-            *SavedSession.EncounterVolumeId.ToString());
-        return;
-    }
-
-    UE_LOG(LogTemp, Log,
-        TEXT("[GameContextManager] RequestBattleCombatRestore: found EncounterVolume '%s'"),
-        *GetNameSafe(EncounterVolume));
-
-    // --- 2. Destroy the default pawn spawned by AGameModeBase on level start ---
-    // In a combat restore there is no exploration session to save — the player
-    // was mid-combat when they saved. We simply destroy whatever default pawn
-    // the GameMode spawned so the BattlePlayerController can possess
-    // BattleCameraPawn cleanly without a dangling exploration character.
-    ActiveBattleSession.Reset();
-    ActiveBattleSession.bSessionActive    = true;
-    ActiveBattleSession.EncounterSource   = EncounterVolume;
-
-    // Restore exploration character data from the saved combat session so
-    // ReturnToExploration() can respawn the player pawn after combat ends.
-    // On a normal flow this data lives in FBattleSessionData (populated by
-    // RequestBattlePreparation); on a restore there is no exploration character
-    // in memory, so we serialized it into FSavedCombatSession at save time.
-    if (SavedSession.ExplorationCharacterClass.IsValid())
-    {
-        ActiveBattleSession.ExplorationCharacterClass     = SavedSession.ExplorationCharacterClass.LoadSynchronous();
-        ActiveBattleSession.ExplorationCharacterTransform = SavedSession.ExplorationCharacterTransform;
-        ActiveBattleSession.ExplorationControlRotation    = SavedSession.ExplorationControlRotation;
-        ActiveBattleSession.ExplorationArmLength          = SavedSession.ExplorationArmLength;
-        UE_LOG(LogTemp, Log,
-            TEXT("[GameContextManager] RequestBattleCombatRestore: exploration class restored — %s"),
-            *GetNameSafe(ActiveBattleSession.ExplorationCharacterClass));
-    }
-    else
-    {
-        // Fallback for saves created before this field was serialized.
-        // Use the GameMode's DefaultPawnClass if set.
-        if (ATowerFloorGameMode* GM = GetActiveFloorGameMode())
-        {
-            if (GM->DefaultPawnClass && GM->DefaultPawnClass->IsChildOf(ACharacterBase::StaticClass()))
-            {
-                ActiveBattleSession.ExplorationCharacterClass = GM->DefaultPawnClass;
-                UE_LOG(LogTemp, Warning,
-                    TEXT("[GameContextManager] RequestBattleCombatRestore: exploration class missing in save — falling back to DefaultPawnClass (%s). Set DefaultPawnClass in BP_TowerFloorGameMode."),
-                    *GetNameSafe(ActiveBattleSession.ExplorationCharacterClass));
-            }
-            else
-            {
-                UE_LOG(LogTemp, Error,
-                    TEXT("[GameContextManager] RequestBattleCombatRestore: no exploration class available — ReturnToExploration will fail. Set DefaultPawnClass in BP_TowerFloorGameMode."));
-            }
-        }
-    }
-
-    APawn* DefaultPawn = UGameplayStatics::GetPlayerPawn(World, 0);
-    if (DefaultPawn)
-    {
-        if (APlayerController* PC = DefaultPawn->GetController<APlayerController>())
-        {
-            PC->UnPossess();
-        }
-        DefaultPawn->Destroy();
-        UE_LOG(LogTemp, Log,
-            TEXT("[GameContextManager] RequestBattleCombatRestore: destroyed default pawn '%s'"),
-            *GetNameSafe(DefaultPawn));
-    }
-
-    // --- 3. Destroy any ACharacterBase actors left in the world ---
-    // When a mid-combat save is loaded, the level is reloaded from disk.
-    // Any ACharacterBase actors that existed at save time (bPersistAcrossLoads=false,
-    // so not collected by WorldSaveData) still exist as physical geometry until
-    // explicitly destroyed. StartCombatFromSave will spawn fresh units, so we must
-    // clear all existing characters first to avoid collision failures and ghost actors.
-    {
-        TArray<ACharacterBase*> ToDestroy;
-        for (TActorIterator<ACharacterBase> It(World); It; ++It)
-        {
-            ToDestroy.Add(*It);
-        }
-        for (ACharacterBase* Char : ToDestroy)
-        {
-            if (IsValid(Char))
-            {
-                UE_LOG(LogTemp, Log,
-                    TEXT("[GameContextManager] RequestBattleCombatRestore: destroying leftover character '%s'"),
-                    *GetNameSafe(Char));
-                Char->Destroy();
-            }
-        }
-    }
-
-    // --- 4. Build BattlePreparationContext from saved encounter data ---
-    ActiveBattlePrepContext = NewObject<UBattlePreparationContext>(this);
-    ActiveBattlePrepContext->Initialize();
-    ActiveBattlePrepContext->EncounterSource = EncounterVolume;
-
-    // Generate encounter and party exactly as RequestBattlePreparation does —
-    // unit data (class, level, HP) is read from UnitStatsComponent which was
-    // already restored from save by WorldManagerSubsystem::RestoreWorldState.
-    UEncounterGeneratorSubsystem* EncounterGen =
-        World->GetSubsystem<UEncounterGeneratorSubsystem>();
-    if (!EncounterGen)
-    {
-        UE_LOG(LogTemp, Error,
-            TEXT("[GameContextManager] RequestBattleCombatRestore: EncounterGeneratorSubsystem missing"));
-        return;
-    }
-    EncounterGen->GenerateEncounter(
-        EncounterVolume->EncounterData,
-        *ActiveBattlePrepContext
-    );
-
-    UPartyManagerSubsystem* PartyManager =
-        GetGameInstance()->GetSubsystem<UPartyManagerSubsystem>();
-    if (PartyManager)
-    {
-        PartyManager->BuildBattleParty(
-            EncounterVolume->EncounterData,
-            ActiveBattlePrepContext->PlayerParty
-        );
-    }
-
-    ActiveBattleSession.GeneratedParty  = ActiveBattlePrepContext->PlayerParty;
-    ActiveBattleSession.TotalEnemies    = ActiveBattlePrepContext->EnemyParty.Num();
-
-    // Rebuild the grid from the encounter volume's BattleBox.
-    UGridManager* Grid = World->GetSubsystem<UGridManager>();
-    if (!Grid)
-    {
-        UE_LOG(LogTemp, Error,
-            TEXT("[GameContextManager] RequestBattleCombatRestore: GridManager missing"));
-        return;
-    }
-    Grid->GenerateGrid(EncounterVolume, World);
-
-    UBattlefieldQuerySubsystem* BattlefieldQuery =
-        World->GetSubsystem<UBattlefieldQuerySubsystem>();
-    if (!BattlefieldQuery)
-    {
-        UE_LOG(LogTemp, Error,
-            TEXT("[GameContextManager] RequestBattleCombatRestore: BattlefieldQuerySubsystem missing"));
-        return;
-    }
-    BattlefieldQuery->BuildCache();
-
-    UBattlefieldLayoutSubsystem* Layout =
-        World->GetSubsystem<UBattlefieldLayoutSubsystem>();
-    if (!Layout)
-    {
-        UE_LOG(LogTemp, Error,
-            TEXT("[GameContextManager] RequestBattleCombatRestore: BattlefieldLayoutSubsystem missing"));
-        return;
-    }
-    Layout->PlanSpawns(*BattlefieldQuery, *Grid, *ActiveBattlePrepContext);
-
-    // --- 5. Create CombatManager and spawn units ---
-    CreateCombatManager();
-    ActiveCombatManager->EnterPreparation(*ActiveBattlePrepContext);
-
-    // --- 6. Start combat using the save-aware initialization path ---
-    // NOTE: RestoreCombatFromSave is called inside StartCombatFromSave (after units
-    // are spawned). Calling it here would be a no-op because SpawnedAllies/Enemies
-    // are not yet populated. The single call inside StartCombatFromSave is authoritative.
-    // This calls BattleState::InitializeFromSave instead of Initialize,
-    // restoring CurrentHP, CurrentAP, and ActiveStatusEffects without
-    // re-applying passive effects.
-    ActiveCombatManager->StartCombatFromSave(*ActiveBattlePrepContext, SavedSession);
-
-    ActiveBattlePrepContext = nullptr;
-
-    // Signal that combat has been fully wired from a save.
-    // RequestInitialState (called by TowerFloorGameMode::BeginPlay shortly after)
-    // will detect this flag and enter Battle instead of the GameMode's default
-    // initial state. We do NOT broadcast here because TowerFloorGameMode has
-    // not yet subscribed to OnGameContextChanged at this point in the pipeline.
-    bPendingCombatRestore = true;
-
-    UE_LOG(LogTemp, Warning,
-        TEXT("[GameContextManager] RequestBattleCombatRestore: combat wired — waiting for RequestInitialState to enter Battle"));
-}

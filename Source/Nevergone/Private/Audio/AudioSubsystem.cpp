@@ -26,7 +26,7 @@ void UAudioSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Super::Initialize(Collection);
 
 	// The subsystem no longer auto-transitions music on context change.
-	// TowerFloorGameMode calls PlayMusic() directly with the correct asset.
+	// AExcursionGameMode calls PlayMusic() directly with the correct asset.
 	// We still subscribe here in case future systems need the hook.
 	if (UGameContextManager* ContextManager = GetGameInstance()->GetSubsystem<UGameContextManager>())
 	{
@@ -636,7 +636,7 @@ void UAudioSubsystem::BindToCombatEventBus(UCombatEventBus* EventBus)
 
 void UAudioSubsystem::HandleGameContextChanged(EGameContextState NewState)
 {
-	// Music transitions are now driven by TowerFloorGameMode directly.
+	// Music transitions are now driven by the game modes directly.
 	// This handler only covers the level-transition case (fade out).
 	if (NewState == EGameContextState::Transition)
 	{

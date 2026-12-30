@@ -97,7 +97,7 @@ def building(night=False):
     spawn(unreal.PlayerStart, (-420, 700, 100), rot(0), 'Start')
     # The survivor of the excursion, with its cover and its camera, as in Level_01.
     w = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
-    w.get_world_settings().set_editor_property('default_game_mode', EAL.load_blueprint_class('/Game/Blueprints/GameMode/BP_TowerFloorGameMode'))
+    w.get_world_settings().set_editor_property('default_game_mode', EAL.load_blueprint_class('/Game/Blueprints/GameMode/BP_ExcursionGameMode'))
     cam('Kit_Front', (-1500, -350, 520), (500, 1100, 250)); cam('Kit_Back', (2900, -500, 700), (500, 1300, 200)); cam('Kit_Top', (-1700, 1600, 2600), (700, 1600, 0), 90)
     cam('Kit_Corner', (-260, -260, 170), (0, 0, 230), 60); cam('Kit_Storeys', (-330, 330, 200), (0, 600, 330), 60); cam('Kit_Hall', (-420, 1700, 240), (100, 2100, 330), 70)
     cam('Kit_Stairs', (30, 850, 165), (520, 660, 170), 85); cam('Kit_StairsTop', (1000, 850, 500), (400, 680, 330), 80); cam('Kit_Collapse', (610, 830, 165), (1050, 750, 110), 85)

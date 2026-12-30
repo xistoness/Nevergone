@@ -111,9 +111,4 @@ private:
     UPROPERTY()
     FPartyData PartyData;
 
-    // Resolves MaxHP from the CharacterClass CDO using the UnitDefinition formula,
-    // and fills CurrentHP to MaxHP if the member has never been in combat.
-    // Called by AddPartyMember to guarantee HP fields are never zero.
-    void ResolveInitialHP(FPartyMemberData& InOutMember) const;
-    void ResolveDisplayName(FPartyMemberData& InOutMember) const;
 };

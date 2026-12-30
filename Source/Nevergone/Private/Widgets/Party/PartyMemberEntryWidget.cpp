@@ -22,7 +22,7 @@ void UPartyMemberEntryWidget::SetMemberData(const FPartyMemberData& InData)
 
     if (InData.CharacterClass)
     {
-        if (APlayerUnitBase* CDO = InData.CharacterClass->GetDefaultObject<APlayerUnitBase>())
+        if (APlayerUnitBase* CDO = Cast<APlayerUnitBase>(InData.CharacterClass->GetDefaultObject()))
         {
             if (const UUnitDefinition* Def = CDO->GetUnitStats()->GetDefinition())
             {

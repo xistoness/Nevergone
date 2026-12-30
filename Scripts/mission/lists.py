@@ -47,4 +47,6 @@ def pick(packages, entries):
 # (level, game mode or None, classes of the actors that leave it)
 MAPS = {
     2: [(L + 'MainMenu/Level_MainMenu', '/Script/Nevergone.MenuGameMode', ())],
+    3: [(m, G + 'BP_ExcursionGameMode.BP_ExcursionGameMode_C', ()) for m in (P + 'Level_01/Level_01', '/Game/Cycle/BuildingKit/Maps/L_BuildingTest',
+        '/Game/Cycle/BuildingKit/Maps/L_BuildingTest_Night', '/Game/Cycle/BuildingKit/Maps/L_BuildingShell')],
 }

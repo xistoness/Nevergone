@@ -105,13 +105,6 @@ public:
 	// Called after the level has successfully loaded
 	void ApplyPersistentStateToWorld(UWorld* World) const;
 
-	// Applies the pending portal entry point to the current pawn.
-	// Called by TowerFloorGameMode after the exploration pawn is successfully
-	// possessed, guaranteeing the pawn exists when teleportation runs.
-	// bHasPendingEntryPoint is cleared on the first call so subsequent loads
-	// are unaffected.
-	void ApplyPendingEntryPoint(UWorld* World);
-	
 	// Total number of save slots available to the player
 	UPROPERTY(EditDefaultsOnly, Category = "Save")
 	int32 MaxSaveSlots = 3;
@@ -322,10 +315,6 @@ private:
 	FProgressionData ProgressionData;
 	
 	bool bDidInitialWorldRestore = false;
-	
-	// True when a level transition has a portal entry point waiting to be applied.
-	// Cleared by ApplyPendingEntryPoint() on first call.
-	bool bHasPendingEntryPoint = false;
 	
 	int32 FindNextAvailableSlot() const;
 	
