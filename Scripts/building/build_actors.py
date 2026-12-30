@@ -42,11 +42,16 @@ def tag(name): g = unreal.GameplayTag(); g.import_text('(TagName="%s")' % name);
 
 # --- Sounds and noises of the devices ---
 sounds = {}
+# What is only heard from nearby.
+def near(name, inner, outer):
+    fresh('%s/%s' % (AUDIO, name)); a = tools.create_asset(name, AUDIO, unreal.SoundAttenuation, unreal.SoundAttenuationFactory()); s = a.get_editor_property('attenuation')
+    s.set_editor_properties(dict(attenuation_shape_extents=V(inner, 0, 0), falloff_distance=outer, enable_occlusion=False)); a.set_editor_property('attenuation', s); EAL.save_loaded_asset(a); return a
+NEAR = dict(Drip=near('SA_Drip', 80, 900), Breath=near('SA_Breath', 60, 620))
 for f in sorted(os.listdir(WAVS)):
     n = f[:-4]; fresh('%s/%s' % (AUDIO, n))
     t = unreal.AssetImportTask(); t.filename = os.path.join(WAVS, f); t.destination_path = AUDIO; t.automated = True; t.replace_existing = True; t.save = True
     tools.import_asset_tasks([t]); s = sounds[n] = need('%s/%s' % (AUDIO, n))
-    s.set_editor_property('attenuation_settings', need('/Game/Audio/Effects/SA_NoiseDevices')); s.set_editor_property('looping', n.endswith('Loop')); EAL.save_loaded_asset(s)
+    s.set_editor_property('attenuation_settings', NEAR.get(n[:-4], need('/Game/Audio/Effects/SA_NoiseDevices'))); s.set_editor_property('sound_class_object', need('/Game/Audio/SoundClasses/SC_SFX')); s.set_editor_property('looping', n.endswith('Loop')); EAL.save_loaded_asset(s)
 def noise(name, kind, loudness, sound, variation=.05):
     a = data('ND_' + name, DATA, 'NoiseDefinition')
     a.set_editor_properties(dict(noise_tag=tag(kind), loudness=loudness, default_sound=sound, pitch_variation=variation)); EAL.save_loaded_asset(a); return a

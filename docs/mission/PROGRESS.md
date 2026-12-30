@@ -8,7 +8,7 @@ Para retomar depois de uma interrupção. Cada etapa fecha com um commit que fun
 | G1 kit e portas | feita | Suíte 174 de 174, `validate.sh` e `cycle-check.sh` passaram com G1 e G2, antes do código do G3 |
 | G2 a planta | feita | 1000 sementes por versão, nenhuma inválida entregue, nenhuma pela reserva |
 | G3 do papel ao mundo | feita | 720 de 720 montagens boas; 0,1 a 0,3 s para erguer |
-| G4 Anel completo | fazendo | Sobrevivente, corpos, rachaduras e luz no mundo |
+| G4 Anel completo | feita | Sobrevivente, corpos, rachaduras, luz e som no mundo; lanterna que não queima; sem música; cobertura nas paredes do kit testada (`Nevergone.Building.Cover`) |
 | G5 robô | feita | `bash Scripts/building-check.sh`: 18 caminhadas em ~50 s, tudo alcançado, nenhum enrosco. Achou um defeito do jogo: porta aberta deixava de ter passagem |
 | G6 Corredor, Salão, Galpão, Casas | | |
 | G7 a volta que muda | | |

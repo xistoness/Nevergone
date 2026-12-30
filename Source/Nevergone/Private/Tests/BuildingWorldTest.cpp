@@ -11,6 +11,7 @@
 #include "Building/BuildingSubsystem.h"
 #include "Characters/ExcursionSurvivorNPC.h"
 #include "Characters/ExplorationEnemyCharacter.h"
+#include "ActorComponents/ExcursionCoverComponent.h"
 #include "ActorComponents/ExplorationPerceptionComponent.h"
 #include "ActorComponents/SaveableComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -131,6 +132,73 @@ namespace NevergoneBuildingWorld
 
 		// First of all, the one the level opened with.
 		bool bClear = true;
+	};
+
+	// The walls of the kit are cover: the player takes it all along the passages.
+	class FCoverCommand : public IAutomationLatentCommand
+	{
+	public:
+
+		virtual bool Update() override
+		{
+			FAutomationTestBase* Test = FAutomationTestFramework::Get().GetCurrentTest();
+			UWorld* World = AutomationCommon::GetAnyGameWorld();
+			const UBuildingSubsystem* Building = UBuildingSubsystem::Get(World);
+
+			if (!Test || !Building || !Building->IsBuilt())
+			{
+				return !Test;
+			}
+
+			ACharacter* Player = Cast<ACharacter>(World->GetFirstPlayerController()->GetPawn());
+			UExcursionCoverComponent* Cover = Player->FindComponentByClass<UExcursionCoverComponent>();
+
+			if (Spots.IsEmpty())
+			{
+				for (TActorIterator<AExplorationEnemyCharacter> It(World); It; ++It)
+				{
+					It->Destroy();
+				}
+
+				Cover->FindSpotsAround(Player->GetActorLocation(), 1200.0f, Spots);
+
+				if (!Test->TestTrue(FString::Printf(TEXT("Covers from the way in: %d"), Spots.Num()), Spots.Num() >= 3))
+				{
+					return true;
+				}
+			}
+
+			// A while on the floor at each, and then in it.
+			Waited += World->GetDeltaSeconds();
+
+			if (bThere)
+			{
+				if (Waited < 0.3)
+				{
+					return false;
+				}
+
+				Test->TestTrue(FString::Printf(TEXT("Takes cover at %s towards %s"), *Spots[Next].Stand.ToCompactString(), *Spots[Next].Toward.ToCompactString()), Cover->TryEnterCover(Spots[Next].Toward, 80.0f));
+				Test->TestTrue(FString::Printf(TEXT("In cover at %s"), *Spots[Next].Stand.ToCompactString()), Cover->IsInCover());
+				Cover->ExitCover(ECoverExitReason::Forced);
+
+				bThere = false;
+				return ++Next == FMath::Min(Spots.Num(), 8);
+			}
+
+			Player->TeleportTo(Spots[Next].Stand + FVector(0.0, 0.0, Player->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.0), Spots[Next].Toward.Rotation());
+
+			Waited = 0.0;
+			bThere = true;
+			return false;
+		}
+
+	private:
+
+		TArray<FCoverSpot> Spots;
+		int32 Next = 0;
+		bool bThere = false;
+		double Waited = 0.0;
 	};
 
 	// The doors of the building the level opened with. Each, opened from one side
@@ -386,6 +454,24 @@ bool FNevergoneBuildingDoorsTest::RunTest(const FString&)
 
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(1.0f));
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneBuildingWorld::FDoorsCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(NevergoneLevelTest::FLeaveLevelCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(1.0f));
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneBuildingCoverTest, "Nevergone.Building.Cover", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneBuildingCoverTest::RunTest(const FString&)
+{
+	if (!AutomationOpenMap(NevergoneBuildingWorld::MapPath, true))
+	{
+		AddError(TEXT("Could not open the building"));
+		return false;
+	}
+
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(1.0f));
+	ADD_LATENT_AUTOMATION_COMMAND(NevergoneBuildingWorld::FCoverCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneLevelTest::FLeaveLevelCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(1.0f));
 

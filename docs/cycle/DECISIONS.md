@@ -65,3 +65,5 @@ O que o Cristopher poderia querer diferente. As mais novas em cima. As da noite 
 | Golpe: 0,6 s até o próximo | Sem espera, três golpes saem em um segundo | `UExcursionStrikeComponent`, `RecoverySeconds` |
 | Golpe: empurra até 90 cm; num vão de porta não empurra, só atordoa | O zumbi empurrado para dentro do vão fica preso na folha | `UExcursionStrikeComponent`, `PushDistance` |
 | Item gasto: o mais gasto sai primeiro, também ao passar para um baú | O jogador nunca precisa escolher unidade, e não sobram dois meio gastos | `ItemWearRules` |
+| Lanterna do prédio mais fraca e uniforme, sempre acesa como antes | Na força do Blueprint, ela pintava de branco qualquer zumbi à frente | `Torch`, no `DA_Building` (`Scripts/building/build_data.py`) |
+| Nenhuma música dentro do prédio: vento, água nos cômodos molhados e um rangido a cada 15 a 40 s, sempre a 5 m ou mais | A página das versões pede ambiente sem música constante; o rangido vem do alto, para não se confundir com passo | `UBuildingSubsystem::PutAir` e `Creak`; `AExcursionGameMode::BeginPlay` |

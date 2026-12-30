@@ -11,6 +11,7 @@
 #include "InputAction.h"
 #include "World/ExcursionSubsystem.h"
 #include "Cycle/CycleExcursionLink.h"
+#include "Building/BuildingSubsystem.h"
 #include "Cycle/CycleMenu.h"
 #include "Interface/MenuHostComponent.h"
 #include "ActorComponents/ExcursionCommandComponent.h"
@@ -1181,6 +1182,11 @@ void AExplorationPlayerController::OnPossess(APawn* InPawn)
         PossessedCharacter->EnableExplorationMode();
 
         CycleExcursionLink::ApplySurvivor(*PossessedCharacter);
+
+        if (const UBuildingSubsystem* Building = UBuildingSubsystem::Get(this))
+        {
+            Building->Welcome(*PossessedCharacter);
+        }
     }
 
     CreateInventoryWidget();

@@ -32,23 +32,23 @@
 namespace
 {
 	// Within this of a point of the route, the next one.
-	constexpr double Close = 25.0;
+	constexpr double BotClose = 25.0;
 
 	// A door this near on the route is opened.
-	constexpr double DoorReach = 130.0;
+	constexpr double BotDoorReach = 130.0;
 
 	// Less than this ahead in that long is being stuck.
-	constexpr double Ahead = 40.0;
-	constexpr float StuckSeconds = 2.0f;
+	constexpr double BotAhead = 40.0;
+	constexpr float BotStuckSeconds = 2.0f;
 
 	// Stuck this many times on the way to the same goal, it is put there.
-	constexpr int32 MaxTries = 3;
+	constexpr int32 BotTries = 3;
 
 	// No walk lasts this long.
-	constexpr double MostSeconds = 900.0;
+	constexpr double BotMostSeconds = 900.0;
 
 	// The leaves it opens take their floor from the paths.
-	constexpr float RouteSeconds = 1.0f;
+	constexpr float BotRouteSeconds = 1.0f;
 }
 
 bool UBuildingBotSubsystem::ShouldCreateSubsystem(UObject* Outer) const
@@ -110,7 +110,7 @@ void UBuildingBotSubsystem::Tick(float DeltaTime)
 		return;
 	}
 
-	if (World->GetTimeSeconds() > MostSeconds)
+	if (World->GetTimeSeconds() > BotMostSeconds)
 	{
 		UE_LOG(LogNevergone, Error, TEXT("[BuildingBotSubsystem] It never ends: on the way to %s at %s"), *Going.Name.ToString(), Body.IsValid() ? *Feet().ToCompactString() : TEXT("-"));
 		Finish();
@@ -335,7 +335,7 @@ void UBuildingBotSubsystem::Walk(float DeltaTime)
 	SinceRoute += DeltaTime;
 	SinceMark += DeltaTime;
 
-	while (!Route.IsEmpty() && FVector::Dist2D(Route[0], Feet()) < Close)
+	while (!Route.IsEmpty() && FVector::Dist2D(Route[0], Feet()) < BotClose)
 	{
 		Route.RemoveAt(0);
 	}
@@ -350,7 +350,7 @@ void UBuildingBotSubsystem::Walk(float DeltaTime)
 
 	// The doors it is about to go through.
 	const FVector Middle = Body->GetActorLocation();
-	const FVector Next = Middle + Way * FMath::Min(DoorReach, FVector::Dist2D(Route[0], Feet()) + Close);
+	const FVector Next = Middle + Way * FMath::Min(BotDoorReach, FVector::Dist2D(Route[0], Feet()) + BotClose);
 
 	if (ADoor* Door = ADoor::FindClosedDoorBetween(GetWorld(), Middle, Next))
 	{
@@ -359,12 +359,12 @@ void UBuildingBotSubsystem::Walk(float DeltaTime)
 		++Report.DoorsOpened;
 	}
 
-	if (FVector::Dist2D(Mark, Feet()) > Ahead)
+	if (FVector::Dist2D(Mark, Feet()) > BotAhead)
 	{
 		Mark = Feet();
 		SinceMark = 0.0f;
 	}
-	else if (SinceMark > StuckSeconds)
+	else if (SinceMark > BotStuckSeconds)
 	{
 		// What is in the way, a step ahead.
 		const FVector From = Body->GetActorLocation();
@@ -387,7 +387,7 @@ void UBuildingBotSubsystem::Walk(float DeltaTime)
 
 		SinceMark = 0.0f;
 
-		if (++Tries >= MaxTries)
+		if (++Tries >= BotTries)
 		{
 			Body->TeleportTo(Going.At + FVector(0.0, 0.0, Body->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.0), Body->GetActorRotation());
 			Arrive();
@@ -397,7 +397,7 @@ void UBuildingBotSubsystem::Walk(float DeltaTime)
 
 	// Not between the two sides of a door: from there the paths begin wherever.
 	// Unless its leaf came in the way.
-	if (SinceRoute > RouteSeconds && (!IsInDoorway() || SinceMark > RouteSeconds))
+	if (SinceRoute > BotRouteSeconds && (!IsInDoorway() || SinceMark > BotRouteSeconds))
 	{
 		FindRoute(Going.At);
 	}

@@ -17,7 +17,9 @@
 #include "Nevergone.h"
 #include "Night/NightNav.h"
 
+#include "Components/AudioComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/LevelStreamingDynamic.h"
 #include "Engine/StaticMesh.h"
@@ -25,10 +27,15 @@
 #include "Engine/DecalActor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
 #include "NavigationPath.h"
 #include "NavigationSystem.h"
 #include "NavMesh/RecastNavMesh.h"
+#include "Sound/SoundBase.h"
+#include "TimerManager.h"
 
 namespace
 {
@@ -160,6 +167,17 @@ void UBuildingSubsystem::Clear()
 			Each->Destroy();
 		}
 	}
+
+	for (UAudioComponent* Each : Air)
+	{
+		if (IsValid(Each))
+		{
+			Each->Stop();
+		}
+	}
+
+	Air.Reset();
+	GetWorld()->GetTimerManager().ClearTimer(CreakTimer);
 
 	for (ULevelStreamingDynamic* Each : KeyRooms)
 	{
@@ -345,11 +363,11 @@ void UBuildingSubsystem::PutMarks(const UBuildingConfig& Config)
 			const FVector Way = FRotator(0.0, Mark.Yaw, 0.0).Vector();
 
 			// Down, and turned: every one with another side up.
-			PutDecal(Config, TEXT("Blood"), At, FRotator(-90.0, Mark.Yaw, 0.0), 75.0);
+			PutDecal(Config, TEXT("Blood"), At, FRotator(-90.0, Mark.Yaw, 0.0), 150.0);
 
 			for (int32 Step = 1; Step <= 3; ++Step)
 			{
-				PutDecal(Config, TEXT("Drag"), At + Way * (Step * 65.0), FRotator(-90.0, Mark.Yaw + Step * 137.0, 0.0), 46.0 - Step * 9.0);
+				PutDecal(Config, TEXT("Drag"), At + Way * (Step * 65.0), FRotator(-90.0, Mark.Yaw + Step * 137.0, 0.0), 95.0 - Step * 20.0);
 			}
 		}
 	}
@@ -365,7 +383,10 @@ void UBuildingSubsystem::PutDecal(const UBuildingConfig& Config, FName What, con
 		return;
 	}
 
-	ADecalActor* Decal = GetWorld()->SpawnActor<ADecalActor>(At, Turn);
+	ADecalActor* Decal = GetWorld()->SpawnActor<ADecalActor>();
+
+	// Spawned with a turn, it would keep its own under it, which looks down.
+	Decal->SetActorLocationAndRotation(At, Turn);
 
 	// Shallow: a wall is 18 thick, and the other side is another room.
 	Decal->GetDecal()->DecalSize = FVector(8.0, HalfSize, HalfSize);
@@ -538,9 +559,78 @@ TArray<FString> UBuildingSubsystem::Check() const
 // Who is in it
 // ---------------------------------------------------------------------------
 
+void UBuildingSubsystem::Welcome(AActor& Body) const
+{
+	const UBuildingConfig* Config = bBuilt ? UBuildingConfig::Get() : nullptr;
+
+	if (!Config)
+	{
+		return;
+	}
+
+	TInlineComponentArray<USpotLightComponent*> Lights(&Body);
+
+	for (USpotLightComponent* Light : Lights)
+	{
+		// As strong as it was, it burnt whoever it was pointed at white. Even over
+		// the distance, like the one of the night.
+		Light->SetIntensityUnits(ELightUnits::Unitless);
+		Light->SetUseInverseSquaredFalloff(false);
+		Light->SetLightFalloffExponent(2.0f);
+		Light->SetAttenuationRadius(2200.0f);
+		Light->SetIntensity(Config->Torch);
+	}
+
+	UE_LOG(LogNevergone, Log, TEXT("[BuildingSubsystem] %s comes in, with %d lights"), *GetNameSafe(&Body), Lights.Num());
+}
+
+void UBuildingSubsystem::PutAir(const UBuildingConfig& Config)
+{
+	if (USoundBase* Wind = Config.Sounds.FindRef(TEXT("Wind")).LoadSynchronous())
+	{
+		Air.Add(UGameplayStatics::SpawnSound2D(this, Wind, 0.35f));
+	}
+
+	USoundBase* Drip = Config.Sounds.FindRef(TEXT("Drip")).LoadSynchronous();
+
+	for (int32 Index = 0; Drip && Index < Plan.Rooms.Num(); ++Index)
+	{
+		const FBuildingRoom& Room = Plan.Rooms[Index];
+
+		// Not two drops at once, from one room to the next.
+		if (Config.Wet.Contains(Room.Kind) && Index % 2 == Plan.DrawnSeed % 2)
+		{
+			const FVector2f Middle = Room.Areas[0].GetCenter();
+
+			Air.Add(UGameplayStatics::SpawnSoundAtLocation(this, Drip, FVector(Middle.X, Middle.Y, Room.Floor * StoreyHeight + 40.0), FRotator::ZeroRotator, 0.6f, 1.0f, Index * 1.7f));
+		}
+	}
+
+	GetWorld()->GetTimerManager().SetTimer(CreakTimer, this, &UBuildingSubsystem::Creak, FMath::FRandRange(15.0f, 40.0f), false);
+}
+
+void UBuildingSubsystem::Creak()
+{
+	const UBuildingConfig* Config = UBuildingConfig::Get();
+	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
+	const APawn* Body = Player ? Player->GetPawn() : nullptr;
+
+	if (USoundBase* Sound = Body && Config ? Config->Sounds.FindRef(*FString::Printf(TEXT("Creak%d"), FMath::RandRange(1, 3))).LoadSynchronous() : nullptr)
+	{
+		// Of the building, and not of a step: overhead, and never very near.
+		const FVector There = Body->GetActorLocation() + FRotator(0.0, FMath::FRandRange(0.0, 360.0), 0.0).Vector() * FMath::FRandRange(500.0, 1100.0) + FVector(0.0, 0.0, 180.0);
+
+		UGameplayStatics::PlaySoundAtLocation(this, Sound, There, 0.5f, FMath::FRandRange(0.85f, 1.1f));
+	}
+
+	GetWorld()->GetTimerManager().SetTimer(CreakTimer, this, &UBuildingSubsystem::Creak, FMath::FRandRange(15.0f, 40.0f), false);
+}
+
 void UBuildingSubsystem::PutPeople()
 {
 	const UBuildingConfig* Config = UBuildingConfig::Get();
+
+	PutAir(*Config);
 
 	for (int32 Index = 0; Index < Plan.Marks.Num(); ++Index)
 	{

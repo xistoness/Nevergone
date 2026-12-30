@@ -11,6 +11,7 @@
 class ADoor;
 class AExplorationEnemyCharacter;
 class AExcursionExit;
+class USoundBase;
 class AExcursionSurvivorNPC;
 class UMaterialInterface;
 class UStaticMesh;
@@ -300,6 +301,13 @@ public:
 	// What is left on walls and floors: Blood, Drag, CrackLong and CrackCorner.
 	UPROPERTY(EditAnywhere, Category = "Kit") TMap<FName, TSoftObjectPtr<UMaterialInterface>> Decals;
 
+	// What a building sounds like: Wind, Drip, Creak1 to Creak3, Breath,
+	// CollapseWarn and Collapse.
+	UPROPERTY(EditAnywhere, Category = "Kit") TMap<FName, TSoftObjectPtr<USoundBase>> Sounds;
+
+	// Where water drips: keys of Kinds.
+	UPROPERTY(EditAnywhere, Category = "Kit") TArray<FName> Wet;
+
 	// The walls, keys of Surfaces, that crack like plaster.
 	UPROPERTY(EditAnywhere, Category = "Kit") TArray<FName> Cracked;
 
@@ -323,6 +331,9 @@ public:
 
 	// The version of each place of the city.
 	UPROPERTY(EditAnywhere, Category = "Versions") TMap<FName, FName> Places;
+
+	// The flashlight of whoever the player goes as.
+	UPROPERTY(EditAnywhere, Category = "Building") float Torch = 0.6f;
 
 	// Seeds tried before the reserve.
 	UPROPERTY(EditAnywhere, Category = "Building") int32 Tries = 50;

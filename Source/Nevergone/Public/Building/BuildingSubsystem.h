@@ -48,6 +48,9 @@ public:
 	// The zombies of the plan and whoever waits to be found, once it stands.
 	void PutPeople();
 
+	// Whoever the player goes as, coming into it.
+	void Welcome(AActor& Body) const;
+
 	bool IsBuilt() const { return bBuilt; }
 
 	const FBuildingPlan& GetPlan() const { return Plan; }
@@ -79,6 +82,10 @@ private:
 	void PutMarks(const UBuildingConfig& Config);
 	void MakePaths();
 
+	// Wind, water, and wood that gives now and then. No music.
+	void PutAir(const UBuildingConfig& Config);
+	void Creak();
+
 	// On a wall or on the floor, seen along Turn.
 	void PutDecal(const UBuildingConfig& Config, FName What, const FVector& At, const FRotator& Turn, double HalfSize);
 
@@ -90,6 +97,9 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> Actors;
 	UPROPERTY(Transient) TMap<FName, TObjectPtr<AActor>> Named;
 	UPROPERTY(Transient) TArray<TObjectPtr<class ULevelStreamingDynamic>> KeyRooms;
+	UPROPERTY(Transient) TArray<TObjectPtr<class UAudioComponent>> Air;
+
+	FTimerHandle CreakTimer;
 
 	double BuildSeconds = 0.0;
 	double PathSeconds = 0.0;

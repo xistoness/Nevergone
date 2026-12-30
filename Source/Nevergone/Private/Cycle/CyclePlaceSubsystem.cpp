@@ -14,6 +14,8 @@
 #include "Nevergone.h"
 
 #include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
@@ -62,6 +64,12 @@ void UCyclePlaceSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	Fill();
 
 	Building->PutPeople();
+
+	// Already there, when the level was opened on its own.
+	if (const APlayerController* Player = InWorld.GetFirstPlayerController(); Player && Player->GetPawn())
+	{
+		Building->Welcome(*Player->GetPawn());
+	}
 
 	bReady = true;
 }

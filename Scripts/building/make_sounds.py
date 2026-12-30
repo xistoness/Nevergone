@@ -50,4 +50,41 @@ sec = 1.4; u = t(sec)
 howl = np.sin(2 * np.pi * np.cumsum(700 + 900 * np.exp(-u / .25)) / SR) * np.exp(-u / .45)
 click = np.zeros(len(u)); click[:300] = rng.uniform(-1, 1, 300) * np.linspace(1, 0, 300)
 save('RadioStart', .5 * howl + click + .5 * band(noise(sec), 700, 4800), .7)
+
+# --- The building itself ---
+# Wind through what is broken: low air that rises and falls.
+sec = 12.0; u = t(sec); wave_ = lambda k, p: .5 + .5 * np.sin(2 * np.pi * k * u / sec + p)
+gust = .35 + .65 * wave_(1, 0) * wave_(2, 1.3)
+save('WindLoop', band(noise(sec), 60, 420) * gust + .22 * band(noise(sec), 420, 900) * gust ** 3, .4, True)
+# Water that drips, never at the same time twice in a row.
+sec = 9.0; x = np.zeros(int(sec * SR))
+for at, f in ((.3, 1250), (1.9, 1180), (3.2, 1320), (3.42, 900), (5.6, 1220), (7.1, 1290), (7.9, 1150)):
+    a = int(at * SR); k = int(.12 * SR); v = np.arange(k) / SR
+    x[a:a + k] += np.sin(2 * np.pi * np.cumsum(f + 500 * np.exp(-v / .012)) / SR) * np.exp(-v / .022)
+save('DripLoop', x + .004 * band(noise(sec), 500, 4000), .5, True)
+# Wood and plaster that settle.
+for i, (sec, f, n) in enumerate(((1.5, 210, 26), (2.1, 150, 34), (1.1, 290, 18)), 1):
+    x = np.zeros(int(sec * SR)); at = np.cumsum(rng.uniform(.4, 1.6, n)); at = at / at[-1] * (sec - .2)
+    for a_ in at:
+        a = int(a_ * SR); k = int(.05 * SR); v = np.arange(k) / SR; g = f * rng.uniform(.85, 1.2)
+        x[a:a + k] += (np.sin(2 * np.pi * g * v) + .5 * np.sin(2 * np.pi * g * 2.7 * v)) * np.exp(-v / .009) * rng.uniform(.3, 1)
+    save('Creak%d' % i, band(x, 90, 2600), .5)
+# Somebody on the floor who still breathes: in, a rattle, and out.
+sec = 5.2; u = t(sec); breath = np.zeros(len(u))
+for at, d, p in ((.2, 1.3, .7), (2.0, 1.9, 1.0)):
+    v = (u - at) / d; breath += p * np.where((v > 0) & (v < 1), np.sin(np.pi * np.clip(v, 0, 1)) ** 1.5, 0)
+rattle = .55 + .45 * np.sign(np.sin(2 * np.pi * (23 * u + .7 * np.sin(2 * np.pi * u / sec * 3))))
+save('BreathLoop', (band(noise(sec), 260, 1500) + .7 * band(noise(sec), 90, 300)) * breath * rattle, .5, True)
+# A passage about to fall in: wood that gives and plaster that trickles.
+sec = 2.6; x = .3 * band(noise(sec), 1500, 7000) * np.linspace(.1, 1, int(sec * SR)) ** 2
+for a_ in sorted(rng.uniform(0, 2.4, 44) ** .8 * 2.4 / 2.4 ** .8):
+    a = int(a_ * SR); k = int(.08 * SR); v = np.arange(k) / SR; g = rng.uniform(120, 330)
+    x[a:a + k] += np.sin(2 * np.pi * g * v) * np.exp(-v / .014) * (.25 + .75 * a_ / 2.4)
+save('CollapseWarn', x, .8)
+# And falling.
+sec = 3.4; u = t(sec); x = band(noise(sec), 30, 260) * np.exp(-u / .7) * 2.2 + .5 * band(noise(sec), 260, 4200) * np.exp(-u / .5)
+for a_ in rng.exponential(.55, 40):
+    a = int(min(a_, 2.9) * SR); k = int(.16 * SR); v = np.arange(k) / SR; g = rng.uniform(70, 420)
+    x[a:a + k] += (np.sin(2 * np.pi * g * v) * np.exp(-v / .03) + .4 * noise(.16)[:k] * np.exp(-v / .012)) * rng.uniform(.2, .8)
+save('Collapse', x, .95)
 print('sounds:', len(os.listdir(OUT)))
