@@ -343,6 +343,25 @@ EInventoryResult UInventorySubsystem::UnequipItem(EEquipmentSlot Slot)
 // EquipConsumable / UnequipConsumable
 // ---------------------------------------------------------------------------
 
+int32 UInventorySubsystem::FindFreeQuickSlot() const
+{
+    for (int32 Slot = 0; Slot < Loadout.QuickItems.Num(); ++Slot)
+    {
+        if (Loadout.QuickItems[Slot].IsNull())
+        {
+            return Slot;
+        }
+    }
+
+    return INDEX_NONE;
+}
+
+bool UInventorySubsystem::CanEquip(const UItemDefinition* ItemDef) const
+{
+    return ItemDef && ((ItemDef->Category == EItemCategory::Equipment && ItemDef->EquipmentSlot != EEquipmentSlot::None)
+        || (ItemDef->IsQuickItem() && FindFreeQuickSlot() != INDEX_NONE));
+}
+
 EInventoryResult UInventorySubsystem::EquipConsumable(int32 SlotIndex, UItemDefinition* ItemDef)
 {
     if (!ItemDef || SlotIndex < 0 || SlotIndex >= 4) return EInventoryResult::FailedNotFound;

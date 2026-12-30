@@ -127,11 +127,17 @@ private:
 
 	void SaveIndex();
 
+	// Gives a number to each campaign without one, the oldest first. True when
+	// there was any.
+	bool NumberSlots();
+
 	FCycleState State;
 
 	FString SlotName = TEXT("Cycle_Campaign");
 
 	UPROPERTY() TArray<FCycleSlot> Slots;
+
+	int32 LastNumber = 0;
 
 	// Not until somebody asks.
 	bool bListed = false;

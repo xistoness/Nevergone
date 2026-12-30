@@ -41,10 +41,19 @@ FString UCycleSubsystem::NameSlot(const FString& Name, int32 Slot)
 	return Slot <= 0 ? Name : FString::Printf(TEXT("%s_%d"), *Name, Slot + 1);
 }
 
+namespace
+{
+	FString GetFile(const FString& SlotName)
+	{
+		return FPaths::ProjectSavedDir() / TEXT("SaveGames") / SlotName + TEXT(".sav");
+	}
+}
+
 void UCycleSubsystem::SetSlots(const FString& Name)
 {
 	SlotName = Name;
 	Slots.Reset();
+	LastNumber = 0;
 	bListed = false;
 	CurrentSlot = INDEX_NONE;
 }
@@ -93,6 +102,7 @@ const TArray<FCycleSlot>& UCycleSubsystem::GetSlots()
 	if (Index)
 	{
 		Slots = Index->Slots;
+		LastNumber = Index->LastNumber;
 	}
 
 	const TSet<int32> OnDisk = FindOnDisk(SlotName);
@@ -125,7 +135,8 @@ const TArray<FCycleSlot>& UCycleSubsystem::GetSlots()
 
 			// The file's own date, in the clock the others are in: the one played
 			// last is still the one that continues.
-			Slots[Slot].SavedAt = IFileManager::Get().GetTimeStamp(*(FPaths::ProjectSavedDir() / TEXT("SaveGames") / GetSlotName(Slot) + TEXT(".sav")))
+			Slots[Slot].Number = Saved ? Saved->Number : 0;
+			Slots[Slot].SavedAt = IFileManager::Get().GetTimeStamp(*GetFile(GetSlotName(Slot)))
 				+ (FDateTime::Now() - FDateTime::UtcNow());
 
 			for (const FCycleSurvivor& Each : Saved ? Saved->State.Group : TArray<FCycleSurvivor>())
@@ -135,7 +146,7 @@ const TArray<FCycleSlot>& UCycleSubsystem::GetSlots()
 		}
 	}
 
-	if (bWrong)
+	if (NumberSlots() || bWrong)
 	{
 		SaveIndex();
 	}
@@ -143,10 +154,39 @@ const TArray<FCycleSlot>& UCycleSubsystem::GetSlots()
 	return Slots;
 }
 
+bool UCycleSubsystem::NumberSlots()
+{
+	TArray<int32> Without;
+
+	for (int32 Slot = 0; Slot < Slots.Num(); ++Slot)
+	{
+		LastNumber = FMath::Max(LastNumber, Slots[Slot].Number);
+
+		if (!Slots[Slot].IsFree() && Slots[Slot].Number == 0)
+		{
+			Without.Add(Slot);
+		}
+	}
+
+	// Its file began with it: what is saved later goes in the same one.
+	Without.StableSort([this](int32 A, int32 B)
+	{
+		return IFileManager::Get().GetStatData(*GetFile(GetSlotName(A))).CreationTime < IFileManager::Get().GetStatData(*GetFile(GetSlotName(B))).CreationTime;
+	});
+
+	for (const int32 Slot : Without)
+	{
+		Slots[Slot].Number = ++LastNumber;
+	}
+
+	return !Without.IsEmpty();
+}
+
 void UCycleSubsystem::SaveIndex()
 {
 	UCycleIndexSaveGame* Index = NewObject<UCycleIndexSaveGame>();
 	Index->Slots = Slots;
+	Index->LastNumber = LastNumber;
 
 	if (!UGameplayStatics::SaveGameToSlot(Index, SlotName + TEXT("_Index"), 0))
 	{
@@ -189,6 +229,7 @@ void UCycleSubsystem::StartNew()
 	}
 
 	Slots.SetNum(FMath::Max(Slots.Num(), CurrentSlot + 1));
+	Slots[CurrentSlot].Number = ++LastNumber;
 
 	State = CycleRules::NewCampaign(GetNumbers(), FMath::Rand());
 	bActive = true;
@@ -247,6 +288,7 @@ void UCycleSubsystem::DeleteAll()
 {
 	Leave();
 	Slots.Reset();
+	LastNumber = 0;
 	bListed = false;
 
 	DeleteAll(SlotName);
@@ -348,6 +390,7 @@ void UCycleSubsystem::Save()
 
 	UCycleSaveGame* Saved = NewObject<UCycleSaveGame>();
 	Saved->State = State;
+	Saved->Number = Slots[CurrentSlot].Number;
 
 	if (!UGameplayStatics::SaveGameToSlot(Saved, GetSlotName(CurrentSlot), 0))
 	{

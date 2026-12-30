@@ -92,10 +92,10 @@ void UInventoryContextMenuWidget::ConfirmHighlighted()
     switch (Option)
     {
     case EInventoryContextOption::Equip:
-        // A consumable waits for the BP slot-picker, which the gamepad does not drive.
-        if (bIsConsumable)
+        // The gamepad does not drive the slot-picker of the BP.
+        if (bIsConsumable && OwnerInventoryWidget)
         {
-            UE_LOG(LogTemp, Verbose, TEXT("[InventoryContextMenuWidget] Equip on a consumable needs the slot-picker; ignored."));
+            OwnerInventoryWidget->OnContextMenuEquipQuick();
             return;
         }
         OnEquipPressed();

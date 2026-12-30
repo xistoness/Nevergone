@@ -89,6 +89,9 @@ struct FCycleRow
 	// To the right of the label.
 	FText Value;
 
+	// After it, in a smaller hand.
+	FText Detail;
+
 	bool bEnabled = true;
 
 	// Bitten, or cannot be undone.

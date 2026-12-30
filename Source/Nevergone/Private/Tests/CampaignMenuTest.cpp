@@ -349,6 +349,8 @@ bool FNevergoneSlotsTest::RunTest(const FString&)
 	Cycle->SetSlots(Name);
 	TestTrue(TEXT("The list is made again"), Cycle->GetByLatest().Num() == Many && Cycle->GetSlots()[2].Day == 2 && Cycle->GetSlots()[2].Names.Num() == Group.Num());
 
+	TestTrue(TEXT("Each with the number it had"), Cycle->GetSlots()[0].Number == 1 && Cycle->GetSlots()[2].Number == 3 && Cycle->GetSlots()[Many - 1].Number == Many);
+
 	TestTrue(TEXT("With the date of each file"), Cycle->GetSlots()[2].SavedAt > FDateTime::Now() - FTimespan::FromMinutes(5.0)
 		&& Cycle->GetSlots()[2].SavedAt < FDateTime::Now() + FTimespan::FromMinutes(1.0) && Cycle->GetLatest() == 2);
 
@@ -358,15 +360,38 @@ bool FNevergoneSlotsTest::RunTest(const FString&)
 
 	Cycle->StartNew();
 	TestTrue(TEXT("Its place is taken by the next"), Cycle->GetSlots()[1].Day == 1 && Cycle->GetByLatest().Num() == Many && Cycle->GetLatest() == 1);
+	TestEqual(TEXT("But not its number"), Cycle->GetSlots()[1].Number, Many + 1);
+
+	// The last one there was is not given again either.
+	Cycle->Leave();
+	Cycle->DeleteCampaign(1);
+	Cycle->SetSlots(Name);
+	Cycle->StartNew();
+	TestEqual(TEXT("Nor the last number, read from the disk"), Cycle->GetSlots()[1].Number, Many + 2);
+
+	// Campaigns from before there were numbers, in the order their files began.
+	Cycle->DeleteAll();
+
+	for (const int32 Slot : { 3, 1, 2 })
+	{
+		UCycleSaveGame* Old = NewObject<UCycleSaveGame>();
+		Old->State.Group.AddDefaulted();
+		UGameplayStatics::SaveGameToSlot(Old, Name + FString::Printf(TEXT("_%d"), Slot + 1), 0);
+		FPlatformProcess::Sleep(1.1f);
+	}
+
+	TestTrue(TEXT("The oldest is the first"), Cycle->GetSlots()[3].Number == 1 && Cycle->GetSlots()[1].Number == 2 && Cycle->GetSlots()[2].Number == 3);
+	Cycle->DeleteAll();
+	Cycle->StartNew();
 
 	// A campaign the list does not know of is not written over either.
 	Cycle->Leave();
-	UGameplayStatics::SaveGameToSlot(NewObject<UCycleSaveGame>(), Name + FString::Printf(TEXT("_%d"), Many + 1), 0);
+	UGameplayStatics::SaveGameToSlot(NewObject<UCycleSaveGame>(), Name + TEXT("_2"), 0);
 	Cycle->StartNew();
-	TestTrue(TEXT("Past the one that appeared"), Cycle->GetLatest() != Many);
+	TestEqual(TEXT("Past the one that appeared"), Cycle->GetLatest(), 2);
 
 	Cycle->DeleteAll();
-	TestFalse(TEXT("Nothing is left on the disk"), UGameplayStatics::DoesSaveGameExist(Name, 0) || UGameplayStatics::DoesSaveGameExist(Name + FString::Printf(TEXT("_%d"), Many + 1), 0));
+	TestFalse(TEXT("Nothing is left on the disk"), UGameplayStatics::DoesSaveGameExist(Name, 0) || UGameplayStatics::DoesSaveGameExist(Name + TEXT("_2"), 0));
 
 	return true;
 }

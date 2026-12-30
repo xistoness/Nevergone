@@ -249,7 +249,7 @@ void UInventoryWidget::OnInventorySlotClicked(int32 SlotIndex, UWidget* OriginWi
 
     const FInventoryEntry& Entry = Entries[SlotIndex];
     const UItemDefinition* Def   = Entry.Definition.Get();
-    const bool bCanEquip = Def && Def->Category == EItemCategory::Equipment || Def && Def->Category == EItemCategory::Consumable;
+    const bool bCanEquip = InventorySubsystem->CanEquip(Def);
     const bool bCanDrop  = Def && !Def->bIsKeyItem;
 
     CapturePositionFromWidget(OriginWidget);
@@ -333,6 +333,11 @@ void UInventoryWidget::OnContextMenuEquipConsumable(int32 TargetSlotIndex)
 
     BP_HideContextMenu();
     RefreshAll();
+}
+
+void UInventoryWidget::OnContextMenuEquipQuick()
+{
+    OnContextMenuEquipConsumable(InventorySubsystem ? InventorySubsystem->FindFreeQuickSlot() : INDEX_NONE);
 }
 
 void UInventoryWidget::OnContextMenuDrop()
@@ -553,7 +558,7 @@ void UInventoryWidget::OpenContextMenuForFocusedSlot()
 
         const FInventoryEntry& Entry = Entries[SlotIndex];
         const UItemDefinition* Def   = Entry.Definition.Get();
-        const bool bCanEquip = Def && Def->Category == EItemCategory::Equipment;
+        const bool bCanEquip = InventorySubsystem->CanEquip(Def);
         const bool bCanDrop  = Def && !Def->bIsKeyItem;
 
         // Anchor on the focused slot, as the click path does. At (0,0) the menu

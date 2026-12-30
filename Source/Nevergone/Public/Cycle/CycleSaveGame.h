@@ -16,6 +16,10 @@ struct NEVERGONE_API FCycleSlot
 	// 0 when the slot is free.
 	UPROPERTY(SaveGame) int32 Day = 0;
 
+	// What the campaign is called on the list. Given once, and to no other after
+	// it is deleted. The slot is not it: another campaign takes that.
+	UPROPERTY(SaveGame) int32 Number = 0;
+
 	UPROPERTY(SaveGame) TArray<FString> Names;
 
 	UPROPERTY(SaveGame) FDateTime SavedAt = FDateTime(0);
@@ -32,6 +36,9 @@ class NEVERGONE_API UCycleIndexSaveGame : public USaveGame
 public:
 
 	UPROPERTY(SaveGame) TArray<FCycleSlot> Slots;
+
+	// The last FCycleSlot::Number given.
+	UPROPERTY(SaveGame) int32 LastNumber = 0;
 };
 
 // One campaign on disk. Apart from every other save of the project.
@@ -45,6 +52,9 @@ public:
 	static constexpr int32 CurrentVersion = 1;
 
 	UPROPERTY(SaveGame) int32 Version = CurrentVersion;
+
+	// FCycleSlot::Number, for when the list is lost. 0 in one from before.
+	UPROPERTY(SaveGame) int32 Number = 0;
 
 	UPROPERTY(SaveGame) FCycleState State;
 };

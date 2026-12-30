@@ -127,6 +127,9 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Inventory|ContextMenu")
     void OnContextMenuEquipConsumable(int32 TargetSlotIndex);
 
+    // The same, in the first free slot: the gamepad has no slot-picker.
+    void OnContextMenuEquipQuick();
+
     UFUNCTION(BlueprintCallable, Category = "Inventory|ContextMenu")
     void OnContextMenuDrop();
 

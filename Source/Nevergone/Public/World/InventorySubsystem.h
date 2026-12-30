@@ -216,6 +216,13 @@ public:
     UFUNCTION(BlueprintPure, Category = "Inventory")
     bool HasItem(UItemDefinition* ItemDef) const;
 
+    // Whether there is a slot this item can go to now: its own, for gear, or a
+    // free quick slot. The one answer for the mouse and the gamepad.
+    bool CanEquip(const UItemDefinition* ItemDef) const;
+
+    // The first empty quick slot, or INDEX_NONE.
+    int32 FindFreeQuickSlot() const;
+
     // What is in the gear and quick slots.
     const FEquipmentLoadout& GetLoadout() const { return Loadout; }
 

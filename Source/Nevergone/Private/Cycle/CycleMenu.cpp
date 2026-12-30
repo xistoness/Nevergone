@@ -534,7 +534,7 @@ void UCycleMenu::WriteCampaigns()
 
 		const bool bAsked = Slot == Asked;
 
-		FCycleRow& Row = Add(FText::Format(LOCTEXT("DayOf", "Day {0}"), FText::AsNumber(Each.Day)), [this, Slot, bAsked]()
+		FCycleRow& Row = Add(FText::Format(LOCTEXT("CampaignNumber", "Campaign {0}"), FText::AsNumber(Each.Number)), [this, Slot, bAsked]()
 		{
 			if (bAsked)
 			{
@@ -553,7 +553,24 @@ void UCycleMenu::WriteCampaigns()
 			Resume(Slot);
 		});
 
-		Row.Value = bAsked ? LOCTEXT("DeleteSure", "Delete?") : FText::AsCultureInvariant(FString::Join(Each.Names, TEXT("  ")));
+		// The time is the clock's own already, written the way the system writes it.
+		Row.Value = bAsked ? LOCTEXT("DeleteSure", "Delete?") : FText::Format(LOCTEXT("CampaignRow", "Day {0}    {1}"), FText::AsNumber(Each.Day),
+			FText::AsDateTime(Each.SavedAt, EDateTimeStyle::Short, EDateTimeStyle::Short, FText::GetInvariantTimeZone(), FInternationalization::Get().GetDefaultLocale()));
+
+		if (!bAsked)
+		{
+			// As many names as the door is wide.
+			const int32 Named = FMath::Min(Each.Names.Num(), 3);
+
+			FString Names = FString::Join(MakeArrayView(Each.Names.GetData(), Named), TEXT("  "));
+
+			if (Each.Names.Num() > Named)
+			{
+				Names += FString::Printf(TEXT("  +%d"), Each.Names.Num() - Named);
+			}
+
+			Row.Detail = FText::AsCultureInvariant(Names);
+		}
 		Row.bAlarm = bAsked;
 	}
 

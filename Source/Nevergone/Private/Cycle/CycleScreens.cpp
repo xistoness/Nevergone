@@ -68,7 +68,7 @@ void FCycleScreens::Draw(FInterfacePen& Pen, const UCycleMenu& Menu)
 	case ECycleScreen::Campaigns:
 		Pen.Backdrop(TEXT("Menu"));
 		Pen.Text(Menu.GetTitle(), 240.0f, 150.0f, 130.0f, Style.Chalk);
-		DrawList(Pen, Menu, 252.0f, 420.0f, 84.0f, 66.0f, 500.0f, UCycleMenu::CampaignsInSight);
+		DrawList(Pen, Menu, 252.0f, 420.0f, 84.0f, 60.0f, 380.0f, UCycleMenu::CampaignsInSight);
 		break;
 
 	case ECycleScreen::Settings:
@@ -209,6 +209,15 @@ void FCycleScreens::DrawList(FInterfacePen& Pen, const UCycleMenu& Menu, float X
 			Pen.Text(Row.Value, X + ValueX, At - Rise(Size), Size, Colour);
 
 			Right = X + ValueX + Wide + (Row.Turn ? 70.0f : 0.0f);
+		}
+
+		if (!Row.Detail.IsEmpty())
+		{
+			const float Small = Size * 0.6f;
+
+			Pen.Text(Row.Detail, Right + 48.0f, At - Rise(Small), Small, Colour);
+
+			Right += 48.0f + Pen.Measure(Row.Detail, Small);
 		}
 
 		Remember(Pen, X - 20.0f, At - Step * 0.5f, Right - X + 40.0f, Step, Index);
