@@ -167,8 +167,9 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "People", meta = (Units = "cm")) float AllyRange = 1900.0f;
 
-	// The same behind the fixed gun, for whatever is not worth more than that.
-	UPROPERTY(EditAnywhere, Category = "People", meta = (Units = "cm")) float AllyTurretRange = 1700.0f;
+	// The same behind the fixed gun, for whatever is not worth more than that. As
+	// far as whoever tears at the perimeter in front of it, and little farther.
+	UPROPERTY(EditAnywhere, Category = "People", meta = (Units = "cm")) float AllyTurretRange = 2000.0f;
 
 	// An ally leaves a target it can still hit only for one this much nearer, or
 	// for one that matters more.
@@ -265,7 +266,9 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Camera", meta = (Units = "cm")) float AimArm = 78.0f;
 
-	UPROPERTY(EditAnywhere, Category = "Camera", meta = (Units = "cm")) float AimShoulder = 24.0f;
+	// Added to the offset of off the aim. Below zero, because the closer and
+	// narrower lens alone already pushes the body to the edge of the screen.
+	UPROPERTY(EditAnywhere, Category = "Camera", meta = (Units = "cm")) float AimShoulder = -6.0f;
 
 	// At the fixed gun, from the axis it turns on and in the way it looks: behind
 	// the sight and over the shield. Aiming only narrows the lens.

@@ -196,6 +196,62 @@ bool FNightGunBruteTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightGunFenceTest, "Nevergone.Night.Gun.ThoseAtTheFenceAreShotAt", NightGunFlags)
+
+bool FNightGunFenceTest::RunTest(const FString& Parameters)
+{
+	TSharedRef<FNightStage> Stage = FNightStage::Open(*this);
+
+	Stage->Until(TEXT("the gunner is at the gun"), 5.0, [Stage]() { return GetGunner(*Stage).GetMounted() != nullptr; });
+
+	// Where one stands to tear at the farthest end of what the gun looks over.
+	TSharedRef<FVector> Far = MakeShared<FVector>(FVector::ZeroVector);
+
+	Stage->Do([this, Stage, Far]()
+	{
+		const FVector Gunner = GetGunner(*Stage).GetFeet();
+
+		int32 Watched = 0;
+
+		for (const ANightBarrier* Fence : Stage->Mode().GetPerimeter())
+		{
+			if (!GetGun(*Stage).Covers(Fence->GetActorLocation()))
+			{
+				continue;
+			}
+
+			++Watched;
+
+			for (const float End : { -170.0f, 170.0f })
+			{
+				const FVector There = Fence->GetActorLocation() + Fence->GetActorForwardVector() * 60.0f + Fence->GetActorRightVector() * End;
+
+				*Far = FVector::Dist2D(There, Gunner) > FVector::Dist2D(*Far, Gunner) || Far->IsZero() ? There : *Far;
+			}
+		}
+
+		TestEqual(TEXT("Two stretches of fence before the gun"), Watched, 2);
+
+		Stage->Count = GetGun(*Stage).GetBelt();
+	});
+
+	Stage->Until(FString(), 7.0, [Stage, Far]()
+	{
+		if (!Stage->Zombie.IsValid() || !Stage->Zombie->IsAlive())
+		{
+			Stage->Zombie = Stage->Mode().SpawnZombie(ENightZombieType::Common, *Far);
+		}
+
+		Stage->Zombie->SetActorLocation(FVector(Far->X, Far->Y, Stage->Zombie->GetActorLocation().Z));
+
+		return false;
+	});
+
+	Stage->Do([Stage]() { CheckSilence(*Stage, Stage->Count); });
+
+	return true;
+}
+
 // ---------------------------------------------------------------------------
 // The player at the fixed gun
 // ---------------------------------------------------------------------------
