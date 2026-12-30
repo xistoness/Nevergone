@@ -39,8 +39,6 @@ enum class EInventoryResult : uint8
 //
 // Lifecycle:
 //   Initialize()     — called automatically by UE subsystem infrastructure
-//   LoadFromSave()   — call after UMySaveGame is loaded; populates runtime state
-//   FlushToSave()    — call before CommitSave(); writes runtime state back
 //
 // Weight model:
 //   MaxWeight  = 10 + 5 * Strength of the survivor
@@ -65,12 +63,6 @@ public:
 
     virtual void Initialize(FSubsystemCollectionBase& Collection) override;
     virtual void Deinitialize() override;
-
-    // Populates runtime state from the active save. Call after save is loaded.
-    void LoadFromSave();
-
-    // Writes runtime state back into the active save. Call before CommitSave().
-    void FlushToSave();
 
     // -----------------------------------------------------------------------
     // Inventory mutations
@@ -234,7 +226,6 @@ public:
     const TArray<FInventorySortLayer>& GetSortLayers() const { return SortLayers; }
 
     // Replaces the sort stack and immediately re-sorts the inventory.
-    // Also marks the save dirty so SortLayers persist.
     UFUNCTION(BlueprintCallable, Category = "Inventory|Sort")
     void SetSortLayers(const TArray<FInventorySortLayer>& NewLayers);
 
@@ -324,7 +315,7 @@ private:
     // Returns the ACharacterBase* for CharacterID from the current world, or nullptr.
     ACharacterBase* FindCharacterActor(const FGuid& CharacterID) const;
 
-    // Returns the FPartyMemberData* for CharacterID from the active save, or nullptr.
+    // Returns the FPartyMemberData* for CharacterID of the party, or nullptr.
     FPartyMemberData* FindPartyMember(const FGuid& CharacterID) const;
 
     // Compares two FInventoryEntry instances for a single sort field.

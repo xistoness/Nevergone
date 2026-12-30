@@ -3,8 +3,7 @@
 
 #include "World/WorldManagerSubsystem.h"
 #include "ActorComponents/SaveableComponent.h"
-#include "GameInstance/MyGameInstance.h"
-#include "GameInstance/MySaveGame.h"
+#include "Data/ActorSaveData.h"
 
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
@@ -21,27 +20,28 @@ void UWorldManagerSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	);
 }
 
-void UWorldManagerSubsystem::HandleSaveLoaded()
+void UWorldManagerSubsystem::Deinitialize()
 {
-	// The world was already restored when its actors were initialized.
-	if (bWorldRestored) { return; }
+	FWorldDelegates::OnWorldInitializedActors.RemoveAll(this);
 
-	RestoreWorldState();
+	Super::Deinitialize();
 }
 
-void UWorldManagerSubsystem::HandlePartyRestored(const FPartyData& PartyData)
+void UWorldManagerSubsystem::HandleWorldInitializedActors(const FActorsInitializedParams& Params)
 {
-	// TODO: party changes can affect companion spawns, etc.
+	// The delegate is of every world.
+	if (Params.World == GetWorld())
+	{
+		CallPostRestore();
+	}
 }
 
-void UWorldManagerSubsystem::CollectWorldSaveData()
+void UWorldManagerSubsystem::CollectWorldSaveData(FLevelSaveData& OutLevel) const
 {
-	if (!GameInstance) return;
 	UWorld* World = GetWorld();
 	if (!World) return;
 
-	const FName LevelName = GetSanitizedLevelKey();
-	TArray<FActorSaveData> CollectedActors;
+	OutLevel.Actors.Reset();
 
 	for (TActorIterator<AActor> It(World); It; ++It)
 	{
@@ -50,85 +50,22 @@ void UWorldManagerSubsystem::CollectWorldSaveData()
 
 		FActorSaveData Data;
 		SaveComp->WriteSaveData(Data);
-		CollectedActors.Add(Data);
+		OutLevel.Actors.Add(Data);
 	}
 
-	GameInstance->SetSavedActorsForLevel(LevelName, CollectedActors);
-}
-
-void UWorldManagerSubsystem::HandleWorldInitializedActors(const FActorsInitializedParams& Params)
-{
-	UWorld* LoadedWorld = Params.World;
-	if (!LoadedWorld) return;
-
-	UMyGameInstance* MyGI = LoadedWorld->GetGameInstance<UMyGameInstance>();
-	if (!MyGI) return;
-
-	GameInstance = MyGI;
-
-	GameInstance->OnSaveLoaded.RemoveAll(this);
-	GameInstance->OnSaveLoaded.AddUObject(this, &UWorldManagerSubsystem::HandleSaveLoaded);
-
-	GameInstance->OnSaveRequested.RemoveAll(this);
-	GameInstance->OnSaveRequested.AddUObject(this, &UWorldManagerSubsystem::CollectWorldSaveData);
-
-	GameInstance->OnPartyChanged.RemoveAll(this);
-	GameInstance->OnPartyChanged.AddUObject(this, &UWorldManagerSubsystem::HandlePartyRestored);
-
-	RestoreWorldState();
-
-	bWorldRestored = true;
-
-	GameInstance->OnPostLevelLoad();
-}
-
-void UWorldManagerSubsystem::Deinitialize()
-{
-	FWorldDelegates::OnWorldInitializedActors.RemoveAll(this);
-
-	if (GameInstance)
-	{
-		GameInstance->OnSaveRequested.RemoveAll(this);
-		GameInstance->OnSaveLoaded.RemoveAll(this);
-		GameInstance->OnPartyChanged.RemoveAll(this);
-		GameInstance = nullptr;
-	}
-
-	bWorldRestored = false;
-
-	ClearCachedData();
-
-	Super::Deinitialize();
+	OutLevel.bHasBeenVisited = true;
 }
 
 // ---------------------------------------------------------------------------
 // RestoreWorldState
 // ---------------------------------------------------------------------------
 
-void UWorldManagerSubsystem::RestoreWorldState()
+void UWorldManagerSubsystem::RestoreWorldState(const FLevelSaveData& Level)
 {
-	if (!GameInstance) return;
+	if (!Level.bHasBeenVisited) return;
 
-	const FName LevelName = GetSanitizedLevelKey();
-
-	if (!GameInstance->HasLevelBeenVisited(LevelName))
-	{
-		// First visit: snapshot the original level state, register as visited,
-		// and return. Nothing to restore — the level is in its default state.
-		UE_LOG(LogTemp, Log,
-			TEXT("[WorldManagerSubsystem] RestoreWorldState: first visit to '%s' — taking snapshot."),
-			*LevelName.ToString());
-
-		CollectWorldSaveData();
-		GameInstance->MarkLevelVisited(LevelName);
-		CallPostRestore();
-		return;
-	}
-
-	// Subsequent visits: diff saved state against the live world.
-	RestoreSaveableActors();
-	ResolveActorConflicts();
-	SpawnMissingActors();
+	RestoreSaveableActors(Level.Actors);
+	SpawnMissingActors(Level.Actors);
 	CallPostRestore();
 }
 
@@ -136,14 +73,10 @@ void UWorldManagerSubsystem::RestoreWorldState()
 // RestoreSaveableActors
 // ---------------------------------------------------------------------------
 
-void UWorldManagerSubsystem::RestoreSaveableActors()
+void UWorldManagerSubsystem::RestoreSaveableActors(const TArray<FActorSaveData>& SavedActors)
 {
-	if (!GameInstance) return;
 	UWorld* World = GetWorld();
 	if (!World) return;
-
-	const FName LevelName = GetSanitizedLevelKey();
-	const TArray<FActorSaveData>& SavedActors = GameInstance->GetSavedActorsForLevel(LevelName);
 
 	// Build an identifier lookup for O(1) access during iteration.
 	TMap<FName, const FActorSaveData*> SavedByIdentifier;
@@ -194,14 +127,10 @@ void UWorldManagerSubsystem::RestoreSaveableActors()
 // SpawnMissingActors
 // ---------------------------------------------------------------------------
 
-void UWorldManagerSubsystem::SpawnMissingActors()
+void UWorldManagerSubsystem::SpawnMissingActors(const TArray<FActorSaveData>& SavedActors)
 {
-	if (!GameInstance) return;
 	UWorld* World = GetWorld();
 	if (!World) return;
-
-	const FName CurrentLevel = GetSanitizedLevelKey();
-	const TArray<FActorSaveData>& SavedActors = GameInstance->GetSavedActorsForLevel(CurrentLevel);
 
 	for (const FActorSaveData& Data : SavedActors)
 	{
@@ -252,11 +181,6 @@ void UWorldManagerSubsystem::SpawnMissingActors()
 // Utilities
 // ---------------------------------------------------------------------------
 
-void UWorldManagerSubsystem::ResolveActorConflicts()
-{
-	// TODO: handle duplicate identifiers and other edge cases.
-}
-
 void UWorldManagerSubsystem::CallPostRestore()
 {
 	UWorld* World = GetWorld();
@@ -272,11 +196,6 @@ void UWorldManagerSubsystem::CallPostRestore()
 
 		SaveComp->OnPostRestore();
 	}
-}
-
-void UWorldManagerSubsystem::ClearCachedData()
-{
-	// TODO
 }
 
 FName UWorldManagerSubsystem::GetSanitizedLevelKey() const

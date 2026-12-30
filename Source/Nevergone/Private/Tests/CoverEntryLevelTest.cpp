@@ -3,7 +3,6 @@
 #include "Misc/AutomationTest.h"
 #include "Tests/AutomationCommon.h"
 
-#include "Tests/SmokeSaveSlot.h"
 
 #include "Nevergone.h"
 #include "ActorComponents/ExcursionCoverComponent.h"
@@ -548,10 +547,8 @@ bool FNevergoneCoverEntryLevelTest::RunTest(const FString& Parameters)
 		return false;
 	}
 
-	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FUseTestSlotCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(3.0f));
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneCoverEntry::FCheckEntryCommand());
-	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FCleanTestSlotCommand());
 
 	return true;
 }

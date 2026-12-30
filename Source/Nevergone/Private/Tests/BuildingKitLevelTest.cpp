@@ -3,7 +3,6 @@
 #include "Misc/AutomationTest.h"
 #include "Tests/AutomationCommon.h"
 
-#include "Tests/SmokeSaveSlot.h"
 
 #include "ActorComponents/ExcursionCoverComponent.h"
 #include "Characters/CharacterBase.h"
@@ -477,7 +476,6 @@ bool FNevergoneBuildingKitTest::RunTest(const FString& Parameters)
 		return false;
 	}
 
-	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FUseTestSlotCommand());
 
 	// Without a window a frame lasts half a millisecond, and in steps so short the
 	// engine's character does not get onto a slope. As in a game, then.
@@ -486,7 +484,6 @@ bool FNevergoneBuildingKitTest::RunTest(const FString& Parameters)
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneBuildingKit::FFrameRateCommand(0.0f));
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneBuildingKit::FLeaveCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(3.0f));
-	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FCleanTestSlotCommand());
 
 	return true;
 }

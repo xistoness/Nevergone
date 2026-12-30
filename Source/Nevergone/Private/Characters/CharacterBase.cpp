@@ -7,9 +7,6 @@
 
 #include "ActorComponents/UnitStatsComponent.h"
 #include "ActorComponents/CharacterModeComponent.h"
-#include "ActorComponents/SaveableComponent.h"
-#include "Data/ActorSaveData.h"
-#include "GameInstance/SaveKeys.h"
 #include "ActorComponents/ExplorationModeComponent.h"
 #include "ActorComponents/ExcursionCommandComponent.h"
 #include "ActorComponents/ExcursionCoverComponent.h"
@@ -25,21 +22,15 @@ ACharacterBase::ACharacterBase()
 	PrimaryActorTick.bCanEverTick = true;
 	
 	UnitStatsComponent = CreateDefaultSubobject<UUnitStatsComponent>(TEXT("UnitStatsComponent"));
-	SaveableComponent = CreateDefaultSubobject<USaveableComponent>(TEXT("SaveableComponent"));
-
-	SaveableComponent->bPersistAcrossLoads = true;
 	ExplorationMode = CreateDefaultSubobject<UExplorationModeComponent>(TEXT("ExplorationMode"));
 	ThrowComponent  = CreateDefaultSubobject<UExcursionThrowComponent>(TEXT("ThrowComponent"));
 	CommandComponent = CreateDefaultSubobject<UExcursionCommandComponent>(TEXT("CommandComponent"));
 	CoverComponent = CreateDefaultSubobject<UExcursionCoverComponent>(TEXT("CoverComponent"));
 	StrikeComponent = CreateDefaultSubobject<UExcursionStrikeComponent>(TEXT("StrikeComponent"));
-	
-	
+
 	ExplorationMode->SetComponentTickEnabled(false);
 	
 	GetCameraBoom()->bUsePawnControlRotation = true;
-	
-	ArmLength = 400.f;
 	
 	bUseControllerRotationYaw = false;
 	GetCharacterMovement()->bOrientRotationToMovement = true;
@@ -99,52 +90,6 @@ void ACharacterBase::UnPossessed()
 	Super::UnPossessed();
 }
 
-void ACharacterBase::WriteSaveData_Implementation(FActorSaveData& OutData) const
-{	
-	FSavePayload Payload;
-
-	FRotator TempControllerRot = ControllerRot;
-	if (AController* Ctrl = GetController())
-	{
-		TempControllerRot = Ctrl->GetControlRotation();
-	}
-
-	// Never the shortened length of the cover framing.
-	float TempArmLength = GetExplorationArmLength();
-
-	UE_LOG(LogTemp, Verbose, TEXT("[BaseCharacter]: Saving BoomTargetArm=%s"),
-		*FString::SanitizeFloat(TempArmLength));
-
-	FMemoryWriter Writer(Payload.Data, true);
-	FArchive& Ar = Writer;
-
-	Ar << TempArmLength;
-	Ar << TempControllerRot;
-
-	OutData.CustomDataMap.Add(SaveKeys::Actor, MoveTemp(Payload));
-}
-
-void ACharacterBase::ReadSaveData_Implementation(const FActorSaveData& InData)
-{
-	const FSavePayload* Payload = InData.CustomDataMap.Find(SaveKeys::Actor);
-	if (!Payload)
-	{
-		return;
-	}
-
-	FMemoryReader Reader(Payload->Data, true);
-	FArchive& Ar = Reader;
-
-	Ar << ArmLength;
-	Ar << ControllerRot;
-	
-}
-
-void ACharacterBase::OnPostRestore_Implementation()
-{
-	ResetCamera();
-}
-
 UUnitStatsComponent* ACharacterBase::GetUnitStats() const
 {
 	return UnitStatsComponent;
@@ -178,26 +123,6 @@ void ACharacterBase::OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightA
 	{
 		CoverComponent->NotifyHalfHeightChanged(ScaledHalfHeightAdjust);
 	}
-}
-
-void ACharacterBase::ResetCamera()
-{
-	if (USpringArmComponent* Arm = GetCameraBoom())
-	{
-		Arm->TargetArmLength = ArmLength;
-	}
-
-	if (AController* Ctrl = GetController())
-	{
-		Ctrl->SetControlRotation(ControllerRot);
-	}
-}
-
-float ACharacterBase::GetExplorationArmLength() const
-{
-	const USpringArmComponent* Arm = GetCameraBoom();
-
-	return Arm ? Arm->TargetArmLength : ArmLength;
 }
 
 UAISense_Sight::EVisibilityResult ACharacterBase::CanBeSeenFrom(const FCanBeSeenFromContext& Context,

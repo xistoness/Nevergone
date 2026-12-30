@@ -21,7 +21,7 @@ struct FActorSaveData;
 //
 //   - For RUNTIME-SPAWNED actors (bNetStartup == false):
 //       The save id is generated at registration time as a stringified GUID.
-//       Used for dropped items, combat units, and any other actor that does
+//       Used for dropped items and any other actor that does
 //       not exist in the level asset.
 //
 // This identifier is what the world save system uses to match world actors

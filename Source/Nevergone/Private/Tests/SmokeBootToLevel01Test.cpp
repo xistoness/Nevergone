@@ -13,7 +13,6 @@
 #include "Cycle/CycleSubsystem.h"
 #include "Interface/MenuHostComponent.h"
 
-#include "Tests/SmokeSaveSlot.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -206,8 +205,8 @@ namespace NevergoneSmokeBoot
 	};
 }
 
-// Boot -> main menu -> new campaign -> shelter -> Level_01. The campaign and the
-// excursion save to slots of the tests, which are deleted at the end, pass or fail.
+// Boot -> main menu -> new campaign -> shelter -> Level_01. The campaign saves to
+// slots of the tests, which are deleted at the end, pass or fail.
 // Meant to run with -game: in the editor the maps would load without playing.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneSmokeBootToLevel01Test, "Nevergone.Smoke.BootToLevel01",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
@@ -236,7 +235,6 @@ bool FNevergoneSmokeBootToLevel01Test::RunTest(const FString& Parameters)
 	}
 
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitForScreenCommand(ECycleScreen::Title));
-	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FUseTestSlotCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(2.0f));
 	ADD_LATENT_AUTOMATION_COMMAND(FConfirmNewGameCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitForMapCommand(TEXT("L_Night")));
@@ -246,7 +244,6 @@ bool FNevergoneSmokeBootToLevel01Test::RunTest(const FString& Parameters)
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(10.0f));
 	ADD_LATENT_AUTOMATION_COMMAND(FAssertNoBootErrorsCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FDeleteCampaignsCommand());
-	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FCleanTestSlotCommand());
 
 	return true;
 }

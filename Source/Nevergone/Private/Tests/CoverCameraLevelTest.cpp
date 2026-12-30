@@ -3,7 +3,6 @@
 #include "Misc/AutomationTest.h"
 #include "Tests/AutomationCommon.h"
 
-#include "Tests/SmokeSaveSlot.h"
 
 #include "ActorComponents/ExcursionCoverComponent.h"
 #include "ActorComponents/ExplorationModeComponent.h"
@@ -768,11 +767,9 @@ bool FNevergoneCoverCameraLevelTest::RunTest(const FString& Parameters)
 		return false;
 	}
 
-	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FUseTestSlotCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(3.0f));
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneCoverCamera::FCheckCameraCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneCoverCamera::FCheckSwitchCommand());
-	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FCleanTestSlotCommand());
 
 	return true;
 }

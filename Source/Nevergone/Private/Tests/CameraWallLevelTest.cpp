@@ -4,7 +4,6 @@
 #include "Tests/AutomationCommon.h"
 
 #include "Tests/NightTestStage.h"
-#include "Tests/SmokeSaveSlot.h"
 
 #include "ActorComponents/ExcursionCoverComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -253,10 +252,8 @@ bool FNevergoneCameraWallTest::RunTest(const FString& Parameters)
 		return false;
 	}
 
-	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FUseTestSlotCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(3.0f));
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneCameraWall::FCheckCommand());
-	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FCleanTestSlotCommand());
 
 	return true;
 }

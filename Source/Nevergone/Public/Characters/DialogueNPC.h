@@ -9,7 +9,6 @@
 #include "DialogueNPC.generated.h"
 
 class UDialogueData;
-class USaveableComponent;
 
 // ---------------------------------------------------------------------------
 // FDialogueEntryPoint

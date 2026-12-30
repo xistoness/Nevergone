@@ -5,6 +5,8 @@
 #include "Cycle/CycleConfig.h"
 #include "Cycle/CycleExcursionLink.h"
 #include "GameInstance/MyGameInstance.h"
+#include "Party/PartyManagerSubsystem.h"
+#include "World/FlagsSubsystem.h"
 #include "Nevergone.h"
 #include "World/InventorySubsystem.h"
 
@@ -248,10 +250,12 @@ void UCycleSubsystem::Travel()
 
 	if (bOut)
 	{
-		// That level saves into the player's slot when it closes, if one is open.
+		// Nobody and nothing of the last excursion goes into this one.
 		if (UMyGameInstance* Game = Cast<UMyGameInstance>(GetGameInstance()))
 		{
-			Game->CloseSave();
+			Game->SetPartyData(FPartyData());
+			Game->GetSubsystem<UPartyManagerSubsystem>()->SyncFromGameInstance();
+			Game->GetSubsystem<UFlagsSubsystem>()->Reset();
 		}
 
 		// Before the level opens: the excursion counts what it starts with.

@@ -2,7 +2,7 @@
 
 #include "Misc/AutomationTest.h"
 #include "Tests/AutomationCommon.h"
-#include "Tests/SmokeSaveSlot.h"
+#include "Tests/LevelTestCommands.h"
 
 #include "Characters/PlayerControllers/LookInput.h"
 #include "Characters/PlayerControllers/LookSettings.h"
@@ -352,10 +352,8 @@ bool FNevergoneLookExcursionTest::RunTest(const FString&)
 {
 	AutomationOpenMap(TEXT("/Game/Blueprints/Level/LevelPrototype/Level_01/Level_01"), true);
 
-	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FUseTestSlotCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneLook::FTurnCommand(TEXT("Excursion")));
-	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FCleanTestSlotCommand());
-	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FLeaveLevelCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(NevergoneLevelTest::FLeaveLevelCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(1.0f));
 
 	return true;

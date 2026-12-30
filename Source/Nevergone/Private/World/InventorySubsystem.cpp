@@ -5,7 +5,6 @@
 #include "Types/ItemWearRules.h"
 #include "Data/PartyData.h"
 #include "GameInstance/MyGameInstance.h"
-#include "GameInstance/MySaveGame.h"
 #include "Characters/CharacterBase.h"
 #include "ActorComponents/UnitStatsComponent.h"
 #include "Level/WorldItemActor.h"
@@ -27,37 +26,6 @@ void UInventorySubsystem::Initialize(FSubsystemCollectionBase& Collection)
 void UInventorySubsystem::Deinitialize()
 {
     Super::Deinitialize();
-}
-
-void UInventorySubsystem::LoadFromSave()
-{
-    UMyGameInstance* GI = GetGameInstance();
-    if (!GI) { UE_LOG(LogTemp, Warning, TEXT("[InventorySubsystem] LoadFromSave: GameInstance not found.")); return; }
-
-    UMySaveGame* Save = GI->GetActiveSave();
-    if (!Save) { UE_LOG(LogTemp, Warning, TEXT("[InventorySubsystem] LoadFromSave: No active save.")); return; }
-
-    RuntimeInventory = Save->SharedInventory;
-    SortLayers       = Save->InventorySortLayers;
-
-    ApplySort();
-    BroadcastWeight();
-
-    UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] Loaded %d inventory entries from save."), RuntimeInventory.Num());
-}
-
-void UInventorySubsystem::FlushToSave()
-{
-    UMyGameInstance* GI = GetGameInstance();
-    if (!GI) { UE_LOG(LogTemp, Warning, TEXT("[InventorySubsystem] FlushToSave: GameInstance not found.")); return; }
-
-    UMySaveGame* Save = GI->GetActiveSave();
-    if (!Save) { UE_LOG(LogTemp, Warning, TEXT("[InventorySubsystem] FlushToSave: No active save.")); return; }
-
-    Save->SharedInventory      = RuntimeInventory;
-    Save->InventorySortLayers  = SortLayers;
-
-    UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] Flushed %d inventory entries to save."), RuntimeInventory.Num());
 }
 
 // ---------------------------------------------------------------------------

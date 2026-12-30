@@ -4,13 +4,11 @@
 
 #include "CoreMinimal.h"
 #include "NevergoneCharacter.h"
-#include "Interfaces/SaveParticipant.h"
 #include "Perception/AISightTargetInterface.h"
 #include "CharacterBase.generated.h"
 
 class UInputMappingContext;
 class UInputAction;
-class USaveableComponent;
 class UInteractableComponent;
 class UCharacterModeComponent;
 class UExplorationModeComponent;
@@ -30,7 +28,7 @@ enum class EFacingSource : uint8
 };
 
 UCLASS()
-class NEVERGONE_API ACharacterBase : public ANevergoneCharacter, public ISaveParticipant, public IAISightTargetInterface
+class NEVERGONE_API ACharacterBase : public ANevergoneCharacter, public IAISightTargetInterface
 {
 	GENERATED_BODY()
 
@@ -41,13 +39,6 @@ public:
 	
 	void EnableExplorationMode();
 	
-	// Camera
-	void ResetCamera();
-
-	// The camera arm length an exploration save keeps. The
-	// cover does not change it: it only moves the shoulder.
-	float GetExplorationArmLength() const;
-
 	UExcursionCoverComponent* GetCoverComponent() const { return CoverComponent; }
 
 	// The one owner of how the body turns (bOrientRotationToMovement and
@@ -72,11 +63,6 @@ public:
 	// 1 in the open, less while it peeks out of cover.
 	float GetSightExposure(const FVector& Viewer) const;
 
-	// Save system
-	virtual void WriteSaveData_Implementation(FActorSaveData& OutData) const override;
-	virtual void ReadSaveData_Implementation(const FActorSaveData& InData) override;
-	virtual void OnPostRestore_Implementation() override;
-	
 	// Getters
 	UUnitStatsComponent* GetUnitStats() const;
 	
@@ -93,10 +79,6 @@ protected:
 	
 	void SetMode(UCharacterModeComponent* NewMode);
 	
-	// Camera persistence
-	float ArmLength;
-	FRotator ControllerRot;
-
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Modes")
 	UExplorationModeComponent* ExplorationMode;
 
@@ -117,9 +99,6 @@ protected:
 	
 	UPROPERTY()
 	UCharacterModeComponent* ActiveMode;
-	
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Save")
-	USaveableComponent* SaveableComponent;
 	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Stats")
 	UUnitStatsComponent* UnitStatsComponent;

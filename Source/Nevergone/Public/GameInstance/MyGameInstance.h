@@ -7,18 +7,14 @@
 #include "Audio/AudioSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Data/PartyData.h"
-#include "Data/ProgressionData.h"
 #include "Sound/SoundBase.h"
 #include "Sound/SoundMix.h"
 #include "Types/LevelTypes.h"
 #include "MyGameInstance.generated.h"
 
 class ACharacterPreviewStudio;
-class UStatusEffectDefinition;
 class USoundClass;
 class USoundAttenuation;
-struct FActorSaveData;
-class UMySaveGame;
 class ULoadingScreenWidget;
 
 
@@ -36,142 +32,12 @@ class NEVERGONE_API UMyGameInstance : public UGameInstance
 	GENERATED_BODY()
 public:
 	
-	// Returns true if a save file exists in the default slot
-	UFUNCTION(BlueprintCallable)
-	bool HasSaveGame() const;
- 
-	// Starts a fresh playthrough — wipes the existing slot and opens the first level
-	UFUNCTION(BlueprintCallable)
-	void RequestNewGame();
- 
-	// Loads the existing save and opens the saved level
-	UFUNCTION(BlueprintCallable)
-	void RequestContinue();
-	
-	UFUNCTION(BlueprintCallable)
-	void RequestSaveGame();
-	
-	// Saves to a specific slot by index.
-	// If the slot is empty, creates a new save there.
-	// Updates ActiveSlotName so subsequent saves go to the same slot.
-	UFUNCTION(BlueprintCallable, Category = "Save")
-	void RequestSaveToSlot(int32 SlotIndex);
-	
-	void CommitSave() const;
-	
-	// Loads the save from disk and applies it to the current world
-	UFUNCTION(BlueprintCallable)
-	void RequestLoadGame();
-	
-	UFUNCTION(BlueprintCallable, Category = "Save")
-	FSaveSlotInfo GetMostRecentSaveInfo() const;
-	
-	// Applies current ActiveSave to the world (no disk I/O)
-	UFUNCTION(BlueprintCallable)
-	void ApplyActiveSaveToWorld();
-	
-	// TODO
 	// Party
 	const FPartyData& GetPartyData() const;
 	void SetPartyData(const FPartyData& NewData);
 	
-	// Progression
-	const FProgressionData& GetProgressionData() const;
-	void SetProgressionData(const FProgressionData& NewData);
-		
-	// Global Flags
-	bool GetGlobalFlag(FName Flag) const;
-	void SetGlobalFlag(FName Flag, bool bValue);
-	
-	// Saved Actors
-	const TArray<FActorSaveData>& GetSavedActorsForLevel(FName LevelName) const;
-	void SetSavedActorsForLevel(FName LevelName, const TArray<FActorSaveData>& Actors) const;
-
-	// Returns true if this level has already had a first-visit snapshot taken.
-	// Used by RestoreWorldState to skip the restore pipeline on first entry.
-	bool HasLevelBeenVisited(FName LevelName) const;
-
-	// Marks the level as visited so subsequent loads run the full restore pipeline.
-	// Called by WorldManagerSubsystem immediately after the first-visit snapshot.
-	void MarkLevelVisited(FName LevelName) const;
-	
 	// Level Transition
 	void RequestLevelChange(FName TargetLevel, const FLevelTransitionContext& Context);
-	
-	// Callbacks
-	void OnPreLevelUnload() const;
-	void OnPostLevelLoad() const;
-	
-	// Called after the level has successfully loaded
-	void ApplyPersistentStateToWorld(UWorld* World) const;
-
-	// Total number of save slots available to the player
-	UPROPERTY(EditDefaultsOnly, Category = "Save")
-	int32 MaxSaveSlots = 3;
- 
-	// Returns metadata for all slots (occupied and empty) for the Load Game panel
-	UFUNCTION(BlueprintCallable, Category = "Save")
-	TArray<FSaveSlotInfo> GetAllSaveSlots() const;
- 
-	// Load a specific slot by index (used by Load Game panel)
-	UFUNCTION(BlueprintCallable, Category = "Save")
-	bool LoadSlotByIndex(int32 SlotIndex);
- 
-	// Delete a specific slot by index
-	UFUNCTION(BlueprintCallable, Category = "Save")
-	void DeleteSlotByIndex(int32 SlotIndex);
-
-	// Automation only. While set, RequestNewGame writes to this slot name instead of a
-	// numbered campaign slot, so test runs never show up in the player's slot list.
-	// An empty name (the default) restores the normal behaviour.
-	void SetAutomationSlotName(const FString& SlotName) { AutomationSlotName = SlotName; }
-
-	// Goes on with no save open: nothing writes to the player's slot any more.
-	void CloseSave();
-
-	// Automation only. Ends the test session: drops the active save, clears the slot
-	// name and deletes the test slot's file.
-	void EndAutomationSession();
-
-	// Automation only. Deletes the save file of the given slot name, if any.
-	static void DeleteAutomationSlot(const FString& SlotName);
- 
-	// Returns the slot name string for a given index
-	UFUNCTION(BlueprintCallable, Category = "Save")
-	FString GetSlotNameForIndex(int32 SlotIndex) const;
- 
-	// Updates the active save's display metadata before writing to disk
-	// Call this right before RequestSaveGame() to keep the slot info fresh
-	UFUNCTION(BlueprintCallable, Category = "Save")
-	void UpdateSaveMetadata(const FString& DisplayName, FName CurrentLevelName);
-	
-	UFUNCTION(BlueprintCallable, Category = "Save")
-	FName GetActiveSavedLevelName() const;
-	
-	UMySaveGame* GetActiveSave() const;
-	
-	// For callers with a World of their own
-	FName GetSanitizedLevelNameForWorld(UWorld* InWorld) const;
-	
-	// Event Broadcasting
-	//OnRestoreParty.Broadcast(PartyData);
-	//OnRestoreProgress.Broadcast(ProgressionData);
-	
-	DECLARE_MULTICAST_DELEGATE(FOnSaveRequested);
-	DECLARE_MULTICAST_DELEGATE(FOnSaveLoaded);
-	DECLARE_MULTICAST_DELEGATE_OneParam(FOnPartyChanged, const FPartyData&);
-
-	FOnSaveLoaded OnSaveLoaded;
-	FOnPartyChanged OnPartyChanged;
-	FOnSaveRequested OnSaveRequested;
-	
-	UPROPERTY()
-	TMap<FName, bool> GlobalFlags;
-	
-	
-	// Debugging
-	void Debug_PrintGlobalState() const;
-	void Debug_ResetProgression();
 	
 	/**
 	 * Attenuation for world sounds (SFX at a location or attached) whose asset
@@ -252,13 +118,6 @@ protected:
 	virtual void Init() override;
 	virtual void Shutdown() override;
 	
-	void SetActiveSave(UMySaveGame* Save);
-	
-	bool LoadSaveSlot(const FString& SlotName);
-	bool CreateNewSave(const FString& SlotName);
-	void ClearActiveSave();
-	
-	
 	// LEVEL TRANSITION // 
 	// Called right before leaving the current map
 	void BeginLevelTransition();
@@ -276,44 +135,11 @@ protected:
 	// Input helpers
 	void SetInputLocked(bool bLocked);
 
-	// Save helpers
-	void AutoSaveBeforeTravel(UWorld* WorldToSave);
 	
 private:
 	UPROPERTY()
-	UMySaveGame* ActiveSave;
-	
-	UPROPERTY()
-	FString ActiveSlotName;
-
-	// Set only by automation; see SetAutomationSlotName.
-	FString AutomationSlotName;
-
-	UPROPERTY()
 	FPartyData PartyData;
 
-	UPROPERTY()
-	FProgressionData ProgressionData;
-	
-	bool bDidInitialWorldRestore = false;
-	
-	int32 FindNextAvailableSlot() const;
-	
-	// Builds the save display name from the current level and party leader.
-	// Format: "LevelName - LeaderName - Lv. X"
-	FString BuildSaveDisplayName() const;
-	
-	// Returns all slot indices that have a save file on disk.
-	// Scans sequentially until MaxScanIndex consecutive misses.
-	TArray<int32> FindOccupiedSlotIndices() const;
-
-	// Returns the next slot index that does not exist on disk.
-	int32 AllocateNewSlotIndex() const;
-	
-	FName GetSanitizedLevelName() const;
-
-	static constexpr int32 MaxSlotScanGap = 10; // stop scanning after 10 consecutive misses
-	
 	// LEVEL TRANSITION // 
 	
 	UPROPERTY()

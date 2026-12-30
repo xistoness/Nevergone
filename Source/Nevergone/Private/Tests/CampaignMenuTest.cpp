@@ -2,7 +2,7 @@
 
 #include "Misc/AutomationTest.h"
 #include "Tests/AutomationCommon.h"
-#include "Tests/SmokeSaveSlot.h"
+#include "Tests/LevelTestCommands.h"
 
 #include "Characters/PlayerControllers/MenuController.h"
 #include "Cycle/CycleMenu.h"
@@ -267,7 +267,7 @@ namespace NevergoneCampaignMenu
 		AutomationOpenMap(TEXT("/Game/Blueprints/Level/MainMenu/Level_MainMenu"), true);
 
 		ADD_LATENT_AUTOMATION_COMMAND(FJourneyCommand(Hands));
-		ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FLeaveLevelCommand());
+		ADD_LATENT_AUTOMATION_COMMAND(NevergoneLevelTest::FLeaveLevelCommand());
 		ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(1.0f));
 
 		return true;

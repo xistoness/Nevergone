@@ -2,7 +2,8 @@
 
 #include "Misc/AutomationTest.h"
 #include "Tests/AutomationCommon.h"
-#include "Tests/SmokeSaveSlot.h"
+#include "Tests/LevelTestCommands.h"
+#include "GameInstance/MyGameInstance.h"
 
 #include "ActorComponents/ExplorationModeComponent.h"
 #include "Audio/AnimNotify_Footstep.h"
@@ -677,7 +678,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCycleLastNightTest, "Nevergone.Cycle.
 bool FNevergoneCycleLastNightTest::RunTest(const FString&)
 {
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneCycleLevel::FLastNightCommand());
-	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FLeaveLevelCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(NevergoneLevelTest::FLeaveLevelCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(1.0f));
 
 	return true;
@@ -688,10 +689,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCycleCrossTest, "Nevergone.Cycle.Leve
 
 bool FNevergoneCycleCrossTest::RunTest(const FString&)
 {
-	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FUseTestSlotCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneCycleLevel::FCrossCommand());
-	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FCleanTestSlotCommand());
-	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeSave::FLeaveLevelCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(NevergoneLevelTest::FLeaveLevelCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(1.0f));
 
 	return true;

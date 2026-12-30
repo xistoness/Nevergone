@@ -71,7 +71,7 @@ public:
 // ---------------------------------------------------------------------------
 // FLevelSaveData
 //
-// Persisted state for one level (one entry per level in MySaveGame).
+// The state of one level, actor by actor (UWorldManagerSubsystem).
 // ---------------------------------------------------------------------------
 USTRUCT()
 struct FLevelSaveData
@@ -83,9 +83,8 @@ struct FLevelSaveData
 	UPROPERTY(SaveGame)
 	TArray<FActorSaveData> Actors;
 
-	// True after the first-visit snapshot has been taken for this level.
-	// While false, RestoreWorldState skips the diff/restore entirely and only
-	// takes a baseline snapshot of the original level state.
+	// True once the level has been collected. While false, RestoreWorldState
+	// leaves the level as it was built.
 	UPROPERTY(SaveGame)
 	bool bHasBeenVisited = false;
 };

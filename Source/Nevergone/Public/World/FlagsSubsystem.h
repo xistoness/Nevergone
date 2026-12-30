@@ -9,13 +9,8 @@
 /**
  * UFlagsSubsystem
  *
- * Runtime gateway for global boolean flags (e.g. "defeated_boss_01", "found_secret_key").
- * Flags are persisted via MyGameInstance -> MySaveGame::GlobalFlags.
- * MySaveGame already owns the TMap<FName,bool>; this subsystem is the access layer.
- *
- * Sync pattern (same as PartyManagerSubsystem):
- *   - SyncFromGameInstance(): called after save load
- *   - FlushToGameInstance():  called before CommitSave()
+ * The global boolean flags (e.g. "found_secret_key") that dialogues set and ask
+ * for. They live for one excursion.
  */
 UCLASS()
 class NEVERGONE_API UFlagsSubsystem : public UGameInstanceSubsystem
@@ -23,9 +18,6 @@ class NEVERGONE_API UFlagsSubsystem : public UGameInstanceSubsystem
 	GENERATED_BODY()
 
 public:
-
-	// --- Lifecycle ---
-	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 
 	// --- Flag access ---
 	UFUNCTION(BlueprintCallable, Category = "Flags")
@@ -37,22 +29,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Flags")
 	void ClearFlag(FName Flag);
 
-	// --- Persistence ---
-
-	// Pulls current flags from MyGameInstance into this subsystem's cache.
-	// Call after loading a save slot.
-	void SyncFromGameInstance();
-
-	// Pushes cached flags back to MyGameInstance so CommitSave() picks them up.
-	// Call before RequestSaveGame().
-	void FlushToGameInstance();
-	
-	// Clears all flags from memory and flushes the empty state to GameInstance.
-	// Call before RequestNewGame() to ensure a fresh save has no leftover flags.
+	// Forgets them all.
 	void Reset();
 
 private:
 
-	// Runtime cache — mirrors MySaveGame::GlobalFlags
 	TMap<FName, bool> Flags;
 };
