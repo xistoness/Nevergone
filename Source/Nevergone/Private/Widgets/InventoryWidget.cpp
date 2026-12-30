@@ -3,7 +3,6 @@
 #include "Widgets/InventoryWidget.h"
 #include "Widgets/InventoryContextMenuWidget.h"
 #include "World/InventorySubsystem.h"
-#include "World/ItemUsageSubsystem.h"
 #include "World/CharacterPreviewSubsystem.h"
 #include "GameInstance/MyGameInstance.h"
 #include "GameInstance/MySaveGame.h"
@@ -227,7 +226,6 @@ void UInventoryWidget::SelectNextCharacter()
     {
         BP_SetCharacterInfo(Member->DisplayName, Member->ClassName);
         BP_RefreshEquipmentPanel(SelectedCharacterIndex, Member->EquipmentLoadout);
-        BP_SetCharacterStats(FMath::RoundToInt(Member->CurrentHP), FMath::RoundToInt(Member->MaxHP), Member->bIsAlive);
         BP_RefreshCharacterNavigation(SelectedCharacterIndex, Members.Num());
     }
     UE_LOG(LogTemp, Log, TEXT("[InventoryWidget] Next character → index %d."), SelectedCharacterIndex);
@@ -245,7 +243,6 @@ void UInventoryWidget::SelectPreviousCharacter()
     {
         BP_SetCharacterInfo(Member->DisplayName, Member->ClassName);
         BP_RefreshEquipmentPanel(SelectedCharacterIndex, Member->EquipmentLoadout);
-        BP_SetCharacterStats(FMath::RoundToInt(Member->CurrentHP), FMath::RoundToInt(Member->MaxHP), Member->bIsAlive);
         BP_RefreshCharacterNavigation(SelectedCharacterIndex, Members.Num());
     }
     UE_LOG(LogTemp, Log, TEXT("[InventoryWidget] Previous character → index %d."), SelectedCharacterIndex);
@@ -263,7 +260,6 @@ void UInventoryWidget::SelectCharacterByIndex(int32 Index)
     {
         BP_SetCharacterInfo(Member->DisplayName, Member->ClassName);
         BP_RefreshEquipmentPanel(SelectedCharacterIndex, Member->EquipmentLoadout);
-        BP_SetCharacterStats(FMath::RoundToInt(Member->CurrentHP), FMath::RoundToInt(Member->MaxHP), Member->bIsAlive);
         BP_RefreshCharacterNavigation(SelectedCharacterIndex, Members.Num());
     }
 }
@@ -310,11 +306,10 @@ void UInventoryWidget::OnInventorySlotClicked(int32 SlotIndex, UWidget* OriginWi
     const FInventoryEntry& Entry = Entries[SlotIndex];
     const UItemDefinition* Def   = Entry.Definition.Get();
     const bool bCanEquip = Def && Def->Category == EItemCategory::Equipment || Def && Def->Category == EItemCategory::Consumable;
-    const bool bCanUse   = Def && Def->Category == EItemCategory::Consumable;
     const bool bCanDrop  = Def && !Def->bIsKeyItem;
 
     CapturePositionFromWidget(OriginWidget);
-    BP_ShowContextMenu(Entry, bCanEquip, bCanUse, bCanDrop);
+    BP_ShowContextMenu(Entry, bCanEquip, bCanDrop);
 
     UE_LOG(LogTemp, Log, TEXT("[InventoryWidget] Slot %d clicked — '%s' — menu pos (%.0f, %.0f)."),
         SlotIndex, Def ? *Def->DisplayName.ToString() : TEXT("empty"),
@@ -336,7 +331,7 @@ void UInventoryWidget::OnEquipmentSlotClicked(EEquipmentSlot EquipSlot, UWidget*
 
     FInventoryEntry DummyEntry;
     CapturePositionFromWidget(OriginWidget);
-    BP_ShowContextMenu(DummyEntry, false, false, false);
+    BP_ShowContextMenu(DummyEntry, false, false);
 
     UE_LOG(LogTemp, Log, TEXT("[InventoryWidget] Equipment slot %d clicked — menu pos (%.0f, %.0f)."),
         (int32)EquipSlot, LastContextMenuPosition.X, LastContextMenuPosition.Y);
@@ -356,7 +351,7 @@ void UInventoryWidget::OnConsumableSlotClicked(int32 SlotIndex, UWidget* OriginW
 
     FInventoryEntry DummyEntry;
     CapturePositionFromWidget(OriginWidget);
-    BP_ShowContextMenu(DummyEntry, false, false, false);
+    BP_ShowContextMenu(DummyEntry, false, false);
 
     UE_LOG(LogTemp, Log, TEXT("[InventoryWidget] Consumable slot %d clicked — menu pos (%.0f, %.0f)."),
         SlotIndex, LastContextMenuPosition.X, LastContextMenuPosition.Y);
@@ -394,42 +389,6 @@ void UInventoryWidget::OnContextMenuEquipConsumable(int32 TargetSlotIndex)
     const FGuid CharGUID = GetSelectedCharacterGUID();
     InventorySubsystem->EquipConsumable(CharGUID, TargetSlotIndex, const_cast<UItemDefinition*>(Def));
 
-    BP_HideContextMenu();
-    RefreshAll();
-}
-
-void UInventoryWidget::OnContextMenuUse()
-{
-    bContextMenuOpen = false;
-    if (!InventorySubsystem || !Entries_IsValidPendingSlot()) { BP_HideContextMenu(); return; }
-
-    UItemDefinition* Def = const_cast<UItemDefinition*>(
-        InventorySubsystem->GetInventory()[PendingSlotIndex].Definition.Get());
-    if (!Def) { BP_HideContextMenu(); return; }
-
-    UGameInstance* GI = GetGameInstance();
-    UItemUsageSubsystem* UsageSubsystem = GI ? GI->GetSubsystem<UItemUsageSubsystem>() : nullptr;
-
-    EItemUseResult Result = EItemUseResult::FailedNullItem;
-    if (!UsageSubsystem)
-    {
-        UE_LOG(LogTemp, Error, TEXT("[InventoryWidget] OnContextMenuUse: ItemUsageSubsystem missing."));
-    }
-    else
-    {
-        FItemUseRequest Request;
-        Request.ItemDef           = Def;
-        Request.TargetCharacterID = GetSelectedCharacterGUID();
-        Request.Source            = EItemUseSource::Inventory;
-        Request.EquippedSlotIndex = INDEX_NONE;
-
-        Result = UsageSubsystem->TryUseItem(Request);
-    }
-
-    UE_LOG(LogTemp, Log, TEXT("[InventoryWidget] Use '%s' result=%d."),
-        *Def->DisplayName.ToString(), (int32)Result);
-
-    BP_OnItemUseResult(Def, Result);
     BP_HideContextMenu();
     RefreshAll();
 }
@@ -560,7 +519,6 @@ void UInventoryWidget::RefreshAll()
         {
             BP_SetCharacterInfo(Member->DisplayName, Member->ClassName);
             BP_RefreshEquipmentPanel(SelectedCharacterIndex, Member->EquipmentLoadout);
-            BP_SetCharacterStats(FMath::RoundToInt(Member->CurrentHP), FMath::RoundToInt(Member->MaxHP), Member->bIsAlive);
             BP_RefreshCharacterNavigation(SelectedCharacterIndex, Members.Num());
         }
     }
@@ -672,7 +630,6 @@ void UInventoryWidget::OpenContextMenuForFocusedSlot()
         const FInventoryEntry& Entry = Entries[SlotIndex];
         const UItemDefinition* Def   = Entry.Definition.Get();
         const bool bCanEquip = Def && Def->Category == EItemCategory::Equipment;
-        const bool bCanUse   = Def && Def->Category == EItemCategory::Consumable;
         const bool bCanDrop  = Def && !Def->bIsKeyItem;
 
         // Anchor on the focused slot, as the click path does. At (0,0) the menu
@@ -687,7 +644,7 @@ void UInventoryWidget::OpenContextMenuForFocusedSlot()
             return;
         }
         CapturePositionFromWidget(SlotWidget);
-        BP_ShowContextMenu(Entry, bCanEquip, bCanUse, bCanDrop);
+        BP_ShowContextMenu(Entry, bCanEquip, bCanDrop);
 
         UE_LOG(LogTemp, Log, TEXT("[InventoryWidget] ConfirmSelection: slot %d — '%s'."),
             SlotIndex, Def ? *Def->DisplayName.ToString() : TEXT("empty"));

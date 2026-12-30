@@ -37,12 +37,6 @@ struct FPartyMemberData
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FText ClassName;
 	
-	// Canonical unit class enum resolved from UnitDefinition when the member
-	// is added. Used by InventorySubsystem for equipment class restriction checks
-	// without requiring the character actor to be alive in the world.
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	EUnitClass UnitClass = EUnitClass::None;
-
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	int32 Level = 1;
 
@@ -57,9 +51,6 @@ struct FPartyMemberData
 
 	UPROPERTY()
 	bool bIsActivePartyMember = false;
-
-	UPROPERTY()
-	TMap<FName, int32> Stats;
 
 	// Per-character equipment: four gear slots + four combat consumable slots.
 	// Replaces the old TArray<FName> EquippedItems for type-safety and slot clarity.

@@ -8,27 +8,10 @@
 class UItemDefinition;
 
 // ---------------------------------------------------------------------------
-// EUnitClass
-//
-// Canonical enum for all playable and enemy unit classes in Nevergone.
-// Used by UItemDefinition::AllowedClasses
-// to enforce equipment restrictions without string comparisons.
-// ---------------------------------------------------------------------------
-UENUM(BlueprintType)
-enum class EUnitClass : uint8
-{
-    None            UMETA(DisplayName = "None"),
-    Planewalker     UMETA(DisplayName = "Planewalker"),
-    Defiled         UMETA(DisplayName = "Defiled"),
-    TorturedSavage  UMETA(DisplayName = "Tortured Savage"),
-    Towerborn       UMETA(DisplayName = "Towerborn"),
-};
-
-// ---------------------------------------------------------------------------
 // EItemCategory
 //
 // Broad classification for items. Drives inventory filter grouping and UI
-// icon badges. Consumable = usable from menu; KeyItem = never droppable.
+// icon badges. Consumable = goes in the quick slots; KeyItem = never droppable.
 // ---------------------------------------------------------------------------
 UENUM(BlueprintType)
 enum class EItemCategory : uint8

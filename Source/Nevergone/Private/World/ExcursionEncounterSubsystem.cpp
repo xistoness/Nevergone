@@ -437,8 +437,6 @@ UAnimMontage* UExcursionEncounterSubsystem::GetDeathMontage(const UExplorationEn
 
 int32 UExcursionEncounterSubsystem::GetStrength(const ACharacter* Survivor)
 {
-	// Outside combat the live pawn's stats are the authority, bonuses
-	// included; FPartyMemberData carries no attributes.
 	const ACharacterBase* Character = Cast<ACharacterBase>(Survivor);
 
 	const UUnitStatsComponent* Stats = Character ? Character->GetUnitStats() : nullptr;
@@ -452,7 +450,9 @@ int32 UExcursionEncounterSubsystem::GetStrength(const ACharacter* Survivor)
 		return 0;
 	}
 
-	return Stats->Attributes.Strength + Stats->TemporaryAttributeBonuses.Strength;
+	// One point over what is written: the death chances of the enemy definitions
+	// were tuned with it.
+	return Stats->Attributes.Strength + 1;
 }
 
 // ---------------------------------------------------------------------------

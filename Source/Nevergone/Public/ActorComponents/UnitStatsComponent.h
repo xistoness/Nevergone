@@ -4,41 +4,31 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
-#include "Interfaces/SaveParticipant.h"
 #include "Types/UnitAttributeTypes.h"
 #include "UnitStatsComponent.generated.h"
 
-// The 8 base attributes distributed by the player on level-up.
-// These are persisted and drive concrete stat calculations.
-// Equipment bonuses and future modifiers will be separate fields.
+// The attributes of a survivor on an excursion, in excursion points: twice
+// the points of the campaign (FCycleNumbers::ExcursionAttributeScale). The
+// defaults are the average survivor, for a level opened by itself.
 USTRUCT(BlueprintType)
 struct FUnitAttributes
 {
     GENERATED_BODY()
 
-    UPROPERTY(SaveGame, EditDefaultsOnly, BlueprintReadOnly)
-    int32 Constitution = 1;
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
+    int32 Strength = 4;
 
-    UPROPERTY(SaveGame, EditDefaultsOnly, BlueprintReadOnly)
-    int32 Strength = 1;
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
+    int32 Dexterity = 4;
 
-    UPROPERTY(SaveGame, EditDefaultsOnly, BlueprintReadOnly)
-    int32 Dexterity = 1;
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
+    int32 Intelligence = 4;
 
-    UPROPERTY(SaveGame, EditDefaultsOnly, BlueprintReadOnly)
-    int32 Knowledge = 1;
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
+    int32 Skill = 4;
 
-    UPROPERTY(SaveGame, EditDefaultsOnly, BlueprintReadOnly)
-    int32 Focus = 1;
-
-    UPROPERTY(SaveGame, EditDefaultsOnly, BlueprintReadOnly)
-    int32 Technique = 1;
-
-    UPROPERTY(SaveGame, EditDefaultsOnly, BlueprintReadOnly)
-    int32 Evasiveness = 1;
-
-    UPROPERTY(SaveGame, EditDefaultsOnly, BlueprintReadOnly)
-    int32 Speed = 1;
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
+    int32 Resistance = 4;
 };
 
 // GetAttributeValue — defined here (after FUnitAttributes) so the body can
@@ -47,35 +37,26 @@ inline int32 GetAttributeValue(const FUnitAttributes& Attrs, EUnitAttribute Attr
 {
     switch (Attr)
     {
-    case EUnitAttribute::Constitution:  return Attrs.Constitution;
     case EUnitAttribute::Strength:      return Attrs.Strength;
     case EUnitAttribute::Dexterity:     return Attrs.Dexterity;
-    case EUnitAttribute::Knowledge:     return Attrs.Knowledge;
-    case EUnitAttribute::Focus:         return Attrs.Focus;
-    case EUnitAttribute::Technique:     return Attrs.Technique;
-    case EUnitAttribute::Evasiveness:   return Attrs.Evasiveness;
-    case EUnitAttribute::Speed:         return Attrs.Speed;
+    case EUnitAttribute::Intelligence:  return Attrs.Intelligence;
+    case EUnitAttribute::Skill:         return Attrs.Skill;
+    case EUnitAttribute::Resistance:    return Attrs.Resistance;
     default:                            return 0;
     }
 }
 
+// Who the body is: the attributes CycleExcursionLink::ApplySurvivor writes
+// and the capture, the backpack and the dialogues read.
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class NEVERGONE_API UUnitStatsComponent : public UActorComponent, public ISaveParticipant
+class NEVERGONE_API UUnitStatsComponent : public UActorComponent
 {
     GENERATED_BODY()
 
 public:
+
     UUnitStatsComponent();
 
-    // ===== Save =====
-    virtual void WriteSaveData_Implementation(FActorSaveData& OutData) const override;
-    virtual void ReadSaveData_Implementation(const FActorSaveData& InData) override;
-
-    // The 8 base attributes invested by the player over level-ups.
-    UPROPERTY(SaveGame)
+    UPROPERTY()
     FUnitAttributes Attributes;
-
-    // Attribute bonuses of the worn equipment.
-    UPROPERTY(SaveGame)
-    FUnitAttributes TemporaryAttributeBonuses;
 };

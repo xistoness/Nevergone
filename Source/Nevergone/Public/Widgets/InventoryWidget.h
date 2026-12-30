@@ -7,11 +7,9 @@
 #include "Types/ItemTypes.h"
 #include "Data/PartyData.h"
 #include "Interfaces/ItemSlotOwner.h"
-#include "World/ItemUsageSubsystem.h"
 #include "InventoryWidget.generated.h"
 
 class UInventorySubsystem;
-class UItemUsageSubsystem;
 class UItemDefinition;
 class ACharacterBase;
 class UTextureRenderTarget2D;
@@ -73,7 +71,7 @@ public:
     void CloseInventory();
 
     // -----------------------------------------------------------------------
-    // Input navigation (called by ExplorationPlayerController / BattlePreparationController)
+    // Input navigation (called by ExplorationPlayerController)
     // -----------------------------------------------------------------------
 
     UFUNCTION(BlueprintCallable, Category = "Inventory|Navigation")
@@ -147,9 +145,6 @@ public:
     void OnContextMenuEquipConsumable(int32 TargetSlotIndex);
 
     UFUNCTION(BlueprintCallable, Category = "Inventory|ContextMenu")
-    void OnContextMenuUse();
-
-    UFUNCTION(BlueprintCallable, Category = "Inventory|ContextMenu")
     void OnContextMenuDrop();
 
     UFUNCTION(BlueprintCallable, Category = "Inventory|ContextMenu")
@@ -188,7 +183,7 @@ protected:
     void RegisterContextMenuWidget(UInventoryContextMenuWidget* Widget);
 
     UFUNCTION(BlueprintImplementableEvent, Category = "Inventory")
-    void BP_ShowContextMenu(const FInventoryEntry& Entry, bool bCanEquip, bool bCanUse, bool bCanDrop);
+    void BP_ShowContextMenu(const FInventoryEntry& Entry, bool bCanEquip, bool bCanDrop);
 
     UFUNCTION(BlueprintImplementableEvent, Category = "Inventory")
     void BP_HideContextMenu();
@@ -198,14 +193,6 @@ protected:
 
     UFUNCTION(BlueprintImplementableEvent, Category = "Inventory")
     void BP_SetCharacterRenderTarget(UTextureRenderTarget2D* RenderTarget);
-
-    // Pushes the selected character's persistent stats to the right panel so
-    // the player can see HP at a glance while deciding which consumable to use.
-    // Called from RefreshAll() whenever the inventory or roster changes.
-    // Status effects are not included here yet — see comment in cpp for the
-    // status-persistence design note.
-    UFUNCTION(BlueprintImplementableEvent, Category = "Inventory")
-    void BP_SetCharacterStats(int32 CurrentHP, int32 MaxHP, bool bIsAlive);
 
     UFUNCTION(BlueprintImplementableEvent, Category = "Inventory")
     void BP_RefreshWeightDisplay(float Current, float Max, bool bIsOverweight);
@@ -218,13 +205,6 @@ protected:
 
     UFUNCTION(BlueprintImplementableEvent, Category = "Inventory")
     void BP_RefreshCharacterNavigation(int32 CurrentIndex, int32 TotalMembers);
-
-    // Fired after an item use attempt resolves (success or failure).
-    // BP can use this to show feedback (toast, sound, screen shake).
-    // Item is the consumable that was used / blocked. Result == EItemUseResult::Success
-    // means the item was consumed; any other value means no state changed.
-    UFUNCTION(BlueprintImplementableEvent, Category = "Inventory")
-    void BP_OnItemUseResult(UItemDefinition* Item, EItemUseResult Result);
 
     // Called when the cursor moves to a new slot so BP can update the highlight visual.
     // FlatIndex is the resolved slot index: 0-29 for left panel, 30-37 for right panel.

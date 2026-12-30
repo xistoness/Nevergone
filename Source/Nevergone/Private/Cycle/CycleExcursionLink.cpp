@@ -110,9 +110,9 @@ void CycleExcursionLink::ApplySurvivor(ACharacterBase& Body)
 
 	Stats->Attributes.Strength = Scale(Who->Strength);
 	Stats->Attributes.Dexterity = Scale(Who->Dexterity);
-	Stats->Attributes.Knowledge = Scale(Who->Intelligence);
-	Stats->Attributes.Technique = Scale(Who->Skill);
-	Stats->Attributes.Constitution = Scale(Who->Resistance);
+	Stats->Attributes.Intelligence = Scale(Who->Intelligence);
+	Stats->Attributes.Skill = Scale(Who->Skill);
+	Stats->Attributes.Resistance = Scale(Who->Resistance);
 
 	const FExcursionAptitude Aptitude = CycleRules::GetAptitude(*Who, Cycle->GetNumbers());
 

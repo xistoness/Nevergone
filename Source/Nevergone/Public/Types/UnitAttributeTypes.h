@@ -8,7 +8,7 @@
 // ---------------------------------------------------------------------------
 // EUnitAttribute
 //
-// Canonical enum identifying one of the 8 base unit attributes.
+// One of the five attributes of a survivor, the same the campaign gives them.
 // Defined here (separate from UnitStatsComponent.h) so dialogue condition
 // types can reference it without pulling in the full stats component header,
 // which would create a circular dependency.
@@ -21,12 +21,9 @@
 UENUM(BlueprintType)
 enum class EUnitAttribute : uint8
 {
-    Constitution    UMETA(DisplayName = "Constitution"),
     Strength        UMETA(DisplayName = "Strength"),
     Dexterity       UMETA(DisplayName = "Dexterity"),
-    Knowledge       UMETA(DisplayName = "Knowledge"),
-    Focus           UMETA(DisplayName = "Focus"),
-    Technique       UMETA(DisplayName = "Technique"),
-    Evasiveness     UMETA(DisplayName = "Evasiveness"),
-    Speed           UMETA(DisplayName = "Speed"),
+    Intelligence    UMETA(DisplayName = "Intelligence"),
+    Skill           UMETA(DisplayName = "Skill"),
+    Resistance      UMETA(DisplayName = "Resistance"),
 };

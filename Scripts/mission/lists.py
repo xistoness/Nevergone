@@ -34,6 +34,7 @@ RESAVE = {
     1: [PC + 'BP_ExplorationPlayerController', D + 'DialogueData/', C + 'NPC/'],
     2: [PC + 'BP_ExplorationPlayerController', PC + 'BP_BattlePlayerController'],
     4: [C + 'NPC/', '/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter', '/Game/Blueprints/GameInstance/BP_MyGameInstance'],
+    5: [D + 'ItemDefinition/', D + 'DialogueData/', C + 'NPC/', '/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter'],
 }
 
 
@@ -54,3 +55,10 @@ MAPS = {
 
 # (level, classes of the actors saved again)
 ACTORS = {4: (P + 'Level_01/Level_01', ('BP_SurvivorNPC_C',))}
+
+I = W + 'InventoryWidgets/'
+# (widget Blueprint, events and widgets whose events leave, widgets that leave)
+WIDGETS = {
+    5: [(I + 'WBP_InventoryContextMenu', ('UseButton',), ('UseButton',)), (I + 'WBP_Inventory', ('BP_SetCharacterStats',), ('SizeBox_265',)),
+        (I + 'WBP_ContainerTransfer', (), ())],
+}

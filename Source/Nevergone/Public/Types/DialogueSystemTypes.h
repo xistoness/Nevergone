@@ -46,7 +46,7 @@ struct FDialogueCondition
     // Used by AttributeMin: which player attribute to check.
     // Replaces the previous FName AttributeName — type-safe, no typos possible.
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-    EUnitAttribute AttributeToCheck = EUnitAttribute::Constitution;
+    EUnitAttribute AttributeToCheck = EUnitAttribute::Strength;
 
     // Used by AttributeMin: minimum value required (inclusive).
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)

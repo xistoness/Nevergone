@@ -6,111 +6,10 @@
 #include "Engine/DataAsset.h"
 #include "GameplayTagContainer.h"
 #include "Types/ItemTypes.h"
-#include "Types/UnitAttributeTypes.h"
 #include "ItemDefinition.generated.h"
 
 class AWorldItemActor;
 class UNoiseDefinition;
-
-// ---------------------------------------------------------------------------
-// EDerivedCombatStat
-//
-// Identifies a derived stat that an item can
-// modify directly — bypassing the attribute formula.
-// Example: a weapon that gives +10 PhysicalAttack regardless of STR.
-// ---------------------------------------------------------------------------
-UENUM(BlueprintType)
-enum class EDerivedCombatStat : uint8
-{
-    MaxHP               UMETA(DisplayName = "Max HP"),
-    PhysicalAttack      UMETA(DisplayName = "Physical Attack"),
-    RangedAttack        UMETA(DisplayName = "Ranged Attack"),
-    MagicalPower        UMETA(DisplayName = "Magical Power"),
-    PhysicalDefense     UMETA(DisplayName = "Physical Defense"),
-    MagicalDefense      UMETA(DisplayName = "Magical Defense"),
-    ActionPoints        UMETA(DisplayName = "Action Points"),
-    MovementRange       UMETA(DisplayName = "Movement Range"),
-    HitChanceModifier   UMETA(DisplayName = "Hit Chance Modifier"),
-    EvasionModifier     UMETA(DisplayName = "Evasion Modifier"),
-    CritChance          UMETA(DisplayName = "Crit Chance"),
-};
-
-// ---------------------------------------------------------------------------
-// FItemStatModifier
-//
-// A single stat bonus or penalty granted while this item is equipped.
-// Supports two exclusive modes:
-//   - Attribute mode (bModifiesAttribute = true):  adds to TemporaryAttributeBonuses
-//     before the formula runs, affecting all stats derived from that attribute.
-//   - Derived stat mode (bModifiesAttribute = false): adds a flat bonus directly
-//     to the final value, bypassing the attribute formula.
-// ---------------------------------------------------------------------------
-USTRUCT(BlueprintType)
-struct FItemStatModifier
-{
-    GENERATED_BODY()
-
-    // Human-readable label shown in item tooltip (e.g. "+5 Physical Attack").
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-    FText Label;
-
-    // If true, modifies a base attribute (AttributeTarget).
-    // If false, modifies a derived combat stat (DerivedStatTarget) directly.
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-    bool bModifiesAttribute = false;
-
-    // Which FUnitAttributes field to modify. Only used when bModifiesAttribute = true.
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly,
-        meta = (EditCondition = "bModifiesAttribute", EditConditionHides))
-    EUnitAttribute AttributeTarget = EUnitAttribute::Strength;
-
-    // Which derived stat to modify. Only used when bModifiesAttribute = false.
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly,
-        meta = (EditCondition = "!bModifiesAttribute", EditConditionHides))
-    EDerivedCombatStat DerivedStatTarget = EDerivedCombatStat::PhysicalAttack;
-
-    // Flat integer delta applied to the target. Negative values reduce the stat.
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-    int32 FlatBonus = 0;
-};
-
-// ---------------------------------------------------------------------------
-// EConsumableEffectType
-//
-// The type of effect a consumable item applies when used.
-// ---------------------------------------------------------------------------
-UENUM(BlueprintType)
-enum class EConsumableEffectType : uint8
-{
-    HealHP          UMETA(DisplayName = "Heal HP"),
-    RestoreAP       UMETA(DisplayName = "Restore Action Points"),
-    ApplyStatus     UMETA(DisplayName = "Apply Status Effect"),
-    RemoveStatus    UMETA(DisplayName = "Remove Status Effect"),
-    ReviveUnit      UMETA(DisplayName = "Revive Unit"),
-};
-
-// ---------------------------------------------------------------------------
-// FConsumableEffect
-//
-// Defines one effect applied when a consumable item is used.
-// A single item can have multiple effects (e.g. heal + apply a buff).
-// ---------------------------------------------------------------------------
-USTRUCT(BlueprintType)
-struct FConsumableEffect
-{
-    GENERATED_BODY()
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Effect")
-    EConsumableEffectType EffectType = EConsumableEffectType::HealHP;
-
-    // Flat amount for HP heal, AP restore, or HP on revive.
-    // Ignored by ApplyStatus / RemoveStatus.
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Effect",
-        meta = (EditCondition = "EffectType == EConsumableEffectType::HealHP || EffectType == EConsumableEffectType::RestoreAP || EffectType == EConsumableEffectType::ReviveUnit",
-                EditConditionHides, ClampMin = "0"))
-    int32 FlatValue = 0;
-
-};
 
 // ---------------------------------------------------------------------------
 // UItemDefinition
@@ -220,17 +119,6 @@ public:
         meta = (EditCondition = "Category == EItemCategory::Equipment"))
     EEquipmentSlot EquipmentSlot = EEquipmentSlot::None;
 
-    // Classes that may equip this item. Empty array = no restriction (any class can equip).
-    // Example: a Heavy Armor may only allow Towerborn and TorturedSavage.
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Equipment")
-    TArray<EUnitClass> AllowedClasses;
-
-    // Stat modifiers applied to the equipping character while this item is worn.
-    // Removed when the item is unequipped or swapped out.
-    // Supports both attribute bonuses (pre-formula) and direct derived stat bonuses (post-formula).
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Equipment")
-    TArray<FItemStatModifier> StatModifiers;
-
     // Visual mesh attached to the character's socket when this item is equipped.
     // Null = no visual change (e.g. a necklace with no visible model).
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Equipment|Visual")
@@ -239,15 +127,6 @@ public:
     // Socket on the character's skeleton where EquipMesh is attached.
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Equipment|Visual")
     FName AttachSocketName = NAME_None;
-
-    // -----------------------------------------------------------------------
-    // Consumable (only relevant when Category == EItemCategory::Consumable)
-    // -----------------------------------------------------------------------
-
-    // Effects applied when this item is used. Executed in order.
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Consumable",
-        meta = (EditCondition = "Category == EItemCategory::Consumable"))
-    TArray<FConsumableEffect> ConsumableEffects;
 
     // -----------------------------------------------------------------------
     // Drop behavior
@@ -270,17 +149,8 @@ public:
     // Helpers
     // -----------------------------------------------------------------------
 
-    // Returns true if the given class is allowed to equip this item.
-    // Always returns true when AllowedClasses is empty (no restriction).
-    bool CanBeEquippedByClass(EUnitClass UnitClass) const
-    {
-        if (AllowedClasses.IsEmpty()) return true;
-        return AllowedClasses.Contains(UnitClass);
-    }
-
-    // Returns true if this item can be placed in the consumable hotbar
-    // (only EItemCategory::Consumable items may occupy combat consumable slots).
-    bool IsCombatConsumable() const
+    // Whether it can go in a quick slot: what is thrown from the hand.
+    bool IsQuickItem() const
     {
         return Category == EItemCategory::Consumable;
     }

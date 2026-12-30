@@ -5,30 +5,28 @@
 #include "Data/ItemDefinition.h"
 #include "Types/MenuNavigationRules.h"
 
-void UInventoryContextMenuWidget::Configure(const FInventoryEntry& Entry, bool bInCanEquip, bool bInCanUse, bool bInCanDrop)
+void UInventoryContextMenuWidget::Configure(const FInventoryEntry& Entry, bool bInCanEquip, bool bInCanDrop)
 {
     CurrentEntry  = Entry;
     bCanEquip     = bInCanEquip;
-    bCanUse       = bInCanUse;
     bCanDrop      = bInCanDrop;
 
     const UItemDefinition* Def = Entry.Definition.Get();
     bIsConsumable = Def && Def->Category == EItemCategory::Consumable;
 
-    BP_OnConfigured(Entry, bCanEquip, bCanUse, bCanDrop);
+    BP_OnConfigured(Entry, bCanEquip, bCanDrop);
 
     // Same order the buttons are shown in; the highlight starts on the first.
     Options.Reset();
     if (bCanEquip) Options.Add(EInventoryContextOption::Equip);
-    if (bCanUse)   Options.Add(EInventoryContextOption::Use);
     if (bCanDrop)  Options.Add(EInventoryContextOption::Drop);
 
     HighlightIndex = Options.IsEmpty() ? INDEX_NONE : 0;
     BP_OnHighlightChanged(GetHighlightedOption(), HighlightIndex);
 
-    UE_LOG(LogTemp, Log, TEXT("[InventoryContextMenuWidget] Configured for '%s' — Equip=%d Use=%d Drop=%d Consumable=%d."),
+    UE_LOG(LogTemp, Log, TEXT("[InventoryContextMenuWidget] Configured for '%s' — Equip=%d Drop=%d Consumable=%d."),
         Def ? *Def->DisplayName.ToString() : TEXT("empty"),
-        bCanEquip, bCanUse, bCanDrop, bIsConsumable);
+        bCanEquip, bCanDrop, bIsConsumable);
 }
 
 void UInventoryContextMenuWidget::OnEquipPressed()
@@ -52,14 +50,6 @@ void UInventoryContextMenuWidget::OnEquipConsumableToSlot(int32 SlotIndex)
     if (OwnerInventoryWidget)
     {
         OwnerInventoryWidget->OnContextMenuEquipConsumable(SlotIndex);
-    }
-}
-
-void UInventoryContextMenuWidget::OnUsePressed()
-{
-    if (OwnerInventoryWidget)
-    {
-        OwnerInventoryWidget->OnContextMenuUse();
     }
 }
 
@@ -109,9 +99,6 @@ void UInventoryContextMenuWidget::ConfirmHighlighted()
             return;
         }
         OnEquipPressed();
-        break;
-    case EInventoryContextOption::Use:
-        OnUsePressed();
         break;
     case EInventoryContextOption::Drop:
         OnDropPressed();

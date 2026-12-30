@@ -307,23 +307,12 @@ EInventoryResult UInventorySubsystem::EquipItem(const FGuid& CharacterID, UItemD
         return EInventoryResult::FailedWrongCategory;
     }
 
-    // Class restriction check.
     FPartyMemberData* Member = FindPartyMember(CharacterID);
     if (!Member)
     {
         UE_LOG(LogTemp, Warning, TEXT("[InventorySubsystem] EquipItem: Party member %s not found."),
             *CharacterID.ToString());
         return EInventoryResult::FailedNotFound;
-    }
-
-    const EUnitClass MemberClass = Member->UnitClass;
-
-    if (!ItemDef->CanBeEquippedByClass(MemberClass))
-    {
-        UE_LOG(LogTemp, Warning,
-            TEXT("[InventorySubsystem] EquipItem: Class restriction — MemberClass=%d not in AllowedClasses for '%s'."),
-            (int32)MemberClass, *ItemDef->DisplayName.ToString());
-        return EInventoryResult::FailedClassRestriction;
     }
 
     // Verify the item is currently in the inventory.
@@ -351,8 +340,6 @@ EInventoryResult UInventorySubsystem::EquipItem(const FGuid& CharacterID, UItemD
             ReturnEntry.AcquiredTimestamp = FDateTime::UtcNow();
             RuntimeInventory.Add(ReturnEntry);
 
-            // Reverse old item modifiers.
-            ApplyEquipmentModifiers(CharacterID, OldItem, false);
             UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] EquipItem: Swapped out %s from slot %d."),
                 *OldItem->DisplayName.ToString(), (int32)TargetSlot);
         }
@@ -364,8 +351,6 @@ EInventoryResult UInventorySubsystem::EquipItem(const FGuid& CharacterID, UItemD
     // Write new item into the loadout slot.
     Member->EquipmentLoadout.SetSlot(TargetSlot, ItemDef);
 
-    // Apply stat modifiers from the new item.
-    ApplyEquipmentModifiers(CharacterID, ItemDef, true);
 
     UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] EquipItem: %s equipped %s in slot %d."),
         *CharacterID.ToString(), *ItemDef->DisplayName.ToString(), (int32)TargetSlot);
@@ -401,8 +386,6 @@ EInventoryResult UInventorySubsystem::UnequipItem(const FGuid& CharacterID, EEqu
     // Clear the slot first to avoid counting its weight twice during AddItem.
     Member->EquipmentLoadout.SetSlot(Slot, nullptr);
 
-    // Reverse stat modifiers.
-    ApplyEquipmentModifiers(CharacterID, ItemDef, false);
 
     // Return item to inventory.
     AddItem(ItemDef, 1);
@@ -422,7 +405,7 @@ EInventoryResult UInventorySubsystem::EquipConsumable(const FGuid& CharacterID, 
 {
     if (!ItemDef || SlotIndex < 0 || SlotIndex >= 4) return EInventoryResult::FailedNotFound;
 
-    if (!ItemDef->IsCombatConsumable())
+    if (!ItemDef->IsQuickItem())
     {
         UE_LOG(LogTemp, Warning, TEXT("[InventorySubsystem] EquipConsumable: %s is not a consumable."),
             *ItemDef->DisplayName.ToString());
@@ -545,37 +528,13 @@ AWorldItemActor* UInventorySubsystem::SpawnWorldItem(UItemDefinition* ItemDef, c
 
 float UInventorySubsystem::GetMaxWeight() const
 {
-    UMyGameInstance* GI = GetGameInstance();
-    if (!GI) return 10.f;
+    // Of whoever is out; the average survivor while there is no body yet.
+    const APlayerController* Player = GetGameInstance() ? GetGameInstance()->GetFirstLocalPlayerController() : nullptr;
+    const ACharacterBase* Survivor = Player ? Cast<ACharacterBase>(Player->GetPawn()) : nullptr;
 
-    const FPartyData& Party = GI->GetPartyData();
-    int32 TotalStrength = 0;
+    const FUnitAttributes Attributes = Survivor ? Survivor->GetUnitStats()->Attributes : FUnitAttributes();
 
-    for (const FPartyMemberData& Member : Party.Members)
-    {
-        if (!Member.bIsActivePartyMember) continue;
-
-        // Try to read Strength from the live ACharacterBase actor first
-        // (most accurate, picks up any temporary bonuses applied mid-session).
-        // Falls back to the Stats TMap persisted in FPartyMemberData if the
-        // actor is not spawned yet (e.g., during save/load before BeginPlay).
-        int32 MemberStr = 1;
-        ACharacterBase* CharActor = FindCharacterActor(Member.CharacterID);
-        if (CharActor && CharActor->GetUnitStats())
-        {
-            const FUnitAttributes& Attrs = CharActor->GetUnitStats()->Attributes;
-            MemberStr = Attrs.Strength + CharActor->GetUnitStats()->TemporaryAttributeBonuses.Strength;
-        }
-        else if (Member.Stats.Contains(FName("Strength")))
-        {
-            MemberStr = Member.Stats[FName("Strength")];
-        }
-
-        TotalStrength += MemberStr;
-    }
-
-    // Formula: MaxWeight = 10 + 5 * SumSTR
-    return 10.f + 5.f * static_cast<float>(TotalStrength);
+    return 10.f + 5.f * Attributes.Strength;
 }
 
 float UInventorySubsystem::GetCurrentWeight() const
@@ -935,45 +894,6 @@ FEquipmentLoadout* UInventorySubsystem::GetLoadoutForCharacter(const FGuid& Char
 void UInventorySubsystem::BroadcastWeight()
 {
     OnWeightChanged.Broadcast(GetCurrentWeight());
-}
-
-void UInventorySubsystem::ApplyEquipmentModifiers(const FGuid& CharacterID, const UItemDefinition* ItemDef, bool bApply)
-{
-    if (!ItemDef || ItemDef->StatModifiers.IsEmpty()) return;
-
-    ACharacterBase* CharActor = FindCharacterActor(CharacterID);
-    if (!CharActor) return;
-
-    UUnitStatsComponent* Stats = CharActor->GetUnitStats();
-    if (!Stats) return;
-
-    for (const FItemStatModifier& Mod : ItemDef->StatModifiers)
-    {
-        if (!Mod.bModifiesAttribute) continue;
-
-        const int32 Delta = bApply ? Mod.FlatBonus : -Mod.FlatBonus;
-
-        switch (Mod.AttributeTarget)
-        {
-        case EUnitAttribute::Constitution:  Stats->TemporaryAttributeBonuses.Constitution  += Delta; break;
-        case EUnitAttribute::Strength:      Stats->TemporaryAttributeBonuses.Strength      += Delta; break;
-        case EUnitAttribute::Dexterity:     Stats->TemporaryAttributeBonuses.Dexterity     += Delta; break;
-        case EUnitAttribute::Knowledge:     Stats->TemporaryAttributeBonuses.Knowledge     += Delta; break;
-        case EUnitAttribute::Focus:         Stats->TemporaryAttributeBonuses.Focus         += Delta; break;
-        case EUnitAttribute::Technique:     Stats->TemporaryAttributeBonuses.Technique     += Delta; break;
-        case EUnitAttribute::Evasiveness:   Stats->TemporaryAttributeBonuses.Evasiveness   += Delta; break;
-        case EUnitAttribute::Speed:         Stats->TemporaryAttributeBonuses.Speed         += Delta; break;
-        default: break;
-        }
-
-        UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] ApplyEquipmentModifiers: %s %s attr %d by %d."),
-            bApply ? TEXT("Applied") : TEXT("Reversed"),
-            *ItemDef->DisplayName.ToString(),
-            (int32)Mod.AttributeTarget, FMath::Abs(Delta));
-    }
-
-    // If STR changed, recalculate MaxWeight and re-check overweight state.
-    BroadcastWeight();
 }
 
 ACharacterBase* UInventorySubsystem::FindCharacterActor(const FGuid& CharacterID) const

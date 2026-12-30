@@ -20,7 +20,6 @@ enum class EInventoryContextOption : uint8
 {
     None   UMETA(DisplayName = "None"),
     Equip  UMETA(DisplayName = "Equip"),
-    Use    UMETA(DisplayName = "Use"),
     Drop   UMETA(DisplayName = "Drop"),
 };
 
@@ -28,7 +27,7 @@ enum class EInventoryContextOption : uint8
 // UInventoryContextMenuWidget
 //
 // The popup menu shown when the player clicks an inventory item slot.
-// Buttons shown: Equip, Use, Drop — each conditionally visible.
+// Buttons shown: Equip, Drop — each conditionally visible.
 //
 // OwnerInventoryWidget must be set by UInventoryWidget immediately after
 // creating this widget (via CreateWidget<>). GetTypedOuter is NOT used here
@@ -56,9 +55,9 @@ public:
     void SetOwnerInventoryWidget(UInventoryWidget* Owner) { OwnerInventoryWidget = Owner;};
 
     // Configures the menu for the given inventory entry.
-    // bCanEquip/Use/Drop control which buttons BP should show.
+    // bCanEquip/Drop control which buttons BP should show.
     UFUNCTION(BlueprintCallable, Category = "Inventory|ContextMenu")
-    void Configure(const FInventoryEntry& Entry, bool bCanEquip, bool bCanUse, bool bCanDrop);
+    void Configure(const FInventoryEntry& Entry, bool bCanEquip, bool bCanDrop);
 
     // -----------------------------------------------------------------------
     // Button callbacks — bind in BP subclass via UButton::OnClicked
@@ -70,9 +69,6 @@ public:
     // Called when the player chooses which consumable slot to assign the item to.
     UFUNCTION(BlueprintCallable, Category = "Inventory|ContextMenu")
     void OnEquipConsumableToSlot(int32 SlotIndex);
-
-    UFUNCTION(BlueprintCallable, Category = "Inventory|ContextMenu")
-    void OnUsePressed();
 
     UFUNCTION(BlueprintCallable, Category = "Inventory|ContextMenu")
     void OnDropPressed();
@@ -101,9 +97,6 @@ public:
     bool GetCanEquip()     const { return bCanEquip; }
 
     UFUNCTION(BlueprintPure, Category = "Inventory|ContextMenu")
-    bool GetCanUse()       const { return bCanUse; }
-
-    UFUNCTION(BlueprintPure, Category = "Inventory|ContextMenu")
     bool GetCanDrop()      const { return bCanDrop; }
 
     // True when the pending item is a consumable — BP should show the slot-picker.
@@ -114,7 +107,7 @@ protected:
 
     // Called after Configure() — BP updates button visibility and item info labels.
     UFUNCTION(BlueprintImplementableEvent, Category = "Inventory|ContextMenu")
-    void BP_OnConfigured(const FInventoryEntry& Entry, bool bEquip, bool bUse, bool bDrop);
+    void BP_OnConfigured(const FInventoryEntry& Entry, bool bEquip, bool bDrop);
 
     // Called after Configure() and on each highlight move. Index counts only the
     // shown options; Option is None (Index INDEX_NONE) when the menu has none.
@@ -130,7 +123,6 @@ private:
 
     FInventoryEntry CurrentEntry;
     bool bCanEquip     = false;
-    bool bCanUse       = false;
     bool bCanDrop      = false;
     bool bIsConsumable = false;
 

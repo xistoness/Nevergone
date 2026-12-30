@@ -26,7 +26,6 @@ enum class EInventoryResult : uint8
     FailedOverweight,        // Adding the item would exceed MaxWeight
     FailedStackFull,         // Item has MaxStackSize == 1 and a stack already exists
     FailedNotFound,          // Item not in inventory (remove/equip attempt)
-    FailedClassRestriction,  // Character class cannot equip this item
     FailedWrongCategory,     // Trying to equip a non-equipment item into a gear slot
     FailedSlotOccupied,      // Consumable slot already holds an item (must clear first)
     FailedKeyItem,           // Key items cannot be dropped
@@ -44,7 +43,7 @@ enum class EInventoryResult : uint8
 //   FlushToSave()    — call before CommitSave(); writes runtime state back
 //
 // Weight model:
-//   MaxWeight  = 10 + 5 * SumOfActivePartySTR
+//   MaxWeight  = 10 + 5 * Strength of the survivor
 //   TotalWeight = sum of (entry.Quantity * entry.Definition->WeightPerUnit)
 //   Equipped items do NOT count toward TotalWeight.
 //
@@ -151,7 +150,7 @@ public:
     EInventoryResult UnequipItem(const FGuid& CharacterID, EEquipmentSlot Slot);
 
     /**
-     * Assigns ItemDef to a combat consumable slot on CharacterID's loadout.
+     * Assigns ItemDef to a quick slot on CharacterID's loadout.
      * The item is removed from the shared inventory immediately.
      *
      * @param CharacterID   GUID of the target party member.
@@ -321,10 +320,6 @@ private:
 
     // Tells the screens the carried weight.
     void BroadcastWeight();
-
-    // Applies stat modifiers from ItemDef to the CharacterBase actor matching CharacterID.
-    // Pass bApply=false to reverse (unequip) the modifiers.
-    void ApplyEquipmentModifiers(const FGuid& CharacterID, const UItemDefinition* ItemDef, bool bApply);
 
     // Returns the ACharacterBase* for CharacterID from the current world, or nullptr.
     ACharacterBase* FindCharacterActor(const FGuid& CharacterID) const;
