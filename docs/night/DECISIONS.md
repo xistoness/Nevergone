@@ -6,6 +6,13 @@ Uma linha por escolha, a mais nova em cima. "Config" é `Content/Night/Data/DA_N
 
 | Escolha | Por quê | Onde mudar |
 |---|---|---|
+| A mochila da excursão aguenta 10 + 5 por ponto de Força de quem saiu: de 20 a 60 na campanha. Antes era 25 para todos | A Força fica como capacidade da mochila, e só agora é a da pessoa certa | `UInventorySubsystem::GetMaxWeight` |
+| O `Level_01` aberto direto no editor usa atributos médios (4 em cada). A chance de morte na captura muda um pouco só ali | Pedido; na campanha os atributos continuam os da pessoa | `FUnitAttributes`, em `UnitStatsComponent.h` |
+| Os quatro slots rápidos e os quatro de equipamento são da mochila, não de uma pessoa, e esvaziam quando uma nova excursão é preparada | Quem sai leva a mochila. O grupo antigo, que era dono deles, saiu | `UInventorySubsystem::ClearLoadout` |
+| Equipamento sem trava de classe nem bônus de atributo | Classes e bônus eram do combate por turnos | `UInventorySubsystem::EquipItem` |
+| O menu do item na mochila perdeu "Usar" | Só servia às poções; com arremessáveis sempre falhava | `UInventoryContextMenuWidget` |
+| A mochila mostra o nome de quem saiu, sem setas de trocar de pessoa, classe nem ouro | Só existe uma pessoa controlada na excursão | `UInventoryWidget`, `WBP_Inventory` |
+| Flags de diálogo valem por uma excursão e recomeçam na seguinte | Já era assim: cada excursão apagava o save antigo | `UCycleSubsystem::Travel` |
 | Aliado na arma fixa atira em rajadas de 0,6 s a cada 1,3 s, troque ou não de alvo, e para antes de superaquecer (85% do calor) | O ritmo é da arma, não de quem está na mira. Com superaquecimento ela ficava muda por segundos | `NightRules::BurstSeconds`, `BurstEvery`; `NightAlly.cpp`, `AllyHeatLimit` |
 | Na arma fixa, o aliado só gasta bala com quem está a menos de 17 m, com um Demolidor, com quem agarra alguém e com o alvo que você mandou focar | A 180 tiros por noite, tiro longe é tiro perdido. Um Saltador longe espera chegar perto | Config, `AllyTurretRange` |
 | O aliado, com qualquer arma, fica com o alvo até ele morrer ou sair da mira; só troca por um 6 m melhor | Trocar a cada passo zerava o tempo de reação e ele não atirava | Config, `AllyTargetGain` |

@@ -958,9 +958,11 @@ ANightZombie* UNightAllyComponent::PickTarget(bool bInSight) const
 			continue;
 		}
 		// A Leaper before anything else: about to jump, or already in here.
+		// Keeping the target of now never holds against one.
 		else if (Zombie->GetType() == ENightZombieType::Leaper)
 		{
 			Score -= Zombie->GetTargetPerson() || Zombie->GetState() != ENightZombieState::Moving ? 7000.0f : 5000.0f;
+			Score -= Zombie == Target.Get() ? 0.0f : Config->AllyTargetGain;
 		}
 		else if (Zombie->GetTargetPerson() == Person)
 		{

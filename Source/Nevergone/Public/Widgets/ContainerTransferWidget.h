@@ -17,7 +17,7 @@ class UItemDefinition;
 // ---------------------------------------------------------------------------
 // UContainerTransferWidget
 //
-// Split-pane transfer UI: player's shared inventory on the left, the world
+// Split-pane transfer UI: player's inventory on the left, the world
 // container on the right. Confirm on a slot transfers one entire stack —
 // when stack > 1 the BP_ShowQuantityPrompt is fired and the confirmation
 // is deferred until ConfirmQuantitySelection is called back.

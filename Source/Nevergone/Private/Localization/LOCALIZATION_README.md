@@ -78,7 +78,7 @@ manages the gather → export → translate → import → compile cycle.
 2. Create a target named `Game` (probably already exists).
 3. **Gather Text** sources:
    - **From Packages** → `Content/` (for `FText` fields in `UDataAsset`s like
-     `UItemDefinition`, `UQuestData`, `UDialogueData`, etc.).
+     `UItemDefinition`, `UDialogueData`, etc.).
    - **From Text Files** → `Source/Nevergone/` (for `LOCTEXT` / `NSLOCTEXT` in C++).
 4. Add culture rows: `en` (native) and `pt-BR`.
 5. Click **Gather Text** — populates the `Game.manifest` and `*.archive` files
@@ -135,20 +135,4 @@ The compiled `.locres` files are packaged with the project automatically.
 
 ### Modified
 - `Public/GameInstance/MyGameInstance.h` — adds `SupportedCultures` + `FallbackCulture`.
-- `Public/Data/StatusEffectDefinition.h` — `FString DisplayLabel/Description` → `FText`.
-- `Public/Data/UnitDefinition.h` — `GetClassName` now uses `UEnum::GetDisplayValueAsText`.
-- `Public/Characters/CharacterBase.h` + `.cpp` — `SpawnFloatingText` takes `FText`.
-- `Public/Widgets/Combat/FloatingCombatTextWidget.h` + `.cpp` — text channel migrated to `FText`.
-- `Public/GameMode/Combat/CombatEventBus.h` + `.cpp` — `NotifyStatusApplied` takes `FText`.
-- `Private/Widgets/Combat/TurnIndicatorWidget.cpp` — `LOCTEXT` for "PLAYER TURN" / "ENEMY TURN".
-- `Private/Widgets/Combat/BattleResultsWidget.cpp` — `LOCTEXT` + `FText::Format` for headers/counts.
-- `Private/Widgets/Combat/BattlePreparationWidget.cpp` — same treatment.
-- `Private/Widgets/Combat/UnitHPBarWidget.cpp` — `FText::Format` for "{Current} / {Max}".
-- `Private/Widgets/Party/PartyMemberEntryWidget.cpp` — `LOCTEXT` for "Unknown".
 - `Private/Actors/ContainerActor.cpp` — fallback uses `NSLOCTEXT`.
-
-### Author note — re-saving DataAssets
-Existing `UDataAsset`s with `FText` fields whose `FString` siblings were
-migrated (`StatusEffectDefinition::DisplayLabel`, `Description`) need to be
-re-opened in the editor and have their text re-typed once. Old serialized
-FString data is dropped because the property type changed.

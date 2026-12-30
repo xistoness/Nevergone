@@ -49,7 +49,7 @@ struct FExcursionItemCount
 // Everything the excursion produced, built once by UExcursionSubsystem when it
 // ends. The cycle applies it (group, infection, storehouse).
 //
-// Items are the difference between the shared inventory at entry and at the
+// Items are the difference between the inventory at entry and at the
 // end, so every source counts (floor pickups, containers) without hooking
 // each one. The price: an item found and spent in the same excursion cancels
 // out, which is why safeguards used are counted on their own.

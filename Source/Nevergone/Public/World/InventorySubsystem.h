@@ -10,9 +10,7 @@
 #include "InventorySubsystem.generated.h"
 
 class UItemDefinition;
-class ACharacterBase;
 class UMyGameInstance;
-class USaveableComponent;
 class AWorldItemActor;
 
 // Result codes returned by inventory mutation operations.
@@ -68,7 +66,7 @@ public:
     // -----------------------------------------------------------------------
 
     /**
-     * Attempts to add Quantity units of ItemDef to the shared inventory.
+     * Attempts to add Quantity units of ItemDef to the inventory.
      * Merges into an existing stack if one exists and has room.
      * Opens a new slot if no matching stack is found.
      * Fails if all 30 slots are occupied or carrying the item would exceed MaxWeight.
@@ -81,7 +79,7 @@ public:
     EInventoryResult AddItem(UItemDefinition* ItemDef, int32 Quantity = 1);
 
     /**
-     * Removes Quantity units of ItemDef from the shared inventory.
+     * Removes Quantity units of ItemDef from the inventory.
      * If Quantity equals or exceeds the stack size, the slot is freed.
      *
      * @param ItemDef   DataAsset identifying the item to remove.
@@ -155,7 +153,7 @@ public:
     EInventoryResult UnequipConsumable(int32 SlotIndex);
 
     /**
-     * Drops one unit of ItemDef from the inventory, spawning an ADroppedItemActor
+     * Drops one unit of ItemDef from the inventory, spawning its pickup
      * at SpawnLocation in the current world. Fails for key items.
      */
     UFUNCTION(BlueprintCallable, Category = "Inventory")
@@ -177,7 +175,7 @@ public:
     UFUNCTION(BlueprintPure, Category = "Inventory|Weight")
     float GetMaxWeight() const;
 
-    // Returns the current total weight of all items in the shared inventory.
+    // Returns the current total weight of all items in the inventory.
     // Equipped items are excluded.
     UFUNCTION(BlueprintPure, Category = "Inventory|Weight")
     float GetCurrentWeight() const;
@@ -237,7 +235,7 @@ public:
     // -----------------------------------------------------------------------
     // IItemSource implementation
     //
-    // Used by UItemContainerSubsystem to make the player's shared inventory
+    // Used by UItemContainerSubsystem to make the player's inventory
     // a participant in agnostic transfers (chest <-> player today, shop <->
     // player tomorrow). ReceiveTransfer here intentionally bypasses the
     // weight ceiling — chest-to-player transfers are allowed to push the

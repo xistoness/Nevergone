@@ -1,6 +1,6 @@
 # Nevergone — Claude Code
 
-Jogo de sobrevivência em tempo real, em 3ª pessoa: excursão furtiva de dia, defesa do abrigo à noite. Unreal Engine 5.7, C++ nativo + GAS, desenvolvido solo. Responda em português.
+Jogo de sobrevivência em tempo real, em 3ª pessoa: excursão furtiva de dia, defesa do abrigo à noite. Unreal Engine 5.7, C++ nativo, desenvolvido solo. Responda em português.
 
 Convenções de código: @docs/Conventions.md
 
@@ -71,7 +71,7 @@ Tarefa de Análise: só leitura, não cria branch. Responda no Relatório e pass
 
 1. **Build** sem erros e sem warnings novos.
 2. **Testes de automação**: lógica pura nova ou alterada ganha teste em `Source/Nevergone/Private/Tests/`, com nome começando por `Nevergone.`. Rode todos pela linha de comando, sem abrir a janela do editor.
-3. **Smoke test**: dois testes `Nevergone.Smoke.*`, ambos falham com qualquer `Error` ou `ensure` no log. `BootToLevel01` cobre o boot do jogo, o menu principal e a travessia Novo Jogo → `Level_01` (captura os Errors desde o carregamento do módulo, antes do teste começar; grava só no slot de teste `Automation_Smoke`, apagado no fim, nunca num slot do jogador). `Level01` abre a fase de teste da excursão (hoje `Level_01`) direto e roda alguns segundos.
+3. **Smoke test**: dois testes `Nevergone.Smoke.*`, ambos falham com qualquer `Error` ou `ensure` no log. `BootToLevel01` cobre o boot do jogo, o menu principal e a travessia Novo Jogo → `Level_01` (captura os Errors desde o carregamento do módulo, antes do teste começar; grava só em slots de teste, apagados no fim, nunca num slot do jogador). `Level01` abre a fase de teste da excursão (hoje `Level_01`) direto e roda alguns segundos.
 4. **Validação de conteúdo**: `bash Scripts/validate.sh` precisa terminar em `VALIDATION: PASS`. Confere colisão, slots de montage e corpos do conteúdo da excursão. Erro novo reprova como um teste; erro antigo de asset fica em `KnownFaults`, no `DefaultGame.ini`, com o motivo.
 5. **Noite**: tarefa que toca a noite (`Source/Nevergone/*/Night/`, os testes dela, `Scripts/night/`, `Content/Night/`) roda também `bash Scripts/night-check.sh`, que precisa terminar em `NIGHT CHECK: PASS`, e olha os screenshots do `Scripts/shot.sh`: diga o que está feio, escuro, torto ou ilegível.
 6. **Ciclo**: tarefa que toca o ciclo (`Source/Nevergone/*/Cycle/`, `Scripts/cycle/`, `Content/Cycle/`) roda também `bash Scripts/cycle-check.sh`, que precisa terminar em `CYCLE CHECK: PASS`, sem os testes rodando junto (a máquina cheia faz o áudio logar `Error`).
@@ -143,7 +143,6 @@ Lembre das tarefas manuais dele sem esperar que pergunte:
 
 - Não editar `Content/`, `Binaries/`, `Intermediate/`, `DerivedDataCache/` e `Saved/` (em `Saved/`, só ler logs; exceção: `Saved/Automation/`, onde os scripts escrevem os relatórios de teste e o `build.log`). `Config/*.ini` só com pedido explícito.
 - `Content/Night/`, `Content/Cycle/` e `Content/Interface/` são as exceções em `Content/`: podem ser criados e alterados, **só por script** (`Scripts/night/`, `Scripts/cycle/`, `Scripts/interface/` e, para `Content/Cycle/`, também `Scripts/building/`; eles precisam recriar tudo do zero). O resto de `Content/` continua proibido: assets existentes podem ser usados e duplicados para essas três pastas, nunca alterados nem salvos por cima. As três ficam fora do Git, como o resto de `Content/`.
-- **Só na ordem 19.436** (decidido pelo Cristopher em 29/12; esta linha sai no último commit dela): o Code também altera e apaga, por script (`Scripts/mission/`), os assets listados em `docs/mission/ASSETS.md`, com `SNAPSHOT RECORDED` antes de cada fatia. O resto de `Content/` continua proibido.
 - **Apagar sem pedir**, sempre dentro da pasta do projeto e quando a tarefa precisar: arquivos já commitados no Git, `Content/Night/`, `Content/Cycle/`, `Content/Interface/`, `Binaries/`, `Intermediate/` e `DerivedDataCache/`.
 - **Apagar só pedindo antes**: o resto de `Content/`, `Saved/`, os demais arquivos fora do Git ou com mudanças sem commit e tudo o que está fora da pasta do projeto, inclusive `Asset Production`.
 - Push comum é livre; reescrever histórico, forçar push ou apagar `main` (local ou remota), só com Briefing que peça e confirmação do Cristopher. Apagar a branch da tarefa depois do merge é parte do fluxo.

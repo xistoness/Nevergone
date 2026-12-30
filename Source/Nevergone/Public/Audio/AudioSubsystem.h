@@ -53,11 +53,11 @@ enum class EUISoundEvent : uint8
  * Design principle — this subsystem is a pure EXECUTOR:
  *   It does not know which music track belongs to which level.
  *   The caller (GameMode, Controller) decides the asset and passes it in.
- *   This makes per-floor, per-boss, per-scene music trivially easy to support.
+ *   This makes music per level or per scene trivially easy to support.
  *
  * Typical callers:
  *   AExcursionGameMode  → PlayMusic(Music,            EMusicState::Exploration)
- *   MainMenuController  → PlayMusic(MenuMusic,        EMusicState::MainMenu)
+ *   AMenuController     → PlayMusic(MenuMusic,        EMusicState::MainMenu)
  *
  * The mixes, the sound classes and the default attenuation are the only
  * assets that live here, because they are project-wide and not

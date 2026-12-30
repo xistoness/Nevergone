@@ -20,7 +20,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnExcursionEnded, const FExcursionResult& /
 //
 // Owns one excursion from entry to result.
 //
-//   Start   When the building's world begins play, the shared inventory is
+//   Start   When the building's world begins play, the inventory is
 //           counted per item. That count is the baseline of the result.
 //   End     Through the exit door (ExitExcursion), or when a capture kills
 //           the player's survivor (heard on OnCaptureResolved).
@@ -69,7 +69,7 @@ private:
 
 	void EndExcursion(EExcursionEndReason Reason);
 
-	// Units per item type in the shared inventory right now.
+	// Units per item type in the inventory right now.
 	TMap<TObjectPtr<UItemDefinition>, int32> CountInventory() const;
 
 	// Removes or adds each count through the inventory subsystem.

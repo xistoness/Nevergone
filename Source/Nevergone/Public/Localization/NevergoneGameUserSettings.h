@@ -22,7 +22,7 @@ enum class ELookSensitivity : uint8
  * UNevergoneGameUserSettings
  *
  * Project-specific extension of UGameUserSettings. Stores player-wide
- * preferences that are NOT tied to a save slot:
+ * preferences that are NOT tied to a campaign:
  *  - PreferredCulture (UI language)
  *  - Per-category audio volumes (Master / Music / SFX / UI)
  *

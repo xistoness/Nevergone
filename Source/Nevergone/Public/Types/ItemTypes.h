@@ -90,7 +90,7 @@ struct FInventorySortLayer
 // ---------------------------------------------------------------------------
 // FInventoryEntry
 //
-// Runtime record for one stack of items in the shared inventory.
+// Runtime record for one stack of items in the inventory.
 // Uses a soft pointer so the DataAsset is not loaded until accessed.
 // AcquiredTimestamp drives the "Date Added" sort field.
 // ---------------------------------------------------------------------------

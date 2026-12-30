@@ -19,11 +19,6 @@ public class NevergoneEditor : ModuleRules
 			"AnimGraphRuntime",
 			"DataValidation",
 			"UnrealEd",
-			"BlueprintGraph",
-			"Kismet",
-			"UMG",
-			"UMGEditor",
-			"SlateCore",
 			"Nevergone"
 		});
 	}

@@ -262,10 +262,8 @@ void UExcursionSubsystem::RestartExcursion()
 		TEXT("[ExcursionSubsystem] restarting excursion in %s (%d item types restored)"),
 		*LevelName, Gained.Num() + Lost.Num());
 
-	// Opened directly instead of through UMyGameInstance::RequestLevelChange:
-	// that path autosaves before traveling, and nothing from inside an
-	// excursion may be saved. Reopened this way, the level comes back as its
-	// last save left it, which is its state at entry.
+	// Opened again the level is as it was built, which is its state at entry:
+	// nothing from inside an excursion is saved.
 	UGameplayStatics::OpenLevel(this, FName(*LevelName));
 }
 

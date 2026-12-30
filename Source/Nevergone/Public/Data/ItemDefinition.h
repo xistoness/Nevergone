@@ -15,7 +15,7 @@ class UNoiseDefinition;
 // UItemDefinition
 //
 // DataAsset that fully describes one item type. All items in the game are
-// instances of this class; the shared inventory holds soft pointers to these
+// instances of this class; the inventory holds soft pointers to these
 // assets alongside a quantity.
 //
 // Naming convention:  DA_Item_<Category>_<Name>

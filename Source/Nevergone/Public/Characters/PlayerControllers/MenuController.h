@@ -43,8 +43,7 @@ protected:
 
 	/**
 	 * Music played while this menu is active.
-	 * Assign in each Blueprint child — e.g., BP_MainMenuController,
-	 * BP_PauseMenuController, etc.
+	 * Assign in the Blueprint child.
 	 * Leave null for silence.
 	 */
 	UPROPERTY(EditDefaultsOnly, Category = "Audio")
