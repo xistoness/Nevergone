@@ -33,6 +33,7 @@ DELETE = {
 RESAVE = {
     1: [PC + 'BP_ExplorationPlayerController', D + 'DialogueData/', C + 'NPC/'],
     2: [PC + 'BP_ExplorationPlayerController', PC + 'BP_BattlePlayerController'],
+    4: [C + 'NPC/', '/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter', '/Game/Blueprints/GameInstance/BP_MyGameInstance'],
 }
 
 
@@ -50,3 +51,6 @@ MAPS = {
     3: [(m, G + 'BP_ExcursionGameMode.BP_ExcursionGameMode_C', ()) for m in (P + 'Level_01/Level_01', '/Game/Cycle/BuildingKit/Maps/L_BuildingTest',
         '/Game/Cycle/BuildingKit/Maps/L_BuildingTest_Night', '/Game/Cycle/BuildingKit/Maps/L_BuildingShell')],
 }
+
+# (level, classes of the actors saved again)
+ACTORS = {4: (P + 'Level_01/Level_01', ('BP_SurvivorNPC_C',))}

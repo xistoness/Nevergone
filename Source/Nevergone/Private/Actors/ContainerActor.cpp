@@ -3,7 +3,6 @@
 #include "Actors/ContainerActor.h"
 #include "Cycle/CycleExcursionLink.h"
 #include "Nevergone.h"
-#include "ActorComponents/CombatPresenceComponent.h"
 #include "ActorComponents/ExplorationModeComponent.h"
 #include "Data/ContainerDefinition.h"
 #include "Data/LootTable.h"
@@ -69,14 +68,6 @@ AContainerActor::AContainerActor()
     // matching ever fails.
     SaveableComponent->bPersistAcrossLoads = false;
 
-    // --- Combat presence ---
-    // Containers stay visible in combat as scenery. Interaction is implicitly
-    // disabled (the exploration interaction trace is dormant while the
-    // ExplorationModeComponent is not ticking). BecomeObstacle is the
-    // semantic policy; the cover system pass (Phase 3) will inspect this
-    // policy when populating tactical cover info.
-    auto* CombatPresence = CreateDefaultSubobject<UCombatPresenceComponent>(TEXT("CombatPresenceComponent"));
-    CombatPresence->DefaultPolicy = ECombatPresencePolicy::BecomeObstacle;
 }
 
 void AContainerActor::BeginPlay()

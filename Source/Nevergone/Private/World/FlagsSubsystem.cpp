@@ -2,6 +2,7 @@
 
 #include "World/FlagsSubsystem.h"
 #include "GameInstance/MyGameInstance.h"
+#include "GameInstance/MySaveGame.h"
 
 void UFlagsSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {

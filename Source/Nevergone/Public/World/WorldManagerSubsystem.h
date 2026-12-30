@@ -55,5 +55,5 @@ private:
 
 	// Guards against HandleSaveLoaded being called twice when streaming sublevels
 	// trigger a second HandleWorldInitializedActors on the same world load.
-	bool bDidRestoreMidCombat = false;
+	bool bWorldRestored = false;
 };

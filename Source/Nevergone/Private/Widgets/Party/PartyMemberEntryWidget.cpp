@@ -2,9 +2,6 @@
 
 #include "Widgets/Party/PartyMemberEntryWidget.h"
 
-#include "ActorComponents/UnitStatsComponent.h"
-#include "Characters/PlayerUnitBase.h"
-#include "Data/UnitDefinition.h"
 
 // Localization namespace for all gathered strings in this translation unit.
 #define LOCTEXT_NAMESPACE "PartyMemberEntry"
@@ -19,19 +16,6 @@ void UPartyMemberEntryWidget::SetMemberData(const FPartyMemberData& InData)
     FText DisplayName = LOCTEXT("UnknownUnitFallback",  "Unknown");
     FText ClassName   = LOCTEXT("UnknownClassFallback", "—");
     TObjectPtr<UTexture2D> DisplayPortrait;
-
-    if (InData.CharacterClass)
-    {
-        if (APlayerUnitBase* CDO = Cast<APlayerUnitBase>(InData.CharacterClass->GetDefaultObject()))
-        {
-            if (const UUnitDefinition* Def = CDO->GetUnitStats()->GetDefinition())
-            {
-                DisplayName     = Def->DisplayName;
-                ClassName       = Def->GetClassName(); // localized via UEnum metadata
-                DisplayPortrait = Def->DisplayPortrait;
-            }
-        }
-    }
 
     UE_LOG(LogTemp, Log,
         TEXT("[PartyMemberEntryWidget] SetMemberData: %s (%s) Lv%d HP=%.0f/%.0f"),

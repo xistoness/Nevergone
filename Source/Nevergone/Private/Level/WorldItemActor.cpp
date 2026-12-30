@@ -2,7 +2,6 @@
 
 #include "Level/WorldItemActor.h"
 
-#include "ActorComponents/CombatPresenceComponent.h"
 #include "ActorComponents/InteractableComponent.h"
 #include "ActorComponents/SaveableComponent.h"
 #include "Data/ActorSaveData.h"
@@ -68,14 +67,6 @@ AWorldItemActor::AWorldItemActor()
     SaveableComponent = CreateDefaultSubobject<USaveableComponent>(TEXT("SaveableComponent"));
     SaveableComponent->bPersistAcrossLoads = false;
 
-    // --- Combat presence ---
-    // World items remain on the ground in combat as flavor. They do not block
-    // tiles (their interaction sphere ignores the visibility channel that the
-    // grid generator traces with), so leaving them visible has no tactical
-    // impact. Marking as Ignore is more honest than BecomeObstacle here —
-    // they are not obstacles.
-    auto* CombatPresence = CreateDefaultSubobject<UCombatPresenceComponent>(TEXT("CombatPresenceComponent"));
-    CombatPresence->DefaultPolicy = ECombatPresencePolicy::Ignore;
 }
 
 // ---------------------------------------------------------------------------

@@ -3,7 +3,6 @@
 #include "Actors/Door.h"
 
 #include "ActorComponents/ExplorationModeComponent.h"
-#include "ActorComponents/CombatPresenceComponent.h"
 #include "ActorComponents/CoverSpotComponent.h"
 #include "ActorComponents/InteractableComponent.h"
 #include "ActorComponents/SaveableComponent.h"
@@ -167,12 +166,6 @@ ADoor::ADoor()
     // Sensible default for the locked-prompt fallback.
     LockedPromptText = NSLOCTEXT("Door", "DefaultLockedPrompt", "It's locked.");
 
-    // --- Combat presence ---
-    // Doors remain in place during combat — they are scenery and a real
-    // collision blocker. Interaction is implicitly disabled while the
-    // ExplorationModeComponent is dormant.
-    auto* CombatPresence = CreateDefaultSubobject<UCombatPresenceComponent>(TEXT("CombatPresenceComponent"));
-    CombatPresence->DefaultPolicy = ECombatPresencePolicy::BecomeObstacle;
 }
 
 void ADoor::OnConstruction(const FTransform& Transform)

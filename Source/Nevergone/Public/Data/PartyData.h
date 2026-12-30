@@ -3,6 +3,8 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "Templates/SubclassOf.h"
 #include "Types/ItemTypes.h"
 #include "PartyData.generated.h"
 
@@ -14,8 +16,7 @@ struct FPartyMemberData
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FGuid CharacterID;
 	
-	// Battle unit BP (APlayerUnitBase subclass) — used by the combat system
-	// and to resolve display name / stats via CDO.
+	// The body of this member.
 	UPROPERTY()
 	TSubclassOf<ACharacter> CharacterClass;
 

@@ -29,10 +29,8 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnExplorationEnemyEatingChanged, bool /*bEa
 // belongs to UExplorationEnemySignalComponent.
 //
 // Deliberately derives from ACharacter and NOT from ACharacterBase: that class
-// carries a spring arm and camera, the exploration/battle mode components, an
-// AbilitySystemComponent, UnitStatsComponent and the selection decal — all of
-// it party-member infrastructure that a daytime enemy never uses. Nighttime
-// enemies remain AEnemyUnitBase; the two hierarchies stay separate on purpose.
+// carries a spring arm and camera, the exploration mode and the attributes,
+// which a daytime enemy never uses.
 //
 // Usage:
 //  1. Create a Blueprint subclass (art only, no logic).

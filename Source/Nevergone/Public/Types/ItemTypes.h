@@ -11,7 +11,7 @@ class UItemDefinition;
 // EUnitClass
 //
 // Canonical enum for all playable and enemy unit classes in Nevergone.
-// Used by UUnitDefinition::UnitClass and UItemDefinition::AllowedClasses
+// Used by UItemDefinition::AllowedClasses
 // to enforce equipment restrictions without string comparisons.
 // ---------------------------------------------------------------------------
 UENUM(BlueprintType)

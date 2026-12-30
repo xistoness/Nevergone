@@ -7,7 +7,6 @@
 #include "ItemUsageSubsystem.generated.h"
 
 class UItemDefinition;
-class ACharacterBase;
 class UMyGameInstance;
 class UPartyManagerSubsystem;
 struct FConsumableEffect;
@@ -71,12 +70,6 @@ struct FItemUseRequest
     // GUID of the party member receiving the effects (FPartyMemberData::CharacterID).
     UPROPERTY(BlueprintReadWrite, Category = "ItemUsage")
     FGuid TargetCharacterID;
-
-    // Optional caster — populated only for in-combat uses (the unit invoking the
-    // Use Item skill). Used by ApplyStatus effects that need a caster snapshot
-    // for percent-of-caster-stat tick formulas. Null for inventory uses.
-    UPROPERTY(BlueprintReadWrite, Category = "ItemUsage")
-    TObjectPtr<ACharacterBase> Caster = nullptr;
 
     // Where the item is consumed from (see EItemUseSource).
     UPROPERTY(BlueprintReadWrite, Category = "ItemUsage")
@@ -155,9 +148,6 @@ private:
     // Context detection
     // -----------------------------------------------------------------------
 
-    // True when an active combat session exists (UGameContextManager state == Battle).
-    bool IsInCombat() const;
-
     // -----------------------------------------------------------------------
     // Validation helpers
     // -----------------------------------------------------------------------
@@ -168,7 +158,7 @@ private:
     // Returns true if Effect would actually do something on the target in the
     // given context (in/out of combat, alive/dead). Used both to decide whether
     // to block the entire use and to skip individual no-op effects mid-apply.
-    bool IsEffectApplicable(const FConsumableEffect& Effect, const FPartyMemberData& Target, bool bInCombat) const;
+    bool IsEffectApplicable(const FConsumableEffect& Effect, const FPartyMemberData& Target) const;
 
     // -----------------------------------------------------------------------
     // Effect application — out of combat
@@ -180,11 +170,6 @@ private:
     // -----------------------------------------------------------------------
     // Effect application — in combat (stub for now)
     // -----------------------------------------------------------------------
-
-    // Returns true if any state was actually changed.
-    // Currently a stub: logs a TODO. Will be implemented when the Use Item
-    // combat skill is added.
-    bool ApplyEffect_InCombat(const FConsumableEffect& Effect, ACharacterBase* TargetActor, ACharacterBase* Caster);
 
     // -----------------------------------------------------------------------
     // Source consumption

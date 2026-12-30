@@ -2,12 +2,7 @@
 
 #include "Party/PartyManagerSubsystem.h"
 
-#include "ActorComponents/UnitStatsComponent.h"
-#include "Characters/CharacterBase.h"
-#include "Characters/PlayerUnitBase.h"
-#include "Data/UnitDefinition.h"
 #include "GameInstance/MyGameInstance.h"
-#include "Level/FloorEncounterData.h"
 
 // ---------------------------------------------------------------------------
 // Party state queries
@@ -189,80 +184,6 @@ bool UPartyManagerSubsystem::SwapActiveMembers(const FGuid& IncomingID, const FG
     return true;
 }
 
-// ---------------------------------------------------------------------------
-// Battle integration
-// ---------------------------------------------------------------------------
-
-void UPartyManagerSubsystem::BuildBattleParty(
-    const UFloorEncounterData* EncounterData,
-    TArray<FGeneratedPlayerData>& OutPlayerParty
-)
-{
-    // Re-sync from GameInstance so any equipment changes made via InventorySubsystem
-    // (which writes directly to GI::PartyData) are reflected here before battle starts.
-    SyncFromGameInstance();
-
-    OutPlayerParty.Reset();
-    AddBasePartyMembers(OutPlayerParty);
-
-    if (EncounterData)
-    {
-        AddEncounterGuests(EncounterData, OutPlayerParty);
-    }
-}
-
-void UPartyManagerSubsystem::WriteBackBattleResults(
-    const TMap<int32, ACharacterBase*>& AliveActorsBySourceIndex,
-    const TArray<FGeneratedPlayerData>& GeneratedParty)
-{
-    for (int32 i = 0; i < GeneratedParty.Num(); ++i)
-    {
-        const FGeneratedPlayerData& Generated = GeneratedParty[i];
-        const FGuid& ID = Generated.CharacterID;
-        if (!ID.IsValid()) { continue; }
-
-        FPartyMemberData* Member = PartyData.Members.FindByPredicate(
-            [&ID](const FPartyMemberData& M) { return M.CharacterID == ID; }
-        );
-
-        if (!Member)
-        {
-            UE_LOG(LogTemp, Warning,
-                TEXT("[PartyManagerSubsystem] WriteBack: no party member found for ID=%s"),
-                *ID.ToString());
-            continue;
-        }
-
-        ACharacterBase* const* AllyPtr = AliveActorsBySourceIndex.Find(i);
-        ACharacterBase* Ally = (AllyPtr && IsValid(*AllyPtr)) ? *AllyPtr : nullptr;
-
-        if (Ally)
-        {
-            if (UUnitStatsComponent* Stats = Ally->GetUnitStats())
-            {
-                Member->CurrentHP = static_cast<float>(Stats->GetCurrentHP());
-                Member->bIsAlive  = Stats->IsAlive();
-
-                UE_LOG(LogTemp, Log,
-                    TEXT("[PartyManagerSubsystem] WriteBack: %s (SourceIndex=%d) | HP=%.0f | Alive=%s"),
-                    *GetNameSafe(Ally), i, Member->CurrentHP,
-                    Member->bIsAlive ? TEXT("YES") : TEXT("NO"));
-            }
-        }
-        else
-        {
-            Member->CurrentHP = 0.f;
-            Member->bIsAlive  = false;
-
-            UE_LOG(LogTemp, Log,
-                TEXT("[PartyManagerSubsystem] WriteBack: SourceIndex=%d (ID=%s) not alive — marked dead"),
-                i, *ID.ToString());
-        }
-    }
-
-    FlushToGameInstance();
-}
-
 void UPartyManagerSubsystem::SyncFromGameInstance()
 {
     UMyGameInstance* GI = Cast<UMyGameInstance>(GetGameInstance());
@@ -394,52 +315,4 @@ bool UPartyManagerSubsystem::SetPartyLeader(const FGuid& NewLeaderID)
     FlushToGameInstance();
 
     return true;
-}
-
-// ---------------------------------------------------------------------------
-// Internal helpers
-// ---------------------------------------------------------------------------
-
-void UPartyManagerSubsystem::AddBasePartyMembers(TArray<FGeneratedPlayerData>& OutParty) const
-{
-    // Only active members enter combat — bench members are excluded.
-    for (const FPartyMemberData& Entry : PartyData.Members)
-    {
-        if (!Entry.bIsActivePartyMember) { continue; }
-        if (!Entry.bIsAlive) { continue; }
-
-        FGeneratedPlayerData Generated;
-        Generated.PlayerClass      = Entry.CharacterClass;
-        Generated.Level            = Entry.Level;
-        Generated.PersistentHP     = Entry.CurrentHP > 0 ? FMath::RoundToInt(Entry.CurrentHP) : 0;
-        Generated.CharacterID      = Entry.CharacterID;
-        Generated.EquipmentLoadout = Entry.EquipmentLoadout;
-
-        UE_LOG(LogTemp, Log,
-            TEXT("[PartyManagerSubsystem] AddBasePartyMembers: %s | HP=%d | ID=%s"),
-            *GetNameSafe(Generated.PlayerClass),
-            Generated.PersistentHP,
-            *Generated.CharacterID.ToString());
-
-        OutParty.Add(Generated);
-    }
-}
-
-void UPartyManagerSubsystem::AddEncounterGuests(
-    const UFloorEncounterData* EncounterData,
-    TArray<FGeneratedPlayerData>& OutParty) const
-{
-    for (const FAllyEntry& Ally : EncounterData->PossibleAllies)
-    {
-        FGeneratedPlayerData Guest;
-        Guest.PlayerClass = Ally.PlayerClass;
-        Guest.Tags        = Ally.Tags;
-        Guest.Level       = Ally.Level;
-
-        UE_LOG(LogTemp, Log,
-            TEXT("[PartyManagerSubsystem] AddEncounterGuests: %s"),
-            *Guest.PlayerClass->GetName());
-
-        OutParty.Add(Guest);
-    }
 }

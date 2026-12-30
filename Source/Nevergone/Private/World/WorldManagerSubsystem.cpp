@@ -3,7 +3,6 @@
 
 #include "World/WorldManagerSubsystem.h"
 #include "ActorComponents/SaveableComponent.h"
-#include "GameInstance/GameContextManager.h"
 #include "GameInstance/MyGameInstance.h"
 #include "GameInstance/MySaveGame.h"
 
@@ -24,9 +23,8 @@ void UWorldManagerSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 void UWorldManagerSubsystem::HandleSaveLoaded()
 {
-	// During a mid-combat restore, RestoreWorldState was already called by
-	// HandleWorldInitializedActors. Running it again would re-spawn combat units.
-	if (bDidRestoreMidCombat) { return; }
+	// The world was already restored when its actors were initialized.
+	if (bWorldRestored) { return; }
 
 	RestoreWorldState();
 }
@@ -79,7 +77,7 @@ void UWorldManagerSubsystem::HandleWorldInitializedActors(const FActorsInitializ
 
 	RestoreWorldState();
 
-	bDidRestoreMidCombat = true;
+	bWorldRestored = true;
 
 	GameInstance->OnPostLevelLoad();
 }
@@ -96,7 +94,7 @@ void UWorldManagerSubsystem::Deinitialize()
 		GameInstance = nullptr;
 	}
 
-	bDidRestoreMidCombat = false;
+	bWorldRestored = false;
 
 	ClearCachedData();
 

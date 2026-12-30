@@ -5,7 +5,6 @@
 #include "CoreMinimal.h"
 #include "NevergoneCharacter.h"
 #include "Interfaces/SaveParticipant.h"
-#include "Components/DecalComponent.h"
 #include "Perception/AISightTargetInterface.h"
 #include "CharacterBase.generated.h"
 
@@ -15,15 +14,11 @@ class USaveableComponent;
 class UInteractableComponent;
 class UCharacterModeComponent;
 class UExplorationModeComponent;
-class UBattleModeComponent;
 class UExcursionThrowComponent;
 class UExcursionCommandComponent;
 class UExcursionCoverComponent;
 class UExcursionStrikeComponent;
 class UUnitStatsComponent;
-class UMyAbilitySystemComponent;
-class UFloatingCombatTextWidget;
-enum class EFloatingTextType : uint8;
 
 // Who is asking for the body's facing. Aiming turns the body with the camera,
 // cover turns its back to the surface, and aiming wins while both ask.
@@ -41,20 +36,15 @@ class NEVERGONE_API ACharacterBase : public ANevergoneCharacter, public ISavePar
 
 public:
 	
-	DECLARE_MULTICAST_DELEGATE(FOnPathMoveFinished);
-	FOnPathMoveFinished OnPathMoveFinished;
-	
+
 	ACharacterBase();
 	
 	void EnableExplorationMode();
-	void EnableBattleMode();
-	
-	void SetSelected(bool bSelected);
 	
 	// Camera
 	void ResetCamera();
 
-	// The camera arm length an exploration save or a battle session keeps. The
+	// The camera arm length an exploration save keeps. The
 	// cover does not change it: it only moves the shoulder.
 	float GetExplorationArmLength() const;
 
@@ -82,8 +72,6 @@ public:
 	// 1 in the open, less while it peeks out of cover.
 	float GetSightExposure(const FVector& Viewer) const;
 
-	FVector GetGroundAlignedLocation(const FVector& GroundLocation) const;
-
 	// Save system
 	virtual void WriteSaveData_Implementation(FActorSaveData& OutData) const override;
 	virtual void ReadSaveData_Implementation(const FActorSaveData& InData) override;
@@ -92,45 +80,10 @@ public:
 	// Getters
 	UUnitStatsComponent* GetUnitStats() const;
 	
-	UBattleModeComponent* GetBattleModeComponent() const;
-	
-	UMyAbilitySystemComponent* GetAbilitySystemComponent();
-	
 	bool IsInExplorationMode();
-	bool IsInBattleMode();
-	
-	// Setters
-	
-	void MoveToLocation(const FVector& InLocation, const TArray<FVector>& WorldPoints);
-
-	/**
-	 * Spawns a floating text in world space above this character.
-	 *
-	 * Text is FText (not FString) so the value participates in localization
-	 * automatically: callers pass NSLOCTEXT/LOCTEXT/Format-derived FTexts and
-	 * the widget re-resolves them when the active culture changes.
-	 *
-	 * @param Text    Text to display (e.g., "42", "STUN", "MISS")
-	 * @param Type    Semantic type — controls color and icon in the Blueprint
-	 * @param Icon    Optional icon; nullptr = no icon
-	 */
-	void SpawnFloatingText(const FText& Text, EFloatingTextType Type, UTexture2D* Icon = nullptr);
-
-	/**
-	 * Called when this unit's HP reaches zero during combat.
-	 * Hides the mesh and disables capsule collision so the actor stays in memory
-	 * without blocking movement or cluttering the viewport.
-	 * Declared as BlueprintNativeEvent so Blueprint subclasses can layer a death
-	 * animation on top without replacing the C++ behaviour.
-	 */
-	UFUNCTION(BlueprintNativeEvent, Category = "Combat")
-	void PlayDeathVisual();
-	virtual void PlayDeathVisual_Implementation();
 
 protected:
 
-	virtual void BeginPlay() override;
-	virtual void Tick(float DeltaTime) override;
 	virtual void BeginDestroy() override;
 	virtual void Destroyed() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -140,19 +93,12 @@ protected:
 	
 	void SetMode(UCharacterModeComponent* NewMode);
 	
-	// Path movement
-	UFUNCTION(BlueprintCallable, Category="Movement")
-	void MoveAlongPath_Lerped(const TArray<FVector>& WorldPoints);
-	
 	// Camera persistence
 	float ArmLength;
 	FRotator ControllerRot;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Modes")
 	UExplorationModeComponent* ExplorationMode;
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Modes")
-	UBattleModeComponent* BattleMode;
 
 	// Distraction throwing during excursions. Driven by ExplorationMode.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Excursion")
@@ -178,37 +124,8 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Stats")
 	UUnitStatsComponent* UnitStatsComponent;
 	
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-	UMyAbilitySystemComponent* AbilitySystemComponent;
-	
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Selection")
-	UDecalComponent* SelectionIndicator;
-	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Widgets")
-	TSubclassOf<UFloatingCombatTextWidget> FloatingTextClass;
 
 private:	
-	// --- Lerp movement state ---
-	UPROPERTY()
-	TArray<FVector> PendingPathPoints;
-
-	int32 CurrentPathIndex = INDEX_NONE;
-
-	UPROPERTY()
-	bool bIsMovingAlongPath = false;
-
-	UPROPERTY(EditAnywhere, Category="Movement|Lerp")
-	float MoveSpeedUnitsPerSec = 600.0f;
-
-	UPROPERTY(EditAnywhere, Category="Movement|Lerp")
-	float AcceptRadius = 5.0f;
-	
-	/**
-	 * Tracks how many floating text widgets are currently alive above this character.
-	 * Used to stagger each new widget upward so they do not overlap.
-	 */
-	int32 ActiveFloatingTextCount = 0;
-
 	// Applies the strongest facing claim, or the saved flags when none is left.
 	void ApplyFacing();
 
@@ -218,11 +135,4 @@ private:
 	bool bSavedOrientRotationToMovement = true;
 
 	bool bSavedUseControllerDesiredRotation = false;
-
-	// Advances movement toward current point
-	void TickPathMove(float DeltaSeconds);
-
-	// Stops and clears state
-	void StopPathMove();
-	void FinishPathMove();
 };

@@ -150,7 +150,7 @@ public:
 	
 	UMySaveGame* GetActiveSave() const;
 	
-	// Public variant used by GameContextManager (which has its own World reference)
+	// For callers with a World of their own
 	FName GetSanitizedLevelNameForWorld(UWorld* InWorld) const;
 	
 	// Event Broadcasting
@@ -173,18 +173,6 @@ public:
 	void Debug_PrintGlobalState() const;
 	void Debug_ResetProgression();
 	
-	/** Fallback SFX fired when an ability damage event has no ImpactSound. */
-	UPROPERTY(EditDefaultsOnly, Category = "Audio|SFX|Defaults")
-	TObjectPtr<USoundBase> DefaultHitSFX;
-
-	/** Fallback SFX fired when a unit dies with no death sound assigned. */
-	UPROPERTY(EditDefaultsOnly, Category = "Audio|SFX|Defaults")
-	TObjectPtr<USoundBase> DefaultDeathSFX;
-
-	/** Fallback SFX fired when a heal is applied with no heal sound assigned. */
-	UPROPERTY(EditDefaultsOnly, Category = "Audio|SFX|Defaults")
-	TObjectPtr<USoundBase> DefaultHealSFX;
-
 	/**
 	 * Attenuation for world sounds (SFX at a location or attached) whose asset
 	 * has none of its own, so no world sound plays at the same volume at any
@@ -232,13 +220,6 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Audio|UI")
 	TMap<EUISoundEvent, TObjectPtr<USoundBase>> UISoundMap;
 
-	/** Status effect applied to all active party members when carrying weight exceeds MaxWeight.
-	 *  Assigned here because UGameInstanceSubsystem properties cannot be set via Class Defaults.
-	 *  InventorySubsystem reads this during Initialize() via GetGameInstance<UMyGameInstance>().
-	 */
-	UPROPERTY(EditDefaultsOnly, Category = "Inventory")
-	TSoftObjectPtr<UStatusEffectDefinition> OverweightStatusDefinition;
-	
 	UPROPERTY(EditAnywhere, Category = "Preview")
 	TSubclassOf<ACharacterPreviewStudio> CharacterPreviewStudio;
 
@@ -248,7 +229,7 @@ public:
 	// Read by ULocalizationSubsystem during its Initialize() to know which
 	// cultures the project ships with. Assigned here (and not on the
 	// subsystem) because UGameInstanceSubsystem UPROPERTY defaults are not
-	// editable via Class Defaults — same pattern used by OverweightStatusDefinition.
+	// editable via Class Defaults.
 	//
 	// Use ICU/Unreal codes: "en", "pt-BR", "es", "fr", "ja", etc.
 	// To add a new language later, add the code here AND ship a compiled

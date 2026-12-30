@@ -407,9 +407,6 @@ void UInventoryWidget::OnContextMenuUse()
         InventorySubsystem->GetInventory()[PendingSlotIndex].Definition.Get());
     if (!Def) { BP_HideContextMenu(); return; }
 
-    // Resolve the agnostic usage subsystem — the same one the future combat
-    // Use Item skill will call. The inventory only fills in the request and
-    // shows feedback; all consumption / effect logic lives in the subsystem.
     UGameInstance* GI = GetGameInstance();
     UItemUsageSubsystem* UsageSubsystem = GI ? GI->GetSubsystem<UItemUsageSubsystem>() : nullptr;
 
@@ -423,7 +420,6 @@ void UInventoryWidget::OnContextMenuUse()
         FItemUseRequest Request;
         Request.ItemDef           = Def;
         Request.TargetCharacterID = GetSelectedCharacterGUID();
-        Request.Caster            = nullptr;
         Request.Source            = EItemUseSource::Inventory;
         Request.EquippedSlotIndex = INDEX_NONE;
 

@@ -11,7 +11,6 @@
 #include "InventorySubsystem.generated.h"
 
 class UItemDefinition;
-class UStatusEffectDefinition;
 class ACharacterBase;
 class UMyGameInstance;
 class USaveableComponent;
@@ -48,11 +47,6 @@ enum class EInventoryResult : uint8
 //   MaxWeight  = 10 + 5 * SumOfActivePartySTR
 //   TotalWeight = sum of (entry.Quantity * entry.Definition->WeightPerUnit)
 //   Equipped items do NOT count toward TotalWeight.
-//
-// Overweight handling:
-//   When TotalWeight > MaxWeight, the Overweight status (DurationTurns==0) is
-//   applied to all active party members via StatusEffectManager.
-//   It is removed automatically when TotalWeight <= MaxWeight again.
 //
 // Sort model:
 //   SortLayers is a player-set stack of up to 4 FInventorySortLayer entries.
@@ -298,18 +292,6 @@ public:
     virtual EInventoryResult ProvideTransfer(UItemDefinition* ItemDef, int32 Quantity, TArray<int32>& OutWear) override;
     virtual FText GetSourceDisplayName() const override;
 
-    // -----------------------------------------------------------------------
-    // Overweight status integration
-    // -----------------------------------------------------------------------
-
-    // DataAsset for the Overweight status effect.
-    // Cannot be EditDefaultsOnly on a UGameInstanceSubsystem (UE limitation — subsystem
-    // Class Defaults are not editable in the editor). Assign this from UMyGameInstance
-    // after the subsystem initializes, e.g. in a BP override of Init() or via a
-    // dedicated config property on the GameInstance BP.
-    UPROPERTY(BlueprintReadWrite, Category = "Inventory|Overweight")
-    TSoftObjectPtr<UStatusEffectDefinition> OverweightStatusDefinition;
-
 private:
 
     // Runtime copy of SharedInventory — the single source of truth in-memory.
@@ -320,9 +302,6 @@ private:
 
     // Runtime copy of InventorySortLayers.
     TArray<FInventorySortLayer> SortLayers;
-
-    // Cached overweight state — used to avoid re-applying the status every frame.
-    bool bWasOverweight = false;
 
     // Maximum number of inventory slots the party can fill.
     static constexpr int32 MaxInventorySlots = 30;
@@ -340,9 +319,8 @@ private:
     // One unit less in the stack at Index.
     void RemoveUnitAt(int32 Index);
 
-    // Recalculates TotalWeight, fires OnWeightChanged, and applies/removes
-    // the Overweight status on all active party members if the state changed.
-    void RecalculateWeightAndUpdateStatus();
+    // Tells the screens the carried weight.
+    void BroadcastWeight();
 
     // Applies stat modifiers from ItemDef to the CharacterBase actor matching CharacterID.
     // Pass bApply=false to reverse (unequip) the modifiers.

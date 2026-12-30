@@ -11,12 +11,11 @@
 
 class AWorldItemActor;
 class UNoiseDefinition;
-class UStatusEffectDefinition;
 
 // ---------------------------------------------------------------------------
 // EDerivedCombatStat
 //
-// Identifies a derived combat stat on FBattleUnitState that an item can
+// Identifies a derived stat that an item can
 // modify directly — bypassing the attribute formula.
 // Example: a weapon that gives +10 PhysicalAttack regardless of STR.
 // ---------------------------------------------------------------------------
@@ -44,7 +43,7 @@ enum class EDerivedCombatStat : uint8
 //   - Attribute mode (bModifiesAttribute = true):  adds to TemporaryAttributeBonuses
 //     before the formula runs, affecting all stats derived from that attribute.
 //   - Derived stat mode (bModifiesAttribute = false): adds a flat bonus directly
-//     to the final FBattleUnitState field, bypassing the attribute formula.
+//     to the final value, bypassing the attribute formula.
 // ---------------------------------------------------------------------------
 USTRUCT(BlueprintType)
 struct FItemStatModifier
@@ -65,7 +64,7 @@ struct FItemStatModifier
         meta = (EditCondition = "bModifiesAttribute", EditConditionHides))
     EUnitAttribute AttributeTarget = EUnitAttribute::Strength;
 
-    // Which FBattleUnitState field to modify. Only used when bModifiesAttribute = false.
+    // Which derived stat to modify. Only used when bModifiesAttribute = false.
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly,
         meta = (EditCondition = "!bModifiesAttribute", EditConditionHides))
     EDerivedCombatStat DerivedStatTarget = EDerivedCombatStat::PhysicalAttack;
@@ -111,12 +110,6 @@ struct FConsumableEffect
                 EditConditionHides, ClampMin = "0"))
     int32 FlatValue = 0;
 
-    // Status effect applied or removed.
-    // Only used by ApplyStatus and RemoveStatus.
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Effect",
-        meta = (EditCondition = "EffectType == EConsumableEffectType::ApplyStatus || EffectType == EConsumableEffectType::RemoveStatus",
-                EditConditionHides))
-    TSoftObjectPtr<UStatusEffectDefinition> StatusEffect;
 };
 
 // ---------------------------------------------------------------------------

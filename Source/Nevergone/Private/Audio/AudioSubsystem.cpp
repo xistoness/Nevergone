@@ -4,9 +4,6 @@
 
 #include "Nevergone.h"
 #include "Characters/ExplorationEnemyCharacter.h"
-#include "GameInstance/GameContextManager.h"
-#include "GameMode/Combat/CombatEventBus.h"
-#include "Characters/CharacterBase.h"
 #include "Localization/NevergoneGameUserSettings.h"
 
 #include "AudioDevice.h"
@@ -24,19 +21,6 @@
 void UAudioSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
-
-	// The subsystem no longer auto-transitions music on context change.
-	// AExcursionGameMode calls PlayMusic() directly with the correct asset.
-	// We still subscribe here in case future systems need the hook.
-	if (UGameContextManager* ContextManager = GetGameInstance()->GetSubsystem<UGameContextManager>())
-	{
-		ContextChangedHandle = ContextManager->OnGameContextChanged.AddUObject(
-			this,
-			&UAudioSubsystem::HandleGameContextChanged
-		);
-
-		UE_LOG(LogTemp, Log, TEXT("[Audio] AudioSubsystem initialized."));
-	}
 
 	// Apply persisted player volumes to the live SoundMix.
 	// Note on ordering: UMyGameInstance::Init populates CategorySoundClasses
@@ -91,26 +75,6 @@ void UAudioSubsystem::Deinitialize()
 			}
 		}
 		bMasterMixPushed = false;
-	}
-
-	// Remove GameContextManager binding
-	if (UGameContextManager* ContextManager = GetGameInstance()->GetSubsystem<UGameContextManager>())
-	{
-		ContextManager->OnGameContextChanged.Remove(ContextChangedHandle);
-	}
-	
-	// Remove GameContextManager binding
-	if (UGameContextManager* ContextManager = GetGameInstance()->GetSubsystem<UGameContextManager>())
-	{
-		ContextManager->OnGameContextChanged.Remove(ContextChangedHandle);
-	}
-
-	// Remove CombatEventBus bindings
-	if (UCombatEventBus* EventBus = BoundEventBus.Get())
-	{
-		EventBus->OnDamageApplied.RemoveAll(this);
-		EventBus->OnUnitDied.RemoveAll(this);
-		EventBus->OnHealApplied.RemoveAll(this);
 	}
 
 	// Stop and release music
@@ -599,80 +563,6 @@ void UAudioSubsystem::HandlePostLoadMap(UWorld* LoadedWorld)
 	// it again here guarantees the very first audible state matches the
 	// player's persisted preferences, with the audio device fully ready.
 	ApplyAllVolumesFromSettings();
-}
-
-// ---------------------------------------------------------------------------
-// Combat integration
-// ---------------------------------------------------------------------------
-
-void UAudioSubsystem::BindToCombatEventBus(UCombatEventBus* EventBus)
-{
-	if (!EventBus)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[Audio] BindToCombatEventBus: null EventBus."));
-		return;
-	}
-
-	// Remove previous bindings to avoid duplicates across battles
-	if (UCombatEventBus* OldBus = BoundEventBus.Get())
-	{
-		OldBus->OnDamageApplied.RemoveAll(this);
-		OldBus->OnUnitDied.RemoveAll(this);
-		OldBus->OnHealApplied.RemoveAll(this);
-	}
-
-	EventBus->OnDamageApplied.AddUObject(this, &UAudioSubsystem::HandleDamageApplied);
-	EventBus->OnUnitDied.AddUObject(this,      &UAudioSubsystem::HandleUnitDied);
-	EventBus->OnHealApplied.AddUObject(this,   &UAudioSubsystem::HandleHealApplied);
-
-	BoundEventBus = EventBus;
-
-	UE_LOG(LogTemp, Log, TEXT("[Audio] Bound to CombatEventBus."));
-}
-
-// ---------------------------------------------------------------------------
-// Context change handler
-// ---------------------------------------------------------------------------
-
-void UAudioSubsystem::HandleGameContextChanged(EGameContextState NewState)
-{
-	// Music transitions are now driven by the game modes directly.
-	// This handler only covers the level-transition case (fade out).
-	if (NewState == EGameContextState::Transition)
-	{
-		StopMusic(1.0f);
-		UE_LOG(LogTemp, Log, TEXT("[Audio] Level transition detected — music faded out."));
-	}
-}
-
-// ---------------------------------------------------------------------------
-// CombatEventBus handlers — fallback SFX for events without a specific sound
-// ---------------------------------------------------------------------------
-
-void UAudioSubsystem::HandleDamageApplied(ACharacterBase* Source, ACharacterBase* Target, int32 Amount)
-{
-	if (!Target || !DefaultHitSFX) { return; }
-
-	// Only fires if the ability's PlayImpactSFX did NOT play a specific sound.
-	// If the ability has an ImpactSound assigned, it already called PlaySFXAtLocation
-	// directly — this is purely the fallback for abilities without one.
-	PlaySFXAtLocation(DefaultHitSFX, Target->GetActorLocation());
-}
-
-void UAudioSubsystem::HandleUnitDied(ACharacterBase* Unit)
-{
-	if (!Unit || !DefaultDeathSFX) { return; }
-
-	PlaySFXAtLocation(DefaultDeathSFX, Unit->GetActorLocation());
-
-	UE_LOG(LogTemp, Log, TEXT("[Audio] Death SFX — Unit: %s"), *GetNameSafe(Unit));
-}
-
-void UAudioSubsystem::HandleHealApplied(ACharacterBase* Source, ACharacterBase* Target, int32 Amount)
-{
-	if (!Target || !DefaultHealSFX) { return; }
-
-	PlaySFXAtLocation(DefaultHealSFX, Target->GetActorLocation());
 }
 
 // ---------------------------------------------------------------------------

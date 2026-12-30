@@ -13,6 +13,7 @@ Branch `task/19.436-legacy-cleanup`. Apagar este arquivo no último commit.
 | 1 | 29/12 17:31 | 5 (0,5 MB) | 9 de C++ | -1207, +10 |
 | 2 | 30/12 12:22 | 18 (1,4 MB) | 26 de C++ | ver o commit |
 | 3 | 30/12 12:30 | 98 (0,8 MB), 1 criado | 4 de C++, 2 criados | ver o commit |
+| 4 | 30/12 12:53 | 75 (21,3 MB) | 170 de C++ | -22331, +70 |
 
 - [ ] L3: documentação
 - [ ] Verificação final, build do zero, revisão, Relatório

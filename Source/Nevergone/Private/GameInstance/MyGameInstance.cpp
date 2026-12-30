@@ -11,7 +11,6 @@
 #include "EngineUtils.h"
 #include "Characters/CharacterBase.h"
 #include "Cycle/CycleSubsystem.h"
-#include "Data/UnitDefinition.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "Kismet/GameplayStatics.h"
@@ -42,9 +41,6 @@ void UMyGameInstance::Init()
 
 	if (UAudioSubsystem* Audio = GetSubsystem<UAudioSubsystem>())
 	{
-		Audio->DefaultHitSFX   = DefaultHitSFX;
-		Audio->DefaultDeathSFX = DefaultDeathSFX;
-		Audio->DefaultHealSFX  = DefaultHealSFX;
 		Audio->DefaultWorldAttenuation = DefaultWorldAttenuation;
 		Audio->ZombieSoundClass = ZombieSoundClass;
 		Audio->CoverSoundMix = CoverSoundMix;
@@ -151,35 +147,7 @@ FString UMyGameInstance::BuildSaveDisplayName() const
 		LevelPart.RemoveFromStart(TEXT("UEDPIE_0_")); // strip PIE prefix if present
 	}
 
-	// --- Party leader: first active member ---
-	FString LeaderName = TEXT("Unknown");
-	int32   LeaderLevel = 1;
-
-	for (const FPartyMemberData& Member : PartyData.Members)
-	{
-		if (!Member.bIsActivePartyMember) { continue; }
-		if (!Member.CharacterClass)       { continue; }
-
-		LeaderLevel = Member.Level;
-
-		// Resolve display name from the UnitDefinition via CDO
-		if (ACharacterBase* CDO = Member.CharacterClass->GetDefaultObject<ACharacterBase>())
-		{
-			if (UUnitStatsComponent* Stats = CDO->GetUnitStats())
-			{
-				if (const UUnitDefinition* Def = Stats->GetDefinition())
-				{
-					if (!Def->DisplayName.IsEmpty())
-					{
-						LeaderName = Def->DisplayName.ToString();
-					}
-				}
-			}
-		}
-		break;
-	}
-
-	return FString::Printf(TEXT("%s - %s - Lv. %d"), *LevelPart, *LeaderName, LeaderLevel);
+	return LevelPart;
 }
 
 TArray<int32> UMyGameInstance::FindOccupiedSlotIndices() const

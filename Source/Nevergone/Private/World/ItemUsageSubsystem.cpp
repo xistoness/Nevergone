@@ -5,9 +5,7 @@
 #include "Party/PartyManagerSubsystem.h"
 #include "Data/ItemDefinition.h"
 #include "Data/PartyData.h"
-#include "GameInstance/GameContextManager.h"
 #include "GameInstance/MyGameInstance.h"
-#include "Types/LevelTypes.h"
 
 // ===========================================================================
 // Public API
@@ -57,7 +55,6 @@ EItemUseResult UItemUsageSubsystem::CanUseItem(const FItemUseRequest& Request) c
     // 4. Effect applicability — categorize what the item is capable of in
     //    this context, so we can return a specific error code instead of the
     //    generic FailedNoApplicableEffects whenever possible.
-    const bool bInCombat = IsInCombat();
 
     int32 ApplicableCount      = 0;
     bool  bHasReviveEffect     = false;
@@ -79,7 +76,7 @@ EItemUseResult UItemUsageSubsystem::CanUseItem(const FItemUseRequest& Request) c
             bOnlyHealsAndRevives = false;
         }
 
-        if (IsEffectApplicable(Effect, *Target, bInCombat))
+        if (IsEffectApplicable(Effect, *Target))
         {
             ++ApplicableCount;
         }
@@ -132,32 +129,14 @@ EItemUseResult UItemUsageSubsystem::TryUseItem(const FItemUseRequest& Request)
     }
 
     UItemDefinition* Def       = Request.ItemDef;
-    const bool       bInCombat = IsInCombat();
 
-    UE_LOG(LogTemp, Log, TEXT("[ItemUsage] TryUseItem: '%s' on TargetID=%s (combat=%s, source=%d)."),
+    UE_LOG(LogTemp, Log, TEXT("[ItemUsage] TryUseItem: '%s' on TargetID=%s (source=%d)."),
         *Def->DisplayName.ToString(),
         *Request.TargetCharacterID.ToString(),
-        bInCombat ? TEXT("true") : TEXT("false"),
         (int32)Request.Source);
 
     int32 EffectsApplied = 0;
 
-    if (bInCombat)
-    {
-        // In-combat path is stubbed. The combat skill caller will be responsible
-        // for resolving the target ACharacterBase from the BattleState before
-        // calling — when implementing that skill, plumb it through Request.Caster
-        // and a separate Target actor lookup here.
-        for (const FConsumableEffect& Effect : Def->ConsumableEffects)
-        {
-            ACharacterBase* TargetActor = nullptr; // TODO: resolve from BattleState by CharacterID
-            if (ApplyEffect_InCombat(Effect, TargetActor, Request.Caster))
-            {
-                ++EffectsApplied;
-            }
-        }
-    }
-    else
     {
         // Out-of-combat path — route ALL mutations through PartyManagerSubsystem
         // so its runtime cache (the source of truth read by PartyManagerWidget,
@@ -181,7 +160,7 @@ EItemUseResult UItemUsageSubsystem::TryUseItem(const FItemUseRequest& Request)
 
         for (const FConsumableEffect& Effect : Def->ConsumableEffects)
         {
-            if (!IsEffectApplicable(Effect, *Target, /*bInCombat=*/false))
+            if (!IsEffectApplicable(Effect, *Target))
             {
                 UE_LOG(LogTemp, Verbose,
                     TEXT("[ItemUsage]   skipping non-applicable effect type=%d."),
@@ -227,14 +206,9 @@ EItemUseResult UItemUsageSubsystem::TryUseItem(const FItemUseRequest& Request)
 
     // Propagate the FPartyMemberData mutations from the cache to the
     // GameInstance and notify subscribed widgets to refresh.
-    // Skip when in combat: BattleUnitState is the authority during a session
-    // and FPartyMemberData is rebuilt from it via WriteBackBattleResults.
-    if (!bInCombat)
+    if (UPartyManagerSubsystem* PartyMgr = GetPartyManager())
     {
-        if (UPartyManagerSubsystem* PartyMgr = GetPartyManager())
-        {
-            PartyMgr->NotifyMemberMutated();
-        }
+        PartyMgr->NotifyMemberMutated();
     }
 
     UE_LOG(LogTemp, Log,
@@ -243,19 +217,6 @@ EItemUseResult UItemUsageSubsystem::TryUseItem(const FItemUseRequest& Request)
 
     OnItemUsed.Broadcast(Request);
     return EItemUseResult::Success;
-}
-
-// ===========================================================================
-// Context detection
-// ===========================================================================
-
-bool UItemUsageSubsystem::IsInCombat() const
-{
-    UMyGameInstance* GI = GetMyGameInstance();
-    if (!GI) return false;
-
-    UGameContextManager* CtxMgr = GI->GetSubsystem<UGameContextManager>();
-    return CtxMgr && CtxMgr->GetCurrentState() == EGameContextState::Battle;
 }
 
 // ===========================================================================
@@ -302,8 +263,7 @@ EItemUseResult UItemUsageSubsystem::ValidateSourceHasItem(const FItemUseRequest&
 
 bool UItemUsageSubsystem::IsEffectApplicable(
     const FConsumableEffect& Effect,
-    const FPartyMemberData&  Target,
-    bool                     bInCombat) const
+    const FPartyMemberData&  Target) const
 {
     switch (Effect.EffectType)
     {
@@ -315,13 +275,9 @@ bool UItemUsageSubsystem::IsEffectApplicable(
         return !Target.bIsAlive;
 
     case EConsumableEffectType::RestoreAP:
-        // AP exists only during combat.
-        return bInCombat && Target.bIsAlive;
-
     case EConsumableEffectType::ApplyStatus:
     case EConsumableEffectType::RemoveStatus:
-        // Status effects live on FBattleUnitState — combat-only.
-        return bInCombat && Target.bIsAlive;
+        return false;
     }
     return false;
 }
@@ -373,32 +329,6 @@ bool UItemUsageSubsystem::ApplyEffect_OutOfCombat(const FConsumableEffect& Effec
         // before this function is called.
         return false;
     }
-    return false;
-}
-
-// ===========================================================================
-// In-combat effect application — stub
-// ===========================================================================
-
-bool UItemUsageSubsystem::ApplyEffect_InCombat(
-    const FConsumableEffect& Effect,
-    ACharacterBase*          TargetActor,
-    ACharacterBase*          Caster)
-{
-    // TODO: combat path — to be implemented alongside the Use Item battle skill.
-    //
-    //   HealHP        -> CombatEventBus::NotifyHealApplied(Caster, TargetActor, Effect.FlatValue)
-    //   RestoreAP     -> TargetActor->GetUnitStats()->SetCurrentActionPoints(Cur + Effect.FlatValue)
-    //                    plus BattleState sync
-    //   ApplyStatus   -> StatusEffectManager::ApplyStatusEffect(Caster, TargetActor, Effect.StatusEffect.LoadSynchronous())
-    //   RemoveStatus  -> StatusEffectManager::RemoveStatusEffect(TargetActor, Status->StatusTag)
-    //   ReviveUnit    -> resurrect actor: undo PlayDeathVisual, restore HP, broadcast OnHealApplied
-    //
-    // Routing to CombatEventBus / StatusEffectManager will require pulling them
-    // from the active UCombatManager (UGameContextManager::GetActiveCombatManager()).
-    UE_LOG(LogTemp, Warning,
-        TEXT("[ItemUsage] ApplyEffect_InCombat: not yet implemented (effect type=%d)."),
-        (int32)Effect.EffectType);
     return false;
 }
 

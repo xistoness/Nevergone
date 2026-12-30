@@ -5,7 +5,6 @@
 #include "CoreMinimal.h"
 #include "Audio/AudioCategory.h"
 #include "Subsystems/GameInstanceSubsystem.h"
-#include "GameInstance/GameContextManager.h"
 #include "AudioSubsystem.generated.h"
 
 class USoundBase;
@@ -13,8 +12,6 @@ class USoundClass;
 class USoundAttenuation;
 class USoundMix;
 class UAudioComponent;
-class UCombatEventBus;
-class ACharacterBase;
 
 // ---------------------------------------------------------------------------
 // Music state enum
@@ -29,10 +26,6 @@ enum class EMusicState : uint8
 	None,
 	MainMenu,
 	Exploration,
-	Battle,
-	BattleIntense,  // Low HP, boss phase — caller switches to this when needed
-	Victory,
-	Defeat
 };
 
 // ---------------------------------------------------------------------------
@@ -46,7 +39,7 @@ enum class EUISoundEvent : uint8
 	ButtonCancel,    // Back / cancel
 	ButtonHover,     // Cursor moved onto a button
 	TabSwitch,       // Switched between tabs or panels
-	AbilityUseInvalid,   // Player tried to use a locked/cooldown ability
+	AbilityUseInvalid,   // The player asked for something refused
 };
 
 // ---------------------------------------------------------------------------
@@ -64,12 +57,11 @@ enum class EUISoundEvent : uint8
  *
  * Typical callers:
  *   AExcursionGameMode  → PlayMusic(Music,            EMusicState::Exploration)
- *                         PlayMusic(BattleMusic,      EMusicState::Battle)
  *   MainMenuController  → PlayMusic(MenuMusic,        EMusicState::MainMenu)
  *
- * SFX fallbacks (DefaultHitSFX, DefaultDeathSFX, DefaultHealSFX) and
- * MasterSoundMix are the only assets that live here, because they are
- * project-wide and not level-specific.
+ * The mixes, the sound classes and the default attenuation are the only
+ * assets that live here, because they are project-wide and not
+ * level-specific.
  *
  * Migration path for animations:
  *   When AnimNotify_PlaySFX is added, it calls this subsystem exactly as
@@ -249,31 +241,6 @@ public:
 	 */
 	void ApplyAllVolumesFromSettings();
 
-	// -----------------------------------------------------------------------
-	// Combat integration
-	// -----------------------------------------------------------------------
-
-	/**
-	 * Binds this subsystem to a CombatEventBus for the duration of a battle.
-	 * Combat SFX (hits, deaths, heals) will fire automatically.
-	 * Called by UCombatManager::Initialize after creating the event bus.
-	 */
-	void BindToCombatEventBus(UCombatEventBus* EventBus);
-
-	// -----------------------------------------------------------------------
-	// Global SFX fallbacks — project-wide defaults, NOT per-level.
-	// Assign once in the GameInstance Blueprint.
-	// -----------------------------------------------------------------------
-
-	UPROPERTY()
-	TObjectPtr<USoundBase> DefaultHitSFX;
-
-	UPROPERTY()
-	TObjectPtr<USoundBase> DefaultDeathSFX;
-
-	UPROPERTY()
-	TObjectPtr<USoundBase> DefaultHealSFX;
-
 	// Mirrored from UMyGameInstance::DefaultWorldAttenuation.
 	UPROPERTY()
 	TObjectPtr<USoundAttenuation> DefaultWorldAttenuation;
@@ -302,17 +269,6 @@ public:
 
 private:
 
-	// -----------------------------------------------------------------------
-	// Context change handler
-	// -----------------------------------------------------------------------
-
-	/**
-	 * Subscribed to UGameContextManager::OnGameContextChanged.
-	 * Only handles the Transition state (fade out before level travel).
-	 * All other music changes are driven by the game modes directly.
-	 */
-	void HandleGameContextChanged(EGameContextState NewState);
-
 	/**
 	 * Subscribed to FCoreUObjectDelegates::PostLoadMapWithWorld.
 	 * Triggers a re-apply of category volumes once the world's audio device
@@ -320,14 +276,6 @@ private:
 	 * SoundMix push and class overrides actually take audible effect.
 	 */
 	void HandlePostLoadMap(UWorld* LoadedWorld);
-
-	// -----------------------------------------------------------------------
-	// CombatEventBus handlers
-	// -----------------------------------------------------------------------
-
-	void HandleDamageApplied(ACharacterBase* Source, ACharacterBase* Target, int32 Amount);
-	void HandleUnitDied(ACharacterBase* Unit);
-	void HandleHealApplied(ACharacterBase* Source, ACharacterBase* Target, int32 Amount);
 
 	// -----------------------------------------------------------------------
 	// Internal
@@ -366,12 +314,6 @@ private:
 	 */
 	UPROPERTY()
 	TObjectPtr<UAudioComponent> MusicComponent;
-
-	/** Weak ref to the active CombatEventBus — auto-cleared when combat ends. */
-	TWeakObjectPtr<UCombatEventBus> BoundEventBus;
-
-	/** GameContextManager delegate handle — stored for clean removal. */
-	FDelegateHandle ContextChangedHandle;
 
 	/** PostLoadMapWithWorld delegate handle — stored for clean removal. */
 	FDelegateHandle PostLoadMapHandle;

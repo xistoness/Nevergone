@@ -5,10 +5,8 @@
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "Data/PartyData.h"
-#include "Types/BattleTypes.h"
 #include "PartyManagerSubsystem.generated.h"
 
-class UFloorEncounterData;
 
 DECLARE_MULTICAST_DELEGATE(FOnPartyRosterChanged);
 
@@ -48,15 +46,6 @@ public:
     // Swaps the active state between two members by CharacterID.
     // Used by the Party Manager UI when replacing an active slot with a bench member.
     bool SwapActiveMembers(const FGuid& IncomingID, const FGuid& OutgoingID);
-
-    /* --- Battle integration --- */
-    void BuildBattleParty(
-        const UFloorEncounterData* EncounterData,
-        TArray<FGeneratedPlayerData>& OutPlayerParty
-    );
-
-    void WriteBackBattleResults(const TMap<int32, ACharacterBase*>& AliveActorsBySourceIndex,
-                                const TArray<FGeneratedPlayerData>& GeneratedParty);
 
     void SyncFromGameInstance();
     void FlushToGameInstance();
@@ -101,11 +90,6 @@ public:
     // Fired whenever the active/bench composition changes.
     // UI widgets bind to this to refresh without polling.
     FOnPartyRosterChanged OnRosterChanged;
-
-protected:
-    void AddBasePartyMembers(TArray<FGeneratedPlayerData>& OutParty) const;
-    void AddEncounterGuests(const UFloorEncounterData* EncounterData,
-                            TArray<FGeneratedPlayerData>& OutParty) const;
 
 private:
     UPROPERTY()

@@ -3,7 +3,6 @@
 #include "World/InventorySubsystem.h"
 #include "Data/ItemDefinition.h"
 #include "Types/ItemWearRules.h"
-#include "Data/StatusEffectDefinition.h"
 #include "Data/PartyData.h"
 #include "GameInstance/MyGameInstance.h"
 #include "GameInstance/MySaveGame.h"
@@ -12,7 +11,6 @@
 #include "Level/WorldItemActor.h"
 #include "Algo/Sort.h"
 #include "EngineUtils.h"
-#include "Data/UnitDefinition.h"
 #include "Party/PartyManagerSubsystem.h"
 
 // ---------------------------------------------------------------------------
@@ -22,14 +20,6 @@
 void UInventorySubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
     Super::Initialize(Collection);
-
-    // Pull the Overweight status asset reference from MyGameInstance,
-    // since EditDefaultsOnly is not available on UGameInstanceSubsystem.
-    UMyGameInstance* GI = GetGameInstance();
-    if (GI)
-    {
-        OverweightStatusDefinition = GI->OverweightStatusDefinition;
-    }
 
     UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] Initialized."));
 }
@@ -51,7 +41,7 @@ void UInventorySubsystem::LoadFromSave()
     SortLayers       = Save->InventorySortLayers;
 
     ApplySort();
-    RecalculateWeightAndUpdateStatus();
+    BroadcastWeight();
 
     UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] Loaded %d inventory entries from save."), RuntimeInventory.Num());
 }
@@ -148,7 +138,7 @@ EInventoryResult UInventorySubsystem::AddWornItem(UItemDefinition* ItemDef, int3
         *ItemDef->DisplayName.ToString(), Quantity, RuntimeInventory.Num());
 
     ApplySort();
-    RecalculateWeightAndUpdateStatus();
+    BroadcastWeight();
     OnInventoryChanged.Broadcast();
     return EInventoryResult::Success;
 }
@@ -194,7 +184,7 @@ EInventoryResult UInventorySubsystem::TakeItem(UItemDefinition* ItemDef, int32 Q
     UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] RemoveItem: Removed %s x%d."),
         *ItemDef->DisplayName.ToString(), Quantity - Remaining);
 
-    RecalculateWeightAndUpdateStatus();
+    BroadcastWeight();
     OnInventoryChanged.Broadcast();
     return EInventoryResult::Success;
 }
@@ -264,7 +254,7 @@ void UInventorySubsystem::RemoveUnitAt(int32 Index)
     {
         RuntimeInventory.RemoveAt(Index);
     }
-    RecalculateWeightAndUpdateStatus();
+    BroadcastWeight();
     OnInventoryChanged.Broadcast();
 }
 
@@ -326,24 +316,7 @@ EInventoryResult UInventorySubsystem::EquipItem(const FGuid& CharacterID, UItemD
         return EInventoryResult::FailedNotFound;
     }
 
-    // Resolve the character's class for equipment restriction checks.
-    // Primary source: live actor's UnitDefinition (most up-to-date).
-    // Fallback: FPartyMemberData::UnitClass populated by ResolveDisplayName —
-    // reliable when the actor is not spawned (e.g. during exploration inventory use).
-    EUnitClass MemberClass = Member->UnitClass;
-    ACharacterBase* CharActor = FindCharacterActor(CharacterID);
-    if (CharActor && CharActor->GetUnitStats() && CharActor->GetUnitStats()->GetDefinition())
-    {
-        MemberClass = CharActor->GetUnitStats()->GetDefinition()->UnitClass;
-    }
-
-    UE_LOG(LogTemp, Log,
-        TEXT("[InventorySubsystem] EquipItem: CharID=%s MemberClass=%d (actor %s) AllowedClasses=%d item=%s."),
-        *CharacterID.ToString(),
-        (int32)MemberClass,
-        CharActor ? TEXT("found") : TEXT("not found — using cached class"),
-        ItemDef->AllowedClasses.Num(),
-        *ItemDef->DisplayName.ToString());
+    const EUnitClass MemberClass = Member->UnitClass;
 
     if (!ItemDef->CanBeEquippedByClass(MemberClass))
     {
@@ -923,7 +896,7 @@ EInventoryResult UInventorySubsystem::ReceiveTransfer(UItemDefinition* ItemDef, 
         *ItemDef->DisplayName.ToString(), Quantity, RuntimeInventory.Num());
 
     ApplySort();
-    RecalculateWeightAndUpdateStatus();
+    BroadcastWeight();
     OnInventoryChanged.Broadcast();
     return EInventoryResult::Success;
 }
@@ -959,36 +932,9 @@ FEquipmentLoadout* UInventorySubsystem::GetLoadoutForCharacter(const FGuid& Char
 // Private helpers
 // ---------------------------------------------------------------------------
 
-void UInventorySubsystem::RecalculateWeightAndUpdateStatus()
+void UInventorySubsystem::BroadcastWeight()
 {
-    const float CurrentWeight = GetCurrentWeight();
-    const float MaxWeight     = GetMaxWeight();
-    const bool  bNowOverweight = CurrentWeight > MaxWeight;
-
-    OnWeightChanged.Broadcast(CurrentWeight);
-
-    if (bNowOverweight == bWasOverweight) return;
-    bWasOverweight = bNowOverweight;
-
-    // Apply or remove the Overweight status on all active party members.
-    // The actual status application routes through StatusEffectManager (battle)
-    // or is tagged directly onto the actor (exploration); the Blueprint layer
-    // handles both contexts by listening to OnOverweightChanged.
-    UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] Overweight state changed → %s. Weight: %.1f / %.1f."),
-        bNowOverweight ? TEXT("OVERWEIGHT") : TEXT("OK"), CurrentWeight, MaxWeight);
-
-    // Broadcast a dedicated delegate so the game mode / BP can apply the status.
-    // We intentionally do NOT call StatusEffectManager here to keep this subsystem
-    // decoupled from the combat module — StatusEffectManager is battle-only.
-    // TODO: hook this delegate in ExplorationPlayerController and BattlePreparationController.
-    if (bNowOverweight)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("[InventorySubsystem] Party is overweight — Overweight status should be applied."));
-    }
-    else
-    {
-        UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] Party is no longer overweight — Overweight status should be removed."));
-    }
+    OnWeightChanged.Broadcast(GetCurrentWeight());
 }
 
 void UInventorySubsystem::ApplyEquipmentModifiers(const FGuid& CharacterID, const UItemDefinition* ItemDef, bool bApply)
@@ -1007,8 +953,6 @@ void UInventorySubsystem::ApplyEquipmentModifiers(const FGuid& CharacterID, cons
 
         const int32 Delta = bApply ? Mod.FlatBonus : -Mod.FlatBonus;
 
-        // Apply delta to TemporaryAttributeBonuses — same field used by status effects,
-        // so the existing RecalculateBattleStats pipeline picks it up automatically.
         switch (Mod.AttributeTarget)
         {
         case EUnitAttribute::Constitution:  Stats->TemporaryAttributeBonuses.Constitution  += Delta; break;
@@ -1029,7 +973,7 @@ void UInventorySubsystem::ApplyEquipmentModifiers(const FGuid& CharacterID, cons
     }
 
     // If STR changed, recalculate MaxWeight and re-check overweight state.
-    RecalculateWeightAndUpdateStatus();
+    BroadcastWeight();
 }
 
 ACharacterBase* UInventorySubsystem::FindCharacterActor(const FGuid& CharacterID) const
