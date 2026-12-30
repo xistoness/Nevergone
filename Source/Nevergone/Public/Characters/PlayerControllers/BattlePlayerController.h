@@ -7,7 +7,6 @@
 #include "InputActionValue.h"
 #include "BattlePlayerController.generated.h"
 
-class UPauseMenuComponent;
 class ABattleCameraPawn;
 class UCombatManager;
 class UBattleInputManager;
@@ -82,9 +81,6 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Battle|Input|Actions")
 	UInputAction* CameraRotateAction;
 	
-	UPROPERTY(EditDefaultsOnly, Category = "Battle|Input")
-	UInputAction* PauseInput;
-	
 	/* ---------- Input Preview ---------- */
 	
 	bool bHasValidPreview;
@@ -102,10 +98,6 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Preview")
 	AActor* PreviewUIActor;
 	
-	/* ---------- Pause Menu ---------- */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Pause")
-	UPauseMenuComponent* PauseMenuComponent;
-
 	/* ---------- Input handlers ---------- */
 
 	void HandleConfirm();

@@ -9,8 +9,6 @@
 #include "Types/ExcursionTypes.h"
 #include "ExplorationPlayerController.generated.h"
 
-class UPauseMenuComponent;
-class UDialogueWidget;
 class UDialogueSubsystem;
 class UPartyManagerWidget;
 class UPartyManagerSubsystem;
@@ -22,7 +20,6 @@ class UExplorationPromptWidget;
 class AContainerActor;
 class IExplorationInputReceiver;
 class UExplorationModeComponent;
-class UExcursionResultWidget;
 class UMenuHostComponent;
 enum class ECycleScreen : uint8;
 class UExcursionThrowComponent;
@@ -257,16 +254,9 @@ protected:
 
     // --- UI Components ---
 
-    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Pause")
-    UPauseMenuComponent* PauseMenuComponent;
-
     // The pause, the dialogue and the result of the excursion.
     UPROPERTY(VisibleAnywhere, Category = "UI")
     TObjectPtr<UMenuHostComponent> Host;
-
-    // Switched off: the Blueprint still sets it.
-    UPROPERTY(EditDefaultsOnly, Category = "UI")
-    TSubclassOf<UDialogueWidget> DialogueWidgetClass;
 
     UPROPERTY(EditDefaultsOnly, Category = "UI")
     TSubclassOf<UPartyManagerWidget> PartyManagerWidgetClass;
@@ -291,10 +281,6 @@ protected:
 
     UPROPERTY()
     UExplorationPromptWidget* ExplorationPromptWidget = nullptr;
-
-    // Switched off: the Blueprint still sets it.
-    UPROPERTY(EditDefaultsOnly, Category = "UI")
-    TSubclassOf<UExcursionResultWidget> ExcursionResultWidgetClass;
 
     // The tool ring over the world, in real time: it never pauses it.
     UPROPERTY(EditDefaultsOnly, Category = "UI")

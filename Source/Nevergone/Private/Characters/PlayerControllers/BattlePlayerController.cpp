@@ -4,7 +4,6 @@
 
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
-#include "ActorComponents/PauseMenuComponent.h"
 #include "Characters/CharacterBase.h"
 #include "EngineTools/CollisionChannels.h"
 #include "GameMode/CombatManager.h"
@@ -54,7 +53,6 @@ void ABattlePlayerController::SpawnPreviewActors()
 
 ABattlePlayerController::ABattlePlayerController()
 {
-	PauseMenuComponent = CreateDefaultSubobject<UPauseMenuComponent>(TEXT("PauseMenuComponent"));
 }
 
 void ABattlePlayerController::EnterBattleMode(UCombatManager* InCombatManager)
@@ -123,11 +121,7 @@ void ABattlePlayerController::SetupInputComponent()
 	BIND(CameraRotateAction,   ETriggerEvent::Triggered, &ABattlePlayerController::HandleCameraRotate);
 
 #undef BIND
-	
-	if (PauseInput && PauseMenuComponent)
-	{
-		PauseMenuComponent->BindPauseInput(EIC, PauseInput);
-	}
+
 }
 
 void ABattlePlayerController::OnPossess(APawn* InPawn)
@@ -407,7 +401,6 @@ void ABattlePlayerController::CreateAndInitializeHUD()
 		return;
 	}
 
-	PauseMenuComponent->CreatePauseWidget();
 	BattleHUD = CreateWidget<UBattleHUDWidget>(this, BattleHUDClass);
 	if (!BattleHUD)
 	{

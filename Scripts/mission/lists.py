@@ -42,3 +42,9 @@ def match(package, entry):
 
 def pick(packages, entries):
     return [p for p in packages if any(match(p, e) for e in entries)]
+
+
+# (level, game mode or None, classes of the actors that leave it)
+MAPS = {
+    2: [(L + 'MainMenu/Level_MainMenu', '/Script/Nevergone.MenuGameMode', ())],
+}

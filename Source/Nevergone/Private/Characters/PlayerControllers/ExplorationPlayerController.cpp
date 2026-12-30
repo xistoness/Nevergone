@@ -17,7 +17,6 @@
 #include "ActorComponents/ExcursionCoverComponent.h"
 #include "ActorComponents/ExcursionThrowComponent.h"
 #include "ActorComponents/ExplorationModeComponent.h"
-#include "ActorComponents/PauseMenuComponent.h"
 #include "Characters/CharacterBase.h"
 #include "Characters/PlayerControllers/CommonControls.h"
 #include "GameInstance/GameContextManager.h"
@@ -35,8 +34,7 @@
 
 AExplorationPlayerController::AExplorationPlayerController()
 {
-    // Switched off: the pause, the dialogue and the result are the host's.
-    PauseMenuComponent = CreateDefaultSubobject<UPauseMenuComponent>(TEXT("PauseMenuComponent"));
+
 
     Host = CreateDefaultSubobject<UMenuHostComponent>(TEXT("Host"));
 }
