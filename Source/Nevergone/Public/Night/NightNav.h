@@ -72,6 +72,11 @@ public:
 	// changes, by area.
 	static void Lock(ARecastNavMesh& Mesh);
 
+	// From now on nothing at all is built, not even areas. For a level with doors:
+	// they turn their own links and polygons on and off (UDoorLeafNavComponent),
+	// and a tile built again after that would forget it.
+	static void Freeze(ARecastNavMesh& Mesh);
+
 private:
 
 	UPROPERTY() TObjectPtr<class UBoxComponent> Bounds;

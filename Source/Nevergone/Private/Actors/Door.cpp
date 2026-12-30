@@ -1033,6 +1033,14 @@ bool ADoor::IsDoorwayOccupied() const
     return false;
 }
 
+void ADoor::SetOnPaths(bool bOnPaths)
+{
+    if (DoorNavLink)
+    {
+        DoorNavLink->SetEnabled(bOnPaths);
+    }
+}
+
 bool ADoor::TryBreak(AActor* Breaker)
 {
     if (!CanBeBroken())

@@ -205,6 +205,10 @@ public:
     // comes with OnPostRestore, after what a save has for it.
     void SetUp(EDoorLatchSide Side);
 
+    // Whether paths may go through it, until its state next changes. For a walker
+    // that does not wait in front of a bolted door (UBuildingBotSubsystem).
+    void SetOnPaths(bool bOnPaths);
+
     // True while a pawn's capsule overlaps the box (the doorway), or an
     // agent is walking the nav link through it.
     bool IsDoorwayOccupied() const;

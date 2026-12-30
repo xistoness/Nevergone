@@ -9,11 +9,19 @@
 #include "Building/BuildingConfig.h"
 #include "Building/BuildingPlanner.h"
 #include "Building/BuildingSubsystem.h"
+#include "Characters/ExcursionSurvivorNPC.h"
 #include "Characters/ExplorationEnemyCharacter.h"
+#include "ActorComponents/ExplorationPerceptionComponent.h"
 #include "ActorComponents/SaveableComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "Perception/AISense_Hearing.h"
+#include "Perception/AISense_Sight.h"
+#include "NavigationPath.h"
+#include "NavigationSystem.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -124,6 +132,264 @@ namespace NevergoneBuildingWorld
 		// First of all, the one the level opened with.
 		bool bClear = true;
 	};
+
+	// The doors of the building the level opened with. Each, opened from one side
+	// and from the other, still has a way through once its leaf is at rest. Then a
+	// zombie on its round and a follower with orders cross one there and back.
+	class FDoorsCommand : public IAutomationLatentCommand
+	{
+	public:
+
+		virtual bool Update() override
+		{
+			FAutomationTestBase* Test = FAutomationTestFramework::Get().GetCurrentTest();
+			UWorld* World = AutomationCommon::GetAnyGameWorld();
+			const UBuildingSubsystem* Building = UBuildingSubsystem::Get(World);
+
+			if (!Test || !Building || !Building->IsBuilt())
+			{
+				return !Test;
+			}
+
+			Waited += World->GetDeltaSeconds();
+
+			ACharacter* Player = Cast<ACharacter>(World->GetFirstPlayerController()->GetPawn());
+
+			if (Doors.IsEmpty())
+			{
+				for (const FBuildingDoor& Each : Building->GetPlan().Doors)
+				{
+					if (ADoor* Door = Each.bExit || Each.Latch ? nullptr : Building->Find<ADoor>(Each.Name))
+					{
+						Doors.Add(Door);
+					}
+				}
+
+				if (!Test->TestTrue(TEXT("Doors to go through"), Doors.Num() >= 2))
+				{
+					return true;
+				}
+
+				Home = Player->GetActorLocation();
+
+				// Nobody to be hunted, nor in the way of a leaf.
+				for (TActorIterator<AExplorationEnemyCharacter> It(World); It; ++It)
+				{
+					if (!Zombie && !It->GetRound().IsEmpty())
+					{
+						Zombie = *It;
+						Blind(*Zombie);
+					}
+					else
+					{
+						It->Destroy();
+					}
+				}
+
+				for (TActorIterator<AExcursionSurvivorNPC> It(World); It && !Follower; ++It)
+				{
+					Follower = *It;
+				}
+
+				if (!Test->TestNotNull(TEXT("A zombie on its rounds"), Zombie) || !Test->TestNotNull(TEXT("A survivor"), Follower))
+				{
+					return true;
+				}
+
+				CheckWays(*Test, TEXT("closed"));
+				OpenAll(*Player, 1.0);
+				return false;
+			}
+
+			switch (Step)
+			{
+			case 0:
+			case 1:
+
+				if (Waited < 2.0)
+				{
+					return false;
+				}
+
+				CheckWays(*Test, Step == 0 ? TEXT("opened from the front") : TEXT("opened from behind"));
+
+				for (ADoor* Door : Doors)
+				{
+					Test->TestTrue(Door->GetName() + TEXT(" closes"), Door->TryClose(nullptr));
+				}
+
+				Waited = 0.0;
+				Step += 2;
+				return false;
+
+			case 2:
+
+				if (Waited < 2.0)
+				{
+					return false;
+				}
+
+				OpenAll(*Player, -1.0);
+				Step = 1;
+				return false;
+
+			case 3:
+
+				if (Waited < 2.0)
+				{
+					return false;
+				}
+
+				// Not on with the round it had.
+				Zombie->GetController()->StopMovement();
+				Put(*Zombie, Side(*Doors[0], 1.0));
+				Zombie->SetRound({ { Side(*Doors[0], -1.0), 0.2f }, { Side(*Doors[0], 1.0), 0.2f } });
+
+				Put(*Follower, Side(*Doors[1], 1.0));
+				Follower->Recruit();
+				Send(-1.0);
+
+				Waited = 0.0;
+				++Step;
+				return false;
+
+			default:
+
+				Follow(*Zombie, *Doors[0], ZombieAt, ZombieCrossed);
+				Follow(*Follower, *Doors[1], FollowerAt, FollowerCrossed);
+
+				if (ZombieCrossed + FollowerCrossed > Told)
+				{
+					Told = ZombieCrossed + FollowerCrossed;
+					Test->AddInfo(FString::Printf(TEXT("%.1f s: the zombie went through %d times, the follower %d"), Waited, ZombieCrossed, FollowerCrossed));
+				}
+
+				if (FollowerCrossed == 1 && !bSentBack && Follower->GetSurvivorState() != EExcursionSurvivorState::Ordered)
+				{
+					bSentBack = true;
+					Send(1.0);
+				}
+
+				if (ZombieCrossed < 2 || FollowerCrossed < 2)
+				{
+					if (Waited < 40.0)
+					{
+						return false;
+					}
+
+					Test->AddError(FString::Printf(TEXT("Times through a door in %.0f s: the zombie %d (at %s of %s), the follower %d (at %s of %s)"), Waited,
+						ZombieCrossed, *Doors[0]->GetActorTransform().InverseTransformPosition(Zombie->GetActorLocation()).ToCompactString(), *Doors[0]->GetName(),
+						FollowerCrossed, *Doors[1]->GetActorTransform().InverseTransformPosition(Follower->GetActorLocation()).ToCompactString(), *Doors[1]->GetName()));
+				}
+
+				return true;
+			}
+		}
+
+	private:
+
+		static FVector Side(const ADoor& Door, double Which)
+		{
+			return Door.GetActorLocation() + Door.GetActorForwardVector() * (Which * 130.0);
+		}
+
+		static void Put(ACharacter& Body, const FVector& At)
+		{
+			Body.TeleportTo(At + FVector(0.0, 0.0, Body.GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.0), Body.GetActorRotation());
+		}
+
+		static void Blind(const AExplorationEnemyCharacter& Enemy)
+		{
+			if (UExplorationPerceptionComponent* Senses = Enemy.GetController() ? Enemy.GetController()->FindComponentByClass<UExplorationPerceptionComponent>() : nullptr)
+			{
+				Senses->SetSenseEnabled(UAISense_Sight::StaticClass(), false);
+				Senses->SetSenseEnabled(UAISense_Hearing::StaticClass(), false);
+				Senses->SetComponentTickEnabled(false);
+			}
+		}
+
+		// A door opens away from whoever opens it.
+		void OpenAll(ACharacter& Player, double Which)
+		{
+			for (ADoor* Door : Doors)
+			{
+				Put(Player, Side(*Door, Which));
+				Door->TryOpen(&Player);
+			}
+
+			Player.TeleportTo(Home, Player.GetActorRotation());
+
+			Waited = 0.0;
+		}
+
+		void CheckWays(FAutomationTestBase& Test, const TCHAR* When) const
+		{
+			for (const ADoor* Door : Doors)
+			{
+				for (const double Which : { 1.0, -1.0 })
+				{
+					const UNavigationPath* Path = UNavigationSystemV1::FindPathToLocationSynchronously(Door->GetWorld(), Side(*Door, Which), Side(*Door, -Which));
+
+					// Not another way round, through another door.
+					Test.TestTrue(FString::Printf(TEXT("%s, %s, side %+.0f: a way through"), *Door->GetName(), When, Which),
+						Path && Path->IsValid() && !Path->IsPartial() && Path->GetPathLength() < 450.0);
+				}
+			}
+		}
+
+		void Send(double Which) const
+		{
+			FFollowerOrder Order;
+			Order.Location = Side(*Doors[1], Which);
+
+			Follower->GiveOrder(Order);
+		}
+
+		static void Follow(const ACharacter& Body, const ADoor& Door, double& Before, int32& Crossed)
+		{
+			const FVector At = Door.GetActorTransform().InverseTransformPosition(Body.GetActorLocation());
+
+			// Well past it, and in front of it: not another way round.
+			if (FMath::Abs(At.X) < 40.0 || FMath::Abs(At.X) > 200.0 || FMath::Abs(At.Y) > 150.0)
+			{
+				return;
+			}
+
+			Crossed += Before * At.X < 0.0 ? 1 : 0;
+			Before = At.X;
+		}
+
+		TArray<ADoor*> Doors;
+		AExplorationEnemyCharacter* Zombie = nullptr;
+		AExcursionSurvivorNPC* Follower = nullptr;
+
+		FVector Home = FVector::ZeroVector;
+
+		int32 Step = 0;
+		double Waited = 0.0;
+
+		double ZombieAt = 0.0, FollowerAt = 0.0;
+		int32 ZombieCrossed = 0, FollowerCrossed = 0, Told = 0;
+		bool bSentBack = false;
+	};
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneBuildingDoorsTest, "Nevergone.Building.Doors", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneBuildingDoorsTest::RunTest(const FString&)
+{
+	if (!AutomationOpenMap(NevergoneBuildingWorld::MapPath, true))
+	{
+		AddError(TEXT("Could not open the building"));
+		return false;
+	}
+
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(1.0f));
+	ADD_LATENT_AUTOMATION_COMMAND(NevergoneBuildingWorld::FDoorsCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(NevergoneLevelTest::FLeaveLevelCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(1.0f));
+
+	return true;
 }
 
 #define NEVERGONE_BUILDING_WORLD_TEST(Version) \

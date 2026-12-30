@@ -209,6 +209,11 @@ void ANightNavBounds::Lock(ARecastNavMesh& Mesh)
 	SetGeneration(Mesh, ERuntimeGenerationType::DynamicModifiersOnly);
 }
 
+void ANightNavBounds::Freeze(ARecastNavMesh& Mesh)
+{
+	SetGeneration(Mesh, ERuntimeGenerationType::Static);
+}
+
 ANightNavBounds* ANightNavBounds::Spawn(UWorld& World, const FVector& Extent, const FVector2D& Cell, const FVector& Centre)
 {
 	UNavigationSystemV1* System = FNavigationSystem::GetCurrent<UNavigationSystemV1>(&World);

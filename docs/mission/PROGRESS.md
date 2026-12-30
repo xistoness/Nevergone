@@ -9,7 +9,7 @@ Para retomar depois de uma interrupção. Cada etapa fecha com um commit que fun
 | G2 a planta | feita | 1000 sementes por versão, nenhuma inválida entregue, nenhuma pela reserva |
 | G3 do papel ao mundo | feita | 720 de 720 montagens boas; 0,1 a 0,3 s para erguer |
 | G4 Anel completo | fazendo | Sobrevivente, corpos, rachaduras e luz no mundo |
-| G5 robô | | |
+| G5 robô | feita | `bash Scripts/building-check.sh`: 18 caminhadas em ~50 s, tudo alcançado, nenhum enrosco. Achou um defeito do jogo: porta aberta deixava de ter passagem |
 | G6 Corredor, Salão, Galpão, Casas | | |
 | G7 a volta que muda | | |
 | G8 o lugar da morte | | |
@@ -24,7 +24,8 @@ Para retomar depois de uma interrupção. Cada etapa fecha com um commit que fun
 - Mudou a planta ou a mobília: `Nevergone.Building.Plan` diz a semente de reserva nova, que vai em `reserve`, no `building_data.py`.
 - `Nevergone.Building.Plan` ocupa todos os núcleos: junto de outras instâncias, o áudio delas loga `Error` (fila do `LogAudioMixer`) e elas reprovam. Rodar sozinho. O mesmo vale para o `cycle-check.sh`.
 - Imagens de um prédio: `bash Scripts/building-shot.sh <versão> [semente] [All|Passages|Rooms|Marks|Top]`, em `Saved/Automation/Shots/<versão>_<semente>`.
-- `night-check.sh` ainda não rodou nesta missão.
+- Um link de navegação se prende à área mais barata a 30 cm, não à mais próxima. `UNavArea_DoorLeaf` custa 1,01 por isso: ao preço das outras, o link acabava no chão que a folha aberta tira dos caminhos. O teste é o `Nevergone.Building.Doors`.
+- O prédio congela a navegação depois de montado (`ANightNavBounds::Freeze`): refazer um ladrilho desfaria o que as portas mudaram nele.
 - Pasta órfã a apagar por script: `Content/Cycle/BuildingKit/Openings` (só ela mesma se referencia).
 
 ## Para o chat

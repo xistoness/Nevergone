@@ -27,6 +27,11 @@ namespace DoorLeafNavConstants
 UNavArea_DoorLeaf::UNavArea_DoorLeaf()
 {
 	DrawColor = FColor(70, 140, 220);
+
+	// A link ends on the cheapest floor within its snap radius, not on the
+	// nearest. At the price of any other floor, a door's link could end on the one
+	// its own leaf takes, and nobody would pass once the door was open.
+	DefaultCost = 1.01f;
 }
 
 bool FDoorLeafFootprint::Equals(const FDoorLeafFootprint& Other) const

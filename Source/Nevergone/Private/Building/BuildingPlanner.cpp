@@ -2248,7 +2248,8 @@ namespace
 				const int32 Cell = FreeCell(Room, [&](int32 There)
 				{
 					return FromStart[There] * FBuildingGround::Step > 600.0 && !IsNearDoor(Ground->Where(There), 160.0)
-						&& !Plan.Containers.ContainsByPredicate([&](const FBuildingContainer& Each) { return FVector2f::Distance(Flat(Each.Stand), Ground->Where(There)) < 100.0f; });
+						&& !Plan.Containers.ContainsByPredicate([&](const FBuildingContainer& Each) { return FVector2f::Distance(Flat(Each.Stand), Ground->Where(There)) < 100.0f; })
+						&& IsOutOfTheWay(Ground->Where(There));
 				});
 
 				if (Cell != INDEX_NONE)
@@ -2336,6 +2337,36 @@ namespace
 			}
 		}
 
+		// Everywhere there was a way to still has one.
+		bool IsWhole() const
+		{
+			const TArray<int32> Now = Ground->Flood(Ground->At(Flat(Plan.Start)));
+
+			for (int32 Cell = 0; Cell < Now.Num(); ++Cell)
+			{
+				if (Now[Cell] == INDEX_NONE && FromStart[Cell] != INDEX_NONE && Ground->IsFree(Cell))
+				{
+					return false;
+				}
+			}
+
+			return true;
+		}
+
+		// Somebody standing there leaves room to pass, and nothing out of reach.
+		bool IsOutOfTheWay(const FVector2f& At)
+		{
+			const FBox There(FVector(At.X - 35.0, At.Y - 35.0, 0.0), FVector(At.X + 35.0, At.Y + 35.0, 180.0));
+
+			Ground->Block(There);
+
+			const bool bOut = !Plan.Containers.ContainsByPredicate([&](const FBuildingContainer& Each) { return !Ground->IsFree(Ground->At(Flat(Each.Stand))); }) && IsWhole();
+
+			Ground->Block(There, -1);
+
+			return bOut;
+		}
+
 		// Puts it on the ground, unless somewhere would no longer be reached.
 		bool BlockForKnock(const FVector2f& At)
 		{
@@ -2349,15 +2380,7 @@ namespace
 				&& !Plan.Zombies.ContainsByPredicate([&](const FBuildingZombie& Each) { return IsLost(Each.At) || Each.Round.ContainsByPredicate(IsLost); })
 				&& !Plan.Marks.ContainsByPredicate([&](const FBuildingMark& Each) { return Each.Kind == TEXT("Survivor") && IsLost(Each.At); });
 
-			if (bGood)
-			{
-				const TArray<int32> Now = Ground->Flood(Ground->At(Flat(Plan.Start)));
-
-				for (int32 Cell = 0; Cell < Now.Num() && bGood; ++Cell)
-				{
-					bGood = Now[Cell] != INDEX_NONE || FromStart[Cell] == INDEX_NONE || !Ground->IsFree(Cell);
-				}
-			}
+			bGood = bGood && IsWhole();
 
 			if (!bGood)
 			{

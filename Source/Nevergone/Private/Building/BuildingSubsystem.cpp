@@ -409,7 +409,7 @@ void UBuildingSubsystem::MakePaths()
 
 	if (ARecastNavMesh* Paths = Cast<ARecastNavMesh>(Navigation->GetDefaultNavDataInstance()))
 	{
-		ANightNavBounds::Lock(*Paths);
+		ANightNavBounds::Freeze(*Paths);
 		Actors.Add(Paths);
 	}
 
