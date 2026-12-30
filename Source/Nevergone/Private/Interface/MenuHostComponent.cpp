@@ -204,6 +204,8 @@ bool UMenuHostComponent::HandleKey(const FInputKeyEventArgs& Params)
 	else if (Is({ EKeys::Left, EKeys::A, EKeys::Gamepad_DPad_Left, EKeys::Gamepad_LeftStick_Left })) { Menu->Turn(-1); }
 	else if (Is({ EKeys::Right, EKeys::D, EKeys::Gamepad_DPad_Right, EKeys::Gamepad_LeftStick_Right })) { Menu->Turn(1); }
 	else if (Params.Event == IE_Repeat) { return true; }
+	else if (Key == EKeys::MouseScrollUp) { Menu->Scroll(-1); }
+	else if (Key == EKeys::MouseScrollDown) { Menu->Scroll(1); }
 	else if (Is({ EKeys::Enter, EKeys::SpaceBar, EKeys::E, EKeys::Gamepad_FaceButton_Bottom })) { Menu->Use(); }
 	else if (Is({ EKeys::Escape, EKeys::BackSpace, EKeys::RightMouseButton, EKeys::Gamepad_FaceButton_Right })) { Menu->Back(); }
 	else if (Is({ EKeys::Q, EKeys::Delete, EKeys::Gamepad_FaceButton_Left })) { Menu->Press(ECycleButton::First); }

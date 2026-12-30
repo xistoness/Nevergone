@@ -39,9 +39,8 @@ public:
 
 	bool IsActive() const { return bActive; }
 
-	static constexpr int32 SlotCount = 5;
-
-	// What the list of campaigns shows, without opening any of them.
+	// What the list of campaigns shows, without opening any of them. By slot: the
+	// ones that were deleted leave a free one behind.
 	const TArray<FCycleSlot>& GetSlots();
 
 	bool HasSavedCampaign() { return GetLatest() != INDEX_NONE; }
@@ -49,12 +48,12 @@ public:
 	// The slot played last, or INDEX_NONE.
 	int32 GetLatest();
 
-	// Every slot has a campaign in it: one has to be deleted first.
-	bool IsFull();
+	// The slots with a campaign in them, the one played last first.
+	TArray<int32> GetByLatest();
 
-	// Starts another campaign, on its first morning, in the first free slot.
-	// False when there is none.
-	bool StartNew();
+	// Starts another campaign, on its first morning. There is always room, and
+	// it is never written over another.
+	void StartNew();
 
 	// Goes back to a saved campaign, the latest when none is named. False when
 	// there is none it can read.
@@ -123,14 +122,19 @@ private:
 	static FString NameSlot(const FString& Name, int32 Slot);
 	FString GetSlotName(int32 Slot) const { return NameSlot(SlotName, Slot); }
 
+	// The slots with a file on disk, whatever the list says.
+	static TSet<int32> FindOnDisk(const FString& Name);
+
 	void SaveIndex();
 
 	FCycleState State;
 
 	FString SlotName = TEXT("Cycle_Campaign");
 
-	// Empty until somebody asks.
 	UPROPERTY() TArray<FCycleSlot> Slots;
+
+	// Not until somebody asks.
+	bool bListed = false;
 
 	int32 CurrentSlot = INDEX_NONE;
 

@@ -19,10 +19,10 @@ enum class ECycleScreen : uint8
 {
 	None,
 
-	// The main menu: continue, new, settings, quit.
+	// The main menu: continue, new, campaigns, settings, quit.
 	Title,
 
-	// The campaigns on disk.
+	// The campaigns on disk, the one played last on top.
 	Campaigns,
 
 	Settings,
@@ -237,6 +237,10 @@ public:
 	int32 GetCursor() const { return Cursor; }
 	int32 GetCell() const { return Cell; }
 
+	// The rows Campaigns has room for, and the first one in sight.
+	static constexpr int32 CampaignsInSight = 6;
+	int32 GetFirst() const { return First; }
+
 	// Attributes of whoever the cursor is on. Empty when it is on nobody.
 	FText DescribeCurrent() const;
 
@@ -262,6 +266,10 @@ public:
 
 	void Move(int32 Down);
 	void Turn(int32 Right);
+
+	// The wheel, on a list longer than its screen. It stops at the ends.
+	void Scroll(int32 Down);
+
 	void Press(ECycleButton Button);
 	void Use() { Press(ECycleButton::Use); }
 	void Back() { Press(ECycleButton::Back); }
@@ -304,6 +312,9 @@ private:
 
 	void WriteTitle();
 	void WriteCampaigns();
+
+	// Keeps the cursor among the rows in sight.
+	void Follow();
 	void WriteSettings();
 	void WriteSummary();
 	void WriteBoard();
@@ -322,6 +333,9 @@ private:
 	void WriteResult();
 
 	void GoBack();
+
+	// Into a saved campaign, or says that it cannot be read.
+	void Resume(int32 Slot);
 
 	FCycleRow& Add(const FText& Label, TFunction<void()> Use = nullptr);
 
@@ -356,6 +370,7 @@ private:
 
 	int32 Cursor = 0;
 	int32 Cell = 0;
+	int32 First = 0;
 
 	// Who Talk is with, in the shelter.
 	int32 Subject = 0;
@@ -367,8 +382,11 @@ private:
 
 	void PickUp(int32 Survivor);
 
-	// The campaign about to be deleted, asked once more.
+	// The slot of the campaign about to be deleted, asked once more.
 	int32 Asked = INDEX_NONE;
+
+	// The slot of each row, on Campaigns.
+	TArray<int32> Listed;
 
 	bool bInGame = true;
 

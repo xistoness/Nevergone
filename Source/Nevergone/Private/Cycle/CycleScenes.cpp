@@ -237,7 +237,25 @@ TArray<FNightFrame> CycleScenes::Build(UWorld& World, const FString& Scene)
 	Screen(TEXT("B_Backpack"), ECycleScreen::Backpack);
 	Screen(TEXT("C_Pause"), ECycleScreen::Pause);
 	Screen(TEXT("D_Title"), ECycleScreen::Title);
+
+	// More than there is room for, somewhere down the list.
 	Screen(TEXT("E_Campaigns"), ECycleScreen::Campaigns);
+	Frames.Last().Before = [Menu, Mode]()
+	{
+		UCycleSubsystem* Cycle = UCycleSubsystem::Get(Mode);
+		const int32 Mine = Cycle->GetLatest();
+
+		for (int32 Index = 0; Index < 8; ++Index)
+		{
+			Cycle->StartNew();
+		}
+
+		Cycle->Continue(Mine);
+
+		Menu->Open(ECycleScreen::Campaigns);
+		Menu->Move(-1);
+		Menu->Move(-1);
+	};
 	Screen(TEXT("F_Settings"), ECycleScreen::Settings);
 
 	return Frames;

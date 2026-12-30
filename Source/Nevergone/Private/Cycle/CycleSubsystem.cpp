@@ -11,8 +11,12 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameMapsSettings.h"
+#include "HAL/FileManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/PackageName.h"
+#include "Misc/Paths.h"
+#include "PlatformFeatures.h"
+#include "SaveGameSystem.h"
 
 UCycleSubsystem* UCycleSubsystem::Get(const UObject* Context)
 {
@@ -41,15 +45,45 @@ void UCycleSubsystem::SetSlots(const FString& Name)
 {
 	SlotName = Name;
 	Slots.Reset();
+	bListed = false;
 	CurrentSlot = INDEX_NONE;
+}
+
+TSet<int32> UCycleSubsystem::FindOnDisk(const FString& Name)
+{
+	TSet<int32> Found;
+	TArray<FString> Files;
+
+	if (ISaveGameSystem* System = IPlatformFeaturesModule::Get().GetSaveGameSystem())
+	{
+		System->GetSaveGameNames(Files, 0);
+	}
+
+	for (const FString& File : Files)
+	{
+		FString Number;
+
+		const int32 Slot = File.Equals(Name, ESearchCase::IgnoreCase) ? 0
+			: File.Split(Name + TEXT("_"), nullptr, &Number) ? FCString::Atoi(*Number) - 1 : INDEX_NONE;
+
+		// Only what NameSlot would have written: the list itself is not one.
+		if (Slot >= 0 && File.Equals(NameSlot(Name, Slot), ESearchCase::IgnoreCase))
+		{
+			Found.Add(Slot);
+		}
+	}
+
+	return Found;
 }
 
 const TArray<FCycleSlot>& UCycleSubsystem::GetSlots()
 {
-	if (!Slots.IsEmpty())
+	if (bListed)
 	{
 		return Slots;
 	}
+
+	bListed = true;
 
 	const FString IndexName = SlotName + TEXT("_Index");
 
@@ -61,13 +95,18 @@ const TArray<FCycleSlot>& UCycleSubsystem::GetSlots()
 		Slots = Index->Slots;
 	}
 
-	Slots.SetNum(SlotCount);
+	const TSet<int32> OnDisk = FindOnDisk(SlotName);
+
+	for (const int32 Slot : OnDisk)
+	{
+		Slots.SetNum(FMath::Max(Slots.Num(), Slot + 1));
+	}
 
 	bool bWrong = false;
 
-	for (int32 Slot = 0; Slot < SlotCount; ++Slot)
+	for (int32 Slot = 0; Slot < Slots.Num(); ++Slot)
 	{
-		const bool bThere = UGameplayStatics::DoesSaveGameExist(GetSlotName(Slot), 0);
+		const bool bThere = OnDisk.Contains(Slot);
 
 		if (bThere != Slots[Slot].IsFree())
 		{
@@ -83,6 +122,11 @@ const TArray<FCycleSlot>& UCycleSubsystem::GetSlots()
 			const UCycleSaveGame* Saved = Cast<UCycleSaveGame>(UGameplayStatics::LoadGameFromSlot(GetSlotName(Slot), 0));
 
 			Slots[Slot].Day = Saved ? FMath::Max(1, Saved->State.Day) : 1;
+
+			// The file's own date, in the clock the others are in: the one played
+			// last is still the one that continues.
+			Slots[Slot].SavedAt = IFileManager::Get().GetTimeStamp(*(FPaths::ProjectSavedDir() / TEXT("SaveGames") / GetSlotName(Slot) + TEXT(".sav")))
+				+ (FDateTime::Now() - FDateTime::UtcNow());
 
 			for (const FCycleSurvivor& Each : Saved ? Saved->State.Group : TArray<FCycleSurvivor>())
 			{
@@ -112,34 +156,40 @@ void UCycleSubsystem::SaveIndex()
 
 int32 UCycleSubsystem::GetLatest()
 {
-	int32 Latest = INDEX_NONE;
+	const TArray<int32> Listed = GetByLatest();
+
+	return Listed.IsEmpty() ? INDEX_NONE : Listed[0];
+}
+
+TArray<int32> UCycleSubsystem::GetByLatest()
+{
+	TArray<int32> Listed;
 
 	for (int32 Slot = 0; Slot < GetSlots().Num(); ++Slot)
 	{
-		if (!Slots[Slot].IsFree() && (Latest == INDEX_NONE || Slots[Slot].SavedAt > Slots[Latest].SavedAt))
+		if (!Slots[Slot].IsFree())
 		{
-			Latest = Slot;
+			Listed.Add(Slot);
 		}
 	}
 
-	return Latest;
+	Listed.StableSort([this](int32 A, int32 B) { return Slots[A].SavedAt > Slots[B].SavedAt; });
+
+	return Listed;
 }
 
-bool UCycleSubsystem::IsFull()
+void UCycleSubsystem::StartNew()
 {
-	return !GetSlots().ContainsByPredicate([](const FCycleSlot& Each) { return Each.IsFree(); });
-}
+	CurrentSlot = 0;
 
-bool UCycleSubsystem::StartNew()
-{
-	const int32 Free = GetSlots().IndexOfByPredicate([](const FCycleSlot& Each) { return Each.IsFree(); });
-
-	if (Free == INDEX_NONE)
+	// The disk has the last word on what is free.
+	while ((GetSlots().IsValidIndex(CurrentSlot) && !Slots[CurrentSlot].IsFree()) || UGameplayStatics::DoesSaveGameExist(GetSlotName(CurrentSlot), 0))
 	{
-		return false;
+		++CurrentSlot;
 	}
 
-	CurrentSlot = Free;
+	Slots.SetNum(FMath::Max(Slots.Num(), CurrentSlot + 1));
+
 	State = CycleRules::NewCampaign(GetNumbers(), FMath::Rand());
 	bActive = true;
 
@@ -147,8 +197,6 @@ bool UCycleSubsystem::StartNew()
 
 	Save();
 	OnChanged.Broadcast();
-
-	return true;
 }
 
 bool UCycleSubsystem::Continue(int32 Slot)
@@ -199,13 +247,14 @@ void UCycleSubsystem::DeleteAll()
 {
 	Leave();
 	Slots.Reset();
+	bListed = false;
 
 	DeleteAll(SlotName);
 }
 
 void UCycleSubsystem::DeleteAll(const FString& Name)
 {
-	for (int32 Slot = 0; Slot < SlotCount; ++Slot)
+	for (const int32 Slot : FindOnDisk(Name))
 	{
 		UGameplayStatics::DeleteGameInSlot(NameSlot(Name, Slot), 0);
 	}

@@ -1,6 +1,6 @@
 # Como jogar um dia completo
 
-Dois cliques em `jogar-dia.bat`, na raiz do projeto. Abre em janela, sem o editor, no menu principal: Continuar, Nova campanha (até cinco), Campanhas, Configurações e Sair. `jogar-noite.bat` continua abrindo só a noite.
+Dois cliques em `jogar-dia.bat`, na raiz do projeto. Abre em janela, sem o editor, no menu principal: Continuar, Nova campanha, Campanhas, Configurações e Sair. `jogar-noite.bat` continua abrindo só a noite.
 
 **Objetivo:** manter o grupo vivo pelo maior número de dias. Quando todos morrem, a campanha acaba e o save é apagado.
 

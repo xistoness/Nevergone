@@ -62,13 +62,13 @@ void FCycleScreens::Draw(FInterfacePen& Pen, const UCycleMenu& Menu)
 	case ECycleScreen::Title:
 		Pen.Backdrop(TEXT("Menu"));
 		Pen.Text(Menu.GetTitle(), 240.0f, 130.0f, 210.0f, Style.Chalk);
-		DrawList(Pen, Menu, 252.0f, 630.0f, 86.0f, 74.0f, 0.0f);
+		DrawList(Pen, Menu, 252.0f, 622.0f, 68.0f, 62.0f, 0.0f);
 		break;
 
 	case ECycleScreen::Campaigns:
 		Pen.Backdrop(TEXT("Menu"));
 		Pen.Text(Menu.GetTitle(), 240.0f, 150.0f, 130.0f, Style.Chalk);
-		DrawList(Pen, Menu, 252.0f, 420.0f, 86.0f, 66.0f, 500.0f);
+		DrawList(Pen, Menu, 252.0f, 420.0f, 84.0f, 66.0f, 500.0f, UCycleMenu::CampaignsInSight);
 		break;
 
 	case ECycleScreen::Settings:
@@ -140,7 +140,8 @@ void FCycleScreens::Draw(FInterfacePen& Pen, const UCycleMenu& Menu)
 
 	if (!Menu.GetNote().IsEmpty())
 	{
-		Pen.Text(Menu.GetNote(), 252.0f, 900.0f, 34.0f, Style.Alarm, EInterfaceAlign::Left, EInterfaceFont::Print);
+		// The main menu has its rows down to there.
+		Pen.Text(Menu.GetNote(), 252.0f, Menu.GetScreen() == ECycleScreen::Title ? 440.0f : 900.0f, 34.0f, Style.Alarm, EInterfaceAlign::Left, EInterfaceFont::Print);
 	}
 
 	DrawHints(Pen, Menu);
@@ -157,16 +158,37 @@ void FCycleScreens::Frame(FInterfacePen& Pen, float X, float Y, float Width, flo
 	Pen.Stroke(FVector2D(X, Y + Height + 4.0f), FVector2D(X + 2.0f, Y - 3.0f), Thickness, Colour);
 }
 
-void FCycleScreens::DrawList(FInterfacePen& Pen, const UCycleMenu& Menu, float X, float Y, float Step, float Size, float ValueX)
+void FCycleScreens::DrawList(FInterfacePen& Pen, const UCycleMenu& Menu, float X, float Y, float Step, float Size, float ValueX, int32 InSight)
 {
 	const UInterfaceStyle& Style = Pen.Style;
 
-	for (int32 Index = 0; Index < Menu.GetRows().Num(); ++Index)
+	const int32 First = Menu.GetFirst();
+	const int32 End = FMath::Min(Menu.GetRows().Num(), First + InSight);
+
+	// There is more that way.
+	const auto More = [&Pen, &Style, X](float At, float Tip)
+	{
+		const FVector2D Points[] = { FVector2D(X - 72.0f, At), FVector2D(X - 54.0f, At + Tip), FVector2D(X - 36.0f, At) };
+
+		Pen.Stroke(MakeArrayView(Points), 5.0f, Style.Chalk);
+	};
+
+	if (First > 0)
+	{
+		More(Y + 8.0f, -18.0f);
+	}
+
+	if (End < Menu.GetRows().Num())
+	{
+		More(Y + Step * (InSight - 1) - 8.0f, 18.0f);
+	}
+
+	for (int32 Index = First; Index < End; ++Index)
 	{
 		const FCycleRow& Row = Menu.GetRows()[Index];
 
 		const bool bHere = Index == Menu.GetCursor();
-		const float At = Y + Step * Index;
+		const float At = Y + Step * (Index - First);
 
 		const FLinearColor& Colour = !Row.bEnabled ? Style.ChalkFaint : Row.bAlarm ? Style.Alarm : bHere ? Style.Selected : Style.Chalk;
 

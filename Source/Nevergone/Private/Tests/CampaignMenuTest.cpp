@@ -5,6 +5,7 @@
 #include "Tests/LevelTestCommands.h"
 
 #include "Characters/PlayerControllers/MenuController.h"
+#include "Cycle/CycleConfig.h"
 #include "Cycle/CycleMenu.h"
 #include "Cycle/CycleNightGameMode.h"
 #include "Cycle/CyclePlayerController.h"
@@ -15,6 +16,8 @@
 #include "Localization/NevergoneGameUserSettings.h"
 
 #include "Framework/Application/SlateApplication.h"
+#include "HAL/FileManager.h"
+#include "Misc/Paths.h"
 #include "Widgets/SViewport.h"
 #include "Engine/GameViewportClient.h"
 #include "GameFramework/Pawn.h"
@@ -124,7 +127,7 @@ namespace NevergoneCampaignMenu
 				Test->TestTrue(TEXT("Back to the menu"), Screen == ECycleScreen::Title);
 				Test->TestTrue(TEXT("Crouching as it was"), Settings->IsCrouchToggle() == bToggle);
 				Settings->SetCrouchToggle(bToggle);
-				Test->TestEqual(TEXT("On the row it was left from"), Menu->GetCursor(), 2);
+				Test->TestEqual(TEXT("On the row it was left from"), Menu->GetCursor(), 3);
 				return Next({ Hands.Up, Hands.Use });
 
 			case 3:
@@ -193,7 +196,7 @@ namespace NevergoneCampaignMenu
 
 				Test->TestFalse(TEXT("No campaign is running"), Cycle->IsActive());
 				Test->TestTrue(TEXT("On the campaign to continue"), Menu->GetCursor() == 0 && Menu->GetRows()[0].bEnabled);
-				return Next({ Hands.Use, Hands.Use });
+				return Next({ Hands.Use });
 
 			case 13:
 				if (!bNight)
@@ -311,17 +314,18 @@ bool FNevergoneSlotsTest::RunTest(const FString&)
 	TestFalse(TEXT("Nothing to continue"), Cycle->HasSavedCampaign());
 	TestFalse(TEXT("And nothing continues"), Cycle->GetSlots().ContainsByPredicate([](const FCycleSlot& Each) { return !Each.IsFree(); }));
 
-	for (int32 Slot = 0; Slot < UCycleSubsystem::SlotCount; ++Slot)
+	constexpr int32 Many = 8;
+
+	for (int32 Slot = 0; Slot < Many; ++Slot)
 	{
-		TestTrue(TEXT("Room for one more"), !Cycle->IsFull() && Cycle->StartNew());
+		Cycle->StartNew();
+
+		TestEqual(TEXT("One more"), Cycle->GetByLatest().Num(), Slot + 1);
+		TestEqual(TEXT("The last one is the latest"), Cycle->GetLatest(), Slot);
 	}
 
-	TestTrue(TEXT("Full"), Cycle->IsFull());
-	TestFalse(TEXT("No room for a sixth"), Cycle->StartNew());
-	TestEqual(TEXT("The last one is the latest"), Cycle->GetLatest(), UCycleSubsystem::SlotCount - 1);
-
 	// The one running cannot be deleted from under itself.
-	TestFalse(TEXT("Not the one being played"), Cycle->DeleteCampaign(UCycleSubsystem::SlotCount - 1));
+	TestFalse(TEXT("Not the one being played"), Cycle->DeleteCampaign(Many - 1));
 
 	// Another day in the third.
 	TestTrue(TEXT("Continues the third"), Cycle->Continue(2));
@@ -339,14 +343,124 @@ bool FNevergoneSlotsTest::RunTest(const FString&)
 	TestEqual(TEXT("And it is the latest"), Cycle->GetLatest(), 2);
 
 	// Without its list, the campaigns are still there.
+	// The date of a file counts whole seconds, and all of these began in one.
 	UGameplayStatics::DeleteGameInSlot(Name + TEXT("_Index"), 0);
+	IFileManager::Get().SetTimeStamp(*(FPaths::ProjectSavedDir() / TEXT("SaveGames") / Name + TEXT("_3.sav")), FDateTime::UtcNow() + FTimespan::FromSeconds(30.0));
 	Cycle->SetSlots(Name);
-	TestTrue(TEXT("The list is made again"), Cycle->IsFull() && Cycle->GetSlots()[2].Day == 2 && Cycle->GetSlots()[2].Names.Num() == Group.Num());
+	TestTrue(TEXT("The list is made again"), Cycle->GetByLatest().Num() == Many && Cycle->GetSlots()[2].Day == 2 && Cycle->GetSlots()[2].Names.Num() == Group.Num());
+
+	TestTrue(TEXT("With the date of each file"), Cycle->GetSlots()[2].SavedAt > FDateTime::Now() - FTimespan::FromMinutes(5.0)
+		&& Cycle->GetSlots()[2].SavedAt < FDateTime::Now() + FTimespan::FromMinutes(1.0) && Cycle->GetLatest() == 2);
 
 	TestTrue(TEXT("Deletes one"), Cycle->DeleteCampaign(1));
-	TestTrue(TEXT("Gone from the disk"), !UGameplayStatics::DoesSaveGameExist(Name + TEXT("_2"), 0) && !Cycle->IsFull());
+	TestTrue(TEXT("Gone from the disk"), !UGameplayStatics::DoesSaveGameExist(Name + TEXT("_2"), 0) && Cycle->GetByLatest().Num() == Many - 1);
 	TestFalse(TEXT("And cannot continue"), Cycle->GetSlots()[1].Day != 0);
-	TestTrue(TEXT("Its place is taken by the next"), Cycle->StartNew() && Cycle->GetSlots()[1].Day == 1 && Cycle->IsFull());
+
+	Cycle->StartNew();
+	TestTrue(TEXT("Its place is taken by the next"), Cycle->GetSlots()[1].Day == 1 && Cycle->GetByLatest().Num() == Many && Cycle->GetLatest() == 1);
+
+	// A campaign the list does not know of is not written over either.
+	Cycle->Leave();
+	UGameplayStatics::SaveGameToSlot(NewObject<UCycleSaveGame>(), Name + FString::Printf(TEXT("_%d"), Many + 1), 0);
+	Cycle->StartNew();
+	TestTrue(TEXT("Past the one that appeared"), Cycle->GetLatest() != Many);
+
+	Cycle->DeleteAll();
+	TestFalse(TEXT("Nothing is left on the disk"), UGameplayStatics::DoesSaveGameExist(Name, 0) || UGameplayStatics::DoesSaveGameExist(Name + FString::Printf(TEXT("_%d"), Many + 1), 0));
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneManyCampaignsTest, "Nevergone.Cycle.Menu.ManyCampaigns",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneManyCampaignsTest::RunTest(const FString&)
+{
+	UCycleSubsystem* Cycle = UCycleSubsystem::Get(AutomationCommon::GetAnyGameWorld());
+
+	if (!TestNotNull(TEXT("A game running"), Cycle))
+	{
+		return false;
+	}
+
+	Cycle->SetSlots(TEXT("Automation_Cycle_Many"));
+	Cycle->DeleteAll();
+
+	int32 Travels = 0;
+
+	UCycleMenu* Menu = NewObject<UCycleMenu>(Cycle);
+	Menu->Setup(Cycle, UCycleConfig::Get());
+	Menu->OnTravel.BindLambda([&Travels]() { ++Travels; });
+
+	const auto Choose = [Menu](int32 Row) { Menu->Open(ECycleScreen::Title); Menu->Hover(Row); Menu->Use(); };
+
+	constexpr int32 Many = 9;
+
+	for (int32 Index = 0; Index < Many; ++Index)
+	{
+		Choose(1);
+
+		TestTrue(TEXT("New campaign always begins one"), Travels == Index + 1 && Cycle->IsActive() && Cycle->GetByLatest().Num() == Index + 1);
+		Cycle->Leave();
+	}
+
+	Choose(2);
+	TestTrue(TEXT("The list, on the one played last"), Menu->GetScreen() == ECycleScreen::Campaigns && Menu->GetRows().Num() == Many && Menu->GetCursor() == 0);
+
+	const auto InSight = [Menu]() { return Menu->GetCursor() >= Menu->GetFirst() && Menu->GetCursor() < Menu->GetFirst() + UCycleMenu::CampaignsInSight; };
+
+	for (int32 Step = 0; Step < Many; ++Step)
+	{
+		Menu->Move(1);
+		TestTrue(TEXT("Down the list, and round"), InSight() && Menu->GetCursor() == (Step + 1) % Many);
+	}
+
+	Menu->Scroll(-1);
+	TestEqual(TEXT("The wheel stops at the top"), Menu->GetCursor(), 0);
+	Menu->Move(-1);
+	TestTrue(TEXT("Up from the top is the end"), InSight() && Menu->GetCursor() == Many - 1 && Menu->GetFirst() == Many - UCycleMenu::CampaignsInSight);
+	Menu->Scroll(1);
+	TestEqual(TEXT("And at the end"), Menu->GetCursor(), Many - 1);
+
+	// The fifth from the top is the fifth that began.
+	const TArray<int32> Before = Cycle->GetByLatest();
+	const int32 Gone = Before[4];
+	const int32 Next = Before[5];
+
+	Menu->Hover(4);
+	Menu->Press(ECycleButton::First);
+	TestTrue(TEXT("Asks first"), Menu->GetRows()[4].bAlarm && Cycle->GetByLatest().Num() == Many);
+	Menu->Back();
+	TestTrue(TEXT("Kept"), !Menu->GetRows()[4].bAlarm && Cycle->GetByLatest().Num() == Many);
+
+	Menu->Press(ECycleButton::First);
+	Menu->Use();
+	TestTrue(TEXT("Deleted, and still on the list"), Menu->GetScreen() == ECycleScreen::Campaigns && Menu->GetRows().Num() == Many - 1 && Cycle->GetSlots()[Gone].IsFree());
+
+	Menu->Hover(4);
+	Menu->Use();
+	TestTrue(TEXT("Into the one that took its row"), Travels == Many + 1 && Cycle->IsActive());
+
+	// What is saved next tells which one it is.
+	Cycle->StartDay();
+	Cycle->Leave();
+	TestEqual(TEXT("The right one"), Cycle->GetLatest(), Next);
+
+	Choose(0);
+	Cycle->StartNight();
+	Cycle->Leave();
+	TestTrue(TEXT("Continue follows the last one played"), Travels == Many + 2 && Cycle->GetLatest() == Next);
+
+	// To the last of them.
+	Choose(2);
+
+	while (Cycle->HasSavedCampaign())
+	{
+		Menu->Press(ECycleButton::First);
+		Menu->Use();
+	}
+
+	TestTrue(TEXT("With none left, the main menu"), Menu->GetScreen() == ECycleScreen::Title && !Menu->GetRows()[0].bEnabled && !Menu->GetRows()[2].bEnabled);
 
 	Cycle->DeleteAll();
 

@@ -35,7 +35,7 @@ private:
 		TOptional<ECycleButton> Button;
 	};
 
-	void DrawList(FInterfacePen& Pen, const UCycleMenu& Menu, float X, float Y, float Step, float Size, float ValueX);
+	void DrawList(FInterfacePen& Pen, const UCycleMenu& Menu, float X, float Y, float Step, float Size, float ValueX, int32 InSight = MAX_int32 / 2);
 	void DrawBoard(FInterfacePen& Pen, const UCycleMenu& Menu);
 	void DrawTallies(FInterfacePen& Pen, const UCycleMenu& Menu, bool bStrike);
 	void DrawPaper(FInterfacePen& Pen, const UCycleMenu& Menu);

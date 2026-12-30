@@ -163,6 +163,22 @@ void UCycleMenu::Move(int32 Down)
 		Asked = INDEX_NONE;
 		Write();
 	}
+
+	Follow();
+}
+
+void UCycleMenu::Scroll(int32 Down)
+{
+	if (Screen == ECycleScreen::Campaigns && Rows.IsValidIndex(Cursor + Down))
+	{
+		Move(Down);
+	}
+}
+
+void UCycleMenu::Follow()
+{
+	First = Screen == ECycleScreen::Campaigns
+		? FMath::Clamp(First, FMath::Max(0, Cursor - CampaignsInSight + 1), FMath::Min(Cursor, FMath::Max(0, Rows.Num() - CampaignsInSight))) : 0;
 }
 
 void UCycleMenu::Go(const FVector2D& Way)
@@ -260,9 +276,9 @@ void UCycleMenu::Press(ECycleButton Button)
 	switch (Screen)
 	{
 	case ECycleScreen::Campaigns:
-		if (Button == ECycleButton::First && Cycle->GetSlots().IsValidIndex(Cursor) && !Cycle->GetSlots()[Cursor].IsFree())
+		if (Button == ECycleButton::First && Listed.IsValidIndex(Cursor))
 		{
-			Asked = Cursor;
+			Asked = Listed[Cursor];
 			Tried(true);
 		}
 		break;
@@ -437,6 +453,7 @@ void UCycleMenu::Write()
 	Hints.Reset();
 	Kinds.Reset();
 	Spots.Reset();
+	Listed.Reset();
 
 	switch (Screen)
 	{
@@ -457,6 +474,8 @@ void UCycleMenu::Write()
 	}
 
 	Cursor = FMath::Clamp(Cursor, 0, FMath::Max(0, Rows.Num() - 1));
+
+	Follow();
 }
 
 void UCycleMenu::WriteTitle()
@@ -465,30 +484,40 @@ void UCycleMenu::WriteTitle()
 
 	Add(LOCTEXT("Continue", "Continue"), [this]()
 	{
-		OnConfirm.Broadcast();
-		Open(ECycleScreen::Campaigns);
-
-		// On the one played last.
-		Cursor = FMath::Max(0, Cycle->GetLatest());
+		Resume(Cycle->GetLatest());
 	}).bEnabled = Cycle->HasSavedCampaign();
 
 	Add(LOCTEXT("New", "New campaign"), [this]()
 	{
-		if (Cycle->StartNew())
-		{
-			OnConfirm.Broadcast();
-			OnTravel.ExecuteIfBound();
-			return;
-		}
+		Cycle->StartNew();
 
-		OnRefuse.Broadcast();
-		Open(ECycleScreen::Campaigns);
+		OnConfirm.Broadcast();
+		OnTravel.ExecuteIfBound();
 	});
+
+	Add(LOCTEXT("Campaigns", "Campaigns"), [this]()
+	{
+		OnConfirm.Broadcast();
+		Open(ECycleScreen::Campaigns);
+	}).bEnabled = Cycle->HasSavedCampaign();
 
 	Add(LOCTEXT("Settings", "Settings"), [this]() { OnConfirm.Broadcast(); Open(ECycleScreen::Settings); });
 	Add(LOCTEXT("Quit", "Quit"), [this]() { OnQuit.ExecuteIfBound(); });
 
 	Hint(ECycleButton::Use, LOCTEXT("HintChoose", "Choose"));
+}
+
+void UCycleMenu::Resume(int32 Slot)
+{
+	if (Cycle->Continue(Slot))
+	{
+		OnConfirm.Broadcast();
+		OnTravel.ExecuteIfBound();
+		return;
+	}
+
+	Tried(false);
+	Note = LOCTEXT("BadSave", "Cannot be read");
 }
 
 void UCycleMenu::WriteCampaigns()
@@ -497,15 +526,11 @@ void UCycleMenu::WriteCampaigns()
 
 	const TArray<FCycleSlot>& Slots = Cycle->GetSlots();
 
-	for (int32 Slot = 0; Slot < Slots.Num(); ++Slot)
+	Listed = Cycle->GetByLatest();
+
+	for (const int32 Slot : Listed)
 	{
 		const FCycleSlot& Each = Slots[Slot];
-
-		if (Each.IsFree())
-		{
-			Add(INVTEXT("-")).bEnabled = false;
-			continue;
-		}
 
 		const bool bAsked = Slot == Asked;
 
@@ -516,29 +541,20 @@ void UCycleMenu::WriteCampaigns()
 				Asked = INDEX_NONE;
 				Tried(Cycle->DeleteCampaign(Slot));
 
-				// There is room again, or nothing to continue.
-				Open(ECycleScreen::Title);
+				// Nothing left to choose from.
+				if (Listed.IsEmpty())
+				{
+					Open(ECycleScreen::Title);
+				}
+
 				return;
 			}
 
-			if (Cycle->Continue(Slot))
-			{
-				OnConfirm.Broadcast();
-				OnTravel.ExecuteIfBound();
-				return;
-			}
-
-			Tried(false);
-			Note = LOCTEXT("BadSave", "Cannot be read");
+			Resume(Slot);
 		});
 
 		Row.Value = bAsked ? LOCTEXT("DeleteSure", "Delete?") : FText::AsCultureInvariant(FString::Join(Each.Names, TEXT("  ")));
 		Row.bAlarm = bAsked;
-	}
-
-	if (Cycle->IsFull())
-	{
-		Note = LOCTEXT("SlotsFull", "Full");
 	}
 
 	if (Asked != INDEX_NONE)
