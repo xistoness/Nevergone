@@ -39,7 +39,23 @@ O resto do tamanho dos pacotes em uso também é sobra: `SD_Art` tem 4105 MB e u
 
 Não há partícula nem Niagara de terceiros em uso. Os efeitos da noite são feitos com materiais nossos.
 
+## Ícones e imagens de interface
+
+Nenhum de terceiros. Os 42 de `Content/Images` têm o arquivo de origem em `Asset Production/Images`, e as texturas de `Content/Interface` vêm de `Asset Production/Interface` e dos scripts.
+
+De `Content/Images`, 9 estão em uso, na excursão e nos itens dela:
+
+- `Icon_Weapon`, `Icon_Armor`, `Icon_Belt`, `Icon_Necklace`, `Icon_Item`: `WBP_Inventory`.
+- `Icon_Sword`: `WBP_EquipmentSlot` e `ID_Hammer`.
+- `Stun`: `WBP_ItemSlot`.
+- `Charm`: `ID_ScentBait`.
+- `Bob_Idle`, retrato: `DD_NPC_Bob`, a conversa do `BP_SurvivorNPC`.
+
+Os outros 33 (ícones de habilidades, de status e de quests, dois retratos) nada usa: são sobra nossa do jogo antigo.
+
 ## Sons e música
+
+Ficam como estão, por decisão do Briefing. A lista é só registro.
 
 | Pacote | Total | Em uso | O que é usado | Onde |
 |---|---|---|---|---|
