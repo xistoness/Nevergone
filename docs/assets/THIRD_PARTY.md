@@ -6,6 +6,21 @@ Levantado em 30/12/2026, na branch da ordem 19.436 (L4), só leitura. Nada foi a
 - **Nosso:** o que vem de `Asset Production` ou é criado pelos scripts. Por isso `Content/Night`, `Content/Cycle` e `Content/Interface` não aparecem aqui, com as exceções da última seção.
 - A excursão da campanha também abre o `Level_01`. "Só o `Level_01`" quer dizer que nem a noite, nem o abrigo, nem o prédio de teste usam.
 
+## Depois da G9 (ordem 19.437, 30/12/2026)
+
+O abrigo, o pátio e os prédios gerados usam só peças nossas. `bash Scripts/building/run-py.sh third_party.py` refaz esta conta a partir do que o jogo abre e escreve em `Saved/Automation/ThirdParty.txt`. Do que não é personagem, animação, som nem música, resta:
+
+| De terceiros | Medida | Onde aparece |
+|---|---|---|
+| Respingo de sangue, `MI_Splatter_Decal_1` (`BloodPack_SplattersAndFlowings…`, 8 MB em uso) | Decalque quadrado; usado de 60 a 260 cm | Tiros e corpos da noite (`DA_Night`); marcas de corpo e arrasto nos prédios (`DA_Building`) |
+| Lona, `SM_Tarp01` (`LevelPrototyping/IndustryPropsPack6`, 41 MB com texturas) | 276 x 316 x 33 cm, 1.904 triângulos | Uma, sobre o palete do pátio, a oeste do abrigo |
+
+- **Céu:** a noite, o dia e os prédios já usavam o Sky Atmosphere do engine. O de `SD_Art` era só do `Level_01`.
+- **Relógio, extintor, passarela, mangueira, grade de ventilação, roda, jornal, entulho e objetos pequenos:** só o `Level_01` os usa. Não precisam de substituto.
+- **`TorturedSavage`** (27 MB, personagem): preso pelo `BP_CharacterPreviewStudio`, que o `BP_MyGameInstance` cita. É sobra do jogo antigo, mas a referência só sai pelo editor.
+
+O resto deste documento é o levantamento anterior à troca.
+
 ## Resumo
 
 | | MB |

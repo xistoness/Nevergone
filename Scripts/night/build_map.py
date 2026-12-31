@@ -36,10 +36,9 @@ def block(x0, x1, y0, y1, z0, z1, material, folder='Shelter', solid=True):
     return mesh(CUBE, ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), ((x1 - x0) / 100, (y1 - y0) / 100, (z1 - z0) / 100), 0, material, folder=folder, solid=solid)
 
 GROUND, CONCRETE, FLOOR, WOOD, METAL = mat('Ground'), mat('Concrete'), mat('Floor'), mat('Wood'), mat('Metal')
-PANEL = '/Game/SD_Art/Industrial_Infrastructure/Assets/Wall_Panels/'
-PROP = '/Game/IndustrialPropsPack/Mesh/SM_LowPoly/SM_GH_'
-CARGO = '/Game/LevelPrototyping/IndustryPropsPack6/Meshes/SM_'
-FURN = '/Game/FreeFurniturePack/Meshes/SM_'
+PROPS = '/Game/Night/Props/'
+# There is no tarpaulin of ours yet.
+TARP = '/Game/LevelPrototyping/IndustryPropsPack6/Meshes/SM_Tarp01'
 LIGHT = '/Game/Night/Props/Lights/SM_'   # asset_list.py: what shines is its own mesh
 
 log('Ground')
@@ -55,10 +54,11 @@ def wall_x(x, y0, y1, z0=0, z1=HIGH): block(x - T, x + T, y0, y1, z0, z1, CONCRE
 def wall_y(y, x0, x1, z0=0, z1=HIGH): block(x0, x1, y - T, y + T, z0, z1, CONCRETE)
 def sheet(axis, at, a0, a1, side):
     # Corrugated panels over the outside of a plain wall, 4 m high.
-    n = max(1, round((a1 - a0) / 200)); w = (a1 - a0) / n
+    # The kit's wall, 3 m a side, worn as cladding: what shows is its outer face.
+    n = max(1, round((a1 - a0) / 300)); w = (a1 - a0) / n
     for i in range(n):
-        if axis == 'x': mesh(PANEL + 'SM_Wall_Panel_4x2M', (at + side * (T + 7), a0 + (i + 1) * w, 0), (1, w / 200, .9), 0, solid=False)
-        else: mesh(PANEL + 'SM_Wall_Panel_4x2M', (a0 + i * w, at + side * (T + 7), 0), (1, w / 200, .9), 90, solid=False)
+        if axis == 'x': mesh(PROPS + 'Corrugated/SM_Wall_300', (at + side * T, a0 + i * w, 0), (.5, w / 300, HIGH / 300), 0, solid=False)
+        else: mesh(PROPS + 'Corrugated/SM_Wall_300', (a0 + (i + 1) * w, at + side * T, 0), (.5, w / 300, HIGH / 300), 90, solid=False)
 LINTEL = 250
 # South: gate post in the middle, steel door to the east.
 for a, b in ((W, -200), (200, 600), (800, EA)): wall_x(S, a, b); sheet('x', S, a, b, -1)
@@ -87,11 +87,9 @@ log('Inside: the depot in the middle, somewhe')
 # --- Inside: the depot in the middle, somewhere people live around it ---
 # Nothing within a body's width of the wall a steel door's leaf runs along.
 spawn(night('Depot'), (0, 0, 2), rot(180), 'Depot', 'Inside')
-for p, l, yaw, sc in ((FURN + 'Military_Bed', (-560, -780, 2), 0, 1), (FURN + 'Military_Bed_2', (-560, -560, 2), 0, 1), (FURN + 'Old_Table', (430, 780, 2), 90, 1), (FURN + 'Old_Chair', (330, 800, 2), 40, 1), (FURN + 'Classic_Leather_sofa_2', (-400, 470, 2), 90, 1),
-        (PROP + 'IND_OilBarrel_Metal_A', (260, 940, 2), 0, 1), (PROP + 'PROP_JerryCan_Green_A', (340, 945, 2), 20, 1), (PROP + 'CNT_Pallet_Wood_A', (610, -300, 14), 5, 1), (CARGO + 'WaterTank01', (590, 870, 2), 0, 1), (PROP + 'PROP_OilLamp_Brown_A', (430, 780, 76), 0, 1)):
-    for tail in ('', '_Low'):
-        if EAL.does_asset_exist(p + tail): mesh(p + tail, l, (sc, sc, sc), yaw, folder='Inside'); break
-    else: log('no ' + p)
+for p, l, yaw in (('Camp/SM_Cot', (-560, -780, 2), 0), ('Camp/SM_Cot', (-560, -560, 2), 0), ('Living/SM_DiningTable', (430, 780, 2), 90), ('Knockables/SM_WoodChair', (330, 800, 2), 40), ('Living/SM_Sofa', (-400, 470, 2), 90),
+        ('Yard/SM_Yard_Bin', (260, 940, 2), 0), ('Yard/SM_Yard_Bin_Lid', (260, 940, 88), 0), ('Supplies/SM_Supply_Fuel', (340, 945, 2), 20), ('Yard/SM_Yard_Pallet', (610, -300, 2), 5), ('Industry/SM_Tank', (590, 870, 2), 0), ('Camp/SM_Lantern', (430, 780, 77), 0), ('Camp/SM_Lantern_Glass', (430, 780, 77), 0)):
+    mesh(PROPS + p, l, yaw=yaw, folder='Inside')
 
 def lamp(loc, colour, cd, radius, shadows=False, folder='Lights'):
     a = spawn(unreal.PointLight, loc, folder=folder); c = a.get_component_by_class(unreal.PointLightComponent)
@@ -211,15 +209,12 @@ charge('Charge_East', (-1000, 2480, 0), (-330, 930, 2), -90); charge('Charge_Sou
 
 log('Yard: things to look at that leave the w')
 # --- Yard: things to look at that leave the ways open ---
-# The red drums are the charge's own, so that red means it goes off: these stay the package's.
+# The drums are the charge's own, so that a drum means it goes off: here there are bins.
 YARD = '/Game/Night/Props/Yard/SM_Yard_'
-TANK, PALLET, TYRE, DRUM, ROADB = CARGO + 'WaterTank01', YARD + 'Pallet', YARD + 'Tyre', PROP + 'IND_OilBarrel_Metal_A', WALL + 'RoadBarrier'
-def prop(p, loc, yaw=0, s=1):
-    for tail in ('_Low', ''):
-        if EAL.does_asset_exist(p + tail): return mesh(p + tail, loc, (s, s, s), yaw, folder='Yard')
-    log('no ' + p)
-for a in ((PALLET, (-1700, -620, 0), 15), (PALLET, (-1705, -610, 14.4), 40), (TYRE, (-1750, 620, 0), 0), (TYRE, (-1745, 625, 21), 30), (DRUM, (1900, 640, 0), 0), (DRUM, (1960, 590, 0), 40), (TANK, (1850, -1750, 0), 20, 1.5), (ROADB, (-300, 1900, 0), 80), (ROADB, (-85, 1880, 0), 95),
-        (DRUM, (-1800, -1900, 0), 0), (PALLET, (300, -1950, 0), 0), (CARGO + 'Tarp01', (300, -1950, 15), 10), (TANK, (-1650, 1850, 0), 0, 1.4),
+TANK, PALLET, TYRE, BIN, ROADB = PROPS + 'Industry/SM_Tank', YARD + 'Pallet', YARD + 'Tyre', YARD + 'Bin', WALL + 'RoadBarrier'
+def prop(p, loc, yaw=0, s=1): return mesh(p, loc, (s, s, s), yaw, folder='Yard')
+for a in ((PALLET, (-1700, -620, 0), 15), (PALLET, (-1705, -610, 14.4), 40), (TYRE, (-1750, 620, 0), 0), (TYRE, (-1745, 625, 21), 30), (BIN, (1900, 640, 0), 0), (BIN, (1960, 590, 0), 40), (TANK, (1850, -1750, 0), 20, 1.3), (ROADB, (-300, 1900, 0), 80), (ROADB, (-85, 1880, 0), 95),
+        (BIN, (-1800, -1900, 0), 0), (PALLET, (300, -1950, 0), 0), (TARP, (300, -1950, 15), 10), (TANK, (-1650, 1850, 0), 0, 1.3),
         # Against the wall, between two stretches of boards.
         (YARD + 'Spool', (-1940, -760, 0), 0), (YARD + 'Crate', (-1928, 740, 0), 0), (YARD + 'Crate_Lid', (-1928, 740, 56), 0), (YARD + 'Crate', (-300, -2142, 0), 4),
         (YARD + 'Cylinder', (1500, 2158, 0), 0), (YARD + 'Cylinder', (1527, 2156, 0), 70), (YARD + 'Bin', (2145, -620, 0), 0), (YARD + 'Bin_Lid', (2145, -620, 86), 20)): prop(*a)
@@ -227,7 +222,6 @@ for part, loc, yaw in (('Crate_Lid', (-196, -2126, 0), 30), ('Bag', (2140, -545,
 
 log('Outside: dark shapes for the horde to co')
 # --- Outside: dark shapes for the horde to come between ---
-BIG = '/Game/SD_Art/Industrial_Infrastructure/Assets/'
 rnd = random.Random(4)
 SIDES = {0: [(-5600, -900), (-5600, 900)], 1: [(5700, -900), (5700, 900)], 2: [(-600, 5700), (800, 5700)], 3: [(-600, -5700), (800, -5700)]}
 def clear(x, y): return all(math.hypot(x - a, y - b) > 700 for s in SIDES.values() for a, b in s) and (abs(x) > 1300 or abs(y) < 100) and (abs(y) > 1300 or abs(x) < 100)
@@ -241,7 +235,7 @@ while made < 46:
         for j in range(3): mesh(CYL, (x, y, h * rnd.uniform(45, 85)), (.09, .09, rnd.uniform(1.2, 2.6)), rnd.uniform(0, 360), WOOD, pitch=rnd.uniform(35, 65), folder='Outside', solid=False)
     elif k < .7:  # a container
         mesh(CUBE, (x, y, 125), (6, 2.4, 2.5), rnd.choice((0, 90, 20, -35)), METAL, folder='Outside')
-    elif k < .85: prop(DRUM, (x, y, 0), rnd.uniform(0, 360))
+    elif k < .85: prop(YARD + 'Spool', (x, y, 0), rnd.uniform(0, 360))
     else: mesh(CUBE, (x, y, 60), (rnd.uniform(2, 5), .3, 1.2), rnd.uniform(0, 360), CONCRETE, folder='Outside')
 # Far walls, so that the world does not end in view, and nobody leaves it.
 for a in ((-7300, -7200, -7300, 7300), (7200, 7300, -7300, 7300), (-7300, 7300, -7300, -7200), (-7300, 7300, 7200, 7300)): block(*a, 0, 330, GROUND, 'Outside')

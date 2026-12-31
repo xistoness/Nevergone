@@ -7,6 +7,9 @@
 #             Config->Mesh("Shotgun_Pump")
 #   glow      optional: the meshes that shine, each with the linear colour of
 #             its light and how strong. Each gets its own instance of M_Prop.
+#   surface   optional: the folder of the textures, when they are not the meshes'
+#   plain     optional: the meshes that are not Nanite, which smears the texture
+#             of a triangle as big as a wall
 #   solid     optional: the meshes bodies bump into, each with the plain shape
 #             that wraps it (BOX or CAPSULE). The rest have none.
 ASSETS = [
@@ -50,6 +53,14 @@ ASSETS = [
          glow={'BarrelStove_Embers': ((1.0, .30, .05), 2.0),
                'Lantern_Glass': ((1.0, .55, .20), 1.2)},
          solid={'Workbench': 'BOX', 'BarrelStove': 'BOX', 'RainBarrel': 'CAPSULE', 'Cot': 'BOX'}),
+    # What the shelter is furnished and clad with. The building kit brings the
+    # same files on its own: it comes after the night.
+    dict(folder='Environment/Props/Living', textures='Living', meshes=['Sofa', 'DiningTable'],
+         solid={'Sofa': 'BOX', 'DiningTable': 'BOX'}),
+    dict(folder='Environment/Props/Knockables', textures='Knockables', meshes=['WoodChair'], solid={'WoodChair': 'BOX'}),
+    dict(folder='Environment/Props/Industry', textures='Industry', meshes=['Tank'], solid={'Tank': 'BOX'}),
+    dict(folder='Items/Supplies', textures='Supplies', meshes=['Supply_Fuel']),
+    dict(folder='Environment/Building', surface='Environment/Surfaces', textures='Corrugated', meshes=['Wall_300'], plain=['Wall_300']),
 ]
 
 ROOT = '/Game/Night/Props'

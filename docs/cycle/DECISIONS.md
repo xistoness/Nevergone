@@ -4,12 +4,13 @@ O que o Cristopher poderia querer diferente. As mais novas em cima. As da noite 
 
 | Escolha | Por quê | Onde mudar |
 |---|---|---|
+| No abrigo, macas no lugar das camas de ferro e lixeiras de metal no lugar dos tambores azuis; fora dele, carretéis | Não temos cama militar nem tambor que não seja o da carga explosiva, e tambor quer dizer que explode | `Scripts/night/build_map.py` |
 | Quem morre leva a espingarda junto: sai da conta do abrigo e só volta se alguém achar o corpo | O Briefing diz que o corpo guarda tudo, inclusive a arma. Perder alguém armado pesa na noite seguinte | `ComeBack` e `PutAway`, em `CycleRules.cpp` |
 | O mapa da cidade mostra, riscado, o nome de quem ficou em cada lugar | O grupo sabe para onde a pessoa foi; sem isso, só a memória do jogador diria aonde voltar | `FCycleSpot::Lost` |
 | Mandar alguém sozinho atrás de um corpo: 75% de achar com Inteligência média e nenhum zumbi, 12 pontos por ponto de Inteligência, 4 a menos por zumbi, entre 5% e 95% | Provisório, como as outras chances de quem vai sozinho | `BodyOdds` e vizinhos, em `FCycleNumbers` |
 | Quem busca um corpo traz tudo o que estava nele, mesmo acima do que consegue carregar | Um corpo achado pela metade se perderia sem o jogador poder escolher | `EndOutings`, em `CycleRules.cpp` |
 | A volta dos lugares não espera pelo lugar que guarda um corpo: os outros renascem e aquele continua | Se esperasse, um corpo abandonado travaria a cidade | `RenewCity`, em `CycleRules.cpp` |
-| Zumbi que estava a menos de 8 m da entrada quando a pessoa morreu volta para o posto dele | Quem chega não pode ser pego ao aparecer | `FromStart`, em `BuildingLeft.cpp` |
+| Zumbi que estava a menos de 8 m da entrada quando a pessoa morreu volta para o posto dele | Quem chega não pode ser pego ao aparecer | `ZombieFromStart`, em `BuildingLeft.cpp` |
 | Quem se tentava resgatar e morreu ali vira só mancha no chão | Os modelos de corpo do Cristopher ainda não chegaram, e o corpo que se vasculha é só o de gente do grupo | `FBuildingLeft::Read` |
 | A volta muda uns 2 s depois de tirar algo do recurso principal, e espera a hora boa: longe (7 m) e fora da vista. Quem corre direto para a saída pode escapar dela | Nada pode acontecer em cima de alguém; esperar é melhor que forçar | `Surprises`, em `building_data.py` |
 | O desabamento é o único que pode ser visto acontecendo, e não faz barulho para os zumbis | É o mais assustador dos três; chamar zumbi seria castigo sem escolha | `UBuildingReturnSubsystem::LookForPassage` |

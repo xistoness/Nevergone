@@ -12,7 +12,7 @@ MP = unreal.MaterialProperty
 ST = unreal.MaterialSamplerType
 
 # --- Textures ---
-sets = {e['textures']: texture_set(e['folder'], '%s/%s' % (ROOT, e['textures']), e['textures']) for e in ASSETS}
+sets = {e['textures']: texture_set(e.get('surface', e['folder']), '%s/%s' % (ROOT, e['textures']), e['textures']) for e in ASSETS}
 log('texture sets %d' % len(sets))
 
 # --- The master, and an instance per set ---
@@ -65,8 +65,8 @@ for e in ASSETS:
     made = bring([(need_file(e['folder'], 'SM_%s.fbx' % n), folder, 'SM_' + n) for n in e['meshes']], options())
     for n, s in zip(e['meshes'], made):
         for slot in range(len(s.static_materials)): s.set_material(slot, shining.get(n, instances[e['textures']]))
-        nanite = s.get_editor_property('nanite_settings')
-        if not nanite.enabled: nanite.enabled = True; s.set_editor_property('nanite_settings', nanite)
+        nanite = s.get_editor_property('nanite_settings'); wanted = n not in e.get('plain', ())
+        if nanite.enabled != wanted: nanite.enabled = wanted; s.set_editor_property('nanite_settings', nanite)
         # A plain shape where the list asks for one: the files bring none.
         if n in e.get('solid', {}):
             wrap(s, e['solid'][n])

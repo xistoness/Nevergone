@@ -13,7 +13,7 @@ Para retomar depois de uma interrupção. Cada etapa fecha com um commit que fun
 | G6 Corredor, Salão, Galpão, Casas | feita | As seis plantas (oficina é a sexta) saem do mesmo código, então fecharam num commit só. `BUILDING_SEEDS=10 bash Scripts/building-check.sh`: 60 de 60 prédios atravessados, também com todas as portas abertas. Nenhuma das 6000 sementes foi para a reserva |
 | G7 a volta que muda | feita | Os três tipos e o zumbi deitado, testados no mundo (`Nevergone.Building.Surprise.*`) e com o robô: `BUILDING_ARGS="-BuildingReturn=Collapse" BUILDING_SEEDS=4 bash Scripts/building-check.sh`, também com `Move` e `Infest`. Direto: `-BuildingReturn=Move\|Collapse\|Infest\|Nothing`, `-BuildingLying=true\|false` |
 | G8 o lugar da morte | feita | O prédio guarda como ficou (`FBuildingLeft`), o corpo é um contêiner (`ABuildingBody`). Testes: `Nevergone.Cycle.Rules.TheDeadStayWithTheirThings` e `Nevergone.Cycle.Level.DieAndReturn` (campanha sorteada a cada vez). Commit junto com a G7: os mesmos arquivos |
-| G9 só assets nossos | | |
+| G9 só assets nossos | feita | Restam o respingo de sangue e a lona (`docs/assets/THIRD_PARTY.md`). O céu já era o do engine. A regra das trocas de lugar dos aliados, no `judge.py`, passou a somar as três noites: reprovava por acaso, também no cenário antigo |
 | G10 `Level_01` fora de uso | | |
 
 ## Notas
