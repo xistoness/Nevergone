@@ -9,6 +9,7 @@
 #include "CyclePlaceSubsystem.generated.h"
 
 struct FBuildingOrder;
+struct FBuildingSurpriseOrder;
 
 // ---------------------------------------------------------------------------
 // UCyclePlaceSubsystem
@@ -57,12 +58,16 @@ private:
 
 	// The place and who goes there, from the campaign or from the command line.
 	// False when there is nowhere to go.
-	bool Decide(FBuildingPlan& OutPlan, FBuildingOrder& OutOrder);
+	bool Decide(FBuildingPlan& OutPlan, FBuildingOrder& OutOrder, FBuildingSurpriseOrder& OutSurprises);
 
 	void Fill();
 
 	// What was taken without the player comes out of the crates, the easy ones first.
 	void TakeOut(const FCycleStock& Due);
+
+	// What the plan has out to be taken. Only on the first visit: after
+	// that it is wherever it was left.
+	void PutLoose();
 
 	void PutBodies();
 

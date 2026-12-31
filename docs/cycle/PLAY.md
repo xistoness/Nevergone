@@ -34,6 +34,9 @@ Dois cliques em `jogar-dia.bat`, na raiz do projeto. Abre em janela, sem o edito
 - **Quem sai sozinho:** traz boa parte do que consegue abrir, ou volta mordido, ou não volta. Destreza diminui o risco, Força e Inteligência aumentam o que volta, e Perícia alcança a parte trancada. Um safeguard, dado no quadro, quebra no lugar de uma mordida ou morte. Não leva mochila, não resgata ninguém, e quem não volta perde tudo. O sorteio é feito e salvo na saída.
 - **Grupo:** até seis. Quem sair do prédio seguindo você entra no grupo, se houver vaga.
 - **Morte na excursão:** o corpo fica onde caiu, com tudo o que levava. Voltando lá, o prédio está como ficou, e o corpo se vasculha como um caixote. Quem é mandado sozinho pode não achar.
+- **Barulho:** correr se ouve a 9 m, andar a uns 5, agachado nada. Mover-se em cobertura não faz barulho; chegar nela correndo faz.
+- **Vista:** o zumbi que vê você primeiro para e encara. Leva uns segundos para ter certeza, mais se você está longe ou agachado: saia da vista antes disso.
+- **Ferramentas:** cada prédio tem garrafas, tijolos e iscas em cima de caixas, uma garrafa e uma isca já na entrada, e dois aparelhos (rádio ou gerador) que chamam os zumbis para longe.
 - **Corpos no chão:** raramente um deles não está morto. Olhe as costas e ouça: ele respira.
 - **Material:** o mesmo do reparo monta estacas (3) e cargas (4), e a noite também gasta para consertar.
 - **Save:** automático no começo da excursão, da preparação, da noite e do dia. Sair no meio volta ao começo daquela parte; sair na tela de resultado não desfaz nada. Na excursão da campanha, o menu de pausa não abre Save nem Load.

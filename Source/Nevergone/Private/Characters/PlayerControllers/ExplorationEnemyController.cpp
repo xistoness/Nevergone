@@ -755,6 +755,8 @@ float AExplorationEnemyController::ReadExposure(const AActor* Target)
 
 	const float Exposure = Enemy ? Survivor->GetSightExposure(Enemy->GetActorLocation()) : 1.0f;
 
+	const float Pace = Enemy ? Definition->GetConfirmPace(FVector::Dist(Enemy->GetActorLocation(), Survivor->GetActorLocation()), Survivor->IsCrouched()) : 1.0f;
+
 	const bool bSlowed = Exposure < 1.0f;
 
 	if (bSlowed != bConfirmationSlowed)
@@ -766,7 +768,7 @@ float AExplorationEnemyController::ReadExposure(const AActor* Target)
 			*GetNameSafe(Enemy), *GetNameSafe(Target), Exposure, Suspicion.GetContactSeconds());
 	}
 
-	return Exposure;
+	return Exposure * Pace;
 }
 
 void AExplorationEnemyController::TickSuspicious(float DeltaTime, AActor* Focus)

@@ -12,8 +12,21 @@
 #include "World/ExcursionNoiseSubsystem.h"
 
 #include "Components/SkeletalMeshComponent.h"
+#include "GameFramework/Character.h"
 #include "Engine/World.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
+
+namespace
+{
+	// A walk is slower than this and a run faster.
+	constexpr double RunningSpeed = 400.0;
+
+	// Of a run.
+	constexpr float WalkLoudness = 0.6f;
+
+	// Only for whoever plays: no enemy hears it.
+	constexpr float CrouchedVolume = 0.25f;
+}
 
 void UAnimNotify_Footstep::Notify(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation,
 	const FAnimNotifyEventReference& EventReference)
@@ -92,9 +105,15 @@ void UAnimNotify_Footstep::Notify(USkeletalMeshComponent* MeshComp, UAnimSequenc
 	{
 		NoiseSubsystem->PlayNoiseSound(Step, NoiseLocation, Owner, Surface);
 	}
+	else if (const ACharacter* Walker = Cast<ACharacter>(Owner); Walker && Walker->IsCrouched())
+	{
+		NoiseSubsystem->PlayNoiseSound(Step, NoiseLocation, Owner, Surface, CrouchedVolume);
+	}
 	else
 	{
-		NoiseSubsystem->EmitNoise(Step, NoiseLocation, Owner, Surface, nullptr, UExplorationModeComponent::GetAptitudeOf(Owner).StepLoudness);
+		const float Pace = Owner && Owner->GetVelocity().Size2D() > RunningSpeed ? 1.0f : WalkLoudness;
+
+		NoiseSubsystem->EmitNoise(Step, NoiseLocation, Owner, Surface, nullptr, UExplorationModeComponent::GetAptitudeOf(Owner).StepLoudness * Pace);
 	}
 }
 

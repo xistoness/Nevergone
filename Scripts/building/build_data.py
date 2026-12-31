@@ -69,6 +69,22 @@ spawn(unreal.PlayerStart, (0, 0, 100), rot(90), 'Start')
 unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world().get_world_settings().set_editor_property('default_game_mode', cls('/Game/Blueprints/GameMode/BP_ExcursionGameMode'))
 save(path)
 
+# --- The zombies: the project's, with our numbers ---
+def zombie(name):
+    numbers, body = B.ZOMBIE_OF[name]; mine = []
+    for source, path in (('/Game/Data/ExplorationEnemyDefinition/' + numbers, '%s/ZD_%s' % (DATA, name)), ('/Game/Blueprints/Characters/ExplorationEnemies/' + body, '%s/Zombies/BP_Zombie_%s' % (ROOT, name))):
+        if EAL.does_asset_exist(path): EAL.delete_asset(path)
+        a = EAL.duplicate_asset(source, path)
+        if not a: raise RuntimeError('no copy of ' + source)
+        mine.append(a)
+    definition, bp = mine
+    definition.set_editor_properties(B.ZOMBIES[name]); EAL.save_loaded_asset(definition)
+    made = unreal.get_default_object(cls(bp.get_path_name().split('.')[0])); made.set_editor_property('definition', definition)
+    unreal.BlueprintEditorLibrary.compile_blueprint(bp); EAL.save_loaded_asset(bp)
+    c = cls(bp.get_path_name().split('.')[0])
+    if unreal.get_default_object(c).get_editor_property('definition') != definition: raise RuntimeError('BP_Zombie_%s did not take its numbers' % name)
+    return c
+
 # --- DA_Building ---
 # Third party, like the night's, until there is one of ours.
 BLOOD = '/Game/BloodPack_SplattersAndFlowingsAdditionalMaterials/4096x4096/Splatters/MI_Splatter_Decal_1'
@@ -97,8 +113,9 @@ da.set_editor_properties(dict(
     sounds={**{k: need('%s/Audio/%sLoop' % (ROOT, k)) for k in ('Wind', 'Drip', 'Breath')}, **{k: need('%s/Audio/%s' % (ROOT, k)) for k in ('Creak1', 'Creak2', 'Creak3', 'CollapseWarn', 'Collapse')}}, wet=[k for k in ('Washroom', 'Kitchen', 'StaffRoom', 'Bathroom') if k in B.KINDS],
     surprises=struct(unreal.BuildingSurprises, **{k: v for k, v in B.SURPRISES.items() if k != 'lying'}, lying=struct(unreal.ExplorationLying, rest=need(ROOT + '/Animations/A_ZombieRest'), rise=need(ROOT + '/Animations/A_ZombieRise'), breath=need(ROOT + '/Audio/BreathLoop'), **B.SURPRISES['lying'])),
     versions={n: version(n, v) for n, v in B.VERSIONS.items()}, places=B.PLACES,
-    guards=[cls('/Game/Blueprints/Characters/ExplorationEnemies/BP_StandingZombie')], walkers=[cls('/Game/Blueprints/Characters/ExplorationEnemies/BP_WanderingZombie')]))
+    loose={k: struct(unreal.BuildingLoose, item=need('%s/Items/ID_%s' % (ROOT, k)), count=n, at_start=s) for k, (n, s) in B.LOOSE.items()},
+    guards=[zombie('Guard')], walkers=[zombie('Walker')]))
 EAL.save_loaded_asset(da)
-for k in ('pieces', 'surfaces', 'doors', 'looks', 'emptied', 'sets', 'kinds', 'versions', 'places'): log('%s %d' % (k, len(da.get_editor_property(k))))
+for k in ('pieces', 'surfaces', 'doors', 'looks', 'emptied', 'sets', 'kinds', 'versions', 'places', 'loose'): log('%s %d' % (k, len(da.get_editor_property(k))))
 if not len(da.get_editor_property('versions')): raise RuntimeError('DA_Building took nothing')
 log('DONE')

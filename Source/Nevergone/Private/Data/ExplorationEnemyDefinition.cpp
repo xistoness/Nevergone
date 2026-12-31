@@ -3,6 +3,13 @@
 
 #include "Data/ExplorationEnemyDefinition.h"
 
+float UExplorationEnemyDefinition::GetConfirmPace(float Distance, bool bCrouched) const
+{
+	const float Far = FMath::GetMappedRangeValueClamped(FVector2f(FullPaceDistance, FMath::Max(SightRadius, FullPaceDistance + 1.0f)), FVector2f(0.0f, 1.0f), Distance);
+
+	return 1.0f / (FMath::Lerp(1.0f, FMath::Max(1.0f, FarConfirmScale), Far) * (bCrouched ? FMath::Max(1.0f, CrouchedConfirmScale) : 1.0f));
+}
+
 #if WITH_EDITOR
 #include "Nevergone.h"
 #include "Data/NoiseDefinition.h"

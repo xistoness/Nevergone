@@ -18,7 +18,8 @@ class UNoiseDefinition;
 //
 // Each instance references its own definition: the notifies on the walk
 // animation point at a walk footstep, the ones on the run animation at a run
-// footstep. The notify never asks the character how it is moving.
+// footstep. How far the noise goes is asked of the character: a crouched one
+// makes none for the AI, and a walk carries less than a run.
 //
 // On an exploration enemy the notify plays only the sound, never a noise for
 // the AI, and takes it from the enemy's definition

@@ -34,12 +34,8 @@ namespace
 	constexpr float AnyPassage = 4.0f;
 	constexpr float LongLook = 6.0f;
 
-	// Not at the very door out, nor in a doorway.
-	constexpr double FromExit = 500.0;
+	// Not in a doorway.
 	constexpr double FromDoor = 170.0;
-
-	// Of the way in, where nobody is to be met by whoever arrives.
-	constexpr double FromStart = 800.0;
 
 	// From the middle of what lies on the floor to under what falls.
 	constexpr double FromThings = 100.0;
@@ -299,7 +295,7 @@ bool UBuildingReturnSubsystem::LookForMove()
 	{
 		const FVector& At = Way[Index];
 
-		if ((Way.Num() - Index) * 100.0 < FromExit || !IsUnseen(At)
+		if (Plan.IsAtTheWayIn(FVector3f(At)) || !IsUnseen(At)
 			|| Plan.Doors.ContainsByPredicate([&At](const FBuildingDoor& Each) { return FVector::Dist2D(FVector(Each.At), At) < FromDoor; }))
 		{
 			continue;
@@ -368,7 +364,7 @@ bool UBuildingReturnSubsystem::LookForPassage()
 		const FBox Space = Each->GetSpace();
 		const FVector Floor(Space.GetCenter().X, Space.GetCenter().Y, Space.Min.Z);
 
-		if (Kind == EBuildingReturn::Collapse ? !IsClear(Space) : !IsUnseen(Floor) || FVector::Dist2D(Floor, FVector(Building->GetPlan().Start)) < FromStart)
+		if (Kind == EBuildingReturn::Collapse ? !IsClear(Space) : !IsUnseen(Floor) || Building->GetPlan().IsAtTheWayIn(FVector3f(Floor)))
 		{
 			continue;
 		}

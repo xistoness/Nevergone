@@ -21,9 +21,6 @@
 
 namespace
 {
-	// Of the way in, for a zombie.
-	constexpr double ZombieFromStart = 800.0;
-
 	FVector3f GetFloor(const APawn& Body)
 	{
 		return FVector3f(Body.GetNavAgentLocation());
@@ -69,7 +66,8 @@ FBuildingLeft FBuildingLeft::Read(UWorld& World, FBuildingPlan& OutPlan)
 
 		const FVector3f At = GetFloor(*Body);
 
-		if (!Each.bDead && (Body->GetBehaviorState() == EExplorationEnemyState::Lying || FVector3f::Dist2D(At, Plan.Start) < ZombieFromStart))
+		// Nobody waits where the next one comes in.
+		if (!Each.bDead && (Body->GetBehaviorState() == EExplorationEnemyState::Lying || Plan.IsAtTheWayIn(At)))
 		{
 			continue;
 		}

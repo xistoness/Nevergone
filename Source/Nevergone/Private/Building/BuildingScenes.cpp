@@ -257,7 +257,7 @@ TArray<FNightFrame> BuildingScenes::Build(UWorld& World, const FString& Part)
 		{
 			const FBuildingMark& Mark = Plan.Marks[Index];
 
-			if (Mark.Room == INDEX_NONE || (Mark.Kind != TEXT("Body") && Mark.Kind != TEXT("Crack") && Mark.Kind != TEXT("Survivor")))
+			if (Mark.Room == INDEX_NONE || (Mark.Kind != TEXT("Body") && Mark.Kind != TEXT("Crack") && Mark.Kind != TEXT("Survivor") && Mark.Kind != TEXT("Item") && Mark.Kind != TEXT("Device")))
 			{
 				continue;
 			}

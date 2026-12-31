@@ -16,10 +16,11 @@ Para retomar depois de uma interrupção. Cada etapa fecha com um commit que fun
 | G9 só assets nossos | feita | Restam o respingo de sangue e a lona (`docs/assets/THIRD_PARTY.md`). O céu já era o do engine. A regra das trocas de lugar dos aliados, no `judge.py`, passou a somar as três noites: reprovava por acaso, também no cenário antigo |
 | G10 `Level_01` fora de uso | feita | Testes, smokes, editor e scripts abrem o `L_Building` (semente fixa) ou o `L_KitTest` (pátio pequeno). Nada em `Source/`, `Config/` e `Scripts/`, nem outro asset, aponta para o `Level_01` |
 | Revisão por subagente | feita | G2, G3, G7, G8 e testes migrados. Corrigido: zumbi que mudou de posto voltava à ronda na visita seguinte; desabamento sobre corpo; corpo sobre o zumbi deitado; reserva no lugar de prédio já visitado repetia o saque; o que se deixava num corpo contava como ainda no caixote; ordem de sorteio que dependia do compilador |
+| Primeiro teste do Cristopher | feita | Seis reclamações, todas em `docs/cycle/DECISIONS.md` (as linhas de cima). Causa do "detectam pelo som agachado": o faro de 3 m através da parede |
 
 ## Notas
 
-- Correções do kit de 30/12 importadas. Os corredores passaram a 450 depois do teste do Cristopher na farmácia (`docs/cycle/DECISIONS.md`).
+- Correções do kit de 30/12 importadas. Salas e corredores têm pelo menos 600 desde o primeiro teste do Cristopher (`docs/cycle/DECISIONS.md`).
 - G3 conferido no mundo com 120 sementes por versão (`Nevergone.Building.World.*` com `-BuildingSeeds=120`): 720 de 720. A suíte roda quatro por versão.
 - Ordem para recriar os dados: `import_kit.py`, `build_actors.py`, `build_lying.py`, `build_data.py` (em `Scripts/building/`), depois `Scripts/cycle/build_assets.py`.
 - Mudou a planta ou a mobília: `Nevergone.Building.Plan` diz a semente de reserva nova, que vai em `reserve`, no `building_data.py`.

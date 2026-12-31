@@ -20,6 +20,9 @@ struct FBuildingOrder
 	// How many containers share what the place holds. The last ones are the
 	// locked ones, and go to what a padlock hangs on.
 	int32 Crates = 6;
+
+	// That many zombies, or as many as fit, whatever the version takes.
+	bool bExact = false;
 };
 
 // To see one of them at will. What is not set is drawn.

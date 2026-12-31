@@ -319,6 +319,10 @@ struct NEVERGONE_API FBuildingPlan
 	// The room that point is in, or -1.
 	int32 FindRoom(const FVector2f& Point) const;
 
+	// In the room somebody comes in by, or close to it: no zombie is put there,
+	// before or after they are in.
+	bool IsAtTheWayIn(const FVector3f& Point) const;
+
 	bool operator==(const FBuildingPlan&) const = default;
 
 	// For a save.

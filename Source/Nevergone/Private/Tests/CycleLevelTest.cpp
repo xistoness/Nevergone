@@ -41,6 +41,7 @@
 #include "Characters/PlayerControllers/MenuController.h"
 #include "Interface/MenuHostComponent.h"
 #include "EngineUtils.h"
+#include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/WorldSettings.h"
 #include "Kismet/GameplayStatics.h"
@@ -352,6 +353,12 @@ namespace NevergoneCycleLevel
 
 			Mode->SetAptitude(Lighter);
 			Test->TestTrue(TEXT("A step is heard"), UsualStep > 0.0f);
+
+			ACharacter* Walker = CastChecked<ACharacter>(Pawn);
+			Walker->bIsCrouched = true;
+			Test->TestEqual(TEXT("And none of whoever is crouched"), StepLoudness(*Pawn), 0.0f);
+			Walker->bIsCrouched = false;
+
 			Test->TestEqual(TEXT("Less of it from the light one"), StepLoudness(*Pawn), UsualStep * Lighter.StepLoudness, 0.011f);
 			Test->TestTrue(TEXT("A zombie to look at them"), UsualConfirm > 0.0f);
 			Test->TestEqual(TEXT("It takes longer to be sure"), Zombie ? Zombie->GetSecondsToConfirm(Pawn) : 0.0f, UsualConfirm * Lighter.SightConfirm, 0.001f);

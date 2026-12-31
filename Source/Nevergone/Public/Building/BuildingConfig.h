@@ -18,6 +18,7 @@ class UAnimSequenceBase;
 class UMaterialInterface;
 class USkeletalMesh;
 class UStaticMesh;
+class UItemDefinition;
 
 // A mesh of the kit, and what the planner has to know of it.
 USTRUCT(BlueprintType)
@@ -276,6 +277,21 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Building") TArray<FBuildingMark> Marks;
 };
 
+// What lies there to be taken, on the box of the set of the same name.
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FBuildingLoose
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Building") TSoftObjectPtr<UItemDefinition> Item;
+
+	// In each building.
+	UPROPERTY(EditAnywhere, Category = "Building") int32 Count = 1;
+
+	// The first one in the room of the way in.
+	UPROPERTY(EditAnywhere, Category = "Building") bool bAtStart = false;
+};
+
 // How often a building is not on the way back what it was on the way in, and
 // what lies in it. None of it is tuned.
 USTRUCT(BlueprintType)
@@ -331,6 +347,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Kit") TMap<FName, TSoftClassPtr<AActor>> Devices;
 	UPROPERTY(EditAnywhere, Category = "Kit") TMap<FName, TSoftClassPtr<AActor>> Knocks;
 
+	// What the marks of Kind Item are: keys of Sets too.
+	UPROPERTY(EditAnywhere, Category = "Kit") TMap<FName, FBuildingLoose> Loose;
+
 	// What is left on walls and floors: Blood, Drag, CrackLong and CrackCorner.
 	UPROPERTY(EditAnywhere, Category = "Kit") TMap<FName, TSoftObjectPtr<UMaterialInterface>> Decals;
 
@@ -383,7 +402,7 @@ public:
 
 	// Free of furniture all along a passage: to run past a zombie, which catches
 	// from 100 cm (UExplorationEnemyDefinition::CatchDistance) of its middle.
-	UPROPERTY(EditAnywhere, Category = "Building") float Lane = 300.0f;
+	UPROPERTY(EditAnywhere, Category = "Building") float Lane = 360.0f;
 
 	// Between the open leaves of two doors.
 	UPROPERTY(EditAnywhere, Category = "Building") float LeafGap = 100.0f;

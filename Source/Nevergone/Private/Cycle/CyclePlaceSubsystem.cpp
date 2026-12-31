@@ -50,10 +50,11 @@ void UCyclePlaceSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 
 	FBuildingPlan Plan;
 	FBuildingOrder Order;
+	FBuildingSurpriseOrder Surprises;
 
 	UBuildingSubsystem* Building = InWorld.GetSubsystem<UBuildingSubsystem>();
 
-	if (!Building || !Decide(Plan, Order))
+	if (!Building || !Decide(Plan, Order, Surprises))
 	{
 		UE_LOG(LogNevergone, Error, TEXT("[CyclePlaceSubsystem] Somebody is out, but nowhere"));
 		return;
@@ -66,8 +67,6 @@ void UCyclePlaceSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 		Plan = BuildingPlanner::Reserve(*UBuildingConfig::Get(), Order);
 
 		// Where somebody has been, nothing new waits.
-		FBuildingSurpriseOrder Surprises;
-
 		if (!Kept.Left.IsEmpty())
 		{
 			Surprises.Return = EBuildingReturn::Nothing;
@@ -111,7 +110,7 @@ void UCyclePlaceSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	bReady = true;
 }
 
-bool UCyclePlaceSubsystem::Decide(FBuildingPlan& OutPlan, FBuildingOrder& OutOrder)
+bool UCyclePlaceSubsystem::Decide(FBuildingPlan& OutPlan, FBuildingOrder& OutOrder, FBuildingSurpriseOrder& OutSurprises)
 {
 	const UBuildingConfig* Buildings = UBuildingConfig::Get();
 	const UCycleConfig* Config = UCycleConfig::Get();
@@ -174,7 +173,8 @@ bool UCyclePlaceSubsystem::Decide(FBuildingPlan& OutPlan, FBuildingOrder& OutOrd
 
 	if (!CycleExcursionLink::IsOut(GetWorld()))
 	{
-		FParse::Value(FCommandLine::Get(), TEXT("BuildingZombies="), Place.Zombies);
+		// As many as were asked for, and none is none.
+		OutOrder.bExact = FParse::Value(FCommandLine::Get(), TEXT("BuildingZombies="), Place.Zombies);
 	}
 
 	OutOrder.Version = Buildings->Places.FindRef(Place.Id);
@@ -188,9 +188,15 @@ bool UCyclePlaceSubsystem::Decide(FBuildingPlan& OutPlan, FBuildingOrder& OutOrd
 
 	if (!CycleExcursionLink::IsOut(GetWorld()))
 	{
-		FBuildingSurpriseOrder Surprises;
 		FString Named;
 		bool bLying = false;
+
+		// With none asked for, none comes later either.
+		if (OutOrder.bExact && Place.Zombies <= 0)
+		{
+			OutSurprises.Return = EBuildingReturn::Nothing;
+			OutSurprises.Lying = false;
+		}
 
 		if (FParse::Value(FCommandLine::Get(), TEXT("BuildingReturn="), Named))
 		{
@@ -198,20 +204,16 @@ bool UCyclePlaceSubsystem::Decide(FBuildingPlan& OutPlan, FBuildingOrder& OutOrd
 
 			UE_CLOG(Value == INDEX_NONE, LogNevergone, Error, TEXT("[CyclePlaceSubsystem] No such way back: %s"), *Named);
 
-			Surprises.Return = Value == INDEX_NONE ? EBuildingReturn::Nothing : static_cast<EBuildingReturn>(Value);
+			OutSurprises.Return = Value == INDEX_NONE ? EBuildingReturn::Nothing : static_cast<EBuildingReturn>(Value);
 		}
 
 		if (FParse::Bool(FCommandLine::Get(), TEXT("BuildingLying="), bLying))
 		{
-			Surprises.Lying = bLying;
+			OutSurprises.Lying = bLying;
 		}
+	}
 
-		BuildingPlanner::Surprise(*Buildings, OutPlan, Surprises);
-	}
-	else
-	{
-		BuildingPlanner::Surprise(*Buildings, OutPlan);
-	}
+	BuildingPlanner::Surprise(*Buildings, OutPlan, OutSurprises);
 
 	return OutPlan.IsValid();
 }
@@ -303,9 +305,31 @@ void UCyclePlaceSubsystem::Fill()
 		}
 	}
 
+	if (!Left.bVisited)
+	{
+		PutLoose();
+	}
+
 	TakeOut(Kept.Due);
 
 	UE_LOG(LogNevergone, Log, TEXT("[CyclePlaceSubsystem] %s: %d containers, %d zombies%s"), *Place.Id.ToString(), Plan.Containers.Num(), Plan.Zombies.Num(), Left.bVisited ? TEXT(", as it was left") : TEXT(""));
+}
+
+void UCyclePlaceSubsystem::PutLoose()
+{
+	const FBuildingPlan& Plan = GetWorld()->GetSubsystem<UBuildingSubsystem>()->GetPlan();
+
+	UInventorySubsystem* Inventory = GetWorld()->GetGameInstance()->GetSubsystem<UInventorySubsystem>();
+
+	for (const FBuildingMark& Mark : Plan.Marks)
+	{
+		const FBuildingLoose* Loose = Mark.Kind == TEXT("Item") ? UBuildingConfig::Get()->Loose.Find(Mark.What) : nullptr;
+
+		if (UItemDefinition* Item = Loose && Inventory ? Loose->Item.LoadSynchronous() : nullptr)
+		{
+			Inventory->SpawnWorldItem(Item, FVector(Mark.At), FRotator(0.0, Mark.Yaw, 0.0), 0);
+		}
+	}
 }
 
 void UCyclePlaceSubsystem::TakeOut(const FCycleStock& Due)

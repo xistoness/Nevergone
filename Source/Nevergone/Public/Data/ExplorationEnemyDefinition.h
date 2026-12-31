@@ -96,6 +96,7 @@ public:
 
 	// --- Perception: smell ---
 
+	// Zero smells no survivor, and still every bait.
 	// Smell is proximity only: it ignores walls, cones, and line of sight, and
 	// exists so that hiding right next to a type that has it is not safe.
 	// The engine ships no smell sense, so the controller polls this radius.
@@ -114,6 +115,22 @@ public:
 	// a type forgiving, a low value makes it lethal.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Perception|Timing", meta = (ClampMin = "0.0"))
 	float TimeToConfirmSeconds = 1.5f;
+
+	// How many times longer the confirmation takes at SightRadius than up to
+	// FullPaceDistance, growing evenly in between.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Perception|Timing", meta = (ClampMin = "1.0"))
+	float FarConfirmScale = 1.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Perception|Timing", meta = (ClampMin = "0.0"))
+	float FullPaceDistance = 300.0f;
+
+	// And how many times longer for a survivor who is crouched.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Perception|Timing", meta = (ClampMin = "1.0"))
+	float CrouchedConfirmScale = 1.0f;
+
+	// Seconds of confirmation gained by each second of looking at a survivor
+	// that far.
+	float GetConfirmPace(float Distance, bool bCrouched) const;
 
 	// How long the survivor being confirmed may stay out of view without
 	// ending the suspicion. Covers a survivor flickering at a corner or at the

@@ -207,6 +207,24 @@ namespace NevergoneCycleDeath
 			const FBuildingPlan& Plan = Building->GetPlan();
 			ACharacterBase* Body = Cast<ACharacterBase>(World->GetFirstPlayerController()->GetPawn());
 
+			// One of the things out to be taken, taken: it is not to come back.
+			TArray<AWorldItemActor*> Out;
+
+			for (TActorIterator<AWorldItemActor> It(World); It; ++It)
+			{
+				Out.Add(*It);
+			}
+
+			Test->TestTrue(TEXT("Things to take"), Out.Num() >= 6);
+
+			if (!Out.IsEmpty())
+			{
+				IInteractable::Execute_Interact(Out[0], Body);
+				Test->TestFalse(TEXT("One of them taken"), IsValid(Out[0]));
+			}
+
+			StillOut = Out.Num() - 1;
+
 			// Nobody walks about while it is touched.
 			TArray<AExplorationEnemyCharacter*> Zombies;
 
@@ -384,13 +402,16 @@ namespace NevergoneCycleDeath
 			}
 
 			int32 Loose = 0;
+			int32 Out = 0;
 
 			for (TActorIterator<AWorldItemActor> It(World); It; ++It)
 			{
 				Loose += It->GetWear() == 2 ? 1 : 0;
+				++Out;
 			}
 
 			Test->TestEqual(TEXT("What was dropped is on the floor"), Loose, 1);
+			Test->TestEqual(TEXT("And what was not taken, once each"), Out, StillOut + 1);
 
 			const auto Seen = [&](FName Zombie) { return Building->Find<AExplorationEnemyCharacter>(Zombie); };
 			const auto Planned = [&](FName Zombie) { return Was.Zombies.FindByPredicate([Zombie](const FBuildingZombie& Each) { return Each.Name == Zombie; }); };
@@ -478,6 +499,7 @@ namespace NevergoneCycleDeath
 
 		FName Opened, Broken, Knocked, Running, Unlocked, Locked, Collected, Moved, Killed, AtTheDoor;
 		int32 Fallen = INDEX_NONE;
+		int32 StillOut = 0;
 
 		FVector DiedAt = FVector::ZeroVector;
 		FCycleStock Carried, Crates;

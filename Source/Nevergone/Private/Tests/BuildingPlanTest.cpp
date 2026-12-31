@@ -11,7 +11,9 @@
 #include "Components/StaticMeshComponent.h"
 #include "Cycle/CycleConfig.h"
 #include "Data/ContainerDefinition.h"
+#include "Data/ExplorationEnemyDefinition.h"
 #include "Data/LootTable.h"
+#include "Characters/ExplorationEnemyCharacter.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 
@@ -142,6 +144,9 @@ namespace NevergoneBuildingPlan
 
 			Fits += Lies(Forced);
 			Test.TestTrue(TEXT("One lies at the most"), Lies(Forced) <= 1);
+
+			const int32 First = Forced.FindRoom(FVector2f(Forced.Start.X, Forced.Start.Y));
+			Test.TestFalse(TEXT("And not where one comes in"), Forced.Zombies.ContainsByPredicate([First](const FBuildingZombie& Zombie) { return Zombie.Duty == EBuildingDuty::Lying && Zombie.Room == First; }));
 			Test.TestEqual(TEXT("A ceiling only falls where there is one that may"), Forced.Return == EBuildingReturn::Collapse, Forced.Collapses.Num() > 0);
 		}
 
@@ -175,6 +180,52 @@ namespace NevergoneBuildingPlan
 			Test.AddError(FString::Printf(TEXT("The reserve of %s is no good; %d is"), *Version.ToString(), Good));
 		}
 
+		// --- As many zombies as somebody asks for, and none is none ---
+
+		for (int32 Seed = 1; Seed <= 20; ++Seed)
+		{
+			for (const int32 Few : { 0, 1, 2 })
+			{
+				FBuildingOrder Order = MakeOrder(Version, Seed);
+				Order.Zombies = Few;
+				Order.bExact = true;
+
+				const FBuildingPlan Plan = BuildingPlanner::Plan(*Config, Order);
+
+				Test.TestTrue(TEXT("A good plan with that few"), Plan.IsValid() && !Plan.bReserve);
+				Test.TestEqual(TEXT("As many as were asked for"), Plan.Zombies.Num(), Few);
+			}
+		}
+
+		// --- Room to move, and something to deal with zombies with ---
+
+		int32 Loose = 0, Devices = 0;
+
+		for (int32 Seed = 1; Seed <= 50; ++Seed)
+		{
+			const FBuildingPlan Plan = BuildingPlanner::Plan(*Config, MakeOrder(Version, Seed));
+
+			for (const FBuildingRoom& Room : Plan.Rooms)
+			{
+				FBox2f Area(ForceInit);
+
+				for (const FBox2f& Each : Room.Areas) { Area += Each; }
+
+				Test.TestTrue(FString::Printf(TEXT("Seed %d: a %s of 6 m by 6 at the least"), Seed, *Room.Kind.ToString()), Area.GetSize().GetMin() > 599.0f);
+			}
+
+			const int32 First = Plan.FindRoom(FVector2f(Plan.Start.X, Plan.Start.Y));
+
+			Test.TestFalse(TEXT("Nobody waits where the player comes in"), Plan.Zombies.ContainsByPredicate([First](const FBuildingZombie& Each) { return Each.Room == First; }));
+
+			Loose += Algo::CountIf(Plan.Marks, [](const FBuildingMark& Each) { return Each.Kind == TEXT("Item"); });
+			Devices += Algo::CountIf(Plan.Marks, [](const FBuildingMark& Each) { return Each.Kind == TEXT("Device"); });
+		}
+
+		Test.AddInfo(FString::Printf(TEXT("%s: %.1f things to take and %.1f devices in each"), *Version.ToString(), Loose / 50.0, Devices / 50.0));
+		Test.TestTrue(TEXT("Things to throw or to leave"), Loose >= 50 * 6);
+		Test.TestEqual(TEXT("Two devices that call them away"), Devices, 100);
+
 		// --- The same seed, the same plan; and back from a save as it was ---
 
 		const FBuildingPlan One = BuildingPlanner::Plan(*Config, MakeOrder(Version, 77));
@@ -201,6 +252,46 @@ NEVERGONE_PLAN_TEST(Hall)
 NEVERGONE_PLAN_TEST(Shed)
 NEVERGONE_PLAN_TEST(Workshop)
 NEVERGONE_PLAN_TEST(Homes)
+
+// The zombies of the buildings: sure of nobody at once, and no nose for survivors.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneBuildingZombiesTest, "Nevergone.Building.World.Zombies",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneBuildingZombiesTest::RunTest(const FString& Parameters)
+{
+	const UBuildingConfig* Config = UBuildingConfig::Get();
+
+	if (!TestTrue(TEXT("There are zombies"), Config && !Config->Guards.IsEmpty() && !Config->Walkers.IsEmpty()))
+	{
+		return false;
+	}
+
+	TArray<TSoftClassPtr<AExplorationEnemyCharacter>> All = Config->Guards;
+	All.Append(Config->Walkers);
+
+	for (const TSoftClassPtr<AExplorationEnemyCharacter>& Each : All)
+	{
+		const UClass* Class = Each.LoadSynchronous();
+		const UExplorationEnemyDefinition* Its = Class ? Class->GetDefaultObject<AExplorationEnemyCharacter>()->GetDefinition() : nullptr;
+
+		if (!TestNotNull(Each.GetAssetName(), Its))
+		{
+			continue;
+		}
+
+		TestTrue(TEXT("It smells baits"), Its->bCanSmell);
+		TestEqual(TEXT("And no survivor"), Its->SmellRadius, 0.0f);
+
+		const auto Seconds = [Its](float Distance, bool bCrouched) { return Its->TimeToConfirmSeconds / Its->GetConfirmPace(Distance, bCrouched); };
+
+		TestTrue(TEXT("Two seconds and a half at the least"), Seconds(100.0f, false) > 2.49f);
+		TestEqual(TEXT("Twice as long far away"), Seconds(Its->SightRadius, false), Its->TimeToConfirmSeconds * 2.0f, 0.01f);
+		TestEqual(TEXT("Half as long again when crouched"), Seconds(100.0f, true), Its->TimeToConfirmSeconds * 1.5f, 0.01f);
+		TestTrue(TEXT("More with every step away"), Seconds(600.0f, false) > Seconds(300.0f, false) && Seconds(900.0f, false) > Seconds(600.0f, false));
+	}
+
+	return true;
+}
 
 // Every look a container can have: its doors, lids and drawers open outwards,
 // and shut again to where they were.

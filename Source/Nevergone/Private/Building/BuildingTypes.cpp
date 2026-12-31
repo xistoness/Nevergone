@@ -14,6 +14,15 @@ int32 FBuildingPlan::FindRoom(const FVector2f& Point) const
 	});
 }
 
+bool FBuildingPlan::IsAtTheWayIn(const FVector3f& Point) const
+{
+	constexpr float Close = 1000.0f;
+
+	const int32 First = FindRoom(FVector2f(Start.X, Start.Y));
+
+	return FVector3f::Dist2D(Point, Start) < Close || (First != INDEX_NONE && FindRoom(FVector2f(Point.X, Point.Y)) == First);
+}
+
 TArray<uint8> FBuildingPlan::Pack() const
 {
 	return BuildingBytes::Pack(*StaticStruct(), this);
