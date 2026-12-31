@@ -24,6 +24,15 @@ FBuildingGround::FBuildingGround(const FBox2f& Bounds, double InHalfPassage)
 	Tall.SetNumZeroed(Count);
 	Rooms.Init(INDEX_NONE, Count);
 	DoorAt.Init(INDEX_NONE, Count);
+
+	// Nobody goes over the edge: whoever is on a free point has one on every side.
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		if (Index < Size.X || Index >= Count - Size.X || Index % Size.X == 0 || Index % Size.X == Size.X - 1)
+		{
+			Crowd[Index] = 1;
+		}
+	}
 }
 
 int32 FBuildingGround::At(const FVector2f& Point) const
@@ -163,39 +172,56 @@ TArray<int32> FBuildingGround::Flood(int32 From, const FFlood& How) const
 
 	Flood(From, How, Steps);
 
+	// It is the caller's now, and may be gone the next time.
+	Kept = nullptr;
+
 	return Steps;
 }
 
 void FBuildingGround::Flood(int32 From, const FFlood& How, TArray<int32>& Steps) const
 {
-	Steps.SetNumUninitialized(Crowd.Num(), EAllowShrinking::No);
-	FMemory::Memset(Steps.GetData(), 0xFF, Steps.Num() * sizeof(int32));
+	if (Kept && Kept == Steps.GetData() && Steps.Num() == Crowd.Num())
+	{
+		// Of the last one, only where it got: a room is a small part of the building.
+		for (const int32 Each : Queue)
+		{
+			Steps[Each] = INDEX_NONE;
+		}
+	}
+	else
+	{
+		Steps.SetNumUninitialized(Crowd.Num(), EAllowShrinking::No);
+		FMemory::Memset(Steps.GetData(), 0xFF, Steps.Num() * sizeof(int32));
+	}
+
+	Kept = Steps.GetData();
+	Queue.Reset();
 
 	if (!IsFree(From))
 	{
 		return;
 	}
 
-	Queue.Reset();
 	Queue.Add(From);
 	Steps[From] = 0;
+
+	// A plan asks for this hundreds of times, over hundreds of thousands of points.
+	const int32 Offsets[] = { 1, Size.X, -1, -Size.X };
+
+	int32* const Step0 = Steps.GetData();
+	const uint8* const Crowd0 = Crowd.GetData();
+	const int16* const Rooms0 = Rooms.GetData();
+	const int16* const DoorAt0 = DoorAt.GetData();
 
 	for (int32 Next = 0; Next < Queue.Num(); ++Next)
 	{
 		const int32 Here = Queue[Next];
-		const int32 X = Here % Size.X;
-		const int32 Y = Here / Size.X;
 
-		for (const FIntPoint& Side : Sides)
+		for (const int32 Offset : Offsets)
 		{
-			if (X + Side.X < 0 || Y + Side.Y < 0 || X + Side.X >= Size.X || Y + Side.Y >= Size.Y)
-			{
-				continue;
-			}
+			const int32 There = Here + Offset;
 
-			const int32 There = Here + Side.Y * Size.X + Side.X;
-
-			if (Steps[There] != INDEX_NONE || Crowd[There] || (How.Room != INDEX_NONE && Rooms[There] != How.Room) || (How.ShutRoom != INDEX_NONE && Rooms[There] == How.ShutRoom) || !MayStep(Here, There, How))
+			if (Step0[There] != INDEX_NONE || Crowd0[There] || (How.Room != INDEX_NONE && Rooms0[There] != How.Room) || (How.ShutRoom != INDEX_NONE && Rooms0[There] == How.ShutRoom) || (DoorAt0[There] != INDEX_NONE && !MayStep(Here, There, How)))
 			{
 				continue;
 			}
@@ -210,7 +236,7 @@ void FBuildingGround::Flood(int32 From, const FFlood& How, TArray<int32>& Steps)
 				}
 			}
 
-			Steps[There] = Steps[Here] + 1;
+			Step0[There] = Step0[Here] + 1;
 			Queue.Add(There);
 		}
 	}

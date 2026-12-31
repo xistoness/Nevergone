@@ -101,6 +101,8 @@ public:
 	// that this survivor holds.
 	void SetHoldingDoor(bool bHolding);
 
+	bool IsHoldingDoor() const { return bHoldingDoor; }
+
 	EExcursionSurvivorState GetSurvivorState() const { return SurvivorState; }
 
 	const FText& GetDisplayName() const { return DisplayName; }
@@ -159,4 +161,6 @@ private:
 
 	UPROPERTY(VisibleInstanceOnly, Category = "Survivor")
 	EExcursionSurvivorState SurvivorState = EExcursionSurvivorState::Unrecruited;
+
+	bool bHoldingDoor = false;
 };

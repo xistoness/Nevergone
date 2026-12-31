@@ -121,6 +121,12 @@ d.set_editor_property('item_definition', gun); d.get_editor_property('pickup_mes
 gun.set_editor_properties(dict(display_name=unreal.Text('Shotgun'), description=unreal.Text('It goes back to the shelter.'), category=unreal.ItemCategory.MATERIAL, max_stack_size=1, weight_per_unit=3.0, world_actor_class=unreal.load_object(None, ITEMS + '/BP_WI_Shotgun.BP_WI_Shotgun_C')))
 EAL.save_loaded_asset(gun)
 
+# The key of a room somebody locked from inside: it is spent in the lock.
+key = data('ID_RoomKey', ITEMS, 'ItemDefinition'); bp = blueprint(ITEMS, 'BP_WI_RoomKey', 'WorldItemActor'); d = defaults(bp)
+d.set_editor_property('item_definition', key); d.get_editor_property('pickup_mesh').set_editor_property('static_mesh', prop('HandItems', 'RoomKey')); keep(bp)
+key.set_editor_properties(dict(display_name=unreal.Text('Room key'), description=unreal.Text('Somebody shut a room in this building, and left this.'), category=unreal.ItemCategory.KEY_ITEM, is_key_item=True, max_stack_size=1, weight_per_unit=0.0, world_actor_class=unreal.load_object(None, ITEMS + '/BP_WI_RoomKey.BP_WI_RoomKey_C')))
+EAL.save_loaded_asset(key)
+
 # --- Nothing of somebody else's may be left in them ---
 reg = unreal.AssetRegistryHelpers.get_asset_registry(); opt = unreal.AssetRegistryDependencyOptions(include_soft_package_references=True, include_hard_package_references=True)
 OURS = ('/Game/Cycle/', '/Game/Night/', '/Game/Interface/', '/Game/Data/NoiseDefinition/')

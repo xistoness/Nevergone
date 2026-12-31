@@ -217,10 +217,22 @@ namespace NevergoneCycleDeath
 
 			Test->TestTrue(TEXT("Things to take"), Out.Num() >= 6);
 
-			if (!Out.IsEmpty())
+			// Not a key: that one, taken and never used, is back where it was.
+			AWorldItemActor* const* Thing = Out.FindByPredicate([](const AWorldItemActor* Each) { return !Each->GetItemDefinition()->bIsKeyItem; });
+			AWorldItemActor* const* Key = Out.FindByPredicate([](const AWorldItemActor* Each) { return Each->GetItemDefinition()->bIsKeyItem; });
+
+			if (Thing)
 			{
-				IInteractable::Execute_Interact(Out[0], Body);
-				Test->TestFalse(TEXT("One of them taken"), IsValid(Out[0]));
+				IInteractable::Execute_Interact(*Thing, Body);
+				Test->TestFalse(TEXT("One of them taken"), IsValid(*Thing));
+			}
+
+			if (Key)
+			{
+				IInteractable::Execute_Interact(*Key, Body);
+				Test->TestFalse(TEXT("And the key of the locked room"), IsValid(*Key));
+				Test->AddInfo(TEXT("With the key of a locked room taken"));
+				bKeyTaken = true;
 			}
 
 			StillOut = Out.Num() - 1;
@@ -465,7 +477,7 @@ namespace NevergoneCycleDeath
 			Test->TestEqual(TEXT("The shotgun is on them"), On.Get(CycleItems::Shotgun), 1);
 			Test->TestEqual(TEXT("What they had taken"), On.Get(Collected), Carried.Get(Collected));
 			Test->TestEqual(TEXT("And what they had brought"), On.Get(CycleItems::Safeguard), 1);
-			Test->TestEqual(TEXT("And no more"), On.Items.Num(), Carried.Items.Num() + 1);
+			Test->TestEqual(TEXT("And no more"), On.Items.Num(), Carried.Items.Num() + 1 - (bKeyTaken ? 1 : 0));
 
 			// Searched like a container, and home.
 			UInventorySubsystem* Inventory = World->GetGameInstance()->GetSubsystem<UInventorySubsystem>();
@@ -500,6 +512,7 @@ namespace NevergoneCycleDeath
 		FName Opened, Broken, Knocked, Running, Unlocked, Locked, Collected, Moved, Killed, AtTheDoor;
 		int32 Fallen = INDEX_NONE;
 		int32 StillOut = 0;
+		bool bKeyTaken = false;
 
 		FVector DiedAt = FVector::ZeroVector;
 		FCycleStock Carried, Crates;

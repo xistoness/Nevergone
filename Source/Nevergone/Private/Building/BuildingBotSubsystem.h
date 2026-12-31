@@ -47,6 +47,10 @@ struct FBuildingBotReport
 
 	UPROPERTY() int32 BoltsDrawn = 0;
 
+	// Whether there was a locked room, and it got in with the key it found.
+	UPROPERTY() bool bLocked = false;
+	UPROPERTY() bool bUnlocked = false;
+
 	// The way back: what changes, when, and on which of the two walks (0 is the
 	// shortest). Seconds since the main thing was taken; -1 when it did not.
 	UPROPERTY() FString Return;
@@ -99,6 +103,9 @@ private:
 
 		// Its bolt is drawn on arrival.
 		TWeakObjectPtr<ADoor> Bolted;
+
+		// What lies there is taken.
+		bool bItem = false;
 	};
 
 	void Prepare();

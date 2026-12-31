@@ -36,6 +36,8 @@ Dois cliques em `jogar-dia.bat`, na raiz do projeto. Abre em janela, sem o edito
 - **Morte na excursão:** o corpo fica onde caiu, com tudo o que levava. Voltando lá, o prédio está como ficou, e o corpo se vasculha como um caixote. Quem é mandado sozinho pode não achar.
 - **Barulho:** correr se ouve a uns 13 m, andar a 8, agachado nada. Mover-se em cobertura não faz barulho; chegar nela correndo faz. Latas, vasos e baldes ficam no caminho, e derrubar um chama zumbis dos cômodos vizinhos: desvie, ou passe agachado, que nada cai.
 - **Vista:** o zumbi que vê você primeiro para e encara. Leva uns dois segundos para ter certeza, mais se você está longe ou agachado: saia da vista antes disso.
+- **Quem procurar:** quem pode entrar no grupo está escondido, nunca na primeira sala. Uma casa riscada a giz ao lado de uma porta quer dizer que alguém se fechou ali; se estiver trancada, a chave está noutra sala do prédio. Chegue perto com calma e a pessoa vem falar com você.
+- **Quem segue você:** ande contra a pessoa e ela abre passagem, até num vão de porta.
 - **Ferramentas:** cada prédio tem garrafas, tijolos e iscas em cima de caixas, da entrada ao fundo. A isca chama a 14 m. Os dois aparelhos (rádio ou gerador) ficam onde há por onde sair: ligue, esconda-se e dê a volta.
 - **Corpos no chão:** há vários em cada prédio, e às vezes um deles não está morto. Olhe as costas e ouça: ele respira.
 - **O que dá para usar:** o que se pega, liga ou vasculha ganha um contorno claro quando você chega perto.

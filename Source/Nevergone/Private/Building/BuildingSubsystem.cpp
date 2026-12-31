@@ -142,7 +142,23 @@ bool UBuildingSubsystem::Build(const FBuildingPlan& InPlan)
 
 	MakePaths();
 
+	// What is locked is looked into too: the key is somewhere.
+	const auto SetLockedOnPaths = [this](bool bOnPaths)
+	{
+		for (const FBuildingDoor& Each : Plan.Doors)
+		{
+			if (ADoor* Door = Each.bLocked ? Find<ADoor>(Each.Name) : nullptr)
+			{
+				Door->SetOnPaths(bOnPaths);
+			}
+		}
+	};
+
+	SetLockedOnPaths(true);
+
 	const TArray<FString> Faults = Check();
+
+	SetLockedOnPaths(false);
 
 	// What fell the last time, after the check: it holds for the building as it
 	// was drawn, and what fell may lie in front of a door.
@@ -315,7 +331,10 @@ void UBuildingSubsystem::PutDoors(const UBuildingConfig& Config)
 
 		if (ADoor* New = Cast<ADoor>(Spawn(Config.Doors.FindRef(Door.Kind).LoadSynchronous(), Door.Name, ToWorld(Door.At), Turn)))
 		{
-			New->SetUp(Door.Latch > 0 ? EDoorLatchSide::Front : Door.Latch < 0 ? EDoorLatchSide::Back : EDoorLatchSide::None);
+			const FBuildingLoose* Key = Door.bLocked ? Config.Loose.Find(TEXT("RoomKey")) : nullptr;
+
+			New->SetUp(Door.Latch > 0 ? EDoorLatchSide::Front : Door.Latch < 0 ? EDoorLatchSide::Back : EDoorLatchSide::None,
+				Key ? Key->Item : nullptr, NSLOCTEXT("Building", "RefugeLocked", "Locked, and somebody breathes behind it. The key must be in the building."));
 
 			ISaveParticipant::Execute_OnPostRestore(New);
 		}
@@ -372,6 +391,10 @@ void UBuildingSubsystem::PutMarks(const UBuildingConfig& Config)
 				Mask->SetBox(FVector(MaskReach, MaskReach, StoreyHeight));
 				Device->SetMaskVolume(Mask);
 			}
+		}
+		else if (Mark.Kind == TEXT("Sign"))
+		{
+			PutDecal(Config, Mark.What, ToWorld(Mark.At), FRotator(0.0, Mark.Yaw, 90.0), 40.0);
 		}
 		else if (Mark.Kind == TEXT("Crack"))
 		{

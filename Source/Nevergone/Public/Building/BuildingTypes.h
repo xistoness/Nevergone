@@ -101,6 +101,9 @@ struct NEVERGONE_API FBuildingRoom
 	// Left with nothing to find and nobody in it, on purpose.
 	UPROPERTY(SaveGame) bool bEmpty = false;
 
+	// Somebody shut themselves in: whoever waits to be found is here.
+	UPROPERTY(SaveGame) bool bRefuge = false;
+
 	bool operator==(const FBuildingRoom&) const = default;
 };
 
@@ -129,6 +132,9 @@ struct NEVERGONE_API FBuildingDoor
 
 	// Bolted from this side: 1 in front, -1 behind, 0 not at all.
 	UPROPERTY(SaveGame) int32 Latch = 0;
+
+	// Opens with the key that lies somewhere else: the mark of an Item, RoomKey.
+	UPROPERTY(SaveGame) bool bLocked = false;
 
 	bool operator==(const FBuildingDoor&) const = default;
 };
@@ -214,8 +220,9 @@ struct NEVERGONE_API FBuildingMark
 {
 	GENERATED_BODY()
 
-	// Survivor, Device, Knock, Item, Body, Dead, Crack; Search in a key room. A Body
-	// is where somebody died, and who it was may lie there; a Dead is a zombie.
+	// Survivor, Device, Knock, Item, Body, Dead, Crack, Sign; Search in a key room. A Body
+	// is where somebody died, and who it was may lie there; a Dead is a zombie; a Sign is
+	// painted beside the door of a refuge.
 	UPROPERTY(EditAnywhere, SaveGame, Category = "Building") FName Kind;
 
 	// Which one, when there are several.

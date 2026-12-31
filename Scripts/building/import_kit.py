@@ -4,6 +4,7 @@
 # The pieces of the building wear surfaces and bring their collision in the
 # file. The originals are only read, and nothing outside that
 # folder is written, but for pieces.json: the measures the plan needs.
+# Broken pieces come from make_pieces.py: run it first.
 # Run: bash Scripts/building/run-py.sh import_kit.py
 # What disagrees with a manual is listed and does not stop the rest.
 import json, os, sys, unreal
@@ -16,6 +17,11 @@ MP, ST = unreal.MaterialProperty, unreal.MaterialSamplerType
 if ROOT != '/Game/Cycle/BuildingKit': raise RuntimeError('this only writes to its own folder')
 MATERIALS = ROOT + '/Materials'
 broken = being_corrected()
+# What make_pieces.py makes stands for the piece of the same name.
+MADE = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), 'Saved', 'Automation', 'BuildingPieces')
+if not os.path.isfile(os.path.join(MADE, 'SM_RoomKey.fbx')): raise RuntimeError('run make_pieces.py in Blender first')
+made_here = lambda n: os.path.isfile(os.path.join(MADE, 'SM_%s.fbx' % n))
+source_of = lambda folder, n: os.path.join(MADE, 'SM_%s.fbx' % n) if made_here(n) else need_file(folder, 'SM_%s.fbx' % n)
 
 # --- Textures ---
 sets = {n: texture_set('Environment/Surfaces', ROOT + '/Surfaces', n) for n in SURFACES}
@@ -119,7 +125,7 @@ def finish(s, n, folder, materials, nanite, collide):
     ns = s.get_editor_property('nanite_settings')
     if ns.enabled != nanite: ns.enabled = nanite; s.set_editor_property('nanite_settings', ns)
     if collide: wrap(s, collide)
-    line, off = measure(s, n, page_of(folder, n))
+    line, off = (n + ' made here', 0) if made_here(n) else measure(s, n, page_of(folder, n))
     has = shapes(s) if collide or folder == KIT else 0
     line += ' shapes %d triangles %d' % (has, s.get_num_triangles(0))
     if folder == KIT and not has and not n.startswith(BARE): off += 1; line += '  <-- no collision in the file'
@@ -135,14 +141,16 @@ def pieces_of(folder):
     pieces = sorted(f[3:-4] for f in os.listdir(os.path.join(SOURCE, folder)) if f.startswith('SM_') and f.endswith('.fbx'))
     if any('`SM_%s`' % n in broken for n in pieces): raise RuntimeError('something in %s is being corrected' % folder)
     return pieces
-pieces = pieces_of(KIT)
-for n, s in zip(pieces, bring([(need_file(KIT, 'SM_%s.fbx' % n), ROOT + '/Building', 'SM_' + n) for n in pieces], options())):
+pieces = pieces_of(KIT) + ['Rubble_Low']
+for n, s in zip(pieces, bring([(source_of(KIT, n), ROOT + '/Building', 'SM_' + n) for n in pieces], options())):
     finish(s, n, KIT, [worn[w] for w in wear_of(n, len(s.static_materials))], True, None)
 for folder in PROPS:
     name = folder.split('/')[-1]; pieces = pieces_of(folder)
-    made = bring([(need_file(folder, 'SM_%s.fbx' % n), '%s/%s' % (PROPS_ROOT, name), 'SM_' + n) for n in pieces], options())
+    made = bring([(source_of(folder, n), '%s/%s' % (PROPS_ROOT, name), 'SM_' + n) for n in pieces], options())
     for n, s in zip(pieces, made):
         mats, nanite = materials_for(name, n, len(s.static_materials)); finish(s, n, folder, mats, nanite, SOLID.get(n))
+# Two surfaces of the building: the key, and the wood of its tag.
+s, = bring([(source_of(None, 'RoomKey'), PROPS_ROOT + '/HandItems', 'SM_RoomKey')], options()); finish(s, 'RoomKey', None, [worn['Metal'], worn['FloorWood']], True, None)
 
 missing = set(SOLID) - set(facts)
 if missing: raise RuntimeError('SOLID names what does not exist: %s' % sorted(missing))

@@ -402,7 +402,7 @@ public:
 	// What the marks of Kind Item are: keys of Sets too.
 	UPROPERTY(EditAnywhere, Category = "Kit") TMap<FName, FBuildingLoose> Loose;
 
-	// What is left on walls and floors: Blood, Drag, CrackLong and CrackCorner.
+	// What is left on walls and floors: Blood, Drag, CrackLong, CrackCorner and House.
 	UPROPERTY(EditAnywhere, Category = "Kit") TMap<FName, TSoftObjectPtr<UMaterialInterface>> Decals;
 
 	// What a building sounds like: Wind, Drip, Creak1 to Creak3, Breath,
@@ -457,6 +457,10 @@ public:
 	// Free of furniture all along a passage: to run past a zombie, which catches
 	// from 100 cm (UExplorationEnemyDefinition::CatchDistance) of its middle.
 	UPROPERTY(EditAnywhere, Category = "Building") float Lane = 360.0f;
+
+	// In a room of so many modules, no part of the floor is farther than this from something to crouch behind.
+	UPROPERTY(EditAnywhere, Category = "Building") float CoverGap = 330.0f;
+	UPROPERTY(EditAnywhere, Category = "Building") float HallModules = 15.0f;
 
 	// Between the open leaves of two doors.
 	UPROPERTY(EditAnywhere, Category = "Building") float LeafGap = 100.0f;

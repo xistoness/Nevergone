@@ -19,12 +19,14 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Perception/AISense_Hearing.h"
 #include "Perception/AISense_Sight.h"
 #include "NavigationPath.h"
 #include "NavigationSystem.h"
+#include "World/DialogueSubsystem.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -458,6 +460,285 @@ namespace NevergoneBuildingWorld
 		int32 ZombieCrossed = 0, FollowerCrossed = 0, Told = 0;
 		bool bSentBack = false;
 	};
+
+	// Whoever is to be found waits crouched, comes to the player and speaks first.
+	// Recruited and stopped in a doorway, it gives way to a player who walks at
+	// it: from both sides, and with a wall behind it too.
+	class FCompanyCommand : public IAutomationLatentCommand
+	{
+	public:
+
+		virtual bool Update() override
+		{
+			FAutomationTestBase* Test = FAutomationTestFramework::Get().GetCurrentTest();
+			UWorld* World = AutomationCommon::GetAnyGameWorld();
+			const UBuildingSubsystem* Building = UBuildingSubsystem::Get(World);
+
+			if (!Test || !Building || !Building->IsBuilt())
+			{
+				return !Test;
+			}
+
+			Waited += World->GetDeltaSeconds();
+
+			ACharacter* Player = Cast<ACharacter>(World->GetFirstPlayerController()->GetPawn());
+			UDialogueSubsystem* Dialogue = World->GetGameInstance()->GetSubsystem<UDialogueSubsystem>();
+
+			const auto Next = [this]()
+			{
+				++Step;
+				Waited = 0.0;
+				return false;
+			};
+
+			switch (Step)
+			{
+			case 0:
+
+				for (TActorIterator<AExplorationEnemyCharacter> It(World); It; ++It)
+				{
+					It->Destroy();
+				}
+
+				for (TActorIterator<AExcursionSurvivorNPC> It(World); It && !Survivor; ++It)
+				{
+					Survivor = *It;
+				}
+
+				if (!Test->TestNotNull(TEXT("A survivor"), Survivor))
+				{
+					return true;
+				}
+
+				Hid = Survivor->GetActorLocation();
+
+				return Next();
+
+			case 1:
+			{
+				if (Waited < 1.5)
+				{
+					return false;
+				}
+
+				Test->TestTrue(TEXT("Hides crouched"), Survivor->bIsCrouched);
+				Test->TestTrue(TEXT("Does not leave by itself"), FVector::Dist2D(Hid, Survivor->GetActorLocation()) < 30.0 && !Dialogue->IsDialogueActive());
+
+				// In front of it, in the open, a few steps away.
+				const UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
+				const FBuildingPlan& Plan = Building->GetPlan();
+				const int32 Room = Plan.FindRoom(FVector2f(FVector2D(Hid)));
+
+				double Best = 0.0;
+				FVector Place = Hid;
+
+				for (int32 Turn = 0; Turn < 360; Turn += 15)
+				{
+					for (const double Far : { 250.0, 320.0, 400.0 })
+					{
+						const FVector At = Hid + FRotator(0.0, Turn, 0.0).Vector() * Far;
+						FNavLocation On;
+
+						if (Far > Best && Plan.FindRoom(FVector2f(FVector2D(At))) == Room && Nav->ProjectPointToNavigation(At, On, FVector(20.0, 20.0, 150.0))
+							&& !World->LineTraceTestByChannel(On.Location + FVector(0.0, 0.0, 150.0), FVector(Hid.X, Hid.Y, On.Location.Z + 150.0), ECC_Visibility, FCollisionQueryParams(NAME_None, false, Survivor)))
+						{
+							Best = Far;
+							Place = On.Location;
+						}
+					}
+				}
+
+				Test->TestTrue(TEXT("Somewhere to be seen from"), Best > 0.0);
+				Put(*Player, Place);
+				return Next();
+			}
+
+			case 2:
+
+				if (!Dialogue->IsDialogueActive() && Waited < 8.0)
+				{
+					return false;
+				}
+
+				Test->TestTrue(TEXT("Comes to the player and speaks first"), Dialogue->IsDialogueActive());
+				Test->TestTrue(TEXT("From near"), FVector::Dist2D(Player->GetActorLocation(), Survivor->GetActorLocation()) < 260.0);
+				Test->AddInfo(FString::Printf(TEXT("%s after %.1f s, %.0f cm from the player and %.0f cm from where it hid, at %s; the player at %s"),
+					Dialogue->IsDialogueActive() ? TEXT("Spoke") : TEXT("Silent"), Waited,
+					FVector::Dist2D(Player->GetActorLocation(), Survivor->GetActorLocation()), FVector::Dist2D(Hid, Survivor->GetActorLocation()),
+					*Survivor->GetActorLocation().ToCompactString(), *Player->GetActorLocation().ToCompactString()));
+
+				return Next();
+
+			case 3:
+
+				if (Waited < 1.0)
+				{
+					return false;
+				}
+
+				Dialogue->EndDialogue();
+				return Next();
+
+			case 4:
+
+				if (Waited < 2.0)
+				{
+					return false;
+				}
+
+				Test->TestFalse(TEXT("Does not speak over and over"), Dialogue->IsDialogueActive());
+
+				for (const FBuildingDoor& Each : Building->GetPlan().Doors)
+				{
+					ADoor* Door = Each.bExit || Each.Latch || Each.bLocked ? nullptr : Building->Find<ADoor>(Each.Name);
+
+					if (Door && Doors.Num() < 3)
+					{
+						Put(*Player, Side(*Door, 1.0));
+						Door->TryOpen(Player);
+						Doors.Add(Door);
+					}
+				}
+
+				if (!Test->TestTrue(TEXT("Doors to stand in"), !Doors.IsEmpty()))
+				{
+					return true;
+				}
+
+				Survivor->Recruit();
+				return Next();
+
+			case 5:
+
+				// The player on one side, the other one in the doorway.
+				if (Waited < 1.5)
+				{
+					return false;
+				}
+
+				Put(*Player, Side(*Doors[Crossing / 2], Way() * 1.3));
+				Put(*Survivor, Doors[Crossing / 2]->GetActorLocation());
+				Survivor->FollowAgain();
+				Survivor->ToggleFollow();
+				return Next();
+
+			case 6:
+			{
+				const ADoor& Door = *Doors[Crossing / 2];
+
+				if (Waited < 0.4)
+				{
+					return false;
+				}
+
+				Player->AddMovementInput(Door.GetActorForwardVector() * -Way());
+
+				const double Past = Door.GetActorTransform().InverseTransformPosition(Player->GetActorLocation()).X * -Way();
+
+				if (Past < 90.0 && Waited < 5.0)
+				{
+					return false;
+				}
+
+				Test->TestTrue(FString::Printf(TEXT("%s, side %+.0f: the player gets through a doorway somebody stood in"), *Door.GetName(), Way()), Past >= 90.0);
+				Test->TestTrue(TEXT("And is not left inside anybody"), FVector::Dist2D(Player->GetActorLocation(), Survivor->GetActorLocation()) > 30.0);
+				Test->AddInfo(FString::Printf(TEXT("%s, side %+.0f: %.0f cm past it in %.1f s"), *Door.GetName(), Way(), Past, Waited));
+
+				if (++Crossing == Doors.Num() * 2)
+				{
+					// In front of a shut one, with the player after that door.
+					Crossing = 0;
+					Test->TestTrue(TEXT("Shut again"), Doors[0]->TryClose(nullptr));
+					Step = 7;
+					Waited = 0.0;
+					return false;
+				}
+
+				Step = 5;
+				Waited = 0.0;
+				return false;
+			}
+
+			case 7:
+
+				if (Waited < 1.5)
+				{
+					return false;
+				}
+
+				Put(*Player, Doors[0]->GetActorLocation() + Doors[0]->GetActorForwardVector() * 190.0);
+				Put(*Survivor, Doors[0]->GetActorLocation() + Doors[0]->GetActorForwardVector() * 55.0);
+				return Next();
+
+			case 8:
+			{
+				if (Waited < 0.4)
+				{
+					return false;
+				}
+
+				Player->AddMovementInput(-Doors[0]->GetActorForwardVector());
+
+				const double Far = Doors[0]->GetActorTransform().InverseTransformPosition(Player->GetActorLocation()).X;
+
+				if (Far > 65.0 && Waited < 4.0)
+				{
+					return false;
+				}
+
+				Test->TestTrue(TEXT("The player gets to a shut door somebody stood at"), Far <= 65.0);
+				Test->TestTrue(TEXT("Who stepped aside, and is not walked through"), FVector::Dist2D(Player->GetActorLocation(), Survivor->GetActorLocation()) > 55.0);
+				Test->AddInfo(FString::Printf(TEXT("%.0f cm from the shut door in %.1f s, %.0f cm from the follower"), Far, Waited, FVector::Dist2D(Player->GetActorLocation(), Survivor->GetActorLocation())));
+				return true;
+			}
+
+			default:
+
+				return true;
+			}
+		}
+
+	private:
+
+		double Way() const { return Crossing % 2 == 0 ? 1.0 : -1.0; }
+
+		static FVector Side(const ADoor& Door, double Which)
+		{
+			return Door.GetActorLocation() + Door.GetActorForwardVector() * (Which * 130.0);
+		}
+
+		static void Put(ACharacter& Body, const FVector& Floor)
+		{
+			Body.SetActorLocation(Floor + FVector(0.0, 0.0, Body.GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 3.0), false, nullptr, ETeleportType::ResetPhysics);
+			Body.GetCharacterMovement()->StopMovementImmediately();
+		}
+
+		AExcursionSurvivorNPC* Survivor = nullptr;
+		TArray<ADoor*> Doors;
+
+		FVector Hid = FVector::ZeroVector;
+
+		int32 Step = 0, Crossing = 0;
+		double Waited = 0.0;
+	};
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneBuildingCompanyTest, "Nevergone.Building.Company", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneBuildingCompanyTest::RunTest(const FString&)
+{
+	if (!AutomationOpenMap(NevergoneBuildingWorld::MapPath, true))
+	{
+		AddError(TEXT("Could not open the building"));
+		return false;
+	}
+
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(1.0f));
+	ADD_LATENT_AUTOMATION_COMMAND(NevergoneBuildingWorld::FCompanyCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(NevergoneLevelTest::FLeaveLevelCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(1.0f));
+
+	return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneBuildingDoorsTest, "Nevergone.Building.Doors", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)

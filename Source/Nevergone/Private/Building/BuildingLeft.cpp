@@ -6,6 +6,7 @@
 #include "Actors/Door.h"
 #include "Actors/ExcursionDevice.h"
 #include "Actors/KnockableProp.h"
+#include "Building/BuildingConfig.h"
 #include "Building/BuildingRubble.h"
 #include "Building/BuildingSubsystem.h"
 #include "Characters/ExcursionSurvivorNPC.h"
@@ -193,6 +194,23 @@ void FBuildingLeft::PutBack(UWorld& World) const
 		if (UItemDefinition* Item = Inventory ? Each.Item.LoadSynchronous() : nullptr)
 		{
 			Inventory->SpawnWorldItem(Item, Each.At, Each.Turn, Each.Wear);
+		}
+	}
+
+	// A key that was taken away without a use is back where it was: nobody is
+	// left shut in for good.
+	const FBuildingLoose* Key = UBuildingConfig::Get()->Loose.Find(TEXT("RoomKey"));
+
+	const bool bLocked = Doors.ContainsByPredicate([](const FBuildingLeftDoor& Each) { return Each.State == EDoorState::Locked; });
+
+	if (Key && Inventory && bLocked && !Items.ContainsByPredicate([Key](const FBuildingLeftItem& Each) { return Each.Item == Key->Item; }))
+	{
+		for (const FBuildingMark& Mark : Building.GetPlan().Marks)
+		{
+			if (Mark.What == TEXT("RoomKey"))
+			{
+				Inventory->SpawnWorldItem(Key->Item.LoadSynchronous(), FVector(Mark.At), FRotator(0.0, Mark.Yaw, 0.0), 0);
+			}
 		}
 	}
 

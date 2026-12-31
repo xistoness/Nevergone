@@ -24,6 +24,7 @@ for version in versions:
             print('%19s the way back: %s' % ('', '%s %.0f s after the main thing, on the %s' % (r['return'], r['returnSeconds'], 'way out' if r['returnLap'] == 0 else 'long walk') if r['returnLap'] >= 0 else r['return'] + ', and it never happened'))
         if r['noWay'] or r['reached'] < r['containers'] or not r['tourSeconds']:
             fails.append('%s: no way to %s' % (key, ', '.join(r['noWay']) or 'some of it'))
+        if r['bLocked'] and not r['bUnlocked']: fails.append(key + ': the locked room stayed locked')
         for each in r['stuck']:
             fails.append('%s: stuck at %s' % (key, each))
         # Only until it is done: a level closed by hand ends in Errors of the game mode.

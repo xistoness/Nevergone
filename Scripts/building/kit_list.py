@@ -23,12 +23,12 @@ BUILDING = {
     'Floor_': SLAB, 'Floor_Broken': SLAB + ('Metal',), 'Ceiling_': ('Ceiling',), 'Ceiling_Broken': ('Ceiling', 'Metal'),
     'Stairs': ('Concrete',), 'Column': ('Concrete',), 'Beam_': ('Concrete',), 'Canopy_': ('Concrete',), 'Band_': ('Concrete',),
     'Skirting_': ('FloorWood',), 'Rail_': ('Metal',), 'SignBoard': ('Metal',),
-    'Roof_300': ('RoofTile', 'Ceiling', 'Concrete'), 'Roof_Eave': ('Metal',), 'Roof_Ridge': ('RoofTile',), 'Collapse_300': ('Concrete', 'Rubble')}
+    'Roof_300': ('RoofTile', 'Ceiling', 'Concrete'), 'Roof_Eave': ('Metal',), 'Roof_Ridge': ('RoofTile',), 'Collapse_300': ('Concrete', 'Rubble'), 'Rubble_Low': ('Concrete', 'Ceiling', 'Metal')}
 def wear_of(piece, slots):
     wear = BUILDING[max((k for k in BUILDING if piece.startswith(k)), key=len)]
     return [wear[min(i, len(wear) - 1)] for i in range(slots)]
 # What the kit has no collision for, by its manual.
-BARE = ('Skirting_', 'Ceiling_', 'Roof_Ridge')
+BARE = ('Skirting_', 'Ceiling_', 'Roof_Ridge', 'Rubble_Low')
 
 PROPS = ['Environment/Doors/RoomDoors', 'Environment/Doors/Openings', 'Environment/Devices/Generator', 'Environment/Devices/Radio', 'Items/HandItems', 'Items/Supplies'] + ['Environment/Props/' + n for n in (
     'Kitchen', 'Storage', 'Office', 'Shop', 'Clinic', 'Industry', 'Yard', 'Street', 'Living', 'Knockables',

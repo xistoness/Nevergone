@@ -1797,9 +1797,11 @@ void ADoor::ReadSaveData_Implementation(const FActorSaveData& InData)
         bIsUnlocked ? TEXT("true") : TEXT("false"));
 }
 
-void ADoor::SetUp(EDoorLatchSide Side)
+void ADoor::SetUp(EDoorLatchSide Side, const TSoftObjectPtr<UItemDefinition>& Key, const FText& Prompt)
 {
-    bStartLocked = false;
+    bStartLocked = !Key.IsNull();
+    RequiredKey = Key;
+    LockedPromptText = Prompt.IsEmpty() ? LockedPromptText : Prompt;
     LatchSide = Side;
     bStartLatched = Side != EDoorLatchSide::None;
 }

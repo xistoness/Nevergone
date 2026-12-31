@@ -18,16 +18,17 @@ Para retomar depois de uma interrupção. Cada etapa fecha com um commit que fun
 | Revisão por subagente | feita | G2, G3, G7, G8 e testes migrados. Corrigido: zumbi que mudou de posto voltava à ronda na visita seguinte; desabamento sobre corpo; corpo sobre o zumbi deitado; reserva no lugar de prédio já visitado repetia o saque; o que se deixava num corpo contava como ainda no caixote; ordem de sorteio que dependia do compilador |
 | Primeiro teste do Cristopher | feita | Seis reclamações, todas em `docs/cycle/DECISIONS.md` (as linhas de cima). Causa do "detectam pelo som agachado": o faro de 3 m através da parede |
 | Terceiro teste do Cristopher | feita | Onze pedidos; dez feitos aqui (linhas de cima do `docs/cycle/DECISIONS.md`). Armas de dia ficam para a ordem seguinte: o Briefing as deixa de fora. Achado junto: escrivaninha, cama e sala de TV nunca cabiam em lugar nenhum, porque as peças do conjunto fechavam umas às outras. A revisão por subagente e a suíte acharam mais: derrubável que caía com a pessoa agachada, mureta que a checagem de passagem não via, corpo com 1 cm na primeira vez que a pose era usada |
+| Quarto teste do Cristopher | feita | Cinco pontos (linhas de cima do `docs/cycle/DECISIONS.md`): móveis contra a parede, seguidor que abre passagem, peças quebradas refeitas, sobrevivente escondido ou trancado, prédios com o dobro do piso e cobertura nos salões |
 
 ## Notas
 
 - Correções do kit de 30/12 importadas. Salas e corredores têm pelo menos 600 desde o primeiro teste do Cristopher (`docs/cycle/DECISIONS.md`).
 - G3 conferido no mundo com 120 sementes por versão (`Nevergone.Building.World.*` com `-BuildingSeeds=120`): 720 de 720. A suíte roda quatro por versão.
-- Ordem para recriar os dados: `import_kit.py`, `build_actors.py`, `build_lying.py`, `build_data.py` (em `Scripts/building/`), depois `Scripts/cycle/build_assets.py`.
-- Para olhar rápido a planta: `-PlanSeeds=200` no teste `Nevergone.Building.Plan` (o normal são 1000).
+- Ordem para recriar os dados: `make_pieces.py` (Blender), `import_kit.py`, `build_actors.py`, `build_lying.py`, `build_data.py` (em `Scripts/building/`), depois `Scripts/cycle/build_assets.py`.
+- Para olhar rápido a planta: `-PlanSeeds=200` no teste `Nevergone.Building.Plan` (o normal são 1000; com menos de 200, os limites de proporção são ditos e não julgados).
 - Mudou a planta ou a mobília: `Nevergone.Building.Plan` diz a semente de reserva nova, que vai em `reserve`, no `building_data.py`.
 - `Nevergone.Building.Plan` ocupa todos os núcleos: junto de outras instâncias, o áudio delas loga `Error` (fila do `LogAudioMixer`) e elas reprovam. Rodar sozinho. O mesmo vale para o `cycle-check.sh`.
-- Imagens de um prédio: `bash Scripts/building-shot.sh <versão> [semente] [All|Passages|Rooms|Marks|Bodies|Surprises|Top]`, em `Saved/Automation/Shots/<versão>_<semente>`.
+- Imagens de um prédio: `bash Scripts/building-shot.sh <versão> [semente] [All|Passages|Rooms|Refuge|Broken|Marks|Bodies|Surprises|Top]`, em `Saved/Automation/Shots/<versão>_<semente>`.
 - Um link de navegação se prende à área mais barata a 30 cm, não à mais próxima. `UNavArea_DoorLeaf` custa 1,01 por isso: ao preço das outras, o link acabava no chão que a folha aberta tira dos caminhos. O teste é o `Nevergone.Building.Doors`.
 - O prédio congela a navegação depois de montado (`ANightNavBounds::Freeze`): refazer um ladrilho desfaria o que as portas mudaram nele.
 - `ANightNavBounds::Freeze` também solta o gerador: com ele vivo, ladrilhos refeitos perdiam o chão que as folhas abertas tinham tirado, e o robô enroscava em portas.

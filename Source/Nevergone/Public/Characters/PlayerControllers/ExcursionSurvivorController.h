@@ -60,6 +60,15 @@ enum class EExcursionSurvivorState : uint8;
 // off and goes through (WorksLatches); from the other side it waits, its move
 // paused by the door, until somebody opens it.
 //
+// Whoever walks against it gets by: it steps aside where there is room, and
+// where there is none, as in a doorway, it goes on ahead the way it is pushed
+// until there is.
+//
+// Before being recruited it crouches where it was hidden, and stays so until
+// the player is near and in sight, with nobody hunting around: then it comes
+// to them and speaks first, once. Turned down, it waits for them to leave and
+// come back.
+//
 // The leader is read from player 0 every tick instead of cached, so taking
 // another survivor needs no notification.
 // ---------------------------------------------------------------------------
@@ -89,6 +98,10 @@ public:
 	virtual bool WorksLatches() const override { return true; }
 
 	virtual void HandleDoorCrossing(ADoor* Door, const FVector& Exit) override;
+
+	// Not recruited, and in conversation, whoever began it: once is enough until
+	// the player has been away.
+	void HandleSpokenTo();
 
 protected:
 
@@ -132,6 +145,31 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Survivor AI|Cover", meta = (ClampMin = "0.1", Units = "s"))
 	float HideRetrySeconds = 1.0f;
 
+	// The body in the way of the player's yields within this much of touching.
+	UPROPERTY(EditDefaultsOnly, Category = "Survivor AI|Yield", meta = (ClampMin = "0.0", Units = "cm"))
+	float YieldGap = 30.0f;
+
+	// Once pushed, it keeps going this much longer.
+	UPROPERTY(EditDefaultsOnly, Category = "Survivor AI|Yield", meta = (ClampMin = "0.0", Units = "s"))
+	float YieldSeconds = 0.35f;
+
+	// Pushed this long with the player standing still, they go through each other
+	// until they are apart.
+	UPROPERTY(EditDefaultsOnly, Category = "Survivor AI|Yield", meta = (ClampMin = "0.1", Units = "s"))
+	float YieldStuckSeconds = 0.8f;
+
+	// Not recruited, it comes to a player it sees this near.
+	UPROPERTY(EditDefaultsOnly, Category = "Survivor AI|Found", meta = (ClampMin = "0.0", Units = "cm"))
+	float FoundDistance = 500.0f;
+
+	// Where it stops to speak.
+	UPROPERTY(EditDefaultsOnly, Category = "Survivor AI|Found", meta = (ClampMin = "0.0", Units = "cm"))
+	float SpeakDistance = 150.0f;
+
+	// It hides again, and may speak again, once the player is this far.
+	UPROPERTY(EditDefaultsOnly, Category = "Survivor AI|Found", meta = (ClampMin = "0.0", Units = "cm"))
+	float LostDistance = 1000.0f;
+
 	// How close to the point of an order the follower gets.
 	UPROPERTY(EditDefaultsOnly, Category = "Survivor AI", meta = (ClampMin = "1.0"))
 	float OrderAcceptanceRadius = 20.0f;
@@ -139,6 +177,51 @@ protected:
 private:
 
 	void HandleSurvivorStateChanged(AExcursionSurvivorNPC* Survivor, EExcursionSurvivorState NewState);
+
+	// --- Out of the player's way ---
+
+	// Takes over whatever it was doing while the player walks against it.
+	bool TickYield(float DeltaTime);
+
+	// Which way to go: aside where a body fits, ahead where it does not.
+	FVector PickYieldWay(const ACharacter& Leader) const;
+
+	bool IsInAnyDoorway() const;
+
+	// They stop blocking each other, or block again.
+	void PassThrough(ACharacter* Other);
+
+	float YieldLeft = 0.0f;
+	float YieldTime = 0.0f;
+	float YieldStuck = 0.0f;
+	bool bYielding = false;
+
+	// The way the player was pushing.
+	FVector YieldPush = FVector::ZeroVector;
+
+	// The cover it was waiting in when it was pushed out.
+	FFollowerOrder YieldedCover;
+
+	TWeakObjectPtr<ACharacter> PassingThrough;
+
+	// --- Waiting to be found ---
+
+	enum class EFoundPhase : uint8
+	{
+		Hidden,
+		Coming,
+		Spoke,
+	};
+
+	void TickFound(float DeltaTime);
+
+	bool Sees(const ACharacter& Leader) const;
+
+	// Nobody around that noticed somebody.
+	bool IsCalmAround() const;
+
+	EFoundPhase FoundPhase = EFoundPhase::Hidden;
+	float FoundLookLeft = 0.0f;
 
 	// --- Orders ---
 

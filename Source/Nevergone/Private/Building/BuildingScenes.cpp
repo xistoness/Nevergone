@@ -9,6 +9,7 @@
 #include "Building/BuildingRubble.h"
 #include "Building/BuildingSubsystem.h"
 #include "Characters/CharacterBase.h"
+#include "Characters/ExcursionSurvivorNPC.h"
 #include "Characters/ExplorationEnemyCharacter.h"
 #include "Nevergone.h"
 
@@ -68,6 +69,29 @@ TArray<FNightFrame> BuildingScenes::Build(UWorld& World, const FString& Part)
 			Mind->Destroy();
 		}
 	}
+
+	// Whoever waits to be found does not come to talk to the camera.
+	for (TActorIterator<AExcursionSurvivorNPC> It(&World); It; ++It)
+	{
+		if (AController* Mind = It->GetController())
+		{
+			Mind->SetActorTickEnabled(false);
+			It->Crouch();
+		}
+	}
+
+	const auto LidOff = [&World]()
+	{
+		for (TActorIterator<AActor> It(&World); It; ++It)
+		{
+			const UPrimitiveComponent* Piece = Cast<UPrimitiveComponent>(It->GetRootComponent());
+
+			if (Piece && It->GetClass() == AActor::StaticClass() && It->GetActorLocation().Z > 250.0)
+			{
+				It->SetActorHiddenInGame(true);
+			}
+		}
+	};
 
 	const auto View = [&Frames](const FString& Name, const FVector& Eye, const FVector& Look, float Fov)
 	{
@@ -251,6 +275,73 @@ TArray<FNightFrame> BuildingScenes::Build(UWorld& World, const FString& Part)
 		}
 	}
 
+	// One of each thing that is broken, from both sides.
+	if (bAll || Part == TEXT("Broken"))
+	{
+		struct FBroken { FName Piece; FVector Middle; double Far; };
+
+		for (const FBroken& Each : { FBroken{ TEXT("Wall_Broken"), FVector(0.0, 150.0, 75.0), 330.0 }, FBroken{ TEXT("Window_GlassBroken"), FVector(0.0, 0.0, 55.0), 170.0 },
+			FBroken{ TEXT("ShopWindow_GlassBroken"), FVector(0.0, 0.0, 100.0), 330.0 }, FBroken{ TEXT("HighWindow_GlassBroken"), FVector(0.0, 0.0, 30.0), 220.0 } })
+		{
+			const FBuildingPiece* Piece = Plan.Pieces.FindByPredicate([&Each](const FBuildingPiece& One) { return One.Piece == Each.Piece; });
+
+			for (const double Side : { 1.0, -1.0 })
+			{
+				if (Piece)
+				{
+					const FTransform There(FRotator(Piece->Turn), FVector(Piece->At));
+					const FVector Middle = There.TransformPosition(Each.Middle);
+
+					View(FString::Printf(TEXT("Broken_%s_%d"), *Each.Piece.ToString(), Side > 0.0 ? 1 : 2), Middle + There.TransformVector(FVector(Side, 0.35, 0.0)) * Each.Far + FVector(0.0, 0.0, 40.0), Middle, 75.0f);
+				}
+			}
+		}
+
+		if (const FBuildingPiece* Roof = Plan.Pieces.FindByPredicate([](const FBuildingPiece& One) { return One.Piece == TEXT("Floor_Broken"); }))
+		{
+			const FVector Middle = FTransform(FRotator(Roof->Turn), FVector(Roof->At)).TransformPosition(FVector(150.0, 150.0, 0.0));
+
+			View(TEXT("Broken_Roof_1"), Middle + FVector(230.0, 160.0, -190.0), Middle, 85.0f);
+			View(TEXT("Broken_Roof_2"), Middle + FVector(230.0, 160.0, -170.0), Middle - FVector(0.0, 0.0, 320.0), 85.0f);
+		}
+	}
+
+	// The room somebody shut themselves in, from outside to where they hide, and its key.
+	if (bAll || Part == TEXT("Refuge"))
+	{
+		const int32 Refuge = Plan.Rooms.IndexOfByPredicate([](const FBuildingRoom& Each) { return Each.bRefuge; });
+
+		for (const FBuildingDoor& Each : Plan.Doors)
+		{
+			if (Refuge != INDEX_NONE && (Each.Back == Refuge || Each.Front == Refuge) && !Each.bExit)
+			{
+				const FVector2D In = FVector2D(FRotator(0.0, Each.Yaw, 0.0).Vector()) * (Each.Front == Refuge ? 1.0 : -1.0);
+				const FVector2D At(Each.At.X, Each.At.Y);
+
+				View(TEXT("Refuge_1Outside"), FVector(At - In * 400.0 + FVector2D(-In.Y, In.X) * 90.0, 165.0), FVector(At, 130.0), 85.0f);
+				View(TEXT("Refuge_2Inside"), FVector(At + In * 45.0, 165.0), FVector(At + In * 400.0, 60.0), 95.0f);
+			}
+		}
+
+		for (const FBuildingMark& Each : Plan.Marks)
+		{
+			if (Each.Kind == TEXT("Survivor") || Each.What == TEXT("RoomKey"))
+			{
+				const FVector2D At(Each.At.X, Each.At.Y);
+				const FVector2D Way(FRotator(0.0, Each.Yaw, 0.0).Vector());
+				const bool bKey = Each.What == TEXT("RoomKey");
+
+				View(bKey ? TEXT("Refuge_5Key") : TEXT("Refuge_3Survivor"), FVector(At + Way * (bKey ? 120.0 : 260.0), bKey ? 120.0 : 230.0), FVector(At, 50.0), 80.0f);
+
+				// Last, and by itself: the lid does not come back.
+				if (!bKey && !bAll)
+				{
+					View(TEXT("Refuge_9Above"), FVector(At - Way * 60.0, 1100.0), FVector(At, 0.0), 85.0f)->Before = LidOff;
+				}
+			}
+		}
+	}
+
 	if (bAll || Part == TEXT("Marks"))
 	{
 		for (int32 Index = 0; Index < Plan.Marks.Num(); ++Index)
@@ -347,19 +438,7 @@ TArray<FNightFrame> BuildingScenes::Build(UWorld& World, const FString& Part)
 
 		View(TEXT("Street"), FVector(Middle.X - Size * 0.35, Plan.Bounds.Min.Y - 900.0, 420.0), FVector(Middle.X, Plan.Bounds.Min.Y, 120.0), 80.0f);
 
-		View(TEXT("Top"), Middle + FVector(0.0, -Size * 0.15, Size * 1.05), Middle, 60.0f)->Before = [&World]()
-		{
-			// Without its lid.
-			for (TActorIterator<AActor> It(&World); It; ++It)
-			{
-				const UPrimitiveComponent* Piece = Cast<UPrimitiveComponent>(It->GetRootComponent());
-
-				if (Piece && It->GetClass() == AActor::StaticClass() && It->GetActorLocation().Z > 250.0)
-				{
-					It->SetActorHiddenInGame(true);
-				}
-			}
-		};
+		View(TEXT("Top"), Middle + FVector(0.0, -Size * 0.15, Size * 1.05), Middle, 60.0f)->Before = LidOff;
 	}
 
 	return Frames;

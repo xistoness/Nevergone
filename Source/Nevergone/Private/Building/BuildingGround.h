@@ -64,8 +64,8 @@ public:
 	// Steps from there to every point, -1 where nobody gets.
 	TArray<int32> Flood(int32 From, const FFlood& How = FFlood()) const;
 
-	// The same into an array that is kept from one to the next: for what is asked
-	// hundreds of times.
+	// The same into an array that is kept from one to the next, and not touched in between: for what is
+	// asked hundreds of times.
 	void Flood(int32 From, const FFlood& How, TArray<int32>& Steps) const;
 
 	// The points of the shortest way between a point and where that flood began.
@@ -103,5 +103,7 @@ private:
 	TArray<int16> DoorAt;
 	TArray<FDoor> Doors;
 
+	// Where the last flood got, and the array it was written in.
 	mutable TArray<int32> Queue;
+	mutable const int32* Kept = nullptr;
 };

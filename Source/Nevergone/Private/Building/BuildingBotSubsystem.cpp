@@ -16,6 +16,7 @@
 #include "Data/ItemDefinition.h"
 #include "EngineTools/NavReach.h"
 #include "Interfaces/Interactable.h"
+#include "Level/WorldItemActor.h"
 #include "Nevergone.h"
 
 #include "Components/CapsuleComponent.h"
@@ -190,6 +191,12 @@ void UBuildingBotSubsystem::Prepare()
 	for (TActorIterator<AExcursionSurvivorNPC> It(World); It; ++It)
 	{
 		Body->GetCapsuleComponent()->IgnoreActorWhenMoving(*It, true);
+
+		// Nor does it come to talk.
+		if (AController* Mind = It->GetController())
+		{
+			Mind->SetActorTickEnabled(false);
+		}
 	}
 
 	Quiet();
@@ -258,6 +265,20 @@ void UBuildingBotSubsystem::BeginLap()
 		if (Lap > 0)
 		{
 			Goals.Add({ Each.Name, FVector(Each.At) + FRotator(0.0, Each.Yaw, 0.0).Vector() * (Each.Latch * 100.0), false, Door });
+		}
+	}
+
+	// The key first, and behind it whoever waits to be found.
+	for (const FBuildingMark& Each : Plan.Marks)
+	{
+		if (Lap > 0 && Each.What == TEXT("RoomKey"))
+		{
+			Report.bLocked = true;
+			Goals.Add({ Each.What, FVector(Each.At), false, nullptr, true });
+		}
+		else if (Lap > 0 && Each.Kind == TEXT("Survivor"))
+		{
+			Goals.Add({ Each.Kind, FVector(Each.At) });
 		}
 	}
 
@@ -431,7 +452,11 @@ void UBuildingBotSubsystem::Walk(float DeltaTime)
 
 	if (ADoor* Door = ADoor::FindClosedDoorBetween(GetWorld(), Middle, Next))
 	{
+		const bool bLocked = Door->IsLocked();
+
 		IInteractable::Execute_Interact(Door, Body.Get());
+
+		Report.bUnlocked |= bLocked && !Door->IsLocked();
 
 		++Report.DoorsOpened;
 	}
@@ -516,6 +541,26 @@ void UBuildingBotSubsystem::Arrive()
 		}
 
 		Report.BoltsDrawn += Door->IsLatched() ? 0 : 1;
+	}
+
+	if (Going.bItem)
+	{
+		for (TActorIterator<AWorldItemActor> It(GetWorld()); It; ++It)
+		{
+			if (FVector::Dist2D(It->GetActorLocation(), Going.At) < 30.0)
+			{
+				IInteractable::Execute_Interact(*It, Body.Get());
+				break;
+			}
+		}
+
+		for (const FBuildingDoor& Each : Plan.Doors)
+		{
+			if (ADoor* Door = Each.bLocked ? UBuildingSubsystem::Get(this)->Find<ADoor>(Each.Name) : nullptr)
+			{
+				Door->SetOnPaths(true);
+			}
+		}
 	}
 
 	if (!bLeaving)

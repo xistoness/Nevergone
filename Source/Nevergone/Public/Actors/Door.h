@@ -201,9 +201,10 @@ public:
     // every waiting agent walks through. False unless it CanBeBroken.
     bool TryBreak(AActor* Breaker);
 
-    // For one placed by code: not locked, and bolted from that side, if any. Its state
-    // comes with OnPostRestore, after what a save has for it.
-    void SetUp(EDoorLatchSide Side);
+    // For one placed by code: bolted from that side, if any, or locked, for whoever
+    // has Key; Prompt is what is said to who has not. Its state comes with
+    // OnPostRestore, after what a save has for it.
+    void SetUp(EDoorLatchSide Side, const TSoftObjectPtr<UItemDefinition>& Key = nullptr, const FText& Prompt = FText());
 
     // As it was left in a visit before: at once, in silence and without anybody
     // at it. Swing is what GetSwing said then. After OnPostRestore, with the

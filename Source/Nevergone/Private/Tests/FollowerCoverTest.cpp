@@ -12,6 +12,7 @@
 #include "EngineTools/NavReach.h"
 #include "Types/FollowerOrderTypes.h"
 #include "Audio/AudioSubsystem.h"
+#include "World/DialogueSubsystem.h"
 
 #include "Components/CapsuleComponent.h"
 #include "EngineUtils.h"
@@ -318,6 +319,9 @@ namespace NevergoneFollowerCover
 			Put(*Follower, Start);
 			Put(*Player, Spots[0].Stand);
 			Follower->Recruit();
+
+			// It spoke first, on seeing the player so near.
+			World->GetGameInstance()->GetSubsystem<UDialogueSubsystem>()->EndDialogue();
 			return Next();
 		}
 

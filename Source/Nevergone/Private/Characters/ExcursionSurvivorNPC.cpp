@@ -48,6 +48,11 @@ void AExcursionSurvivorNPC::Interact_Implementation(AActor* Interactor)
 
 	if (!IsRecruited())
 	{
+		if (AExcursionSurvivorController* Mind = Cast<AExcursionSurvivorController>(GetController()))
+		{
+			Mind->HandleSpokenTo();
+		}
+
 		// Not recruited yet: talking is the only way in.
 		Super::Interact_Implementation(Interactor);
 
@@ -145,6 +150,8 @@ void AExcursionSurvivorNPC::MarkDead()
 
 void AExcursionSurvivorNPC::SetHoldingDoor(bool bHolding)
 {
+	bHoldingDoor = bHolding;
+
 	if (!HoldDoorMontage)
 	{
 		if (bHolding)

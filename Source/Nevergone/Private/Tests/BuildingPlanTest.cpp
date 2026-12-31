@@ -28,12 +28,12 @@ namespace NevergoneBuildingPlan
 	// The first ones are looked at closely too.
 	constexpr int32 Close = 200;
 
-	// Fewer with -PlanSeeds=, for a quick look while tuning.
+	// Fewer with -PlanSeeds=, for a quick look while tuning: under Close, what is counted is told and not judged.
 	int32 GetSeeds()
 	{
 		int32 Seeds = 1000;
 		FParse::Value(FCommandLine::Get(), TEXT("PlanSeeds="), Seeds);
-		return FMath::Max(Seeds, Close);
+		return FMath::Max(Seeds, 12);
 	}
 
 	FBuildingOrder MakeOrder(FName Version, int32 Seed)
@@ -65,7 +65,7 @@ namespace NevergoneBuildingPlan
 		Zombies.SetNumZeroed(Seeds);
 
 		TArray<FBuildingPlan> First;
-		First.SetNum(Close);
+		First.SetNum(FMath::Min(Close, Seeds));
 
 		// As the game makes them: one, and nothing else going on.
 		double Alone = 0.0, AloneMost = 0.0;
@@ -151,6 +151,21 @@ namespace NevergoneBuildingPlan
 		Test.AddInfo(FString::Printf(TEXT("%s: %d seeds, %d to the reserve, %.1f tries more on average, %.0f ms each (%.0f at most), %d not good; why the first try failed:%s"),
 			*Version.ToString(), Seeds, Reserves, static_cast<double>(Sum) / Seeds, Whole / Seeds * 1000.0, Slowest * 1000.0, Bad, *Why));
 
+		// The one drawn over the most times, by itself: what a player would wait for.
+		int32 Worst = 0;
+
+		for (int32 Index = 1; Index < Seeds; ++Index)
+		{
+			Worst = Tries[Index] > Tries[Worst] ? Index : Worst;
+		}
+
+		const double Began = FPlatformTime::Seconds();
+		BuildingPlanner::Plan(*Config, MakeOrder(Version, Worst + 1));
+		const double Longest = FPlatformTime::Seconds() - Began;
+
+		Test.AddInfo(FString::Printf(TEXT("%s: seed %d takes the most tries, %d more, and %.1f s alone"), *Version.ToString(), Worst + 1, Tries[Worst], Longest));
+		Test.TestTrue(TEXT("Nobody waits long for a building"), Longest < 8.0);
+
 		Test.TestEqual(TEXT("Every plan delivered is a good one"), Bad, 0);
 		Test.TestTrue(TEXT("The reserve is for the odd seed"), Reserves <= Seeds / 50);
 
@@ -189,7 +204,13 @@ namespace NevergoneBuildingPlan
 		}
 
 		Test.AddInfo(FString::Printf(TEXT("%s: of 200, %d change on the way back, %d have one lying (%d could), %d have a passage that may fall"), *Version.ToString(), Changes, Lying, Fits, Passages));
-		Test.TestTrue(TEXT("About a third change on the way back"), Changes > 40 && Changes < 95);
+
+		const bool bJudged = First.Num() == Close;
+
+		if (bJudged)
+		{
+			Test.TestTrue(TEXT("About a third change on the way back"), Changes > 40 && Changes < 95);
+		}
 
 		// --- The reserve is good for any place ---
 
@@ -211,7 +232,7 @@ namespace NevergoneBuildingPlan
 			return bGood.load();
 		};
 
-		if (!IsGoodReserve(Config->Versions[Version].ReserveSeed))
+		if (bJudged && !IsGoodReserve(Config->Versions[Version].ReserveSeed))
 		{
 			int32 Good = 1;
 
@@ -245,9 +266,76 @@ namespace NevergoneBuildingPlan
 		TMap<FName, int32> Marks;
 		int32 FewestKnocks = MAX_int32, FewestDead = MAX_int32, RoomsSeen = 0, RoomsCovered = 0, Covers = 0, Desks = 0, WithBoard = 0, ToBoard = 0, Containers = 0;
 
-		for (int32 Seed = 1; Seed <= 50; ++Seed)
+		// What a hall offers to whoever crosses it crouched, and who is to be found.
+		int32 Spots = 0, SpotsCovered = 0, Refuges = 0, Locked = 0;
+		double Farthest = 0.0, Floor = 0.0;
+
+		const int32 Looked = FMath::Min(50, First.Num());
+
+		for (int32 Seed = 1; Seed <= Looked; ++Seed)
 		{
 			const FBuildingPlan& Plan = First[Seed - 1];
+
+			Refuges += Algo::CountIf(Plan.Rooms, [](const FBuildingRoom& Each) { return Each.bRefuge; });
+			Locked += Algo::CountIf(Plan.Doors, [](const FBuildingDoor& Each) { return Each.bLocked; });
+
+			TArray<FBox> LowOnes;
+
+			const auto AddCovers = [&LowOnes](const TArray<FBox>& Blocks, const FTransform& There)
+			{
+				for (const FBox& Each : Blocks)
+				{
+					const FBox Box = Each.TransformBy(There);
+
+					if (Box.Min.Z < 20.0 && Box.Max.Z >= 60.0)
+					{
+						LowOnes.Add(Box);
+					}
+				}
+			};
+
+			for (const FBuildingPiece& Piece : Plan.Pieces)
+			{
+				const FString Name = Piece.Piece.ToString();
+				const FBuildingPieceInfo* Info = Piece.bGhost || (Name.StartsWith(TEXT("Wall_")) && !Name.StartsWith(TEXT("Wall_Half"))) ? nullptr : Config->Pieces.Find(Piece.Piece);
+
+				AddCovers(Info ? Info->Blocks : TArray<FBox>(), FTransform(FRotator(Piece.Turn), FVector(Piece.At)));
+			}
+
+			for (const FBuildingKeyPlace& Place : Plan.KeyPlaces)
+			{
+				const TObjectPtr<UBuildingKeyRoom>* Key = Config->Versions[Version].KeyRooms.FindByPredicate([&Place](const UBuildingKeyRoom* Each) { return Each && Each->Level == Place.Level; });
+
+				AddCovers(Key ? (*Key)->Blocks : TArray<FBox>(), FTransform(FRotator(0.0, Place.Yaw, 0.0), FVector(Place.At)));
+			}
+
+			for (const FBuildingRoom& Room : Plan.Rooms)
+			{
+				double Area = 0.0;
+
+				for (const FBox2f& Each : Room.Areas) { Area += Each.GetArea(); }
+
+				Floor += Area / 10000.0;
+
+				if (Room.bShut || Area < 15.0 * 90000.0 || Room.Zone == TEXT("K"))
+				{
+					continue;
+				}
+
+				for (const FBox2f& Each : Room.Areas)
+				{
+					double Away = 100000.0;
+
+					for (const FBox& Cover : LowOnes)
+					{
+						Away = FMath::Min(Away, FMath::Sqrt(FBox2f(FVector2f(Cover.Min.X, Cover.Min.Y), FVector2f(Cover.Max.X, Cover.Max.Y)).ComputeSquaredDistanceToPoint(Each.GetCenter())));
+					}
+
+					++Spots;
+					SpotsCovered += Away < Config->CoverGap + 70.0;
+					Farthest = FMath::Max(Farthest, Away);
+				}
+			}
 
 			for (const FBuildingRoom& Room : Plan.Rooms)
 			{
@@ -333,18 +421,27 @@ namespace NevergoneBuildingPlan
 			}
 		}
 
+		Test.AddInfo(FString::Printf(TEXT("%s: %.0f m2 of floor; %.0f%% of the floor of its halls is within %.0f cm of cover, the farthest %.0f; %d of %d have a refuge, %d of them locked"),
+			*Version.ToString(), Floor / Looked, 100.0 * SpotsCovered / FMath::Max(Spots, 1), Config->CoverGap + 70.0, Farthest, Refuges, Looked, Locked));
+
+		if (bJudged)
+		{
+			Test.TestTrue(TEXT("Something to hide behind all the way across a hall"), SpotsCovered * 100 >= Spots * 88);
+			Test.TestTrue(TEXT("Some shut themselves in, and some only hide"), Refuges >= 15 && Refuges <= 45 && Locked >= 5 && Locked <= Refuges);
+		}
+
 		FString Counted;
 
 		for (const TPair<FName, int32>& Each : Marks)
 		{
-			Counted += FString::Printf(TEXT("%s%.1f %s"), Counted.IsEmpty() ? TEXT("") : TEXT(", "), Each.Value / 50.0, *Each.Key.ToString());
+			Counted += FString::Printf(TEXT("%s%.1f %s"), Counted.IsEmpty() ? TEXT("") : TEXT(", "), Each.Value / static_cast<double>(Looked), *Each.Key.ToString());
 		}
 
 		Test.AddInfo(FString::Printf(TEXT("%s, in each: %s, %.1f containers (at least %d Knock and %d Dead); %.0f%% of %.1f rooms have cover in the middle, %.1f pieces each; %.1f school desks, %d of %d to the board"),
-			*Version.ToString(), *Counted, Containers / 50.0, FewestKnocks, FewestDead, 100.0 * RoomsCovered / FMath::Max(RoomsSeen, 1), RoomsSeen / 50.0, static_cast<double>(Covers) / FMath::Max(RoomsSeen, 1), Desks / 50.0, ToBoard, WithBoard));
-		Test.TestTrue(TEXT("Things to throw or to leave"), Marks.FindRef(TEXT("Item")) >= 50 * 10);
-		Test.TestEqual(TEXT("Two devices that call them away"), Marks.FindRef(TEXT("Device")), 100);
-		Test.TestTrue(TEXT("Things to knock over on the way"), Marks.FindRef(TEXT("Knock")) >= 50 * Config->KnockOdds.Fewest * 3 / 4 && FewestKnocks >= 3);
+			*Version.ToString(), *Counted, Containers / static_cast<double>(Looked), FewestKnocks, FewestDead, 100.0 * RoomsCovered / FMath::Max(RoomsSeen, 1), RoomsSeen / static_cast<double>(Looked), static_cast<double>(Covers) / FMath::Max(RoomsSeen, 1), Desks / static_cast<double>(Looked), ToBoard, WithBoard));
+		Test.TestTrue(TEXT("Things to throw or to leave"), Marks.FindRef(TEXT("Item")) >= Looked * 14);
+		Test.TestEqual(TEXT("Two devices that call them away"), Marks.FindRef(TEXT("Device")), Looked * 2);
+		Test.TestTrue(TEXT("Things to knock over on the way"), Marks.FindRef(TEXT("Knock")) >= Looked * Config->KnockOdds.Fewest * 3 / 4 && FewestKnocks >= 3);
 		Test.TestTrue(TEXT("The dead are many"), FewestDead >= 3);
 		Test.TestTrue(TEXT("Cover to cross most rooms behind"), RoomsCovered * 10 >= RoomsSeen * 7);
 

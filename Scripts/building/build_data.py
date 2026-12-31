@@ -48,9 +48,9 @@ def mark(kind, what, x, y, z, yaw): return struct(unreal.BuildingMark, kind=kind
 rooms = {}
 for name, k in B.KEY_ROOMS.items():
     path = new_level('Rooms/L_Room_' + name); blocks = []
-    for piece, x, y, z, yaw in k['items']:
-        for p, at, r in B.expand(piece, x, y, z, yaw): mesh(B.PIECES[p]['path'], at, rotator(r), 'Room', solid=p == piece or bool(B.blocks(p)))
-        blocks += [B.turned(b, (x, y, z), yaw) for b in B.blocks(piece)]
+    for piece, x, y, z, yaw, *how in k['items']:
+        for p, at, r in B.expand(piece, x, y, z, yaw, *how): mesh(B.PIECES[p]['path'], at, rotator(r), 'Room', solid=p == piece or bool(B.blocks(p)))
+        blocks += [B.turned(b, (x, y, z), yaw) for b in B.laid(piece, *how)]
     save(path)
     rooms[name] = data('KR_' + name, DATA, 'BuildingKeyRoom')
     rooms[name].set_editor_properties(dict(level=soft(path), size=unreal.IntPoint(*k['size']), openings=[unreal.IntPoint(*o) for o in k.get('opens', [])], blocks=[box(b) for b in blocks], marks=[mark(*m) for m in k['marks']]))
@@ -152,7 +152,7 @@ da.set_editor_properties(dict(
     devices={k: cls('%s/BP_%s' % (ACTORS, k)) for k in ('Generator', 'Radio')}, knocks={k: cls('%s/BP_Knock_%s' % (ACTORS, k)) for k in B.KNOCKS}, knock_odds=struct(unreal.BuildingShare, **B.KNOCK_ODDS),
     dead=struct(unreal.BuildingCorpses, share=struct(unreal.BuildingShare, **{k: v for k, v in B.DEAD.items() if k != 'poses'}), poses=[struct(unreal.BuildingPose, animation=need((ROOT + '/Animations/' if n.startswith('A_') else ZOMBIE) + n), at=t) for n, t in B.DEAD['poses']]),
     looks={n: look(n) for n in B.LOOKS}, emptied={n: fixed(B.emptied(n)) for n in B.LOOKS}, sets={n: fixed(B.made(n)) for n in B.FURNITURE}, kinds={n: kind(k) for n, k in B.KINDS.items()},
-    decals={**{k: need('%s/Materials/MI_Decal_%s' % (ROOT, k)) for k in ('CrackLong', 'CrackCorner')}, **{k: need(BLOOD) for k in ('Blood', 'Drag')}}, cracked=['Plaster', 'Institution'], survivor=survivor,
+    decals={**{k: need('%s/Materials/MI_Decal_%s' % (ROOT, k)) for k in ('CrackLong', 'CrackCorner', 'House')}, **{k: need(BLOOD) for k in ('Blood', 'Drag')}}, cracked=['Plaster', 'Institution'], survivor=survivor,
     # Whoever of the group died there: the bodies of the night, in the order of Look (CycleNightLink), and its fall.
     bodies=[need(p) for p in ('/Game/Man/Mesh/Full/SK_Man_Full_04', '/Game/Urban_Nomad/Mesh/SKM_Urban_Nomad', '/Game/Man/Mesh/Full/SK_Man_Full_03')], fall=need('/Game/AnimStarterPack/Death_1'),
     sounds={**{k: need('%s/Audio/%sLoop' % (ROOT, k)) for k in ('Wind', 'Drip', 'Breath')}, **{k: need('%s/Audio/%s' % (ROOT, k)) for k in ('Creak1', 'Creak2', 'Creak3', 'CollapseWarn', 'Collapse')}}, wet=[k for k in ('Washroom', 'Kitchen', 'StaffRoom', 'Bathroom') if k in B.KINDS],
