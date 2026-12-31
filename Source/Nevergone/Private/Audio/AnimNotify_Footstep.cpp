@@ -21,8 +21,10 @@ namespace
 	// A walk is slower than this and a run faster.
 	constexpr double RunningSpeed = 400.0;
 
-	// Of a run.
-	constexpr float WalkLoudness = 0.6f;
+	// How far each is heard, of the reach of a zombie: 810 cm and 1350 with a
+	// HearingRadius of 900. Crouched, not at all.
+	constexpr float WalkLoudness = 0.9f;
+	constexpr float RunLoudness = 1.5f;
 
 	// Only for whoever plays: no enemy hears it.
 	constexpr float CrouchedVolume = 0.25f;
@@ -111,7 +113,7 @@ void UAnimNotify_Footstep::Notify(USkeletalMeshComponent* MeshComp, UAnimSequenc
 	}
 	else
 	{
-		const float Pace = Owner && Owner->GetVelocity().Size2D() > RunningSpeed ? 1.0f : WalkLoudness;
+		const float Pace = Owner && Owner->GetVelocity().Size2D() > RunningSpeed ? RunLoudness : WalkLoudness;
 
 		NoiseSubsystem->EmitNoise(Step, NoiseLocation, Owner, Surface, nullptr, UExplorationModeComponent::GetAptitudeOf(Owner).StepLoudness * Pace);
 	}

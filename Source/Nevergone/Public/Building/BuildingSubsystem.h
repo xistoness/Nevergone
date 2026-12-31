@@ -102,6 +102,9 @@ private:
 	void PutDoors(const UBuildingConfig& Config);
 	void PutContainers(const UBuildingConfig& Config);
 	void PutMarks(const UBuildingConfig& Config);
+
+	// The Which-th zombie that lies there for good.
+	void PutDead(const UBuildingConfig& Config, FName Name, const FVector& At, float Yaw, int32 Which);
 	void PutCollapses(const UBuildingConfig& Config);
 	void MakePaths();
 

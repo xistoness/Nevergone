@@ -7,6 +7,7 @@
 #include "Actors/ContainerActor.h"
 #include "Actors/Door.h"
 #include "Building/BuildingConfig.h"
+#include "Building/BuildingDead.h"
 #include "Building/BuildingPlanner.h"
 #include "Building/BuildingSubsystem.h"
 #include "Characters/ExcursionSurvivorNPC.h"
@@ -15,6 +16,7 @@
 #include "ActorComponents/ExplorationPerceptionComponent.h"
 #include "ActorComponents/SaveableComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
@@ -109,6 +111,22 @@ namespace NevergoneBuildingWorld
 						Test->TestEqual(Name + TEXT(": its round"), Zombie->GetRound().Num(), Each.Round.Num());
 					}
 				}
+
+				int32 Dead = 0;
+
+				for (TActorIterator<ABuildingDead> It(World); It; ++It)
+				{
+					const FBox Bones = It->GetBody()->Bounds.GetBox();
+					const FString Which = Name + TEXT(": ") + It->GetName();
+
+					++Dead;
+
+					Test->TestTrue(FString::Printf(TEXT("%s is as big as a body: %s"), *Which, *Bones.GetSize().ToCompactString()), Bones.GetSize().Size2D() > 100.0);
+					Test->TestTrue(Which + TEXT(" lies on the floor"), It->GetBody()->GetBoneLocation(TEXT("mixamorig_Head")).Z - It->GetActorLocation().Z < 60.0);
+					Test->TestFalse(Which + TEXT(" stops nobody"), It->GetActorEnableCollision() && It->GetBody()->IsCollisionEnabled());
+				}
+
+				Test->TestEqual(Name + TEXT(": its dead"), Dead, Plan.Marks.FilterByPredicate([](const FBuildingMark& Each) { return Each.Kind == TEXT("Dead"); }).Num());
 			}
 
 			++Seed;

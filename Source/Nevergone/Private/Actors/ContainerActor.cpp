@@ -123,9 +123,10 @@ void AContainerActor::Put(const TArray<FRolledLoot>& Contents)
     OnContentsChanged.Broadcast();
 }
 
-void AContainerActor::Restore(const TArray<FInventoryEntry>& Contents)
+void AContainerActor::Restore(const TArray<FInventoryEntry>& Contents, bool bWasSearched)
 {
     Items = Contents;
+    bSearched = bWasSearched;
 
     bHasBeenLooted = true;
     OnContentsChanged.Broadcast();
@@ -305,6 +306,7 @@ void AContainerActor::Interact_Implementation(AActor* Interactor)
 
 void AContainerActor::OnContainerOpen()
 {
+    bSearched = true;
     OpeningGoal = 1.0;
     SetActorTickEnabled(PartMeshes.Num() > 0);
 

@@ -280,7 +280,7 @@ void UCyclePlaceSubsystem::Fill()
 
 		if (Before)
 		{
-			Container->Restore(Before->Items);
+			Container->Restore(Before->Items, Before->bSearched);
 		}
 		else
 		{
@@ -379,7 +379,7 @@ void UCyclePlaceSubsystem::TakeOut(const FCycleStock& Due)
 
 FName UCyclePlaceSubsystem::GetBodyName(const FCycleBody& Body)
 {
-	return *FString::Printf(TEXT("Dead_%d"), Body.Survivor);
+	return *FString::Printf(TEXT("Fallen_%d"), Body.Survivor);
 }
 
 void UCyclePlaceSubsystem::PutBodies()
@@ -467,7 +467,8 @@ void UCyclePlaceSubsystem::PutBodies()
 			}
 		}
 
-		Body->Restore(Items);
+		// Nothing left on it is nothing to look for.
+		Body->Restore(Items, Items.IsEmpty());
 
 		UE_LOG(LogNevergone, Log, TEXT("[CyclePlaceSubsystem] %s lies at %s with %d kinds of things"), *Each.Name, *Each.At.ToCompactString(), Each.Items.Items.Num());
 	}

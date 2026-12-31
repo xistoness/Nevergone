@@ -807,6 +807,16 @@ namespace NevergoneDoorLeaf
 					continue;
 				}
 
+				// Furniture may leave no way round the end of the open leaf there.
+				const FVector Past = GoalOnNav.Location + Axis * 130.0;
+				FVector Stopped;
+
+				if (UNavigationSystemV1::NavigationRaycast(&World, GoalOnNav.Location, Past, Stopped)
+					|| UNavigationSystemV1::NavigationRaycast(&World, Past, Past - ToHinge * (GoalDistance + 60.0), Stopped))
+				{
+					continue;
+				}
+
 				ACharacter* NewWalker = World.SpawnActor<ACharacter>(StartOnNav.Location + FVector(0.0, 0.0, 95.0), Axis.Rotation());
 
 				AAIController* Controller = World.SpawnActor<AAIController>();

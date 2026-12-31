@@ -67,6 +67,17 @@ struct NEVERGONE_API FBuildingSet
 	// Room for a device, and where it goes: a key of UBuildingConfig::Devices.
 	UPROPERTY(EditAnywhere, Category = "Building") FName Device;
 	UPROPERTY(EditAnywhere, Category = "Building") FVector DeviceAt = FVector::ZeroVector;
+
+	// Where whoever uses it looks, turned with it: there is floor ahead of them.
+	// Zero is anywhere.
+	UPROPERTY(EditAnywhere, Category = "Building") FVector2D View = FVector2D::ZeroVector;
+
+	// With that set in the room, they look at it from in front of it.
+	UPROPERTY(EditAnywhere, Category = "Building") FName Faces;
+
+	// Away from the walls, with a way round it on all sides: cover to cross a
+	// room behind.
+	UPROPERTY(EditAnywhere, Category = "Building") bool bMiddle = false;
 };
 
 USTRUCT(BlueprintType)
@@ -242,6 +253,9 @@ struct NEVERGONE_API FBuildingVersion
 	// Keys of Sets, each with its device.
 	UPROPERTY(EditAnywhere, Category = "Building") TArray<FName> Devices;
 
+	// What falls over in it: keys of UBuildingConfig::Knocks.
+	UPROPERTY(EditAnywhere, Category = "Building") TArray<FName> Knocks;
+
 	// Gives a good plan: for when a seed gives none in Tries.
 	UPROPERTY(EditAnywhere, Category = "Building") int32 ReserveSeed = 1;
 };
@@ -277,6 +291,44 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Building") TArray<FBuildingMark> Marks;
 };
 
+// How many of something a building has: one for so many modules of floor.
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FBuildingShare
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Building") float Modules = 10.0f;
+	UPROPERTY(EditAnywhere, Category = "Building") int32 Fewest = 0;
+	UPROPERTY(EditAnywhere, Category = "Building") int32 Most = 10;
+
+	int32 Of(float Floor) const { return FMath::Clamp(FMath::RoundToInt32(Floor / FMath::Max(Modules, 1.0f)), Fewest, Most); }
+};
+
+// A moment of an animation, held.
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FBuildingPose
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Building") TSoftObjectPtr<UAnimSequenceBase> Animation;
+
+	// Seconds. Past the end is the end.
+	UPROPERTY(EditAnywhere, Category = "Building") float At = 0.0f;
+};
+
+// The zombies that lie there and stay dead.
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FBuildingCorpses
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Building") FBuildingShare Share;
+
+	// Every other one has the first, which is how the one that gets up lies
+	// (FExplorationLying::Rest).
+	UPROPERTY(EditAnywhere, Category = "Building") TArray<FBuildingPose> Poses;
+};
+
 // What lies there to be taken, on the box of the set of the same name.
 USTRUCT(BlueprintType)
 struct NEVERGONE_API FBuildingLoose
@@ -285,11 +337,8 @@ struct NEVERGONE_API FBuildingLoose
 
 	UPROPERTY(EditAnywhere, Category = "Building") TSoftObjectPtr<UItemDefinition> Item;
 
-	// In each building.
+	// In each building, in rooms near and far.
 	UPROPERTY(EditAnywhere, Category = "Building") int32 Count = 1;
-
-	// The first one in the room of the way in.
-	UPROPERTY(EditAnywhere, Category = "Building") bool bAtStart = false;
 };
 
 // How often a building is not on the way back what it was on the way in, and
@@ -347,6 +396,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Kit") TMap<FName, TSoftClassPtr<AActor>> Devices;
 	UPROPERTY(EditAnywhere, Category = "Kit") TMap<FName, TSoftClassPtr<AActor>> Knocks;
 
+	// How many of them, where people pass.
+	UPROPERTY(EditAnywhere, Category = "Kit") FBuildingShare KnockOdds;
+
 	// What the marks of Kind Item are: keys of Sets too.
 	UPROPERTY(EditAnywhere, Category = "Kit") TMap<FName, FBuildingLoose> Loose;
 
@@ -370,6 +422,8 @@ public:
 	// CycleNightLink has them, and the fall that leaves them on the floor.
 	UPROPERTY(EditAnywhere, Category = "Kit") TArray<TSoftObjectPtr<USkeletalMesh>> Bodies;
 	UPROPERTY(EditAnywhere, Category = "Kit") TSoftObjectPtr<UAnimSequenceBase> Fall;
+
+	UPROPERTY(EditAnywhere, Category = "Zombies") FBuildingCorpses Dead;
 
 	// The bodies of whoever stands by something, and of whoever walks a round.
 	UPROPERTY(EditAnywhere, Category = "Zombies") TArray<TSoftClassPtr<AExplorationEnemyCharacter>> Guards;

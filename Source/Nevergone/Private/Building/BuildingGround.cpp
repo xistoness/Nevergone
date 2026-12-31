@@ -143,18 +143,40 @@ bool FBuildingGround::Sees(const FVector2f& From, const FVector2f& To) const
 	return true;
 }
 
+bool FBuildingGround::MayStep(int32 Here, int32 There, const FFlood& How) const
+{
+	const int32 Door = DoorAt[There];
+
+	if (Door == INDEX_NONE || DoorAt[Here] == Door)
+	{
+		return true;
+	}
+
+	const FDoor& Each = Doors[Door];
+
+	return Door != How.ShutDoor && !(How.bLatchesShut && Each.Latch != 0) && !(Each.Latch != 0 && FVector2f::DotProduct(Where(Here) - Each.Middle, Each.Along) * Each.Latch < 0.0f);
+}
+
 TArray<int32> FBuildingGround::Flood(int32 From, const FFlood& How) const
 {
 	TArray<int32> Steps;
-	Steps.Init(INDEX_NONE, Crowd.Num());
+
+	Flood(From, How, Steps);
+
+	return Steps;
+}
+
+void FBuildingGround::Flood(int32 From, const FFlood& How, TArray<int32>& Steps) const
+{
+	Steps.SetNumUninitialized(Crowd.Num(), EAllowShrinking::No);
+	FMemory::Memset(Steps.GetData(), 0xFF, Steps.Num() * sizeof(int32));
 
 	if (!IsFree(From))
 	{
-		return Steps;
+		return;
 	}
 
-	TArray<int32> Queue;
-	Queue.Reserve(Crowd.Num());
+	Queue.Reset();
 	Queue.Add(From);
 	Steps[From] = 0;
 
@@ -173,21 +195,9 @@ TArray<int32> FBuildingGround::Flood(int32 From, const FFlood& How) const
 
 			const int32 There = Here + Side.Y * Size.X + Side.X;
 
-			if (Steps[There] != INDEX_NONE || Crowd[There] || (How.Room != INDEX_NONE && Rooms[There] != How.Room))
+			if (Steps[There] != INDEX_NONE || Crowd[There] || (How.Room != INDEX_NONE && Rooms[There] != How.Room) || (How.ShutRoom != INDEX_NONE && Rooms[There] == How.ShutRoom) || !MayStep(Here, There, How))
 			{
 				continue;
-			}
-
-			const int32 Door = DoorAt[There];
-
-			if (Door != INDEX_NONE && DoorAt[Here] != Door)
-			{
-				const FDoor& Each = Doors[Door];
-
-				if (Door == How.ShutDoor || (How.bLatchesShut && Each.Latch != 0) || (Each.Latch != 0 && FVector2f::DotProduct(Where(Here) - Each.Middle, Each.Along) * Each.Latch < 0.0f))
-				{
-					continue;
-				}
 			}
 
 			if (How.AvoidRadius > 0.0)
@@ -204,20 +214,15 @@ TArray<int32> FBuildingGround::Flood(int32 From, const FFlood& How) const
 			Queue.Add(There);
 		}
 	}
-
-	return Steps;
 }
 
-TArray<int32> FBuildingGround::DoorsOnWay(const TArray<int32>& Steps, int32 To) const
+TArray<int32> FBuildingGround::Way(const TArray<int32>& Steps, int32 To) const
 {
 	TArray<int32> Found;
 
 	for (int32 Here = To; Here != INDEX_NONE && Steps[Here] > 0;)
 	{
-		if (DoorAt[Here] != INDEX_NONE)
-		{
-			Found.AddUnique(DoorAt[Here]);
-		}
+		Found.Add(Here);
 
 		int32 Back = INDEX_NONE;
 
@@ -233,6 +238,53 @@ TArray<int32> FBuildingGround::DoorsOnWay(const TArray<int32>& Steps, int32 To) 
 		}
 
 		Here = Back;
+	}
+
+	return Found;
+}
+
+TArray<TArray<FVector2f>> FBuildingGround::WaysInto(int32 Room, const TArray<int32>& Steps) const
+{
+	TArray<TArray<FVector2f>> Found;
+
+	for (int32 Here = Size.X; Here < Crowd.Num() - Size.X; ++Here)
+	{
+		if (Rooms[Here] != Room || Crowd[Here])
+		{
+			continue;
+		}
+
+		for (const FIntPoint& Side : Sides)
+		{
+			const int32 There = Here + Side.Y * Size.X + Side.X;
+
+			if (Rooms[There] == Room || Steps[There] == INDEX_NONE || !MayStep(Here, There, FFlood()))
+			{
+				continue;
+			}
+
+			const FVector2f Point = Where(Here);
+
+			TArray<FVector2f>* Way = Found.FindByPredicate([&Point](const TArray<FVector2f>& Each) { return Each.ContainsByPredicate([&Point](const FVector2f& Other) { return FVector2f::Distance(Other, Point) < Step * 1.5f; }); });
+
+			(Way ? *Way : Found.AddDefaulted_GetRef()).Add(Point);
+			break;
+		}
+	}
+
+	return Found;
+}
+
+TArray<int32> FBuildingGround::DoorsOnWay(const TArray<int32>& Steps, int32 To) const
+{
+	TArray<int32> Found;
+
+	for (const int32 Here : Way(Steps, To))
+	{
+		if (DoorAt[Here] != INDEX_NONE)
+		{
+			Found.AddUnique(DoorAt[Here]);
+		}
 	}
 
 	return Found;

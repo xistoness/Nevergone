@@ -47,6 +47,9 @@ public:
 		// Only through points of this room.
 		int32 Room = INDEX_NONE;
 
+		// Never into this one.
+		int32 ShutRoom = INDEX_NONE;
+
 		// As if it was a wall.
 		int32 ShutDoor = INDEX_NONE;
 
@@ -61,12 +64,26 @@ public:
 	// Steps from there to every point, -1 where nobody gets.
 	TArray<int32> Flood(int32 From, const FFlood& How = FFlood()) const;
 
+	// The same into an array that is kept from one to the next: for what is asked
+	// hundreds of times.
+	void Flood(int32 From, const FFlood& How, TArray<int32>& Steps) const;
+
+	// The points of the shortest way between a point and where that flood began.
+	TArray<int32> Way(const TArray<int32>& Steps, int32 To) const;
+
+	// The points of that room, touching, that lead into where that flood got: a
+	// list for each door and opening.
+	TArray<TArray<FVector2f>> WaysInto(int32 Room, const TArray<int32>& Steps) const;
+
 	// The doors on the shortest way between a point and where that flood began.
 	TArray<int32> DoorsOnWay(const TArray<int32>& Steps, int32 To) const;
 
 	FIntPoint GetSize() const { return Size; }
 
 private:
+
+	// From a point to the one beside it, by the doors alone.
+	bool MayStep(int32 Here, int32 There, const FFlood& How) const;
 
 	struct FDoor
 	{
@@ -85,4 +102,6 @@ private:
 	TArray<int16> Rooms;
 	TArray<int16> DoorAt;
 	TArray<FDoor> Doors;
+
+	mutable TArray<int32> Queue;
 };

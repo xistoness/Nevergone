@@ -87,4 +87,26 @@ for a_ in rng.exponential(.55, 40):
     a = int(min(a_, 2.9) * SR); k = int(.16 * SR); v = np.arange(k) / SR; g = rng.uniform(70, 420)
     x[a:a + k] += (np.sin(2 * np.pi * g * v) * np.exp(-v / .03) + .4 * noise(.16)[:k] * np.exp(-v / .012)) * rng.uniform(.2, .8)
 save('Collapse', x, .95)
+
+# --- What falls over: a first blow, and what is left of it settling ---
+def ring(sec, modes, d): u = t(sec); return sum(a * np.sin(2 * np.pi * f * u) * np.exp(-u / (d * k)) for f, a, k in modes)
+def blows(sec, at, one):
+    x = np.zeros(int(sec * SR))
+    for a_, much in at:
+        h = one(much); a = int(a_ * SR); k = min(len(h), len(x) - a); x[a:a + k] += h[:k] * much
+    return x
+def settling(first, gap, n, less=.62): return [(first + gap * sum(.72 ** j for j in range(i)), less ** i) for i in range(n)]
+def tin(much):
+    f = rng.uniform(1500, 2900); return ring(.16, ((f, 1, 1), (f * 1.52, .6, .7), (f * 2.31, .4, .5)), .03) + .5 * noise(.16) * np.exp(-t(.16) / .004)
+save('FallCans', blows(1.5, sorted((a, rng.uniform(.35, 1)) for a in rng.uniform(0, .7, 11)) + [(a, rng.uniform(.15, .4)) for a in rng.uniform(.6, 1.3, 9)], tin), .9)
+def metal(much):
+    return ring(.9, ((310, 1, 1), (523, .8, .8), (871, .7, .6), (1430, .5, .4), (2210, .35, .25)), .16) * (.5 + .5 * much) + .8 * noise(.9) * np.exp(-t(.9) / .006)
+save('FallMetal', blows(2.0, settling(0, .34, 5), metal), .95)
+def shard(much): f = rng.uniform(2600, 6200); return ring(.12, ((f, 1, 1), (f * 1.41, .7, .8)), .02)
+crash = lambda lo, hi, d, sec: band(noise(sec), lo, hi) * np.exp(-t(sec) / d)
+x = blows(1.4, [(0, 1.0)] + [(a, rng.uniform(.1, .5)) for a in rng.exponential(.18, 26).clip(0, 1.2)], shard); x += 1.6 * crash(1800, 9000, .05, 1.4)
+save('FallGlass', x, .9)
+x = blows(1.4, [(a, rng.uniform(.1, .35)) for a in rng.exponential(.2, 16).clip(0, 1.2)], lambda much: ring(.1, ((rng.uniform(900, 1900), 1, 1),), .014)); x += 1.8 * crash(120, 900, .06, 1.4) + .8 * crash(900, 4200, .09, 1.4)
+save('FallPot', x, .95)
+save('FallDull', blows(1.2, settling(0, .26, 5, .6), lambda much: ring(.3, ((128, 1, 1), (243, .5, .6)), .05) + .6 * band(noise(.3), 200, 1500) * np.exp(-t(.3) / .02)), .9)
 print('sounds:', len(os.listdir(OUT)))

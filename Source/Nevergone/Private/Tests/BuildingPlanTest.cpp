@@ -12,16 +12,29 @@
 #include "Cycle/CycleConfig.h"
 #include "Data/ContainerDefinition.h"
 #include "Data/ExplorationEnemyDefinition.h"
+#include "Data/ItemDefinition.h"
 #include "Data/LootTable.h"
+#include "Data/NoiseDefinition.h"
 #include "Characters/ExplorationEnemyCharacter.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+
+#include <atomic>
 
 #if WITH_DEV_AUTOMATION_TESTS
 
 namespace NevergoneBuildingPlan
 {
-	static constexpr int32 Seeds = 1000;
+	// The first ones are looked at closely too.
+	constexpr int32 Close = 200;
+
+	// Fewer with -PlanSeeds=, for a quick look while tuning.
+	int32 GetSeeds()
+	{
+		int32 Seeds = 1000;
+		FParse::Value(FCommandLine::Get(), TEXT("PlanSeeds="), Seeds);
+		return FMath::Max(Seeds, Close);
+	}
 
 	FBuildingOrder MakeOrder(FName Version, int32 Seed)
 	{
@@ -39,6 +52,8 @@ namespace NevergoneBuildingPlan
 			return;
 		}
 
+		const int32 Seeds = GetSeeds();
+
 		TArray<int32> Tries;
 		TArray<FString> Wrong, Reasons;
 		TArray<double> Took;
@@ -48,6 +63,24 @@ namespace NevergoneBuildingPlan
 		Reasons.SetNum(Seeds);
 		Took.SetNumZeroed(Seeds);
 		Zombies.SetNumZeroed(Seeds);
+
+		TArray<FBuildingPlan> First;
+		First.SetNum(Close);
+
+		// As the game makes them: one, and nothing else going on.
+		double Alone = 0.0, AloneMost = 0.0;
+
+		for (int32 Index = 0; Index < 12; ++Index)
+		{
+			const double Before = FPlatformTime::Seconds();
+			BuildingPlanner::Plan(*Config, MakeOrder(Version, Index + 1));
+			const double Each = FPlatformTime::Seconds() - Before;
+
+			Alone += Each / 12.0;
+			AloneMost = FMath::Max(AloneMost, Each);
+		}
+
+		Test.AddInfo(FString::Printf(TEXT("%s: %.0f ms alone, %.0f at most"), *Version.ToString(), Alone * 1000.0, AloneMost * 1000.0));
 
 		ParallelFor(Seeds, [&](int32 Index)
 		{
@@ -70,8 +103,13 @@ namespace NevergoneBuildingPlan
 
 			if (Tries[Index] > 0)
 			{
-				FBuildingPlan First;
-				BuildingPlanner::TryPlan(*Config, Order, Order.Seed, First, Reasons[Index]);
+				FBuildingPlan Failed;
+				BuildingPlanner::TryPlan(*Config, Order, Order.Seed, Failed, Reasons[Index]);
+			}
+
+			if (First.IsValidIndex(Index))
+			{
+				First[Index] = Plan;
 			}
 		});
 
@@ -120,9 +158,9 @@ namespace NevergoneBuildingPlan
 
 		int32 Changes = 0, Lying = 0, Passages = 0, Fits = 0;
 
-		for (int32 Seed = 1; Seed <= 200; ++Seed)
+		for (const FBuildingPlan& Each : First)
 		{
-			FBuildingPlan Plan = BuildingPlanner::Plan(*Config, MakeOrder(Version, Seed));
+			FBuildingPlan Plan = Each;
 			FBuildingPlan Forced = Plan;
 
 			BuildingPlanner::Surprise(*Config, Plan);
@@ -145,8 +183,8 @@ namespace NevergoneBuildingPlan
 			Fits += Lies(Forced);
 			Test.TestTrue(TEXT("One lies at the most"), Lies(Forced) <= 1);
 
-			const int32 First = Forced.FindRoom(FVector2f(Forced.Start.X, Forced.Start.Y));
-			Test.TestFalse(TEXT("And not where one comes in"), Forced.Zombies.ContainsByPredicate([First](const FBuildingZombie& Zombie) { return Zombie.Duty == EBuildingDuty::Lying && Zombie.Room == First; }));
+			const int32 WayIn = Forced.FindRoom(FVector2f(Forced.Start.X, Forced.Start.Y));
+			Test.TestFalse(TEXT("And not where one comes in"), Forced.Zombies.ContainsByPredicate([WayIn](const FBuildingZombie& Zombie) { return Zombie.Duty == EBuildingDuty::Lying && Zombie.Room == WayIn; }));
 			Test.TestEqual(TEXT("A ceiling only falls where there is one that may"), Forced.Return == EBuildingReturn::Collapse, Forced.Collapses.Num() > 0);
 		}
 
@@ -157,53 +195,59 @@ namespace NevergoneBuildingPlan
 
 		const auto IsGoodReserve = [&](int32 Seed)
 		{
-			for (int32 Zombies = 0; Zombies <= 10; ++Zombies)
+			std::atomic<bool> bGood = true;
+
+			ParallelFor(11, [&](int32 Many)
 			{
 				FBuildingPlan Plan;
 				FString Reason;
 
-				if (!BuildingPlanner::TryPlan(*Config, { Version, Seed, Zombies, 6 }, Seed, Plan, Reason))
+				if (bGood && !BuildingPlanner::TryPlan(*Config, { Version, Seed, Many, 6 }, Seed, Plan, Reason))
 				{
-					return false;
+					bGood = false;
 				}
-			}
+			});
 
-			return true;
+			return bGood.load();
 		};
 
 		if (!IsGoodReserve(Config->Versions[Version].ReserveSeed))
 		{
 			int32 Good = 1;
 
-			while (Good < Seeds && !IsGoodReserve(Good)) { ++Good; }
+			while (Good < 1000 && !IsGoodReserve(Good)) { ++Good; }
 
 			Test.AddError(FString::Printf(TEXT("The reserve of %s is no good; %d is"), *Version.ToString(), Good));
 		}
 
 		// --- As many zombies as somebody asks for, and none is none ---
 
-		for (int32 Seed = 1; Seed <= 20; ++Seed)
+		TArray<FBuildingPlan> Fewer;
+		Fewer.SetNum(60);
+
+		ParallelFor(Fewer.Num(), [&](int32 Index)
 		{
-			for (const int32 Few : { 0, 1, 2 })
-			{
-				FBuildingOrder Order = MakeOrder(Version, Seed);
-				Order.Zombies = Few;
-				Order.bExact = true;
+			FBuildingOrder Order = MakeOrder(Version, 1 + Index / 3);
+			Order.Zombies = Index % 3;
+			Order.bExact = true;
 
-				const FBuildingPlan Plan = BuildingPlanner::Plan(*Config, Order);
+			Fewer[Index] = BuildingPlanner::Plan(*Config, Order);
+		});
 
-				Test.TestTrue(TEXT("A good plan with that few"), Plan.IsValid() && !Plan.bReserve);
-				Test.TestEqual(TEXT("As many as were asked for"), Plan.Zombies.Num(), Few);
-			}
+		for (int32 Index = 0; Index < Fewer.Num(); ++Index)
+		{
+			Test.TestTrue(TEXT("A good plan with that few"), Fewer[Index].IsValid() && !Fewer[Index].bReserve);
+			Test.TestEqual(TEXT("As many as were asked for"), Fewer[Index].Zombies.Num(), Index % 3);
 		}
 
 		// --- Room to move, and something to deal with zombies with ---
 
-		int32 Loose = 0, Devices = 0;
+		TMap<FName, int32> Marks;
+		int32 FewestKnocks = MAX_int32, FewestDead = MAX_int32, RoomsSeen = 0, RoomsCovered = 0, Covers = 0, Desks = 0, WithBoard = 0, ToBoard = 0, Containers = 0;
 
 		for (int32 Seed = 1; Seed <= 50; ++Seed)
 		{
-			const FBuildingPlan Plan = BuildingPlanner::Plan(*Config, MakeOrder(Version, Seed));
+			const FBuildingPlan& Plan = First[Seed - 1];
 
 			for (const FBuildingRoom& Room : Plan.Rooms)
 			{
@@ -214,17 +258,95 @@ namespace NevergoneBuildingPlan
 				Test.TestTrue(FString::Printf(TEXT("Seed %d: a %s of 6 m by 6 at the least"), Seed, *Room.Kind.ToString()), Area.GetSize().GetMin() > 599.0f);
 			}
 
-			const int32 First = Plan.FindRoom(FVector2f(Plan.Start.X, Plan.Start.Y));
+			const int32 WayIn = Plan.FindRoom(FVector2f(Plan.Start.X, Plan.Start.Y));
 
-			Test.TestFalse(TEXT("Nobody waits where the player comes in"), Plan.Zombies.ContainsByPredicate([First](const FBuildingZombie& Each) { return Each.Room == First; }));
+			Test.TestFalse(TEXT("Nobody waits where the player comes in"), Plan.Zombies.ContainsByPredicate([WayIn](const FBuildingZombie& Each) { return Each.Room == WayIn; }));
 
-			Loose += Algo::CountIf(Plan.Marks, [](const FBuildingMark& Each) { return Each.Kind == TEXT("Item"); });
-			Devices += Algo::CountIf(Plan.Marks, [](const FBuildingMark& Each) { return Each.Kind == TEXT("Device"); });
+			for (const FBuildingMark& Each : Plan.Marks)
+			{
+				++Marks.FindOrAdd(Each.Kind);
+			}
+
+			const auto Count = [&Plan](const TCHAR* Kind) { return static_cast<int32>(Algo::CountIf(Plan.Marks, [Kind](const FBuildingMark& Each) { return Each.Kind == Kind; })); };
+
+			FewestKnocks = FMath::Min(FewestKnocks, Count(TEXT("Knock")));
+			FewestDead = FMath::Min(FewestDead, Count(TEXT("Dead")));
+			Containers += Plan.Containers.Num();
+
+			// --- Half as tall as a person, with floor all round it ---
+
+			TArray<int32> Middle;
+			Middle.SetNumZeroed(Plan.Rooms.Num());
+
+			for (const FBuildingPiece& Piece : Plan.Pieces)
+			{
+				const FBuildingPieceInfo* Info = Piece.bGhost ? nullptr : Config->Pieces.Find(Piece.Piece);
+
+				FBox Box(ForceInit);
+
+				for (const FBox& Each : Info ? Info->Blocks : TArray<FBox>())
+				{
+					Box += Each.TransformBy(FTransform(FRotator(Piece.Turn), FVector(Piece.At)));
+				}
+
+				// Someone at a school desk looks along its +X: not at a wall.
+				if (Piece.Piece == TEXT("SchoolDesk"))
+				{
+					const FVector2f Here(Piece.At.X, Piece.At.Y);
+					const FVector Way = FRotator(Piece.Turn).Vector();
+
+					++Desks;
+					Test.TestEqual(TEXT("A school desk has the room ahead of it"), Plan.FindRoom(Here + FVector2f(Way.X, Way.Y) * 200.0f), Plan.FindRoom(Here));
+
+					const FBuildingPiece* Board = Plan.Pieces.FindByPredicate([&](const FBuildingPiece& Each) { return Each.Piece == TEXT("Blackboard") && Plan.FindRoom(FVector2f(Each.At.X, Each.At.Y) + FVector2f(FRotator(Each.Turn).Vector().X, FRotator(Each.Turn).Vector().Y) * 50.0f) == Plan.FindRoom(Here); });
+
+					ToBoard += Board && FVector::DotProduct(Way, FRotator(Board->Turn).Vector()) < -0.9;
+					WithBoard += Board != nullptr;
+				}
+
+				// UExcursionCoverComponent: what hides a crouched body, and not a standing one.
+				if (!Box.IsValid || Box.Min.Z > 20.0 || Box.Max.Z < 55.0 || Box.Max.Z > 150.0 || FMath::Max(Box.GetSize().X, Box.GetSize().Y) < 60.0)
+				{
+					continue;
+				}
+
+				const int32 Room = Plan.FindRoom(FVector2f(Box.GetCenter().X, Box.GetCenter().Y));
+
+				bool bFree = Room != INDEX_NONE;
+
+				for (const FVector2f& Side : { FVector2f(1.0f, 0.0f), FVector2f(-1.0f, 0.0f), FVector2f(0.0f, 1.0f), FVector2f(0.0f, -1.0f) })
+				{
+					bFree = bFree && Plan.FindRoom(FVector2f(Box.GetCenter().X, Box.GetCenter().Y) + Side * FVector2f(Box.GetExtent().X + 100.0f, Box.GetExtent().Y + 100.0f)) == Room;
+				}
+
+				Middle[bFree ? Room : 0] += bFree;
+			}
+
+			for (int32 Room = 0; Room < Plan.Rooms.Num(); ++Room)
+			{
+				if (!Plan.Rooms[Room].bShut && !Plan.Rooms[Room].bSky)
+				{
+					++RoomsSeen;
+					RoomsCovered += Middle[Room] > 0;
+					Covers += Middle[Room];
+				}
+			}
 		}
 
-		Test.AddInfo(FString::Printf(TEXT("%s: %.1f things to take and %.1f devices in each"), *Version.ToString(), Loose / 50.0, Devices / 50.0));
-		Test.TestTrue(TEXT("Things to throw or to leave"), Loose >= 50 * 6);
-		Test.TestEqual(TEXT("Two devices that call them away"), Devices, 100);
+		FString Counted;
+
+		for (const TPair<FName, int32>& Each : Marks)
+		{
+			Counted += FString::Printf(TEXT("%s%.1f %s"), Counted.IsEmpty() ? TEXT("") : TEXT(", "), Each.Value / 50.0, *Each.Key.ToString());
+		}
+
+		Test.AddInfo(FString::Printf(TEXT("%s, in each: %s, %.1f containers (at least %d Knock and %d Dead); %.0f%% of %.1f rooms have cover in the middle, %.1f pieces each; %.1f school desks, %d of %d to the board"),
+			*Version.ToString(), *Counted, Containers / 50.0, FewestKnocks, FewestDead, 100.0 * RoomsCovered / FMath::Max(RoomsSeen, 1), RoomsSeen / 50.0, static_cast<double>(Covers) / FMath::Max(RoomsSeen, 1), Desks / 50.0, ToBoard, WithBoard));
+		Test.TestTrue(TEXT("Things to throw or to leave"), Marks.FindRef(TEXT("Item")) >= 50 * 10);
+		Test.TestEqual(TEXT("Two devices that call them away"), Marks.FindRef(TEXT("Device")), 100);
+		Test.TestTrue(TEXT("Things to knock over on the way"), Marks.FindRef(TEXT("Knock")) >= 50 * Config->KnockOdds.Fewest * 3 / 4 && FewestKnocks >= 3);
+		Test.TestTrue(TEXT("The dead are many"), FewestDead >= 3);
+		Test.TestTrue(TEXT("Cover to cross most rooms behind"), RoomsCovered * 10 >= RoomsSeen * 7);
 
 		// --- The same seed, the same plan; and back from a save as it was ---
 
@@ -284,10 +406,50 @@ bool FNevergoneBuildingZombiesTest::RunTest(const FString& Parameters)
 
 		const auto Seconds = [Its](float Distance, bool bCrouched) { return Its->TimeToConfirmSeconds / Its->GetConfirmPace(Distance, bCrouched); };
 
-		TestTrue(TEXT("Two seconds and a half at the least"), Seconds(100.0f, false) > 2.49f);
-		TestEqual(TEXT("Twice as long far away"), Seconds(Its->SightRadius, false), Its->TimeToConfirmSeconds * 2.0f, 0.01f);
+		TestTrue(TEXT("Not two seconds, and never at once"), Seconds(100.0f, false) > 1.85f && Seconds(100.0f, false) < 2.75f);
+		TestTrue(TEXT("Longer far away, and not so long as to cross a room and leave"), Seconds(Its->SightRadius, false) > Its->TimeToConfirmSeconds * 1.4f && Seconds(Its->SightRadius, false) < 4.5f);
 		TestEqual(TEXT("Half as long again when crouched"), Seconds(100.0f, true), Its->TimeToConfirmSeconds * 1.5f, 0.01f);
 		TestTrue(TEXT("More with every step away"), Seconds(600.0f, false) > Seconds(300.0f, false) && Seconds(900.0f, false) > Seconds(600.0f, false));
+	}
+
+	return true;
+}
+
+// What the player uses against them is heard, and smelt, from another room.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneBuildingToolsTest, "Nevergone.Building.World.Tools",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FNevergoneBuildingToolsTest::RunTest(const FString& Parameters)
+{
+	const UBuildingConfig* Config = UBuildingConfig::Get();
+
+	if (!TestTrue(TEXT("There is what to knock over"), Config && Config->Knocks.Num() >= 5))
+	{
+		return false;
+	}
+
+	// Through one wall, as far as they hear.
+	const UExplorationEnemyDefinition* Its = Config->Guards[0].LoadSynchronous()->GetDefaultObject<AExplorationEnemyCharacter>()->GetDefinition();
+	const float Hears = Its->HearingRadius * Its->HearingOcclusionPerWall;
+
+	for (const TPair<FName, TSoftClassPtr<AActor>>& Each : Config->Knocks)
+	{
+		const UClass* Class = Each.Value.LoadSynchronous();
+		const FObjectProperty* Property = Class ? FindFProperty<FObjectProperty>(Class, TEXT("ImpactNoise")) : nullptr;
+		const UNoiseDefinition* Noise = Property ? Cast<UNoiseDefinition>(Property->GetObjectPropertyValue_InContainer(Class->GetDefaultObject())) : nullptr;
+
+		if (TestNotNull(Each.Key.ToString() + TEXT(" is heard"), Noise))
+		{
+			TestTrue(Each.Key.ToString() + TEXT(" from the next room"), Noise->Loudness * Hears > 1200.0f);
+		}
+	}
+
+	const FBuildingLoose* Bait = Config->Loose.Find(TEXT("Bait"));
+	const UItemDefinition* Item = Bait ? Bait->Item.LoadSynchronous() : nullptr;
+
+	if (TestNotNull(TEXT("There is bait"), Item))
+	{
+		TestTrue(TEXT("Smelt from across a room"), Item->ScentRadius >= 1200.0f);
 	}
 
 	return true;

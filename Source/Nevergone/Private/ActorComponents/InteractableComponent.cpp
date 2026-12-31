@@ -5,9 +5,23 @@
 #include "Interfaces/Interactable.h"
 #include "EngineTools/CollisionChannels.h"
 
+#include "GameFramework/Pawn.h"
+#include "Kismet/GameplayStatics.h"
+
+namespace
+{
+	// It begins to shine from here, and is all it gets to be from there.
+	constexpr double ShineFar = 480.0;
+	constexpr double ShineFull = 180.0;
+
+	constexpr int32 ShineSteps = 16;
+}
+
 UInteractableComponent::UInteractableComponent()
 {
-	PrimaryComponentTick.bCanEverTick = false;
+	// As often as somebody running needs it to come up smoothly.
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.TickInterval = 0.06f;
 }
 
 void UInteractableComponent::Interact(AActor* Interactor)
@@ -41,36 +55,53 @@ void UInteractableComponent::InteractHold(AActor* Interactor)
 	}
 }
 
-void UInteractableComponent::SetHighlighted(bool bHighlighted)
+void UInteractableComponent::SetHighlighted(bool bInHighlighted)
 {
-	AActor* OwnerActor = GetOwner();
-	if (!OwnerActor)
+	bHighlighted = bInHighlighted;
+
+	UpdateShine();
+}
+
+void UInteractableComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+	UpdateShine();
+}
+
+void UInteractableComponent::UpdateShine()
+{
+	const AActor* Owner = GetOwner();
+
+	if (!Owner)
 	{
 		return;
 	}
 
-	TArray<UPrimitiveComponent*> Primitives;
-	OwnerActor->GetComponents<UPrimitiveComponent>(Primitives);
+	int32 Now = bHighlighted ? 1 : 0;
 
-	for (UPrimitiveComponent* Primitive : Primitives)
+	if (const IInteractable* Interactable = bHighlighted ? nullptr : Cast<IInteractable>(Owner); Interactable && Interactable->ShinesNearby())
 	{
-		
-		UE_LOG(LogTemp, Verbose,
-		TEXT("[Highlight] Primitive: %s | Class: %s | Visible: %d"),
-		*Primitive->GetName(),
-		*Primitive->GetClass()->GetName(),
-		Primitive->IsVisible()
-		);
+		if (const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0))
+		{
+			const double Near = FMath::GetRangePct(ShineFar, ShineFull, FVector::Dist(Player->GetActorLocation(), Owner->GetActorLocation()));
 
-		UE_LOG(LogTemp, Verbose, TEXT("Tries to highlight..."));
-		Primitive->SetRenderCustomDepth(bHighlighted);
-		Primitive->SetCustomDepthStencilValue(1);
-		
-		UE_LOG(LogTemp, Verbose,
-			TEXT("[Highlight] CustomDepth ENABLED for: %s"),
-			*Primitive->GetName()
-		);
+			Now = Near > 0.0 ? 1 + FMath::Clamp(FMath::CeilToInt32(Near * ShineSteps), 1, ShineSteps) : 0;
+		}
 	}
+
+	if (Now == Shine)
+	{
+		return;
+	}
+
+	Shine = Now;
+
+	Owner->ForEachComponent<UPrimitiveComponent>(false, [this](UPrimitiveComponent* Primitive)
+	{
+		Primitive->SetCustomDepthStencilValue(Shine);
+		Primitive->SetRenderCustomDepth(Shine > 0);
+	});
 }
 
 void UInteractableComponent::OnRegister()

@@ -11,6 +11,7 @@
 #include "Building/BuildingRubble.h"
 #include "Building/BuildingBody.h"
 #include "Building/BuildingConfig.h"
+#include "Building/BuildingDead.h"
 #include "Characters/ExcursionSurvivorNPC.h"
 #include "Characters/ExplorationEnemyCharacter.h"
 #include "Cycle/CycleConfig.h"
@@ -349,6 +350,8 @@ void UBuildingSubsystem::PutContainers(const UBuildingConfig& Config)
 
 void UBuildingSubsystem::PutMarks(const UBuildingConfig& Config)
 {
+	int32 Dead = 0;
+
 	for (int32 Index = 0; Index < Plan.Marks.Num(); ++Index)
 	{
 		const FBuildingMark& Mark = Plan.Marks[Index];
@@ -374,7 +377,7 @@ void UBuildingSubsystem::PutMarks(const UBuildingConfig& Config)
 		{
 			PutDecal(Config, Mark.What, ToWorld(Mark.At), FRotator(0.0, Mark.Yaw, 0.0), Mark.What == TEXT("CrackLong") ? 85.0 : 48.0);
 		}
-		else if (Mark.Kind == TEXT("Body"))
+		else if (Mark.Kind == TEXT("Body") || Mark.Kind == TEXT("Dead"))
 		{
 			// The place is empty until there is a body for it. What happened there is
 			// told by the floor: a pool, and the way it was dragged.
@@ -388,7 +391,33 @@ void UBuildingSubsystem::PutMarks(const UBuildingConfig& Config)
 			{
 				PutDecal(Config, TEXT("Drag"), At + Way * (Step * 65.0), FRotator(-90.0, Mark.Yaw + Step * 137.0, 0.0), 95.0 - Step * 20.0);
 			}
+
+			if (Mark.Kind == TEXT("Dead"))
+			{
+				PutDead(Config, Name, At, Mark.Yaw, Dead++);
+			}
 		}
+	}
+}
+
+void UBuildingSubsystem::PutDead(const UBuildingConfig& Config, FName Name, const FVector& At, float Yaw, int32 Which)
+{
+	const TArray<FBuildingPose>& Poses = Config.Dead.Poses;
+	const TArray<TSoftClassPtr<AExplorationEnemyCharacter>>& Kinds = Config.Guards;
+
+	// Like the ones that walk, by its name.
+	const UClass* Kind = Kinds.IsEmpty() ? nullptr : Kinds[FCrc::StrCrc32(*Name.ToString()) % Kinds.Num()].LoadSynchronous();
+
+	if (!Kind || Poses.IsEmpty())
+	{
+		return;
+	}
+
+	const int32 Pose = Which % 2 == 0 || Poses.Num() == 1 ? 0 : 1 + Which / 2 % (Poses.Num() - 1);
+
+	if (ABuildingDead* New = Cast<ABuildingDead>(Spawn(ABuildingDead::StaticClass(), Name, At, FRotator(0.0, Yaw, 0.0))))
+	{
+		New->SetUp(*Kind->GetDefaultObject<AExplorationEnemyCharacter>()->GetMesh(), Poses[Pose]);
 	}
 }
 

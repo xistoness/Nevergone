@@ -257,7 +257,7 @@ TArray<FNightFrame> BuildingScenes::Build(UWorld& World, const FString& Part)
 		{
 			const FBuildingMark& Mark = Plan.Marks[Index];
 
-			if (Mark.Room == INDEX_NONE || (Mark.Kind != TEXT("Body") && Mark.Kind != TEXT("Crack") && Mark.Kind != TEXT("Survivor") && Mark.Kind != TEXT("Item") && Mark.Kind != TEXT("Device")))
+			if (Mark.Room == INDEX_NONE || (Mark.Kind != TEXT("Body") && Mark.Kind != TEXT("Crack") && Mark.Kind != TEXT("Survivor") && Mark.Kind != TEXT("Item") && Mark.Kind != TEXT("Device") && Mark.Kind != TEXT("Dead") && Mark.Kind != TEXT("Knock")))
 			{
 				continue;
 			}
@@ -267,7 +267,22 @@ TArray<FNightFrame> BuildingScenes::Build(UWorld& World, const FString& Part)
 			const FVector2D Middle(Plan.Rooms[Mark.Room].Areas[0].GetCenter());
 			const FVector2D Way = Mark.Kind == TEXT("Crack") ? -FVector2D(FRotator(0.0, Mark.Yaw, 0.0).Vector()) : (Middle - FVector2D(At)).GetSafeNormal();
 
-			View(FString::Printf(TEXT("Mark%02d_%s"), Index, *(Mark.What.IsNone() ? Mark.Kind : Mark.What).ToString()), FVector(FVector2D(At) + Way * 240.0, 170.0), At, 80.0f)->Wait = 1.0f;
+			FNightFrame* Frame = View(FString::Printf(TEXT("Mark%02d_%s"), Index, *(Mark.What.IsNone() ? Mark.Kind : Mark.What).ToString()), FVector(FVector2D(At) + Way * 240.0, 170.0), At, 80.0f);
+			Frame->Wait = 1.0f;
+
+			// Behind the camera: what can be taken shines to whoever comes near.
+			Frame->Before = [&World, At = FVector2D(At) + Way * 300.0, Way]() { StandAt(World, At, -Way); };
+		}
+
+		for (int32 Index = 0; Index < FMath::Min(Plan.Containers.Num(), 6); ++Index)
+		{
+			const FBuildingContainer& Each = Plan.Containers[Index];
+			const FVector2D There(FVector(Each.At)), Stand(FVector(Each.Stand));
+			const FVector2D Way = (Stand - There).GetSafeNormal();
+
+			FNightFrame* Frame = View(FString::Printf(TEXT("Container%d_%s"), Index + 1, *Each.Look.ToString()), FVector(Stand + Way * 60.0, 170.0), FVector(There, 60.0), 85.0f);
+			Frame->Wait = 1.0f;
+			Frame->Before = [&World, At = Stand + Way * 110.0, Way]() { StandAt(World, At, -Way); };
 		}
 	}
 

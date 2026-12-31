@@ -36,6 +36,7 @@ struct NEVERGONE_API FBuildingLeftContainer
 
 	UPROPERTY(SaveGame) FName Name;
 	UPROPERTY(SaveGame) bool bLocked = false;
+	UPROPERTY(SaveGame) bool bSearched = false;
 	UPROPERTY(SaveGame) TArray<FInventoryEntry> Items;
 };
 

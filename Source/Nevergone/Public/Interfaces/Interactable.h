@@ -30,4 +30,8 @@ public:
 	virtual bool CanInteractHold(const AActor* Interactor) const { return false; }
 
 	virtual void InteractHold(AActor* Interactor) {}
+
+	// Whether it shines a little to whoever comes near: only for C++
+	// implementers, and only what there is something to take from.
+	virtual bool ShinesNearby() const { return false; }
 };

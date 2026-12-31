@@ -54,7 +54,10 @@ public:
     // IInteractable
     // -----------------------------------------------------------------------
     virtual void Interact_Implementation(AActor* Interactor) override;
-    
+
+    // Until it is searched, and after that while something was left in it.
+    virtual bool ShinesNearby() const override { return !bSearched || !Items.IsEmpty(); }
+
     // Everything a container placed by code needs. What is in it is given, so
     // opening it rolls nothing. Depth moves the body down to the floor.
     void Stock(UContainerDefinition* InDefinition, const FContainerLook& Look, double Depth, const TArray<FRolledLoot>& Contents);
@@ -63,7 +66,10 @@ public:
     void Put(const TArray<FRolledLoot>& Contents);
 
     // Exactly what it had in a visit before. Nothing else is rolled for it.
-    void Restore(const TArray<FInventoryEntry>& Contents);
+    void Restore(const TArray<FInventoryEntry>& Contents, bool bWasSearched);
+
+    // Somebody opened it.
+    bool IsSearched() const { return bSearched; }
 
     // Shut for whoever has less Skill than this (FExcursionAptitude): it rattles
     // and stays shut. Whoever has it opens it for good. The padlock of its look
@@ -161,6 +167,9 @@ protected:
     // load. Persisted with the actor.
     UPROPERTY(SaveGame, BlueprintReadOnly, Category = "Container")
     bool bHasBeenLooted = false;
+
+    // Shown by its shine alone.
+    bool bSearched = false;
 
 private:
 

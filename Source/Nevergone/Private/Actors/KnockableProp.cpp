@@ -13,6 +13,12 @@
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/Pawn.h"
 
+namespace
+{
+	// Above a walk, 300, and below a run.
+	constexpr float FollowerKnockSpeed = 400.0f;
+}
+
 AKnockableProp::AKnockableProp()
 {
 	// Ticks only while a survivor is inside the trigger.
@@ -129,7 +135,10 @@ void AKnockableProp::EvaluateBump()
 			continue;
 		}
 
-		if (!It.Value() || Survivor->GetVelocity().Size2D() < KnockSpeedThreshold)
+		// Whoever follows the player minds their step, unless they run.
+		const float Slowest = Survivor->IsPlayerControlled() ? KnockSpeedThreshold : FMath::Max(KnockSpeedThreshold, FollowerKnockSpeed);
+
+		if (!It.Value() || Survivor->GetVelocity().Size2D() < Slowest)
 		{
 			continue;
 		}

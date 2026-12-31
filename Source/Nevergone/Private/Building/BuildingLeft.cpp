@@ -138,7 +138,7 @@ FBuildingLeft FBuildingLeft::Read(UWorld& World, FBuildingPlan& OutPlan)
 	{
 		if (const AContainerActor* Container = Building.Find<AContainerActor>(Each.Name))
 		{
-			Left.Containers.Add({ Each.Name, Container->GetLock() > 0, Container->GetItemEntries() });
+			Left.Containers.Add({ Each.Name, Container->GetLock() > 0, Container->IsSearched(), Container->GetItemEntries() });
 		}
 	}
 

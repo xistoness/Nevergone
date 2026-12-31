@@ -6,6 +6,7 @@
 import os, sys, unreal
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), 'Scripts', 'building'))
+from building_data import KNOCKS, KNOCK_LOUDNESS, BAIT_RADIUS
 from kit_list import ROOT
 def log(m): unreal.log('[night] ' + str(m))
 EAL, V, R = unreal.EditorAssetLibrary, unreal.Vector, unreal.Rotator
@@ -89,9 +90,10 @@ for kind, parts in DEVICES.items():
 
 # --- What falls over: copies, for their bodies and their cover, with our meshes ---
 KNOCK = '/Game/Blueprints/Actors/KnockableObject/BP_KnockableProp'
-for name, folder, mesh, source in (('Bottle', 'HandItems', 'Throw_Bottle', KNOCK), ('CanStack', 'Knockables', 'CanStack', KNOCK), ('FloorLamp', 'Knockables', 'FloorLamp', KNOCK), ('PlantPot', 'Knockables', 'PlantPot', KNOCK),
-                                   ('TrafficCone', 'Knockables', 'TrafficCone', KNOCK), ('Bin', 'Yard', 'Yard_Bin', KNOCK + 'Cover')):
-    bp = copy(source, HERE, 'BP_Knock_' + name); d = defaults(bp); s = prop(folder, mesh); box = s.get_bounding_box()
+falls = {n: noise(n, 'Noise.PropFall', KNOCK_LOUDNESS, sounds[n], .08) for n in sorted({k[2] for k in KNOCKS.values()})}
+for name, (folder, mesh, sound, slowest) in KNOCKS.items():
+    bp = copy(KNOCK + ('Cover' if name == 'Bin' else ''), HERE, 'BP_Knock_' + name); d = defaults(bp); s = prop(folder, mesh); box = s.get_bounding_box()
+    d.set_editor_properties(dict(impact_noise=falls[sound], knock_speed_threshold=slowest))
     d.get_editor_property('prop_mesh').set_editor_property('static_mesh', s); b = d.get_editor_property('bump_trigger')
     # A body in its way reaches it before it stops at the mesh.
     b.set_editor_property('box_extent', V((box.max.x - box.min.x) / 2 + 22, (box.max.y - box.min.y) / 2 + 22, (box.max.z - box.min.z) / 2 + 10))
@@ -109,7 +111,8 @@ def carried(name, shown, about, source, mesh):
 I = '/Game/Data/ItemDefinition/'
 carried('Bottle', 'Bottle', 'Breaks where it lands. They come to see.', I + 'Throwable/ID_Throwable_Vase', 'Throw_Bottle')
 carried('Brick', 'Brick', 'Thrown far, it knocks. They come to see.', I + 'Throwable/ID_Throwable_Canteen', 'Throw_Brick')
-carried('Bait', 'Bait', 'An open can of meat. They smell it and stop to eat.', I + 'Throwable/ID_ScentBait', 'Throw_Bait')
+bait = carried('Bait', 'Bait', 'An open can of meat. They smell it and stop to eat.', I + 'Throwable/ID_ScentBait', 'Throw_Bait')
+bait.set_editor_property('scent_radius', BAIT_RADIUS); EAL.save_loaded_asset(bait)
 carried('Hammer', 'Hammer', need(I + 'Equipment/Safeguards/ID_Hammer').get_editor_property('description'), I + 'Equipment/Safeguards/ID_Hammer', 'Melee_Hammer')
 
 # The shotgun of whoever died with it: only to be taken home, where it is counted with the others.

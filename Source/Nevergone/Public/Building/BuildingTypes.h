@@ -214,7 +214,8 @@ struct NEVERGONE_API FBuildingMark
 {
 	GENERATED_BODY()
 
-	// Survivor, Device, Knock, Body, Crack; Search in a key room.
+	// Survivor, Device, Knock, Item, Body, Dead, Crack; Search in a key room. A Body
+	// is where somebody died, and who it was may lie there; a Dead is a zombie.
 	UPROPERTY(EditAnywhere, SaveGame, Category = "Building") FName Kind;
 
 	// Which one, when there are several.

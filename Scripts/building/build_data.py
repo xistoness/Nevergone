@@ -39,6 +39,7 @@ def fixed(s):
     """A set of building_data.py, for the engine."""
     d = s.get('device')
     return struct(unreal.BuildingSet, wall=s.get('wall', True), items=[item(i) for i in s['items']], look=s.get('look') or 'None', look_at=V(*s.get('look_at', (0, 0, 0))), look_turn=rotator((0, s.get('look_yaw', 0), 0)),
+                  view=unreal.Vector2D(*s.get('view', (0, 0))), faces=s.get('faces') or 'None', middle=s.get('middle', False),
                   space=box(s['space']), blocks=[box(b) for b in s['blocks']], **(dict(device=d[0], device_at=V(*d[1])) if d else {}))
 
 def mark(kind, what, x, y, z, yaw): return struct(unreal.BuildingMark, kind=kind, what=what or 'None', at=struct(unreal.Vector3f, x=x, y=y, z=z), yaw=yaw)
@@ -55,6 +56,46 @@ for name, k in B.KEY_ROOMS.items():
     rooms[name].set_editor_properties(dict(level=soft(path), size=unreal.IntPoint(*k['size']), openings=[unreal.IntPoint(*o) for o in k.get('opens', [])], blocks=[box(b) for b in blocks], marks=[mark(*m) for m in k['marks']]))
     EAL.save_loaded_asset(rooms[name])
 
+# --- The shine of what can be taken or searched ---
+# The stencil says how much: 1 for what is aimed at, and 2 to 17 as it is nearer. The body of the player has 255.
+GLOW = '''
+float2 Size = GetSceneTextureViewSize(14).zw * max(1.0, View.ViewSizeAndInvSize.y / 1080.0);
+float2 Here = GetDefaultSceneTextureUV(Parameters, 14);
+float Mine = 0, Around = 0;
+for (int I = 0; I < 17; ++I)
+{
+    float Angle = I * 0.7853982 + (I > 8 ? 0.3926991 : 0), Far = I == 0 ? 0 : I > 8 ? 4.5 : 2.0;
+    float2 At = Here + float2(cos(Angle), sin(Angle)) * Far * Size;
+    float Mark = SceneTextureLookup(At, 25, false).r;
+    float Level = Mark < 0.5 || Mark > 17.5 ? 0 : Mark < 1.5 ? 1.3 : 0.6 * saturate((Mark - 1) / 16);
+    float Seen = SceneTextureLookup(At, 1, false).r;
+    Level *= SceneTextureLookup(At, 13, false).r < Seen * 1.004 + 3 ? 1 : 0;
+    if (I == 0) Mine = Level; else Around += Level / 16;
+}
+// Inside, a little of it and its edge; outside, what spills over.
+float Much = Mine > 0 ? Mine * 0.06 + max(0, Mine - Around) * 0.75 : Around * 0.35;
+return Scene + Tint * Much / max(Exposure, 0.0001);
+'''
+def glow_material():
+    path = ROOT + '/Materials/M_KitGlow'; MEL = unreal.MaterialEditingLibrary
+    if EAL.does_asset_exist(path): EAL.delete_asset(path)
+    m = unreal.AssetToolsHelpers.get_asset_tools().create_asset('M_KitGlow', ROOT + '/Materials', unreal.Material, unreal.MaterialFactoryNew())
+    # Before the image is put together from several, so that the edge does not tremble.
+    m.set_editor_properties(dict(material_domain=unreal.MaterialDomain.MD_POST_PROCESS, blendable_location=unreal.BlendableLocation.BL_SCENE_COLOR_AFTER_DOF))
+    def add(c, y, **k): e = MEL.create_material_expression(m, c, -700, y); e.set_editor_properties(k); return e
+    out = add(unreal.MaterialExpressionCustom, 0, code=GLOW, output_type=unreal.CustomMaterialOutputType.CMOT_FLOAT3, description='Glow')
+    names = []
+    for n in ('Scene', 'Tint', 'Exposure', 'Depth', 'Stencil', 'Whole'): p = unreal.CustomInput(); p.set_editor_property('input_name', n); names.append(p)
+    out.set_editor_property('inputs', names); T = unreal.SceneTextureId
+    texture = lambda y, which: add(unreal.MaterialExpressionSceneTexture, y, scene_texture_id=which)
+    scene = add(unreal.MaterialExpressionComponentMask, -300, r=True, g=True, b=True, a=False); MEL.connect_material_expressions(texture(-300, T.PPI_POST_PROCESS_INPUT0), 'Color', scene, '')
+    # The last three are only for the engine to know that the code reads them.
+    for n, e, o in (('Scene', scene, ''), ('Tint', add(unreal.MaterialExpressionConstant3Vector, -100, constant=unreal.LinearColor(1.0, .78, .42)), ''), ('Exposure', add(unreal.MaterialExpressionEyeAdaptation, 100), ''),
+                    ('Depth', texture(300, T.PPI_CUSTOM_DEPTH), 'Color'), ('Stencil', texture(500, T.PPI_CUSTOM_STENCIL), 'Color'), ('Whole', texture(700, T.PPI_SCENE_DEPTH), 'Color')):
+        if not MEL.connect_material_expressions(e, o, out, n): raise RuntimeError('M_KitGlow: no ' + n)
+    if not MEL.connect_material_property(out, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR): raise RuntimeError('M_KitGlow gives nothing')
+    MEL.recompile_material(m); EAL.save_loaded_asset(m); return m
+
 # --- The level any building is put in: the light, and the ground far around ---
 path = new_level('L_Building')
 mesh('/Engine/BasicShapes/Cube', (0, 1500, -80), None, 'Ground', {0: need(ROOT + '/Materials/MI_Surface_Asphalt')}, scale=(300, 300, 1), solid=False)
@@ -64,6 +105,8 @@ air = spawn(unreal.PostProcessVolume, (0, 0, 0), None, 'Air', 'Sky'); air.set_ed
 s = air.get_editor_property('settings')
 for k, v in dict(lumen_skylight_leaking=.65, auto_exposure_min_brightness=-1.5, auto_exposure_max_brightness=9.0, auto_exposure_bias=0.4, vignette_intensity=.4).items():
     s.set_editor_property('override_' + k, True); s.set_editor_property(k, v)
+# What can be taken or searched shines a little to whoever comes near (UInteractableComponent).
+glow = unreal.WeightedBlendables(); glow.set_editor_property('array', [unreal.WeightedBlendable(1.0, glow_material())]); s.set_editor_property('weighted_blendables', glow)
 air.set_editor_property('settings', s)
 spawn(unreal.PlayerStart, (0, 0, 100), rot(90), 'Start')
 unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world().get_world_settings().set_editor_property('default_game_mode', cls('/Game/Blueprints/GameMode/BP_ExcursionGameMode'))
@@ -87,6 +130,7 @@ def zombie(name):
 
 # --- DA_Building ---
 # Third party, like the night's, until there is one of ours.
+ZOMBIE = '/Game/Fab/Zombie_Number_3_-_Animated/zom_3/SkeletalMeshes/'
 BLOOD = '/Game/BloodPack_SplattersAndFlowingsAdditionalMaterials/4096x4096/Splatters/MI_Splatter_Decal_1'
 survivor = cls('/Game/Blueprints/Characters/NPC/BP_SurvivorNPC')
 if not unreal.get_default_object(survivor).get_editor_property('dialogue_entry_points'): raise RuntimeError('the survivor has nothing to say')
@@ -98,14 +142,15 @@ def version(n, v):
     links = [struct(unreal.BuildingLink, to=l['b'], kind=getattr(O, l['kind'].upper()), least=l['least'], most=l['most'], InTen=l['inten'], latched=l['latched'], far=l['far'], once=l['once'], **{'From': l['a']}) for l in v['links']]
     posts = [struct(unreal.BuildingPost, duty=getattr(D, p['duty'].upper()), zones=p['zones'], **{'From': p['start']}) for p in v['posts']]
     return struct(unreal.BuildingVersion, name=unreal.Text(v['name']), sketches=sketches, zones=zones, links=links, key_rooms=[rooms[k] for k in v['keys']], outside=v['outside'], windows_in_ten=v['windows_in'], windows=v['windows'], boarded_in_ten=v['boarded'], holes=v['holes'],
-                  door=v['door'], exit=v['exit'], two_ways=v.get('two_ways', True), containers=v['containers'], posts=posts, fewest_zombies=v['zombies'][0], most_zombies=v['zombies'][1], devices=v['devices'], reserve_seed=v.get('reserve', 1))
+                  door=v['door'], exit=v['exit'], two_ways=v.get('two_ways', True), containers=v['containers'], posts=posts, fewest_zombies=v['zombies'][0], most_zombies=v['zombies'][1], devices=v['devices'], knocks=v['knocks'].split(), reserve_seed=v.get('reserve', 1))
 def kind(k): return struct(unreal.BuildingKind, wall=k['wall'], floor=k['floor'], small=k['small'], ceiling=k['ceiling'], fill=k['fill'], sets=[struct(unreal.BuildingSetOdds, set=s[0], odds=s[1], most=s[2], first=s[3]) for s in k['sets']])
 da = data('DA_Building', DATA, 'BuildingConfig')
 da.set_editor_properties(dict(
     pieces={p: struct(unreal.BuildingPieceInfo, mesh=asset(p), blocks=[box(b) for b in B.blocks(p)]) for p in sorted(B.PIECES)},
     surfaces={s: need('%s/Materials/MI_Surface_%s' % (ROOT, s)) for s in SURFACES},
     doors={k: cls('%s/BP_Door_%s' % (ACTORS, k)) for k in ('Wood', 'Metal', 'Shop')}, exits={k: cls('%s/BP_Exit_%s' % (ACTORS, k)) for k in ('Wood', 'Metal', 'Shop')},
-    devices={k: cls('%s/BP_%s' % (ACTORS, k)) for k in ('Generator', 'Radio')}, knocks={k: cls('%s/BP_Knock_%s' % (ACTORS, k)) for k in ('Bottle', 'CanStack', 'FloorLamp', 'PlantPot', 'TrafficCone')},
+    devices={k: cls('%s/BP_%s' % (ACTORS, k)) for k in ('Generator', 'Radio')}, knocks={k: cls('%s/BP_Knock_%s' % (ACTORS, k)) for k in B.KNOCKS}, knock_odds=struct(unreal.BuildingShare, **B.KNOCK_ODDS),
+    dead=struct(unreal.BuildingCorpses, share=struct(unreal.BuildingShare, **{k: v for k, v in B.DEAD.items() if k != 'poses'}), poses=[struct(unreal.BuildingPose, animation=need((ROOT + '/Animations/' if n.startswith('A_') else ZOMBIE) + n), at=t) for n, t in B.DEAD['poses']]),
     looks={n: look(n) for n in B.LOOKS}, emptied={n: fixed(B.emptied(n)) for n in B.LOOKS}, sets={n: fixed(B.made(n)) for n in B.FURNITURE}, kinds={n: kind(k) for n, k in B.KINDS.items()},
     decals={**{k: need('%s/Materials/MI_Decal_%s' % (ROOT, k)) for k in ('CrackLong', 'CrackCorner')}, **{k: need(BLOOD) for k in ('Blood', 'Drag')}}, cracked=['Plaster', 'Institution'], survivor=survivor,
     # Whoever of the group died there: the bodies of the night, in the order of Look (CycleNightLink), and its fall.
@@ -113,7 +158,7 @@ da.set_editor_properties(dict(
     sounds={**{k: need('%s/Audio/%sLoop' % (ROOT, k)) for k in ('Wind', 'Drip', 'Breath')}, **{k: need('%s/Audio/%s' % (ROOT, k)) for k in ('Creak1', 'Creak2', 'Creak3', 'CollapseWarn', 'Collapse')}}, wet=[k for k in ('Washroom', 'Kitchen', 'StaffRoom', 'Bathroom') if k in B.KINDS],
     surprises=struct(unreal.BuildingSurprises, **{k: v for k, v in B.SURPRISES.items() if k != 'lying'}, lying=struct(unreal.ExplorationLying, rest=need(ROOT + '/Animations/A_ZombieRest'), rise=need(ROOT + '/Animations/A_ZombieRise'), breath=need(ROOT + '/Audio/BreathLoop'), **B.SURPRISES['lying'])),
     versions={n: version(n, v) for n, v in B.VERSIONS.items()}, places=B.PLACES,
-    loose={k: struct(unreal.BuildingLoose, item=need('%s/Items/ID_%s' % (ROOT, k)), count=n, at_start=s) for k, (n, s) in B.LOOSE.items()},
+    loose={k: struct(unreal.BuildingLoose, item=need('%s/Items/ID_%s' % (ROOT, k)), count=n) for k, n in B.LOOSE.items()},
     guards=[zombie('Guard')], walkers=[zombie('Walker')]))
 EAL.save_loaded_asset(da)
 for k in ('pieces', 'surfaces', 'doors', 'looks', 'emptied', 'sets', 'kinds', 'versions', 'places', 'loose'): log('%s %d' % (k, len(da.get_editor_property(k))))

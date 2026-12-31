@@ -5,6 +5,7 @@
 #include "Tests/LevelTestCommands.h"
 
 #include "ActorComponents/ExplorationModeComponent.h"
+#include "ActorComponents/InteractableComponent.h"
 #include "Audio/AnimNotify_Footstep.h"
 #include "Data/NoiseDefinition.h"
 #include "Characters/PlayerControllers/ExplorationEnemyController.h"
@@ -388,15 +389,18 @@ namespace NevergoneCycleLevel
 			Test->TestTrue(TEXT("Bitten once, comes home"), Told.Condition == EExcursionSurvivorCondition::Infected && Told.RescuedSurvivors.Num() == 1);
 		}
 
-		// The building is the place: all of what it holds, and its zombies.
+		// The building is the place: at least what it holds, and its zombies.
 		void CheckPlace(const UCycleSubsystem& Cycle) const
 		{
 			const FCyclePlace& Place = *CycleRules::FindPlace(Cycle.GetState().FindLeaver()->Place, Cycle.GetNumbers());
 
 			FCycleStock Sum;
+			int32 Containers = 0;
 
 			for (TActorIterator<AContainerActor> It(World); It; ++It)
 			{
+				++Containers;
+
 				for (const FInventoryEntry& Entry : It->GetItemEntries())
 				{
 					Sum.Add(UCycleConfig::Get()->GetItemId(Entry.Definition.LoadSynchronous()), Entry.Quantity);
@@ -405,7 +409,8 @@ namespace NevergoneCycleLevel
 
 			for (const TPair<FName, int32>& Each : Place.Holds)
 			{
-				Test->TestEqual(Place.Id.ToString() + TEXT(" holds ") + Each.Key.ToString(), Sum.Get(Each.Key), Each.Value);
+				// And a little that is not of the place, from LT_Cycle: never two in each.
+				Test->TestTrue(FString::Printf(TEXT("%s holds %d %s, and has %d"), *Place.Id.ToString(), Each.Value, *Each.Key.ToString(), Sum.Get(Each.Key)), Sum.Get(Each.Key) >= Each.Value && Sum.Get(Each.Key) <= Each.Value + Containers * 2);
 			}
 
 			int32 Zombies = 0;
@@ -441,8 +446,25 @@ namespace NevergoneCycleLevel
 
 			TArray<int32> Locks;
 
+			// How much it shines with the player that far from it.
+			const FVector Where = Pawn->GetActorLocation();
+
+			const auto ShineAt = [Pawn, Where](AActor& Each, double Far)
+			{
+				UInteractableComponent* Interactable = Each.FindComponentByClass<UInteractableComponent>();
+
+				Pawn->SetActorLocation(Each.GetActorLocation() + FVector(Far, 0.0, 0.0), false, nullptr, ETeleportType::TeleportPhysics);
+				Interactable->TickComponent(0.0f, LEVELTICK_All, nullptr);
+				Pawn->SetActorLocation(Where, false, nullptr, ETeleportType::TeleportPhysics);
+
+				return Interactable->GetShine();
+			};
+
 			for (TActorIterator<AContainerActor> It(World); It; ++It)
 			{
+				Test->TestEqual(TEXT("Nothing shines from far away"), ShineAt(**It, 600.0), 0);
+				Test->TestTrue(TEXT("It shines more the nearer one is"), ShineAt(**It, 100.0) > ShineAt(**It, 400.0) && ShineAt(**It, 400.0) > 1);
+
 				if (const int32 Skill = It->GetLock(); Skill > 0)
 				{
 					Locks.Add(Skill);
@@ -461,6 +483,8 @@ namespace NevergoneCycleLevel
 				Test->TestEqual(TEXT("Open, and for good"), It->GetLock(), 0);
 				Mode->SetAptitude(FExcursionAptitude());
 				++Opened;
+
+				Test->TestEqual(TEXT("Searched, it shines only for what is left in it"), ShineAt(**It, 100.0) > 0, !It->GetItemEntries().IsEmpty());
 
 				for (const FInventoryEntry& Entry : It->GetItemEntries())
 				{

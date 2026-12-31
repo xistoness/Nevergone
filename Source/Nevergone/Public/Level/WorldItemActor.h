@@ -67,6 +67,7 @@ public:
 
     // IInteractable
     virtual void Interact_Implementation(AActor* Interactor) override;
+    virtual bool ShinesNearby() const override { return true; }
 
     // ISaveParticipant
     virtual void WriteSaveData_Implementation(FActorSaveData& OutData) const override;
