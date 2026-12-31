@@ -2,6 +2,7 @@
 
 #include "Misc/AutomationTest.h"
 #include "Tests/AutomationCommon.h"
+#include "Tests/LevelTestCommands.h"
 
 #include "ActorComponents/SaveableComponent.h"
 #include "Actors/ContainerActor.h"
@@ -25,9 +26,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneWorldStateTest, "Nevergone.World.Stat
 
 namespace NevergoneWorldState
 {
-	static const TCHAR* LevelPath = TEXT("/Game/Blueprints/Level/LevelPrototype/Level_01/Level_01");
-
-	static const TCHAR* ItemPath = TEXT("/Game/Data/ItemDefinition/Throwable/ID_Throwable_Canteen.ID_Throwable_Canteen");
+	static const TCHAR* ItemPath = TEXT("/Game/Cycle/BuildingKit/Items/ID_Bottle.ID_Bottle");
 
 	// High above the level, where nothing else is.
 	const FVector DropSpot(0.0, 0.0, 30000.0);
@@ -160,10 +159,8 @@ bool FNevergoneWorldStateTest::RunTest(const FString& Parameters)
 
 	const TSharedRef<FLeft> Left = MakeShared<FLeft>();
 
-	if (!AutomationOpenMap(LevelPath))
+	if (!NevergoneLevelTest::Open(*this, NevergoneLevelTest::Yard))
 	{
-		AddError(TEXT("Could not open Level_01"));
-
 		return false;
 	}
 
@@ -171,7 +168,7 @@ bool FNevergoneWorldStateTest::RunTest(const FString& Parameters)
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Left]() { Leave(*this, *Left); return true; }));
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]()
 	{
-		AutomationOpenMap(LevelPath, true);
+		AutomationOpenMap(NevergoneLevelTest::Yard, true);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(3.0f));

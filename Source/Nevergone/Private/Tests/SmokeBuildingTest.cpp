@@ -2,6 +2,7 @@
 
 #include "Misc/AutomationTest.h"
 #include "Tests/AutomationCommon.h"
+#include "Tests/LevelTestCommands.h"
 
 
 #include "Components/PrimitiveComponent.h"
@@ -13,7 +14,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
-namespace NevergoneSmokeLevel01
+namespace NevergoneSmokeBuilding
 {
 	// The navmesh of the project's first SupportedAgents entry must be
 	// registered, built for that agent and hold tiles: without it no enemy
@@ -138,27 +139,24 @@ namespace NevergoneSmokeLevel01
 	};
 }
 
-// Opens the excursion test level and lets it run. Any Error or ensure logged
+// Raises a building and lets it run. Any Error or ensure logged
 // meanwhile fails the test (the automation framework's default). After the
 // wait it also requires the default agent's navmesh and that nothing but
 // scenery meshes muffles noise.
 // Meant to run with -game: in the editor the map would load without playing.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneSmokeLevel01Test, "Nevergone.Smoke.Level01",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneSmokeBuildingTest, "Nevergone.Smoke.Building",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 
-bool FNevergoneSmokeLevel01Test::RunTest(const FString& Parameters)
+bool FNevergoneSmokeBuildingTest::RunTest(const FString& Parameters)
 {
-	static const TCHAR* MapName = TEXT("/Game/Blueprints/Level/LevelPrototype/Level_01/Level_01");
-
-	if (!AutomationOpenMap(MapName))
+	if (!NevergoneLevelTest::Open(*this, NevergoneLevelTest::Excursion))
 	{
-		AddError(FString::Printf(TEXT("Could not open %s"), MapName));
 		return false;
 	}
 
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(10.0f));
-	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeLevel01::FCheckNavMeshCommand());
-	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeLevel01::FCheckNoiseOcclusionCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeBuilding::FCheckNavMeshCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(NevergoneSmokeBuilding::FCheckNoiseOcclusionCommand());
 
 	return true;
 }

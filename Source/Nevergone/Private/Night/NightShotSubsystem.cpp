@@ -134,7 +134,15 @@ void UNightShotSubsystem::Begin()
 {
 	if (Lens)
 	{
-		Frames = NightScenes::Build(*GetWorld(), FNightCommandLine::Read().ShotSet);
+		const FNightCommandLine Line = FNightCommandLine::Read();
+
+		Frames = NightScenes::Build(*GetWorld(), Line.ShotSet);
+
+		// Asked for a time, the scene is being measured.
+		for (FNightFrame& Frame : Frames)
+		{
+			Frame.Wait = FMath::Max(Frame.Wait, Line.ShotSeconds);
+		}
 	}
 }
 

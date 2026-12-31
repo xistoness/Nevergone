@@ -7,8 +7,8 @@ Dois cliques em `jogar-dia.bat`, na raiz do projeto. Abre em janela, sem o edito
 ## O dia
 
 1. **Manhã.** Você acorda no abrigo. Vá ao quadro de tarefas, na parede sul, e aperte `E` (X no controle). Cada pessoa recebe uma tarefa; quem fica sem nenhuma descansa. `F` (Y) dá ou tira um safeguard: o escudo ao lado do nome mostra quem tem.
-2. **Mapa.** A coluna Go out abre o mapa da cidade. Ponha cada pessoa num lugar, uma por lugar, e marque com Control quem você joga (começa sendo a primeira que você manda; aperte de novo para não jogar ninguém). O marca-texto diz o que é provável achar; as cabeças, de uma a três, quantos zumbis há. Um lugar de onde alguém voltou fica riscado e não pode ser escolhido de novo; depois do sexto, todos voltam na manhã seguinte.
-3. **Excursão.** Quem você controla leva a mochila montada no quadro. O prédio é sempre o mesmo, com os recursos e os zumbis do lugar escolhido. Os outros saem sozinhos, e você só sabe deles na volta. Se você não joga ninguém, o resultado vem direto. Tudo o que estiver na mochila na saída vai para o depósito.
+2. **Mapa.** A coluna Go out abre o mapa da cidade. Ponha cada pessoa num lugar, uma por lugar, e marque com Control quem você joga (começa sendo a primeira que você manda; aperte de novo para não jogar ninguém). O marca-texto diz o que é provável achar; as cabeças, de uma a três, quantos zumbis há. Um lugar de onde alguém voltou fica riscado e não pode ser escolhido de novo; depois do sexto, todos voltam na manhã seguinte. O nome riscado num lugar é de quem morreu lá: esse lugar continua aberto.
+3. **Excursão.** Quem você controla leva a mochila montada no quadro. Cada lugar da cidade tem o prédio dele, sorteado para aquela campanha: o mesmo se você voltar por alguém, outro na campanha seguinte. O recurso principal fica longe da entrada, e pegá-lo às vezes muda o caminho da volta. Os outros saem sozinhos, e você só sabe deles na volta. Se você não joga ninguém, o resultado vem direto. Tudo o que estiver na mochila na saída vai para o depósito.
 4. **Preparação.** De volta ao abrigo, o resumo diz o que o dia rendeu. A pé, monte armadilhas e cargas no pátio (`E`) e escolha arma e posto de cada pessoa: falando com ela, ou pelo nome no quadro, que é onde está quem você controla. O quadro começa a noite.
 5. **Noite.** Os controles são os da noite (`docs/night/PLAY.md`). O número do dia é a dificuldade.
 6. **Amanhecer.** O resumo diz quem morreu, quem foi mordido, o que foi gasto e o que resta. Começa outro dia.
@@ -33,13 +33,18 @@ Dois cliques em `jogar-dia.bat`, na raiz do projeto. Abre em janela, sem o edito
 - **Caixotes trancados:** dois por lugar, com cintas de metal e cadeado. Uma cinta pede Perícia 3; duas, Perícia 4. Sem ela, a tampa só chacoalha. O melhor do lugar está neles.
 - **Quem sai sozinho:** traz boa parte do que consegue abrir, ou volta mordido, ou não volta. Destreza diminui o risco, Força e Inteligência aumentam o que volta, e Perícia alcança a parte trancada. Um safeguard, dado no quadro, quebra no lugar de uma mordida ou morte. Não leva mochila, não resgata ninguém, e quem não volta perde tudo. O sorteio é feito e salvo na saída.
 - **Grupo:** até seis. Quem sair do prédio seguindo você entra no grupo, se houver vaga.
-- **Morte na excursão:** a pessoa se perde com tudo o que levava.
+- **Morte na excursão:** o corpo fica onde caiu, com tudo o que levava. Voltando lá, o prédio está como ficou, e o corpo se vasculha como um caixote. Quem é mandado sozinho pode não achar.
+- **Corpos no chão:** raramente um deles não está morto. Olhe as costas e ouça: ele respira.
 - **Material:** o mesmo do reparo monta estacas (3) e cargas (4), e a noite também gasta para consertar.
 - **Save:** automático no começo da excursão, da preparação, da noite e do dia. Sair no meio volta ao começo daquela parte; sair na tela de resultado não desfaz nada. Na excursão da campanha, o menu de pausa não abre Save nem Load.
 
 ## Telas
 
 Teclado: setas ou WASD, `Enter`, `Esc`. `Q` e `F` são os dois botões extras que aparecem no rodapé. Mouse: clique na célula do quadro, no lugar ou na fita do mapa, ou nas setas `<` e `>` de uma linha. Controle: direcional ou analógico, A e B, X e Y. `Esc` ou Start pausa.
+
+## Um prédio só, sem campanha
+
+`jogar-predio.bat` pergunta o prédio, a semente (Enter sorteia uma, e ela aparece na janela), quantos zumbis, e se quer forçar a mudança da volta ou o zumbi deitado. Abre direto na excursão, com atributos médios. A mesma semente levanta sempre o mesmo prédio.
 
 ## Para mexer nos números
 

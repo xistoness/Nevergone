@@ -4,6 +4,8 @@ O que o Cristopher poderia querer diferente. As mais novas em cima. As da noite 
 
 | Escolha | Por quê | Onde mudar |
 |---|---|---|
+| Os testes que pedem uma peça que nenhum prédio garante (porta trancada, fila de caçambas, alguém a resgatar) usam um pátio pequeno, o `L_KitTest` | O Briefing permite um mapa pequeno com o kit | `Scripts/building/build_test_map.py` |
+| Nada desaba sobre um corpo ou um objeto no chão, e um corpo sem lugar certo nunca cai sobre o zumbi deitado | O que a pessoa levava ficaria debaixo do entulho | `UBuildingReturnSubsystem::IsClear`; `UCyclePlaceSubsystem::PutBodies` |
 | No abrigo, macas no lugar das camas de ferro e lixeiras de metal no lugar dos tambores azuis; fora dele, carretéis | Não temos cama militar nem tambor que não seja o da carga explosiva, e tambor quer dizer que explode | `Scripts/night/build_map.py` |
 | Quem morre leva a espingarda junto: sai da conta do abrigo e só volta se alguém achar o corpo | O Briefing diz que o corpo guarda tudo, inclusive a arma. Perder alguém armado pesa na noite seguinte | `ComeBack` e `PutAway`, em `CycleRules.cpp` |
 | O mapa da cidade mostra, riscado, o nome de quem ficou em cada lugar | O grupo sabe para onde a pessoa foi; sem isso, só a memória do jogador diria aonde voltar | `FCycleSpot::Lost` |
@@ -48,13 +50,11 @@ O que o Cristopher poderia querer diferente. As mais novas em cima. As da noite 
 | Com safeguard, quem sai sozinho nunca volta mordido nem morre naquele dia: ele quebra no lugar | A excursão automática sorteia um encontro só | `CycleRules::GoAlone` |
 | O robô ganhou um plano `Good`: campanha bem jogada, com as noites de verdade. Ele é capturado em 15% das excursões jogadas, resgata alguém em metade delas e manda até dois sozinhos, sempre com safeguard | Serve para medir o que se tem na véspera de uma noite; as duas porcentagens são suposições | `UCycleBotSubsystem`, `AssignWell` e `Imagine` |
 | Escopeta não vai na excursão automática | Continua sendo da noite, como na jogada | |
-| Quem anda sozinho (zumbi, seguidor) passa raspando pelos caixotes em vez de bater neles; só o jogador é barrado | A malha de navegação do `Level_01` é fixa e não conhece os caixotes: sem isso, eles travariam ali | `UCyclePlaceSubsystem::Try` |
 | A tela de resultado lá fora não diz se há vaga para o resgatado; o abrigo diz | Depende de quem mais voltou, e a tela entregaria uma morte antes da hora | `CycleExcursionLink::Describe` |
 | O primeiro que você manda para fora já fica como o controlado; mandar só gente sozinha pede tirar a marca | É o caso comum, e assim o quadro de antes continua com um passo só | `CycleRules::Send` |
 | Quem volta sozinho mordido traz o que achou; quem morre não traz nada | A mordida já é o preço | `CycleRules::GoAlone` |
 | Quem morre lá fora leva junto o safeguard que vestia | O Briefing: o que a pessoa levava se perde | `CycleRules`, `ComeBack` |
 | As cabeças do mapa saem da quantidade de zumbis (uma a cada 3), não da dificuldade | O desenho diz a mesma coisa que a pessoa vai encontrar jogando | `ZombiesPerHead`, em `FCycleNumbers` |
-| Em todo lugar o prédio tem 6 caixotes (4 abertos, 2 trancados), encostados em paredes sorteadas por lugar e dia, e juntos têm tudo o que o lugar tem | O `Level_01` não tem mais nenhum contêiner, e ele não muda nesta missão | `Crates`, em `FCycleNumbers`; `UCyclePlaceSubsystem` |
 | Safeguard, cantil e isca podem aparecer nos caixotes de qualquer lugar (10%, 15% e 8%; mais nos trancados e com Inteligência), só jogando | É mais um motivo para ir você mesmo | `LT_Cycle` |
 | Trocar quem sai por alguém mais fraco devolve ao depósito o que não cabe | A mochila é de quem sai | `CycleRules::SetTask` |
 | O remédio trata quem foi mordido há mais tempo, não quem está mais perto do fim | A escolha denunciaria o prazo | `CycleRules`, tarefa Heal |
@@ -68,7 +68,7 @@ O que o Cristopher poderia querer diferente. As mais novas em cima. As da noite 
 | Na excursão da campanha, a pausa não abre Save nem Load | São os slots do jogo antigo; carregar um deles misturaria os dois | `UPauseMenuWidget::IsPanelOpen` |
 | Seguidor: pode se esconder no mesmo balcão que você, a 90 cm ou mais | Num corredor com um balcão só, o contrário o deixaria em pé ao seu lado | `AExcursionSurvivorNPC::IsPlaceTaken` |
 | Seguidor: se não achar cover perto, agacha e tenta de novo a cada segundo, enquanto você estiver a até 6 m | Sem repetir, ele ficaria exposto depois que um lugar vagasse | `AExcursionSurvivorController`, `HideRetrySeconds` e `HideMaxLeaderDistance` |
-| Resgatado: na segunda vez em diante chega com outro nome e outros atributos | O `Level_01` tem as mesmas pessoas todo dia; sem isso, a mesma pessoa entraria duas vezes | `CycleRules::MakeRescued` |
+| Resgatado: na segunda vez em diante chega com outro nome e outros atributos | Todo prédio usa os mesmos moldes de pessoa; sem isso, a mesma pessoa entraria duas vezes | `CycleRules::MakeRescued` |
 | Atributo do ciclo vale o dobro na excursão (Força 2 vira 4) | A excursão conta 2% por ponto; sem escala, a Força quase não se sentiria | `ExcursionAttributeScale`, em `FCycleNumbers` |
 | Chaves e itens de porta ficam no prédio | Só abrem portas de lá, e encheriam o depósito | `CycleExcursionLink::ReadResult` |
 | Só vão na mochila coisas úteis lá fora: safeguard, distrações, isca. Cabem 4, ou 5 com Força 4 ou mais | Remédio, comida, cartucho e material são do abrigo | `CycleRules::CanPack`, `BackpackLimit` e `BackpackStrength` |

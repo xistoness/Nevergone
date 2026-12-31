@@ -50,9 +50,9 @@ namespace NevergoneInventoryMenu
 			}
 
 			UInventorySubsystem* Inventory = World->GetGameInstance()->GetSubsystem<UInventorySubsystem>();
-			UItemDefinition* Canteen = LoadObject<UItemDefinition>(nullptr, TEXT("/Game/Data/ItemDefinition/Throwable/ID_Throwable_Canteen.ID_Throwable_Canteen"));
+			UItemDefinition* Bottle = LoadObject<UItemDefinition>(nullptr, TEXT("/Game/Cycle/BuildingKit/Items/ID_Bottle.ID_Bottle"));
 
-			if (!Test->TestNotNull(TEXT("Something to throw"), Canteen))
+			if (!Test->TestNotNull(TEXT("Something to throw"), Bottle))
 			{
 				return true;
 			}
@@ -66,7 +66,7 @@ namespace NevergoneInventoryMenu
 
 			const int32 Slots = Inventory->GetLoadout().QuickItems.Num();
 
-			Inventory->AddItem(Canteen, Slots + 1);
+			Inventory->AddItem(Bottle, Slots + 1);
 
 			for (int32 Slot = 0; Slot < Slots; ++Slot)
 			{
@@ -79,11 +79,11 @@ namespace NevergoneInventoryMenu
 				Test->TestFalse(TEXT("The menu is closed"), Widget->CancelSelection());
 				Widget->CloseInventory();
 
-				Test->TestTrue(TEXT("In the slot, and out of the backpack"), Inventory->GetLoadout().QuickItems[Slot].Get() == Canteen
-					&& Inventory->HasItem(Canteen, Slots - Slot) && !Inventory->HasItem(Canteen, Slots - Slot + 1));
+				Test->TestTrue(TEXT("In the slot, and out of the backpack"), Inventory->GetLoadout().QuickItems[Slot].Get() == Bottle
+					&& Inventory->HasItem(Bottle, Slots - Slot) && !Inventory->HasItem(Bottle, Slots - Slot + 1));
 			}
 
-			Test->TestFalse(TEXT("With no slot left it is not offered"), Inventory->CanEquip(Canteen));
+			Test->TestFalse(TEXT("With no slot left it is not offered"), Inventory->CanEquip(Bottle));
 
 			if (const UPanelWidget* Grid = Cast<UPanelWidget>(Widget->GetWidgetFromName(TEXT("EquipmentGrid"))))
 			{
@@ -91,7 +91,7 @@ namespace NevergoneInventoryMenu
 			}
 
 			Inventory->ClearLoadout();
-			Inventory->RemoveItem(Canteen, MAX_int32);
+			Inventory->RemoveItem(Bottle, MAX_int32);
 
 			return true;
 		}

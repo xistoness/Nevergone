@@ -66,7 +66,7 @@ bool FNevergoneFollowerCoverPickTest::RunTest(const FString&)
 
 namespace NevergoneFollowerCover
 {
-	// The real level, the real follower: hides with the player, comes out with
+	// Real covers, the real follower: hides with the player, comes out with
 	// the player, and takes orders to a cover.
 	class FCheckCommand : public IAutomationLatentCommand
 	{
@@ -307,6 +307,8 @@ namespace NevergoneFollowerCover
 				}
 			}
 
+			Test.AddInfo(FString::Printf(TEXT("%d covers around the start"), Found.Num()));
+
 			if (!Test.TestEqual(TEXT("Two covers near the start"), Spots.Num(), 2))
 			{
 				return true;
@@ -338,9 +340,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneFollowerCoverLevelTest, "Nevergone.Ex
 
 bool FNevergoneFollowerCoverLevelTest::RunTest(const FString&)
 {
-	if (!AutomationOpenMap(TEXT("/Game/Blueprints/Level/LevelPrototype/Level_01/Level_01")))
+	if (!NevergoneLevelTest::Open(*this, NevergoneLevelTest::Yard))
 	{
-		AddError(TEXT("Could not open Level_01"));
 		return false;
 	}
 

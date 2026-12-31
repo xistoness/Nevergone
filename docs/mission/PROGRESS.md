@@ -14,7 +14,8 @@ Para retomar depois de uma interrupção. Cada etapa fecha com um commit que fun
 | G7 a volta que muda | feita | Os três tipos e o zumbi deitado, testados no mundo (`Nevergone.Building.Surprise.*`) e com o robô: `BUILDING_ARGS="-BuildingReturn=Collapse" BUILDING_SEEDS=4 bash Scripts/building-check.sh`, também com `Move` e `Infest`. Direto: `-BuildingReturn=Move\|Collapse\|Infest\|Nothing`, `-BuildingLying=true\|false` |
 | G8 o lugar da morte | feita | O prédio guarda como ficou (`FBuildingLeft`), o corpo é um contêiner (`ABuildingBody`). Testes: `Nevergone.Cycle.Rules.TheDeadStayWithTheirThings` e `Nevergone.Cycle.Level.DieAndReturn` (campanha sorteada a cada vez). Commit junto com a G7: os mesmos arquivos |
 | G9 só assets nossos | feita | Restam o respingo de sangue e a lona (`docs/assets/THIRD_PARTY.md`). O céu já era o do engine. A regra das trocas de lugar dos aliados, no `judge.py`, passou a somar as três noites: reprovava por acaso, também no cenário antigo |
-| G10 `Level_01` fora de uso | | |
+| G10 `Level_01` fora de uso | feita | Testes, smokes, editor e scripts abrem o `L_Building` (semente fixa) ou o `L_KitTest` (pátio pequeno). Nada em `Source/`, `Config/` e `Scripts/`, nem outro asset, aponta para o `Level_01` |
+| Revisão por subagente | feita | G2, G3, G7, G8 e testes migrados. Corrigido: zumbi que mudou de posto voltava à ronda na visita seguinte; desabamento sobre corpo; corpo sobre o zumbi deitado; reserva no lugar de prédio já visitado repetia o saque; o que se deixava num corpo contava como ainda no caixote; ordem de sorteio que dependia do compilador |
 
 ## Notas
 
@@ -36,8 +37,8 @@ Para retomar depois de uma interrupção. Cada etapa fecha com um commit que fun
 - `EInventoryResult::FailedStackFull` só sai depois que o pino do `WBP_ContainerTransfer` for refeito no editor.
 - Os seis itens de "Inventário: painel de equipamento e sobras da 17.6":
   1. Continua: clicar numa casa de equipamento abre um menu vazio; não há desequipar.
-  2. A conferir.
+  2. Continua: conferido em imagem, o cursor entra no painel sem destaque.
   3. Continua: a `EquipmentGrid` tinha 608 widgets no teste, refeitos a cada abertura.
-  4. A conferir (menu cortado no alto, em 1280x720).
+  4. Resolvido: o menu não sai mais da tela (cortava também em 1920x1080, e escondia "Equipar"). O título "Choose slot:" ainda fica por cima de "EQUIP", no Blueprint.
   5. Continua: `ActiveContextMenuWidget` só é limpo ao fechar.
   6. Resolvido na etapa P: o controle equipa o arremessável na primeira casa rápida livre.

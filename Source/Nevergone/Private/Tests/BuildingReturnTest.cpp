@@ -6,7 +6,9 @@
 
 #include "ActorComponents/ExplorationPerceptionComponent.h"
 #include "Actors/ContainerActor.h"
+#include "Building/BuildingBody.h"
 #include "Building/BuildingConfig.h"
+#include "Building/BuildingLeft.h"
 #include "Building/BuildingPlanner.h"
 #include "Building/BuildingReturnSubsystem.h"
 #include "Building/BuildingRubble.h"
@@ -158,6 +160,14 @@ namespace NevergoneBuildingReturn
 				Loot.Quantity = 3;
 				Container->Put({ Loot });
 
+				// Somebody lies where the first of them would fall.
+				if (Kind == EBuildingReturn::Collapse && Building->GetPlan().Collapses.Num() > 1)
+				{
+					const FVector Under = Building->FindCollapse(0)->GetSpace().GetCenter() * FVector(1.0, 1.0, 0.0);
+
+					Dead = Building->AddBody(TEXT("Automation_Body"), 0, FText::GetEmpty(), Under, 0.0f);
+				}
+
 				Return->Begin();
 				Put(*Body, FVector(Main->Stand));
 
@@ -228,6 +238,8 @@ namespace NevergoneBuildingReturn
 				const FBox Space = Rubble->GetSpace().ExpandBy(FVector(-20.0, -20.0, 0.0));
 
 				Test->TestTrue(TEXT("It fell"), Rubble->HasFallen());
+				Test->TestTrue(TEXT("Not on whoever lies there"), !Dead || !Rubble->GetSpace().IsInsideXY(Dead->GetActorLocation()));
+				Test->AddInfo(Dead ? TEXT("With a body under another") : TEXT("Only one may fall"));
 				Test->TestTrue(TEXT("Not on somebody"), Space.ComputeSquaredDistanceToPoint(Body->GetActorLocation()) > FMath::Square(UBuildingConfig::Get()->Surprises.Clear));
 
 				for (const FBuildingContainer& Each : Plan.Containers)
@@ -263,6 +275,9 @@ namespace NevergoneBuildingReturn
 			{
 				int32 Moved = 0;
 
+				FBuildingPlan Saved;
+				FBuildingLeft::Read(*World, Saved);
+
 				for (const FBuildingZombie& Each : Plan.Zombies)
 				{
 					const AExplorationEnemyCharacter* Zombie = Building->Find<AExplorationEnemyCharacter>(Each.Name);
@@ -271,6 +286,10 @@ namespace NevergoneBuildingReturn
 					if (Zombie && FVector::Dist2D(Zombie->GetHomeLocation(), Before[Each.Name]) > 400.0)
 					{
 						++Moved;
+
+						const FBuildingZombie* Again = Saved.Zombies.FindByPredicate([&Each](const FBuildingZombie& Other) { return Other.Name == Each.Name; });
+
+						Test->TestTrue(TEXT("And would be there for whoever came next"), Again && Again->Round.IsEmpty());
 						Test->TestTrue(TEXT("It stays where it went"), FVector::Dist2D(Zombie->GetActorLocation(), Zombie->GetHomeLocation()) < 60.0 && Zombie->GetRound().IsEmpty());
 						Test->TestTrue(TEXT("Far"), FVector::Dist(Zombie->GetActorLocation(), From) > Unseen - 100.0);
 					}
@@ -290,6 +309,7 @@ namespace NevergoneBuildingReturn
 		const FBuildingContainer* Main = nullptr;
 		AContainerActor* Container = nullptr;
 		TMap<FName, FVector> Before;
+		const ABuildingBody* Dead = nullptr;
 
 		int32 Step = 0;
 		double Began = 0.0;

@@ -18,10 +18,10 @@ namespace
 	constexpr double HandHeight = 30.0;
 
 	// From the middle of the body to past its head or its feet.
-	constexpr double Reach = 105.0;
+	constexpr double BodyReach = 105.0;
 
 	// From the middle to past an elbow.
-	constexpr double Width = 45.0;
+	constexpr double BodyWidth = 45.0;
 
 	const FName MiddleBone = TEXT("pelvis");
 	const FName HeadBone = TEXT("head");
@@ -79,7 +79,7 @@ void ABuildingBody::SetUp(const UBuildingConfig& Config, int32 Of, const FText& 
 
 	for (const double Share : { 1.0, 0.8, 0.6 })
 	{
-		const FCollisionShape Room = FCollisionShape::MakeBox(FVector(Reach * Share, Width * Share, HandHeight * 0.5));
+		const FCollisionShape Room = FCollisionShape::MakeBox(FVector(BodyReach * Share, BodyWidth * Share, HandHeight * 0.5));
 
 		for (const double Away : { 0.0, 50.0, 100.0, 150.0 })
 		{

@@ -350,7 +350,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneLookExcursionTest, "Nevergone.Interfa
 
 bool FNevergoneLookExcursionTest::RunTest(const FString&)
 {
-	AutomationOpenMap(TEXT("/Game/Blueprints/Level/LevelPrototype/Level_01/Level_01"), true);
+	AutomationOpenMap(NevergoneLevelTest::Excursion, true);
 
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneLook::FTurnCommand(TEXT("Excursion")));
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneLevelTest::FLeaveLevelCommand());

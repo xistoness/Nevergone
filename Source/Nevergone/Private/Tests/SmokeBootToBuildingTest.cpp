@@ -205,13 +205,13 @@ namespace NevergoneSmokeBoot
 	};
 }
 
-// Boot -> main menu -> new campaign -> shelter -> Level_01. The campaign saves to
+// Boot -> main menu -> new campaign -> shelter -> a building. The campaign saves to
 // slots of the tests, which are deleted at the end, pass or fail.
 // Meant to run with -game: in the editor the maps would load without playing.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneSmokeBootToLevel01Test, "Nevergone.Smoke.BootToLevel01",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneSmokeBootToBuildingTest, "Nevergone.Smoke.BootToBuilding",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 
-bool FNevergoneSmokeBootToLevel01Test::RunTest(const FString& Parameters)
+bool FNevergoneSmokeBootToBuildingTest::RunTest(const FString& Parameters)
 {
 	static const TCHAR* MainMenuMap = TEXT("/Game/Blueprints/Level/MainMenu/Level_MainMenu");
 

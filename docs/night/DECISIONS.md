@@ -7,7 +7,7 @@ Uma linha por escolha, a mais nova em cima. "Config" é `Content/Night/Data/DA_N
 | Escolha | Por quê | Onde mudar |
 |---|---|---|
 | A mochila da excursão aguenta 10 + 5 por ponto de Força de quem saiu: de 20 a 60 na campanha. Antes era 25 para todos | A Força fica como capacidade da mochila, e só agora é a da pessoa certa | `UInventorySubsystem::GetMaxWeight` |
-| O `Level_01` aberto direto no editor usa atributos médios (4 em cada). A chance de morte na captura muda um pouco só ali | Pedido; na campanha os atributos continuam os da pessoa | `FUnitAttributes`, em `UnitStatsComponent.h` |
+| O prédio aberto direto (sem campanha) usa atributos médios (4 em cada). A chance de morte na captura muda um pouco só ali | Pedido; na campanha os atributos continuam os da pessoa | `FUnitAttributes`, em `UnitStatsComponent.h` |
 | Os quatro slots rápidos e os quatro de equipamento são da mochila, não de uma pessoa, e esvaziam quando uma nova excursão é preparada | Quem sai leva a mochila. O grupo antigo, que era dono deles, saiu | `UInventorySubsystem::ClearLoadout` |
 | Equipamento sem trava de classe nem bônus de atributo | Classes e bônus eram do combate por turnos | `UInventorySubsystem::EquipItem` |
 | O menu do item na mochila perdeu "Usar" | Só servia às poções; com arremessáveis sempre falhava | `UInventoryContextMenuWidget` |

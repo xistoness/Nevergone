@@ -4,19 +4,22 @@
 
 #include "Actors/ContainerActor.h"
 #include "Audio/AudioSubsystem.h"
-#include "Building/BuildingRubble.h"
+#include "Building/BuildingBody.h"
 #include "Building/BuildingConfig.h"
+#include "Building/BuildingRubble.h"
 #include "Building/BuildingSubsystem.h"
 #include "Characters/ExcursionSurvivorNPC.h"
 #include "Characters/ExplorationEnemyCharacter.h"
 #include "Characters/PlayerControllers/ExplorationEnemyController.h"
 #include "Data/ExplorationEnemyDefinition.h"
+#include "Level/WorldItemActor.h"
 #include "Nevergone.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "NavigationPath.h"
@@ -34,6 +37,12 @@ namespace
 	// Not at the very door out, nor in a doorway.
 	constexpr double FromExit = 500.0;
 	constexpr double FromDoor = 170.0;
+
+	// Of the way in, where nobody is to be met by whoever arrives.
+	constexpr double FromStart = 800.0;
+
+	// From the middle of what lies on the floor to under what falls.
+	constexpr double FromThings = 100.0;
 
 	// Between the old place of a zombie and the new.
 	constexpr double LeastMove = 450.0;
@@ -256,6 +265,17 @@ bool UBuildingReturnSubsystem::IsClear(const FBox& Space) const
 		}
 	}
 
+	// Nor on what somebody may have come for.
+	const FBox Floor = Space.ExpandBy(FromThings);
+
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	{
+		if ((It->IsA<ABuildingBody>() || It->IsA<AWorldItemActor>()) && Floor.IsInsideXY(It->GetActorLocation()))
+		{
+			return false;
+		}
+	}
+
 	return !Bodies.ContainsByPredicate([&](const AActor* Each) { return Space.ComputeSquaredDistanceToPoint(Each->GetActorLocation()) < FMath::Square(Clear); });
 }
 
@@ -348,7 +368,7 @@ bool UBuildingReturnSubsystem::LookForPassage()
 		const FBox Space = Each->GetSpace();
 		const FVector Floor(Space.GetCenter().X, Space.GetCenter().Y, Space.Min.Z);
 
-		if (Kind == EBuildingReturn::Collapse ? !IsClear(Space) : !IsUnseen(Floor))
+		if (Kind == EBuildingReturn::Collapse ? !IsClear(Space) : !IsUnseen(Floor) || FVector::Dist2D(Floor, FVector(Building->GetPlan().Start)) < FromStart)
 		{
 			continue;
 		}

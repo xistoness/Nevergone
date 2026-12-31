@@ -2,6 +2,7 @@
 
 #include "Misc/AutomationTest.h"
 #include "Tests/AutomationCommon.h"
+#include "Tests/LevelTestCommands.h"
 
 
 #include "ActorComponents/ExcursionCommandComponent.h"
@@ -103,7 +104,7 @@ namespace NevergoneExcursionLevel
 				return false;
 			}
 
-			Test->TestTrue(TEXT("The same level again"), World->GetMapName().EndsWith(TEXT("Level_01")));
+			Test->TestTrue(TEXT("The same level again"), World->GetMapName().EndsWith(TEXT("L_Building")));
 			Test->TestEqual(TEXT("With all of its enemies"), CountEnemies(), Enemies);
 			Test->TestTrue(TEXT("Back at the way in"), FVector::Dist2D(Survivor->GetActorLocation(), Entry) < 100.0);
 			Test->TestEqual(TEXT("What was picked up went back"), CountCarried(), Carried);
@@ -236,8 +237,8 @@ namespace NevergoneExcursionLevel
 
 		ACharacterBase* Survivor = nullptr;
 
-		// Only compared: that level is gone by then.
-		const UWorld* First = nullptr;
+		// Weak: the next one may be where that one was.
+		TWeakObjectPtr<UWorld> First;
 
 		FVector Entry = FVector::ZeroVector;
 
@@ -257,10 +258,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneExcursionLevelTest, "Nevergone.Excurs
 
 bool FNevergoneExcursionLevelTest::RunTest(const FString& Parameters)
 {
-	if (!AutomationOpenMap(TEXT("/Game/Blueprints/Level/LevelPrototype/Level_01/Level_01")))
+	if (!NevergoneLevelTest::Open(*this, NevergoneLevelTest::Excursion))
 	{
-		AddError(TEXT("Could not open Level_01"));
-
 		return false;
 	}
 

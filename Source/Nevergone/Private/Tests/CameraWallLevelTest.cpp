@@ -2,6 +2,7 @@
 
 #include "Misc/AutomationTest.h"
 #include "Tests/AutomationCommon.h"
+#include "Tests/LevelTestCommands.h"
 
 #include "Tests/NightTestStage.h"
 
@@ -245,10 +246,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCameraWallTest, "Nevergone.World.Came
 
 bool FNevergoneCameraWallTest::RunTest(const FString& Parameters)
 {
-	if (!AutomationOpenMap(TEXT("/Game/Blueprints/Level/LevelPrototype/Level_01/Level_01")))
+	if (!NevergoneLevelTest::Open(*this, NevergoneLevelTest::Excursion))
 	{
-		AddError(TEXT("Could not open Level_01"));
-
 		return false;
 	}
 

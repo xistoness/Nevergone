@@ -1075,6 +1075,15 @@ bool FCycleBodiesTest::RunTest(const FString&)
 	TestTrue(TEXT("Both lie there"), Kept && Kept->Bodies.Num() == 2 && Kept->Bodies[0].Items.Get(CycleItems::Material) == 1 && Kept->Bodies[1].Items.Get(CycleItems::Material) == 6);
 	TestEqual(TEXT("What was on the first one did not come out of a crate"), Kept ? Kept->Taken.Get(CycleItems::Material) : 0, 3 + 4);
 
+	// And the other way round: what came out of a crate was left on the first one.
+	FCycleState Left = State;
+	Again.Building.Bodies = { Body };
+	Again.Building.Bodies[0].Items.Add(CycleItems::Material, 5);
+	Again.Brought = FCycleStock();
+	CycleRules::ApplyExcursion(Left, Again, Numbers);
+	Kept = Left.FindBuilding(School);
+	TestEqual(TEXT("What was left on somebody is out of the crates"), Kept ? Kept->Taken.Get(CycleItems::Material) : 0, 3 + 5);
+
 	// One comes back having found it, the other without.
 	FCycleState Lost = State;
 

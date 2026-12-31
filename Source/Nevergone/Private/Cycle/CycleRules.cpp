@@ -891,7 +891,11 @@ bool CycleRules::ApplyExcursion(FCycleState& State, const FCycleExcursionResult&
 				After.AddAll(Each.Items);
 			}
 
-			Collected = Collected.Without(Before.Without(After));
+			// Some of it may have ended on whoever lay there.
+			FCycleStock Found = Result.Brought;
+			Found.AddAll(After.Without(Before));
+
+			Collected = Found.Without(Taken).Without(Before.Without(After));
 
 			Building.Plan = Result.Building.Plan;
 			Building.Left = Result.Building.Left;

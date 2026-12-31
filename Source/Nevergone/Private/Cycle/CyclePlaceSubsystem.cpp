@@ -63,13 +63,29 @@ void UCyclePlaceSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	// as an Error, and whoever is playing gets a building all the same.
 	if (!Building->Build(Plan))
 	{
-		if (!Building->Build(BuildingPlanner::Reserve(*UBuildingConfig::Get(), Order)))
+		Plan = BuildingPlanner::Reserve(*UBuildingConfig::Get(), Order);
+
+		// Where somebody has been, nothing new waits.
+		FBuildingSurpriseOrder Surprises;
+
+		if (!Kept.Left.IsEmpty())
+		{
+			Surprises.Return = EBuildingReturn::Nothing;
+			Surprises.Lying = false;
+		}
+
+		BuildingPlanner::Surprise(*UBuildingConfig::Get(), Plan, Surprises);
+
+		if (!Building->Build(Plan))
 		{
 			return;
 		}
 
 		// Another building: nothing is where it was, and whoever died is still in it.
 		Kept.Left.Reset();
+
+		// The crates are full again of what was already carried away.
+		Kept.Due = Kept.Taken;
 
 		for (FCycleBody& Each : Kept.Bodies)
 		{
@@ -356,6 +372,17 @@ void UCyclePlaceSubsystem::PutBodies()
 		{
 			TArray<FBuildingMark> Places = Plan.Marks.FilterByPredicate([&](const FBuildingMark& Mark)
 			{
+				// Nor on one that only looks dead.
+				if (Plan.Zombies.ContainsByPredicate([&](const FBuildingZombie& Zombie)
+				{
+					const FVector Lies = FVector(Zombie.At) + FRotator(0.0, Zombie.Yaw, 0.0).Vector() * UBuildingConfig::Get()->Surprises.Lying.Ahead;
+
+					return (Zombie.Duty == EBuildingDuty::Lying || Zombie.bDead) && FVector::Dist(Lies, FVector(Mark.At)) < 250.0;
+				}))
+				{
+					return false;
+				}
+
 				return Mark.Kind == TEXT("Body") && !Kept.Bodies.ContainsByPredicate([&](const FCycleBody& Other) { return Other.bPlaced && FVector::Dist(Other.At, FVector(Mark.At)) < 250.0; });
 			});
 

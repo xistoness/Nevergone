@@ -122,9 +122,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneControlsExcursionTest, "Nevergone.Int
 
 bool FNevergoneControlsExcursionTest::RunTest(const FString&)
 {
-	AutomationOpenMap(TEXT("/Game/Blueprints/Level/LevelPrototype/Level_01/Level_01"), true);
+	AutomationOpenMap(NevergoneLevelTest::Excursion, true);
 
-	ADD_LATENT_AUTOMATION_COMMAND(NevergoneControls::FCommonKeysCommand(TEXT("Level_01")));
+	ADD_LATENT_AUTOMATION_COMMAND(NevergoneControls::FCommonKeysCommand(TEXT("L_Building")));
 	ADD_LATENT_AUTOMATION_COMMAND(NevergoneLevelTest::FLeaveLevelCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(1.0f));
 

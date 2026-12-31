@@ -105,6 +105,9 @@ public:
 
 protected:
 
+    // Keeps the whole menu on the screen: from the first row it would open past the top.
+    virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
+
     // Called after Configure() — BP updates button visibility and item info labels.
     UFUNCTION(BlueprintImplementableEvent, Category = "Inventory|ContextMenu")
     void BP_OnConfigured(const FInventoryEntry& Entry, bool bEquip, bool bDrop);

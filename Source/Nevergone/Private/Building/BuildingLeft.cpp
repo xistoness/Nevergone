@@ -22,7 +22,7 @@
 namespace
 {
 	// Of the way in, for a zombie.
-	constexpr double FromStart = 800.0;
+	constexpr double ZombieFromStart = 800.0;
 
 	FVector3f GetFloor(const APawn& Body)
 	{
@@ -69,13 +69,20 @@ FBuildingLeft FBuildingLeft::Read(UWorld& World, FBuildingPlan& OutPlan)
 
 		const FVector3f At = GetFloor(*Body);
 
-		if (!Each.bDead && (Body->GetBehaviorState() == EExplorationEnemyState::Lying || FVector3f::Dist2D(At, Plan.Start) < FromStart))
+		if (!Each.bDead && (Body->GetBehaviorState() == EExplorationEnemyState::Lying || FVector3f::Dist2D(At, Plan.Start) < ZombieFromStart))
 		{
 			continue;
 		}
 
 		Each.At = At;
 		Each.Yaw = Body->GetActorRotation().Yaw;
+
+		// The way back that changed gave it a post.
+		if (Body->GetRound().IsEmpty())
+		{
+			Each.Round.Reset();
+			Each.Pauses.Reset();
+		}
 
 		if (Each.Duty == EBuildingDuty::Lying)
 		{

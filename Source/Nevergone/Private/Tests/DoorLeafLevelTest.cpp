@@ -2,6 +2,7 @@
 
 #include "Misc/AutomationTest.h"
 #include "Tests/AutomationCommon.h"
+#include "Tests/LevelTestCommands.h"
 
 
 #include "ActorComponents/ExcursionCoverComponent.h"
@@ -10,6 +11,7 @@
 #include "Actors/ExcursionThrowable.h"
 #include "AIController.h"
 #include "Characters/CharacterBase.h"
+#include "Characters/ExplorationEnemyCharacter.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -24,7 +26,6 @@
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "NavigationPath.h"
 #include "NavigationSystem.h"
-#include "NavMesh/RecastNavMesh.h"
 #include "Navigation/PathFollowingComponent.h"
 #include "Types/CoverRules.h"
 
@@ -32,9 +33,9 @@
 
 namespace NevergoneDoorLeaf
 {
-	static const TCHAR* DoorClassPath = TEXT("/Game/Blueprints/Actors/Doors/BP_Door.BP_Door_C");
+	static const TCHAR* DoorClassPath = TEXT("/Game/Cycle/BuildingKit/Actors/BP_Door_Wood.BP_Door_Wood_C");
 
-	static const TCHAR* ThrownItemPath = TEXT("/Game/Data/ItemDefinition/Throwable/ID_Throwable_Canteen.ID_Throwable_Canteen");
+	static const TCHAR* ThrownItemPath = TEXT("/Game/Cycle/BuildingKit/Items/ID_Bottle.ID_Bottle");
 
 	// A stage of its own, high above the level so nothing there is in the way.
 	const FVector Stage(0.0, 0.0, 30000.0);
@@ -261,7 +262,7 @@ namespace NevergoneDoorLeaf
 
 			case 6:
 				// Outside, with the body sticking out past the free end.
-				Player.Put(Leaf.Middle + Leaf.Along * (Leaf.HalfLength - 15.0) + Leaf.Outside * (Player.Radius() + Leaf.HalfThickness + 20.0),
+				Player.Put(Leaf.Middle + Leaf.Along * (Leaf.HalfLength - 20.0) + Leaf.Outside * (Player.Radius() + Leaf.HalfThickness + 20.0),
 					-Leaf.Outside);
 
 				return Next();
@@ -567,19 +568,8 @@ namespace NevergoneDoorLeaf
 		FVector Predicted = FVector::ZeroVector;
 	};
 
-	// Reaches what the navigation system keeps for itself: a game never builds
-	// a static navmesh, and this test does.
-	class FNavAccess : public UNavigationSystemV1
-	{
-	public:
-		static void PopulateOctree(UNavigationSystemV1& NavSys)
-		{
-			(NavSys.*(&FNavAccess::ConditionalPopulateNavOctree))();
-		}
-	};
-
-	// The door placed in the level, on a navmesh built here and now (in memory
-	// only), and an agent sent to the far side of its leaf.
+	// The doors of a building, on its own navmesh, and an agent sent to the far
+	// side of the leaf of one of them.
 	class FCheckPathsCommand : public IAutomationLatentCommand
 	{
 	public:
@@ -760,85 +750,59 @@ namespace NevergoneDoorLeaf
 	private:
 		static constexpr double GoalDistance = 75.0;
 
-		// Builds the navmesh as Build Paths would, and leaves it static as the
-		// level has it.
-		static ARecastNavMesh* BuildNavMesh(UWorld& World)
-		{
-			UNavigationSystemV1* NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(&World);
-
-			ARecastNavMesh* NavMesh = NavSys ? Cast<ARecastNavMesh>(NavSys->GetDefaultNavDataInstance()) : nullptr;
-
-			const FProperty* Mode = NavMesh ? NavMesh->GetClass()->FindPropertyByName(TEXT("RuntimeGeneration")) : nullptr;
-
-			if (!Mode)
-			{
-				return nullptr;
-			}
-
-			ERuntimeGenerationType& Generation = *Mode->ContainerPtrToValuePtr<ERuntimeGenerationType>(NavMesh);
-
-			const ERuntimeGenerationType Previous = Generation;
-
-			Generation = ERuntimeGenerationType::Dynamic;
-
-			FNavAccess::PopulateOctree(*NavSys);
-
-			NavSys->Build();
-
-			Generation = Previous;
-
-			NavMesh->ConditionalConstructGenerator();
-
-			return NavMesh;
-		}
-
 		bool Build(FAutomationTestBase& Test, UWorld& World)
 		{
+			for (TActorIterator<AExplorationEnemyCharacter> It(&World); It; ++It)
+			{
+				It->Destroy();
+			}
+
 			for (TActorIterator<ADoor> It(&World); It; ++It)
 			{
-				if (It->GetState() == EDoorState::Closed)
+				if (It->GetState() == EDoorState::Closed && Send(World, **It))
 				{
-					Door = *It;
+					Test.AddInfo(FString::Printf(TEXT("Behind the leaf of %s"), *GetNameSafe(*It)));
 
-					break;
+					++Step;
+
+					StepStart = FPlatformTime::Seconds();
+
+					return false;
 				}
 			}
 
-			ARecastNavMesh* NavMesh = Door.IsValid() ? BuildNavMesh(World) : nullptr;
+			Test.AddError(TEXT("No closed door with room behind its leaf"));
 
-			if (!NavMesh)
-			{
-				Test.AddError(TEXT("No closed door or no navmesh in the level"));
+			return true;
+		}
 
-				return true;
-			}
+		// Somebody on the way to behind the leaf, whichever way it opens: it goes
+		// away from the walker.
+		bool Send(UWorld& World, ADoor& Which)
+		{
+			UNavigationSystemV1* NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(&World);
 
-			const FTransform Box = Door->GetCollisionBox()->GetComponentTransform();
+			const FTransform Box = Which.GetCollisionBox()->GetComponentTransform();
 
-			UStaticMeshComponent* Mesh = Door->FindComponentByClass<UStaticMeshComponent>();
+			const FVector Hinge = Which.FindComponentByClass<UStaticMeshComponent>()->GetComponentLocation();
 
-			// Either way of opening, whichever has room behind the leaf: the leaf
-			// goes away from the walker.
+			const FVector ToHinge = (Hinge - Box.GetLocation()).ProjectOnToNormal(Box.GetRotation().GetRightVector()).GetSafeNormal2D();
+
 			for (const double Side : { 1.0, -1.0 })
 			{
 				const FVector Axis = Box.GetRotation().GetForwardVector() * Side;
-
-				const FVector Hinge = Mesh->GetComponentLocation();
-
-				const FVector ToHinge = (Hinge - Box.GetLocation()).ProjectOnToNormal(Box.GetRotation().GetRightVector()).GetSafeNormal2D();
 
 				const FVector Behind = Hinge + Axis * 60.0 + ToHinge * GoalDistance;
 
 				const FVector Start = Box.GetLocation() - Axis * 200.0;
 
-				UNavigationSystemV1* NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(&World);
-
 				FNavLocation StartOnNav;
 				FNavLocation GoalOnNav;
 
-				const FVector Near(20.0, 20.0, 250.0);
+				// Less than a storey.
+				const FVector Near(20.0, 20.0, 140.0);
 
-				if (!NavSys->ProjectPointToNavigation(Start, StartOnNav, Near) || !NavSys->ProjectPointToNavigation(Behind, GoalOnNav, Near))
+				if (!NavSys || !NavSys->ProjectPointToNavigation(Start, StartOnNav, Near) || !NavSys->ProjectPointToNavigation(Behind, GoalOnNav, Near))
 				{
 					continue;
 				}
@@ -854,31 +818,26 @@ namespace NevergoneDoorLeaf
 
 				Controller->Possess(NewWalker);
 
+				if (Controller->MoveToLocation(GoalOnNav.Location, 10.0f, false, true, false, false, nullptr, false)
+					!= EPathFollowingRequestResult::RequestSuccessful)
+				{
+					NewWalker->Destroy();
+
+					Controller->Destroy();
+
+					continue;
+				}
+
+				Door = &Which;
 				Walker = NewWalker;
 				Goal = GoalOnNav.Location;
 				Along = Axis;
 				Outside = ToHinge;
 
-				if (Controller->MoveToLocation(Goal, 10.0f, false, true, false, false, nullptr, false)
-					!= EPathFollowingRequestResult::RequestSuccessful)
-				{
-					Test.AddInfo(FString::Printf(TEXT("No path to behind the leaf on side %+.0f"), Side));
-
-					NewWalker->Destroy();
-
-					continue;
-				}
-
-				++Step;
-
-				StepStart = FPlatformTime::Seconds();
-
-				return false;
+				return true;
 			}
 
-			Test.AddError(TEXT("No room behind the leaf of the level's door"));
-
-			return true;
+			return false;
 		}
 
 		// From behind the leaf to the other side of the door, round the leaf and
@@ -937,11 +896,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneDoorLeafLevelTest, "Nevergone.World.D
 
 bool FNevergoneDoorLeafLevelTest::RunTest(const FString& Parameters)
 {
-	static const TCHAR* MapName = TEXT("/Game/Blueprints/Level/LevelPrototype/Level_01/Level_01");
-
-	if (!AutomationOpenMap(MapName))
+	if (!NevergoneLevelTest::Open(*this, NevergoneLevelTest::Excursion))
 	{
-		AddError(FString::Printf(TEXT("Could not open %s"), MapName));
 		return false;
 	}
 

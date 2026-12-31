@@ -2,6 +2,7 @@
 
 #include "Misc/AutomationTest.h"
 #include "Tests/AutomationCommon.h"
+#include "Tests/LevelTestCommands.h"
 
 
 #include "Nevergone.h"
@@ -28,7 +29,7 @@
 namespace NevergoneCoverEntry
 {
 	static const TCHAR* BarrelClassPath =
-		TEXT("/Game/Blueprints/Actors/KnockableObject/BP_KnockablePropCover.BP_KnockablePropCover_C");
+		TEXT("/Game/Cycle/BuildingKit/Actors/BP_Knock_Bin.BP_Knock_Bin_C");
 
 	// A stage of its own, high above the level so nothing there is in the way.
 	const FVector Stage(0.0, 0.0, 30000.0);
@@ -448,7 +449,7 @@ namespace NevergoneCoverEntry
 			UClass* Class = LoadClass<AKnockableProp>(nullptr, BarrelClassPath);
 
 			AKnockableProp* Prop = Class
-				? World->SpawnActorDeferred<AKnockableProp>(Class, FTransform(BarrelStart), nullptr, nullptr,
+				? World->SpawnActorDeferred<AKnockableProp>(Class, GetBarrelTransform(), nullptr, nullptr,
 					ESpawnActorCollisionHandlingMethod::AlwaysSpawn)
 				: nullptr;
 
@@ -468,11 +469,17 @@ namespace NevergoneCoverEntry
 				Threshold->SetPropertyValue_InContainer(Prop, 400.0f);
 			}
 
-			Prop->FinishSpawning(FTransform(BarrelStart));
+			Prop->FinishSpawning(GetBarrelTransform());
 
 			BarrelStart = Prop->GetActorLocation();
 
 			Barrel = Prop;
+		}
+
+		// The kit's own bin is narrower than what hides somebody.
+		FTransform GetBarrelTransform() const
+		{
+			return FTransform(FQuat::Identity, BarrelStart, FVector(1.45, 1.45, 1.0));
 		}
 
 		static FString DescribeBox(const AActor& Actor, TSubclassOf<UPrimitiveComponent> Class)
@@ -539,11 +546,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCoverEntryLevelTest, "Nevergone.World
 
 bool FNevergoneCoverEntryLevelTest::RunTest(const FString& Parameters)
 {
-	static const TCHAR* MapName = TEXT("/Game/Blueprints/Level/LevelPrototype/Level_01/Level_01");
-
-	if (!AutomationOpenMap(MapName))
+	if (!NevergoneLevelTest::Open(*this, NevergoneLevelTest::Excursion))
 	{
-		AddError(FString::Printf(TEXT("Could not open %s"), MapName));
 		return false;
 	}
 

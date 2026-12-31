@@ -95,7 +95,7 @@ def building(night=False):
     # and one of 42 loses its way half up the stairs, 120 wide.
     sh.set_editor_property('nav_cell', unreal.Vector2D(5, 5))
     spawn(unreal.PlayerStart, (-420, 700, 100), rot(0), 'Start')
-    # The survivor of the excursion, with its cover and its camera, as in Level_01.
+    # The survivor of the excursion, with its cover and its camera.
     w = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
     w.get_world_settings().set_editor_property('default_game_mode', EAL.load_blueprint_class('/Game/Blueprints/GameMode/BP_ExcursionGameMode'))
     cam('Kit_Front', (-1500, -350, 520), (500, 1100, 250)); cam('Kit_Back', (2900, -500, 700), (500, 1300, 200)); cam('Kit_Top', (-1700, 1600, 2600), (700, 1600, 0), 90)

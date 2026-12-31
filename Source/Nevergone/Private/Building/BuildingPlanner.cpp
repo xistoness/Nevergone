@@ -1700,7 +1700,10 @@ namespace
 				for (int32 Try = 0; Try < 14; ++Try)
 				{
 					const FBox2f& Area = There.Areas[Random.RandRange(0, There.Areas.Num() - 1)];
-					const FVector2f At(FMath::GridSnap(Random.FRandRange(Area.Min.X, Area.Max.X), 10.0f), FMath::GridSnap(Random.FRandRange(Area.Min.Y, Area.Max.Y), 10.0f));
+					// One draw a line: the order of two in a call is the compiler's.
+					const float Y = FMath::GridSnap(Random.FRandRange(Area.Min.Y, Area.Max.Y), 10.0f);
+					const float X = FMath::GridSnap(Random.FRandRange(Area.Min.X, Area.Max.X), 10.0f);
+					const FVector2f At(X, Y);
 
 					if (TryPut(Room, SetName, *Set, At, Random.RandRange(0, 3) * 90.0f, Anchors, Stands))
 					{
@@ -2037,7 +2040,9 @@ namespace
 			for (int32 Try = 0; Try < Tries; ++Try)
 			{
 				const FBox2f& Area = Areas[Random.RandRange(0, Areas.Num() - 1)];
-				const int32 Cell = Ground->At(FVector2f(Random.FRandRange(Area.Min.X, Area.Max.X), Random.FRandRange(Area.Min.Y, Area.Max.Y)));
+				const float Y = Random.FRandRange(Area.Min.Y, Area.Max.Y);
+				const float X = Random.FRandRange(Area.Min.X, Area.Max.X);
+				const int32 Cell = Ground->At(FVector2f(X, Y));
 
 				if (Ground->IsFree(Cell) && Ground->RoomAt(Cell) == Room && Fits(Cell))
 				{
@@ -2397,7 +2402,9 @@ namespace
 				{
 					const int32 Room = May[Random.RandRange(0, May.Num() - 1)];
 					const FBox2f& Area = Plan.Rooms[Room].Areas[Random.RandRange(0, Plan.Rooms[Room].Areas.Num() - 1)];
-					const FVector2f At(Random.FRandRange(Area.Min.X + 40.0f, Area.Max.X - 40.0f), Random.FRandRange(Area.Min.Y + 40.0f, Area.Max.Y - 40.0f));
+					const float Y = Random.FRandRange(Area.Min.Y + 40.0f, Area.Max.Y - 40.0f);
+					const float X = Random.FRandRange(Area.Min.X + 40.0f, Area.Max.X - 40.0f);
+					const FVector2f At(X, Y);
 					const FBox2f Space(At - FVector2f(30.0f, 30.0f), At + FVector2f(30.0f, 30.0f));
 
 					const auto Hits = [&Space](const FBox2f& Each) { return Touches(Space, Each); };
@@ -2538,7 +2545,9 @@ namespace
 
 					const float Worth = (Ways <= 1 && IsPassage(Index) ? 2.0f : 0.0f) + (Kind.bSmall ? 1.5f : 0.0f) + (Plan.Rooms[Index].bEmpty ? 1.0f : 0.0f) + Random.FRand();
 					const FBox2f Box = CellBox(Cell);
-					const FVector2f At = Box.GetCenter() + FVector2f(Random.FRandRange(-60.0f, 60.0f), Random.FRandRange(-60.0f, 60.0f));
+					const float Y = Random.FRandRange(-60.0f, 60.0f);
+					const float X = Random.FRandRange(-60.0f, 60.0f);
+					const FVector2f At = Box.GetCenter() + FVector2f(X, Y);
 
 					Ends.Add({ At, Index, Worth });
 				}

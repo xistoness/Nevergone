@@ -2,6 +2,7 @@
 
 #include "Misc/AutomationTest.h"
 #include "Tests/AutomationCommon.h"
+#include "Tests/LevelTestCommands.h"
 
 
 #include "ActorComponents/ExcursionCoverComponent.h"
@@ -759,11 +760,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNevergoneCoverCameraLevelTest, "Nevergone.Worl
 
 bool FNevergoneCoverCameraLevelTest::RunTest(const FString& Parameters)
 {
-	static const TCHAR* MapName = TEXT("/Game/Blueprints/Level/LevelPrototype/Level_01/Level_01");
-
-	if (!AutomationOpenMap(MapName))
+	if (!NevergoneLevelTest::Open(*this, NevergoneLevelTest::Excursion))
 	{
-		AddError(FString::Printf(TEXT("Could not open %s"), MapName));
 		return false;
 	}
 
