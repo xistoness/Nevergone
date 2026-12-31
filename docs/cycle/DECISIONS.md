@@ -4,6 +4,18 @@ O que o Cristopher poderia querer diferente. As mais novas em cima. As da noite 
 
 | Escolha | Por quê | Onde mudar |
 |---|---|---|
+| Quem morre leva a espingarda junto: sai da conta do abrigo e só volta se alguém achar o corpo | O Briefing diz que o corpo guarda tudo, inclusive a arma. Perder alguém armado pesa na noite seguinte | `ComeBack` e `PutAway`, em `CycleRules.cpp` |
+| O mapa da cidade mostra, riscado, o nome de quem ficou em cada lugar | O grupo sabe para onde a pessoa foi; sem isso, só a memória do jogador diria aonde voltar | `FCycleSpot::Lost` |
+| Mandar alguém sozinho atrás de um corpo: 75% de achar com Inteligência média e nenhum zumbi, 12 pontos por ponto de Inteligência, 4 a menos por zumbi, entre 5% e 95% | Provisório, como as outras chances de quem vai sozinho | `BodyOdds` e vizinhos, em `FCycleNumbers` |
+| Quem busca um corpo traz tudo o que estava nele, mesmo acima do que consegue carregar | Um corpo achado pela metade se perderia sem o jogador poder escolher | `EndOutings`, em `CycleRules.cpp` |
+| A volta dos lugares não espera pelo lugar que guarda um corpo: os outros renascem e aquele continua | Se esperasse, um corpo abandonado travaria a cidade | `RenewCity`, em `CycleRules.cpp` |
+| Zumbi que estava a menos de 8 m da entrada quando a pessoa morreu volta para o posto dele | Quem chega não pode ser pego ao aparecer | `FromStart`, em `BuildingLeft.cpp` |
+| Quem se tentava resgatar e morreu ali vira só mancha no chão | Os modelos de corpo do Cristopher ainda não chegaram, e o corpo que se vasculha é só o de gente do grupo | `FBuildingLeft::Read` |
+| A volta muda uns 2 s depois de tirar algo do recurso principal, e espera a hora boa: longe (7 m) e fora da vista. Quem corre direto para a saída pode escapar dela | Nada pode acontecer em cima de alguém; esperar é melhor que forçar | `Surprises`, em `building_data.py` |
+| O desabamento é o único que pode ser visto acontecendo, e não faz barulho para os zumbis | É o mais assustador dos três; chamar zumbi seria castigo sem escolha | `UBuildingReturnSubsystem::LookForPassage` |
+| Passagem que pode cair tem rachaduras no teto, e só existe onde não há porta ao lado. Nas Casas não há nenhuma, e na Delegacia quase nunca: lá a volta muda sempre por um zumbi que troca de lugar | O entulho fecharia a folha da porta; nesses prédios quase todo corredor tem porta | `PutCollapses`, em `BuildingPlanner.cpp` |
+| Zumbi que troca de lugar aparece de costas para quem volta; corredor infestado ganha dois a mais | Dá para vê-lo antes de ser visto | `LookForMove`; `infest`, em `building_data.py` |
+| O zumbi deitado levanta em 2,4 s (a queda dele ao contrário) e só respira: costas que sobem e um som que se ouve a 6 m | O sinal é do corpo dele, sem texto. Acorda com alguém em pé a 2,6 m ou com ruído | `lying`, em `building_data.py`; `build_lying.py` |
 | Toda planta continua atravessável com todas as portas abertas, contando para que lado cada folha gira vindo da entrada | Porta aberta é parede: sem isso, um móvel e uma folha fechavam o único caminho | `BuildingPlanner::Check` e `BlockLeaves` |
 | O corredor de serviço da farmácia tem estantes e caixas esparsas | Vazio, parecia inacabado | `Service`, em `building_data.py` |
 | Casas com mais janelas e menos tábuas que os outros prédios | Cômodos pequenos ficavam escuros demais; a penumbra é só visual | `Homes`, em `building_data.py` |

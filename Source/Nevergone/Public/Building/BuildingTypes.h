@@ -5,6 +5,13 @@
 #include "CoreMinimal.h"
 #include "BuildingTypes.generated.h"
 
+// To bytes and back: small, and read back also after fields are added.
+namespace BuildingBytes
+{
+	NEVERGONE_API TArray<uint8> Pack(const UScriptStruct& Type, const void* Value);
+	NEVERGONE_API void Unpack(const UScriptStruct& Type, void* Value, const TArray<uint8>& Packed);
+}
+
 // ---------------------------------------------------------------------------
 // The plan of a generated building: everything that stands in it and where, in
 // cm, as plain data. BuildingPlanner draws it, a campaign saves it, and
@@ -195,6 +202,9 @@ struct NEVERGONE_API FBuildingZombie
 	// What it guards: the name of a container or of a door.
 	UPROPERTY(SaveGame) FName Guards;
 
+	// Killed in a visit before.
+	UPROPERTY(SaveGame) bool bDead = false;
+
 	bool operator==(const FBuildingZombie&) const = default;
 };
 
@@ -245,7 +255,26 @@ struct NEVERGONE_API FBuildingCollapse
 	// From wall to wall, along its Y: more than one piece when it is more than a module.
 	UPROPERTY(SaveGame) float Width = 300.0f;
 
+	// It fell, in a visit before.
+	UPROPERTY(SaveGame) bool bFallen = false;
+
 	bool operator==(const FBuildingCollapse&) const = default;
+};
+
+// What is not the same on the way back, once the main thing is taken.
+UENUM()
+enum class EBuildingReturn : uint8
+{
+	Nothing,
+
+	// A zombie stands somewhere else.
+	Move,
+
+	// A passage falls in.
+	Collapse,
+
+	// More of them come to a passage.
+	Infest,
 };
 
 USTRUCT()
@@ -278,6 +307,11 @@ struct NEVERGONE_API FBuildingPlan
 	UPROPERTY(SaveGame) TArray<FBuildingMark> Marks;
 	UPROPERTY(SaveGame) TArray<FBuildingCollapse> Collapses;
 
+	// Still to happen (UBuildingReturnSubsystem). Drawn, with who lies among the
+	// dead, by BuildingPlanner::Surprise.
+	UPROPERTY(SaveGame) EBuildingReturn Return = EBuildingReturn::Nothing;
+	UPROPERTY(SaveGame) bool bSurprised = false;
+
 	bool IsValid() const { return !Version.IsNone(); }
 
 	const FBuildingContainer* FindMain() const { return Containers.FindByPredicate([](const FBuildingContainer& Each) { return Each.bMain; }); }
@@ -287,7 +321,7 @@ struct NEVERGONE_API FBuildingPlan
 
 	bool operator==(const FBuildingPlan&) const = default;
 
-	// For a save: small, and read back also after fields are added.
+	// For a save.
 	TArray<uint8> Pack() const;
 	static FBuildingPlan Unpack(const TArray<uint8>& Packed);
 };

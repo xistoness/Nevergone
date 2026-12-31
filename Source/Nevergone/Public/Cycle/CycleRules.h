@@ -162,6 +162,12 @@ struct NEVERGONE_API FCycleNumbers
 	UPROPERTY(EditAnywhere, Category = "City") float DeathShare = 0.35f;
 	UPROPERTY(EditAnywhere, Category = "City") float DeathShareInfected = 0.25f;
 
+	// Finding whoever died there before: anybody in a place without zombies, for
+	// each point of Intelligence above the usual, and less for each zombie.
+	UPROPERTY(EditAnywhere, Category = "City") float BodyOdds = 0.75f;
+	UPROPERTY(EditAnywhere, Category = "City") float BodyOddsPerIntelligence = 0.12f;
+	UPROPERTY(EditAnywhere, Category = "City") float BodyOddsPerZombie = 0.04f;
+
 	// The days a bite gives, both included, and the Resistance worth one more.
 	UPROPERTY(EditAnywhere, Category = "Infection") int32 InfectionDaysLeast = 2;
 	UPROPERTY(EditAnywhere, Category = "Infection") int32 InfectionDaysMost = 4;
@@ -251,9 +257,12 @@ namespace CycleRules
 	// The share of a place in the crates that open to that Skill.
 	NEVERGONE_API float GetOpenShare(int32 Skill, const FCycleNumbers& Numbers);
 
+	// The chance of somebody without the player finding a body there.
+	NEVERGONE_API float GetBodyOdds(int32 Intelligence, const FCyclePlace& Place, const FCycleNumbers& Numbers);
+
 	// How it goes for somebody without the player, with the same attributes and
-	// the same crates.
-	NEVERGONE_API FCycleOuting GoAlone(const FCycleSurvivor& Survivor, const FCyclePlace& Place, const FCycleNumbers& Numbers, FRandomStream& Random);
+	// the same crates. Before is what is kept of the place, or null.
+	NEVERGONE_API FCycleOuting GoAlone(const FCycleSurvivor& Survivor, const FCyclePlace& Place, const FCycleNumbers& Numbers, FRandomStream& Random, const FCycleBuilding* Before = nullptr);
 
 	// 1 to 3.
 	NEVERGONE_API int32 CountHeads(const FCyclePlace& Place, const FCycleNumbers& Numbers);

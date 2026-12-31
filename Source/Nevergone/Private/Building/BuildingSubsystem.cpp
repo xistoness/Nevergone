@@ -8,6 +8,8 @@
 #include "Actors/ExcursionDevice.h"
 #include "Actors/ExcursionExit.h"
 #include "Actors/ExcursionNoiseMaskVolume.h"
+#include "Building/BuildingRubble.h"
+#include "Building/BuildingBody.h"
 #include "Building/BuildingConfig.h"
 #include "Characters/ExcursionSurvivorNPC.h"
 #include "Characters/ExplorationEnemyCharacter.h"
@@ -77,6 +79,11 @@ AActor* UBuildingSubsystem::Find(FName Name) const
 	return Found && IsValid(*Found) ? Found->Get() : nullptr;
 }
 
+FName UBuildingSubsystem::GetMarkName(const FBuildingPlan& Plan, int32 Mark)
+{
+	return *FString::Printf(TEXT("%s_%d"), *Plan.Marks[Mark].Kind.ToString(), Mark + 1);
+}
+
 AActor* UBuildingSubsystem::Spawn(UClass* Class, FName Name, const FVector& At, const FRotator& Turn)
 {
 	FActorSpawnParameters Parameters;
@@ -127,6 +134,7 @@ bool UBuildingSubsystem::Build(const FBuildingPlan& InPlan)
 	PutKeyRooms();
 	PutContainers(*Config);
 	PutMarks(*Config);
+	PutCollapses(*Config);
 
 	// Before the paths: what a door leaves of its opening is cut out of them.
 	PutDoors(*Config);
@@ -134,6 +142,16 @@ bool UBuildingSubsystem::Build(const FBuildingPlan& InPlan)
 	MakePaths();
 
 	const TArray<FString> Faults = Check();
+
+	// What fell the last time, after the check: it holds for the building as it
+	// was drawn, and what fell may lie in front of a door.
+	for (int32 Index = 0; Index < Collapses.Num(); ++Index)
+	{
+		if (Plan.Collapses[Index].bFallen)
+		{
+			Collapses[Index]->Fall(true);
+		}
+	}
 
 	for (const FString& Fault : Faults)
 	{
@@ -189,6 +207,7 @@ void UBuildingSubsystem::Clear()
 
 	Actors.Reset();
 	Named.Reset();
+	Collapses.Reset();
 	KeyRooms.Reset();
 	Plan = FBuildingPlan();
 	bBuilt = false;
@@ -333,7 +352,7 @@ void UBuildingSubsystem::PutMarks(const UBuildingConfig& Config)
 	for (int32 Index = 0; Index < Plan.Marks.Num(); ++Index)
 	{
 		const FBuildingMark& Mark = Plan.Marks[Index];
-		const FName Name(*FString::Printf(TEXT("%s_%d"), *Mark.Kind.ToString(), Index + 1));
+		const FName Name = GetMarkName(Plan, Index);
 
 		if (Mark.Kind == TEXT("Knock"))
 		{
@@ -394,6 +413,40 @@ void UBuildingSubsystem::PutDecal(const UBuildingConfig& Config, FName What, con
 	Decal->GetDecal()->SetFadeScreenSize(0.004f);
 
 	Actors.Add(Decal);
+}
+
+void UBuildingSubsystem::PutCollapses(const UBuildingConfig& Config)
+{
+	for (int32 Index = 0; Index < Plan.Collapses.Num(); ++Index)
+	{
+		const FBuildingCollapse& Each = Plan.Collapses[Index];
+		const FRotator Turn(0.0, Each.Yaw, 0.0);
+
+		ABuildingRubble* New = Cast<ABuildingRubble>(Spawn(ABuildingRubble::StaticClass(), *FString::Printf(TEXT("Collapse_%d"), Index + 1), ToWorld(Each.At), Turn));
+
+		if (!New)
+		{
+			continue;
+		}
+
+		New->SetUp(Config, Each);
+		Collapses.Add(New);
+
+		// The ceiling over it is cracked, whether it falls or not.
+		const FVector Middle = New->GetSpace().GetCenter();
+
+		FHitResult Ceiling;
+
+		if (GetWorld()->LineTraceSingleByChannel(Ceiling, Middle, Middle + FVector(0.0, 0.0, StoreyHeight), ECC_Visibility))
+		{
+			UE_LOG(LogNevergone, Verbose, TEXT("[BuildingSubsystem] %s is under %s"), *New->GetName(), *Ceiling.ImpactPoint.ToCompactString());
+
+			for (int32 Crack = 0; Crack < 3; ++Crack)
+			{
+				PutDecal(Config, TEXT("CrackLong"), Ceiling.ImpactPoint + Turn.RotateVector(FVector(Crack * 60.0 - 60.0, Crack % 2 * 70.0 - 35.0, 0.0)), FRotator(90.0, Each.Yaw + Crack * 70.0, 0.0), 110.0);
+			}
+		}
+	}
 }
 
 void UBuildingSubsystem::MakePaths()
@@ -642,41 +695,85 @@ void UBuildingSubsystem::PutPeople()
 
 			const AExcursionSurvivorNPC* Body = Kind ? Kind->GetDefaultObject<AExcursionSurvivorNPC>() : nullptr;
 
-			Spawn(Kind, FName(*FString::Printf(TEXT("%s_%d"), *Mark.Kind.ToString(), Index + 1)),
+			Spawn(Kind, GetMarkName(Plan, Index),
 				ToWorld(Mark.At) + FVector(0.0, 0.0, Body ? Body->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.0 : 0.0), FRotator(0.0, Mark.Yaw, 0.0));
 		}
 	}
 
 	for (const FBuildingZombie& Each : Plan.Zombies)
 	{
-		const TArray<TSoftClassPtr<AExplorationEnemyCharacter>>& Kinds = Each.Duty == EBuildingDuty::Patrol ? Config->Walkers : Config->Guards;
-
-		// From the text of its name, like its looks.
-		UClass* Kind = Kinds.IsEmpty() ? nullptr : Kinds[FCrc::StrCrc32(*Each.Name.ToString()) % Kinds.Num()].LoadSynchronous();
-
-		const AExplorationEnemyCharacter* Body = Kind ? Kind->GetDefaultObject<AExplorationEnemyCharacter>() : nullptr;
-
-		const double Up = Body ? Body->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.0 : 0.0;
-
-		AExplorationEnemyCharacter* Zombie = Cast<AExplorationEnemyCharacter>(Spawn(Kind, Each.Name, ToWorld(Each.At) + FVector(0.0, 0.0, Up), FRotator(0.0, Each.Yaw, 0.0)));
-
-		if (!Zombie)
-		{
-			continue;
-		}
-
-		TArray<FExplorationRoundStop> Round;
-
-		for (int32 Index = 0; Index < Each.Round.Num(); ++Index)
-		{
-			Round.Add({ ToWorld(Each.Round[Index]), Each.Pauses.IsValidIndex(Index) ? Each.Pauses[Index] : 0.0f });
-		}
-
-		Zombie->SetRound(Round);
-
-		if (!Zombie->GetController())
-		{
-			Zombie->SpawnDefaultController();
-		}
+		PutZombie(Each);
 	}
+}
+
+AExplorationEnemyCharacter* UBuildingSubsystem::AddZombie(const FBuildingZombie& Each)
+{
+	Plan.Zombies.Add(Each);
+
+	return PutZombie(Each);
+}
+
+ABuildingBody* UBuildingSubsystem::AddBody(FName Name, int32 Look, const FText& Called, const FVector& At, float Yaw)
+{
+	ABuildingBody* Body = Cast<ABuildingBody>(Spawn(ABuildingBody::StaticClass(), Name, At, FRotator(0.0, Yaw, 0.0)));
+
+	if (Body)
+	{
+		Body->SetUp(*UBuildingConfig::Get(), Look, Called, At, Yaw);
+	}
+
+	return Body;
+}
+
+UClass* UBuildingSubsystem::FindZombieClass(const FBuildingZombie& Each) const
+{
+	const UBuildingConfig* Config = UBuildingConfig::Get();
+	const TArray<TSoftClassPtr<AExplorationEnemyCharacter>>& Kinds = Each.Duty == EBuildingDuty::Patrol ? Config->Walkers : Config->Guards;
+
+	// From the text of its name, like its looks.
+	return Kinds.IsEmpty() ? nullptr : Kinds[FCrc::StrCrc32(*Each.Name.ToString()) % Kinds.Num()].LoadSynchronous();
+}
+
+AExplorationEnemyCharacter* UBuildingSubsystem::PutZombie(const FBuildingZombie& Each)
+{
+	UClass* Kind = FindZombieClass(Each);
+
+	const AExplorationEnemyCharacter* Body = Kind ? Kind->GetDefaultObject<AExplorationEnemyCharacter>() : nullptr;
+
+	const double Up = Body ? Body->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.0 : 0.0;
+
+	AExplorationEnemyCharacter* Zombie = Cast<AExplorationEnemyCharacter>(Spawn(Kind, Each.Name, ToWorld(Each.At) + FVector(0.0, 0.0, Up), FRotator(0.0, Each.Yaw, 0.0)));
+
+	if (!Zombie)
+	{
+		return nullptr;
+	}
+
+	if (Each.bDead)
+	{
+		Zombie->SetCorpse(UBuildingConfig::Get()->Surprises.Lying);
+
+		return Zombie;
+	}
+
+	TArray<FExplorationRoundStop> Round;
+
+	for (int32 Index = 0; Index < Each.Round.Num(); ++Index)
+	{
+		Round.Add({ ToWorld(Each.Round[Index]), Each.Pauses.IsValidIndex(Index) ? Each.Pauses[Index] : 0.0f });
+	}
+
+	Zombie->SetRound(Round);
+
+	if (Each.Duty == EBuildingDuty::Lying)
+	{
+		Zombie->SetLying(UBuildingConfig::Get()->Surprises.Lying);
+	}
+
+	if (!Zombie->GetController())
+	{
+		Zombie->SpawnDefaultController();
+	}
+
+	return Zombie;
 }

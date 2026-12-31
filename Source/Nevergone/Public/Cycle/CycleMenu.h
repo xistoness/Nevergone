@@ -156,6 +156,9 @@ struct FCycleSpot
 
 	// Crossed out, and nobody can be sent there.
 	bool bVisited = false;
+
+	// Whoever of the group died there and still lies there.
+	TArray<FText> Lost;
 };
 
 struct FCycleHint

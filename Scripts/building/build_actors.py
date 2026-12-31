@@ -112,6 +112,12 @@ carried('Brick', 'Brick', 'Thrown far, it knocks. They come to see.', I + 'Throw
 carried('Bait', 'Bait', 'An open can of meat. They smell it and stop to eat.', I + 'Throwable/ID_ScentBait', 'Throw_Bait')
 carried('Hammer', 'Hammer', need(I + 'Equipment/Safeguards/ID_Hammer').get_editor_property('description'), I + 'Equipment/Safeguards/ID_Hammer', 'Melee_Hammer')
 
+# The shotgun of whoever died with it: only to be taken home, where it is counted with the others.
+gun = data('ID_Shotgun', ITEMS, 'ItemDefinition'); bp = blueprint(ITEMS, 'BP_WI_Shotgun', 'WorldItemActor'); d = defaults(bp)
+d.set_editor_property('item_definition', gun); d.get_editor_property('pickup_mesh').set_editor_property('static_mesh', need('/Game/Night/Props/Shotgun/SM_Shotgun')); keep(bp)
+gun.set_editor_properties(dict(display_name=unreal.Text('Shotgun'), description=unreal.Text('It goes back to the shelter.'), category=unreal.ItemCategory.MATERIAL, max_stack_size=1, weight_per_unit=3.0, world_actor_class=unreal.load_object(None, ITEMS + '/BP_WI_Shotgun.BP_WI_Shotgun_C')))
+EAL.save_loaded_asset(gun)
+
 # --- Nothing of somebody else's may be left in them ---
 reg = unreal.AssetRegistryHelpers.get_asset_registry(); opt = unreal.AssetRegistryDependencyOptions(include_soft_package_references=True, include_hard_package_references=True)
 OURS = ('/Game/Cycle/', '/Game/Night/', '/Game/Interface/', '/Game/Data/NoiseDefinition/')

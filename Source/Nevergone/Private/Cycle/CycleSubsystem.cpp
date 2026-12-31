@@ -498,7 +498,10 @@ void UCycleSubsystem::DrawBuilding()
 {
 	const FCycleSurvivor* Who = State.Phase == ECyclePhase::Excursion ? State.FindLeaver() : nullptr;
 	const FCyclePlace* Place = Who ? CycleRules::FindPlace(Who->Place, GetNumbers()) : nullptr;
-	const UBuildingConfig* Buildings = Place && !State.FindBuilding(Place->Id) ? UBuildingConfig::Get() : nullptr;
+	const FCycleBuilding* Before = Place ? State.FindBuilding(Place->Id) : nullptr;
+
+	// One where somebody died without the player has nothing but the body.
+	const UBuildingConfig* Buildings = Place && !(Before && !Before->Plan.IsEmpty()) ? UBuildingConfig::Get() : nullptr;
 
 	if (!Buildings)
 	{
@@ -511,9 +514,7 @@ void UCycleSubsystem::DrawBuilding()
 	Order.Zombies = Place->Zombies;
 	Order.Crates = GetNumbers().Crates.Num();
 
-	FCycleBuilding& New = State.Buildings.AddDefaulted_GetRef();
-	New.Place = Place->Id;
-	New.Plan = BuildingPlanner::Plan(*Buildings, Order).Pack();
+	State.OpenBuilding(Place->Id).Plan = BuildingPlanner::Plan(*Buildings, Order).Pack();
 }
 
 bool UCycleSubsystem::StartNight()

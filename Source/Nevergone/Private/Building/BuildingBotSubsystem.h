@@ -47,6 +47,12 @@ struct FBuildingBotReport
 
 	UPROPERTY() int32 BoltsDrawn = 0;
 
+	// The way back: what changes, when, and on which of the two walks (0 is the
+	// shortest). Seconds since the main thing was taken; -1 when it did not.
+	UPROPERTY() FString Return;
+	UPROPERTY() float ReturnSeconds = -1.0f;
+	UPROPERTY() int32 ReturnLap = -1;
+
 	// Where it stopped getting ahead, and what it was after.
 	UPROPERTY() TArray<FString> Stuck;
 
@@ -100,6 +106,9 @@ private:
 	// The goals of the lap that begins, the way out not among them.
 	void BeginLap();
 
+	// Nobody hunts it, nor stands in its way.
+	void Quiet();
+
 	// To the nearest goal by its path, or out.
 	void Choose();
 
@@ -138,6 +147,8 @@ private:
 
 	double LapBegan = 0.0;
 	double Walked = 0.0;
+
+	double TookAt = 0.0;
 
 	FVector Last = FVector::ZeroVector;
 

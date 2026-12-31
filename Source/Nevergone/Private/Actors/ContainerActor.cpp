@@ -123,6 +123,14 @@ void AContainerActor::Put(const TArray<FRolledLoot>& Contents)
     OnContentsChanged.Broadcast();
 }
 
+void AContainerActor::Restore(const TArray<FInventoryEntry>& Contents)
+{
+    Items = Contents;
+
+    bHasBeenLooted = true;
+    OnContentsChanged.Broadcast();
+}
+
 // ===========================================================================
 // The lock
 // ===========================================================================

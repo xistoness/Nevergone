@@ -19,6 +19,8 @@ DECLARE_MULTICAST_DELEGATE_TwoParams(FOnExplorationEnemyDoorSignal,
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnExplorationEnemyEatingChanged, bool /*bEating*/);
 
+DECLARE_MULTICAST_DELEGATE(FOnExplorationEnemyRising);
+
 // ---------------------------------------------------------------------------
 // AExplorationEnemyCharacter
 //
@@ -79,6 +81,30 @@ public:
 	// Played by UExplorationEnemySignalComponent: the eat loop.
 	FOnExplorationEnemyEatingChanged OnEatingChanged;
 
+	// --- Lying ---
+
+	// For one placed by code, before it begins play: starts on the floor
+	// (EExplorationEnemyState::Lying).
+	void SetLying(const FExplorationLying& How);
+
+	bool StartsLying() const { return bStartsLying; }
+
+	// For one placed by code, before it begins play: killed in a visit before. It
+	// lies there, and nobody drives it.
+	void SetCorpse(const FExplorationLying& How);
+
+	const FExplorationLying& GetLying() const { return Lying; }
+
+	// Where the body is seen while it lies.
+	FVector GetLyingLocation() const;
+
+	// Something woke it: starts getting up. Returns the seconds it takes.
+	float Rise();
+
+	// Played by UExplorationEnemySignalComponent: it stops breathing like the
+	// sleeping and gets up.
+	FOnExplorationEnemyRising OnRising;
+
 	// --- Queries used by the controller ---
 
 	// Location the actor occupied on spawn. Anchor for Stationary and Wander,
@@ -91,6 +117,9 @@ public:
 	// For one placed by code, before it begins play: walks this round, or guards
 	// where it stands when there is none, whatever its type does.
 	void SetRound(const TArray<FExplorationRoundStop>& Stops);
+
+	// Another place to guard from now on. It has to be put there, or walks to it.
+	void SetPost(const FVector& Location);
 
 	// Effective patrol mode, downgraded to Stationary when Route is configured
 	// without at least two usable waypoints.
@@ -149,6 +178,11 @@ private:
 	TArray<FExplorationRoundStop> Round;
 
 	bool bRoundGiven = false;
+
+	UPROPERTY(Transient)
+	FExplorationLying Lying;
+
+	bool bStartsLying = false;
 
 	FVector HomeLocation = FVector::ZeroVector;
 

@@ -134,6 +134,8 @@ items = {
 # Made by Scripts/building/build_actors.py, with our own meshes.
 KIT = f'{ROOT}/BuildingKit'
 items['Safeguard'] = need(f'{KIT}/Items/ID_Hammer')
+# On whoever died with one, out in the city.
+items['Shotgun'] = need(f'{KIT}/Items/ID_Shotgun')
 if 'Item.Safeguard' not in items['Safeguard'].get_editor_property('item_tags').export_text(): raise RuntimeError('ID_Hammer is no safeguard')
 bait, bottle, brick = (need(f'{KIT}/Items/ID_{n}') for n in ('Bait', 'Bottle', 'Brick'))
 

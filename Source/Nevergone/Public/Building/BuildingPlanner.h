@@ -22,6 +22,13 @@ struct FBuildingOrder
 	int32 Crates = 6;
 };
 
+// To see one of them at will. What is not set is drawn.
+struct FBuildingSurpriseOrder
+{
+	TOptional<EBuildingReturn> Return;
+	TOptional<bool> Lying;
+};
+
 // ---------------------------------------------------------------------------
 // BuildingPlanner
 //
@@ -40,6 +47,10 @@ namespace BuildingPlanner
 
 	// A single try with exactly that seed. OutWhy says what was wrong with it.
 	NEVERGONE_API bool TryPlan(const UBuildingConfig& Config, const FBuildingOrder& Order, int32 Seed, FBuildingPlan& OutPlan, FString& OutWhy);
+
+	// What only some visits have: what changes on the way back, and a zombie on the
+	// floor like the dead. Drawn from the plan's own seed, and once for each plan.
+	NEVERGONE_API void Surprise(const UBuildingConfig& Config, FBuildingPlan& Plan, const FBuildingSurpriseOrder& Order = FBuildingSurpriseOrder());
 
 	// What breaks a rule in that plan, or nothing. Asked of every plan before it
 	// is delivered.

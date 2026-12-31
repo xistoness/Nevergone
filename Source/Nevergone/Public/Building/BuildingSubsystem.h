@@ -7,6 +7,8 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "BuildingSubsystem.generated.h"
 
+class ABuildingBody;
+class ABuildingRubble;
 class AContainerActor;
 class ADoor;
 class AExplorationEnemyCharacter;
@@ -48,12 +50,30 @@ public:
 	// The zombies of the plan and whoever waits to be found, once it stands.
 	void PutPeople();
 
+	// One more of them, who was not in the plan and is from now on.
+	AExplorationEnemyCharacter* AddZombie(const FBuildingZombie& Each);
+
+	// Somebody of the group who died there, with nothing on them yet.
+	ABuildingBody* AddBody(FName Name, int32 Look, const FText& Called, const FVector& At, float Yaw);
+
+	// The body that kind of zombie has, for what is asked before there is one.
+	UClass* FindZombieClass(const FBuildingZombie& Each) const;
+
+	// In the order of the plan.
+	ABuildingRubble* FindCollapse(int32 Index) const { return Collapses.IsValidIndex(Index) ? Collapses[Index].Get() : nullptr; }
+
+	// What was to change on the way back has.
+	void EndReturn() { Plan.Return = EBuildingReturn::Nothing; }
+
 	// Whoever the player goes as, coming into it.
 	void Welcome(AActor& Body) const;
 
 	bool IsBuilt() const { return bBuilt; }
 
 	const FBuildingPlan& GetPlan() const { return Plan; }
+
+	// What stands at a mark, when something does.
+	static FName GetMarkName(const FBuildingPlan& Plan, int32 Mark);
 
 	// By the name the plan gives it: a door, a container, a zombie, a device.
 	AActor* Find(FName Name) const;
@@ -75,11 +95,14 @@ protected:
 
 private:
 
+	AExplorationEnemyCharacter* PutZombie(const FBuildingZombie& Each);
+
 	void PutPieces(const UBuildingConfig& Config);
 	void PutKeyRooms();
 	void PutDoors(const UBuildingConfig& Config);
 	void PutContainers(const UBuildingConfig& Config);
 	void PutMarks(const UBuildingConfig& Config);
+	void PutCollapses(const UBuildingConfig& Config);
 	void MakePaths();
 
 	// Wind, water, and wood that gives now and then. No music.
@@ -98,6 +121,8 @@ private:
 	UPROPERTY(Transient) TMap<FName, TObjectPtr<AActor>> Named;
 	UPROPERTY(Transient) TArray<TObjectPtr<class ULevelStreamingDynamic>> KeyRooms;
 	UPROPERTY(Transient) TArray<TObjectPtr<class UAudioComponent>> Air;
+
+	UPROPERTY(Transient) TArray<TObjectPtr<ABuildingRubble>> Collapses;
 
 	FTimerHandle CreakTimer;
 

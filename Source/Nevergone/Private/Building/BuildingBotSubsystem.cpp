@@ -2,8 +2,10 @@
 
 #include "Building/BuildingBotSubsystem.h"
 
+#include "Actors/ContainerActor.h"
 #include "Actors/Door.h"
 #include "ActorComponents/ExplorationPerceptionComponent.h"
+#include "Building/BuildingReturnSubsystem.h"
 #include "Building/BuildingSubsystem.h"
 #include "Characters/CharacterBase.h"
 #include "Characters/ExcursionSurvivorNPC.h"
@@ -11,6 +13,7 @@
 #include "Characters/PlayerControllers/ExplorationEnemyController.h"
 #include "Cycle/CyclePlaceSubsystem.h"
 #include "Data/ExplorationEnemyDefinition.h"
+#include "Data/ItemDefinition.h"
 #include "EngineTools/NavReach.h"
 #include "Interfaces/Interactable.h"
 #include "Nevergone.h"
@@ -106,6 +109,23 @@ void UBuildingBotSubsystem::Tick(float DeltaTime)
 		return;
 	}
 
+	const UBuildingReturnSubsystem* Return = World->GetSubsystem<UBuildingReturnSubsystem>();
+
+	if (Report.ReturnLap < 0 && Return->IsDone())
+	{
+		Report.ReturnLap = Lap;
+		Report.ReturnSeconds = World->GetTimeSeconds() - TookAt;
+
+		// There may be more of them.
+		Quiet();
+
+		// The way it was going by may be shut.
+		if (!Route.IsEmpty())
+		{
+			FindRoute(Going.At);
+		}
+	}
+
 	// The paths wait for every door to have begun.
 	if (World->GetTimeSeconds() < 1.0)
 	{
@@ -172,9 +192,25 @@ void UBuildingBotSubsystem::Prepare()
 		Body->GetCapsuleComponent()->IgnoreActorWhenMoving(*It, true);
 	}
 
-	for (TActorIterator<AExplorationEnemyCharacter> It(World); It; ++It)
+	Quiet();
+
+	if (Plan.Return != EBuildingReturn::Nothing)
 	{
-		++Report.Zombies;
+		Report.Return = StaticEnum<EBuildingReturn>()->GetNameStringByValue(static_cast<int64>(Plan.Return));
+	}
+
+	bPrepared = true;
+
+	BeginLap();
+}
+
+void UBuildingBotSubsystem::Quiet()
+{
+	int32 Zombies = 0;
+
+	for (TActorIterator<AExplorationEnemyCharacter> It(GetWorld()); It; ++It)
+	{
+		++Zombies;
 
 		It->GetCapsuleComponent()->IgnoreActorWhenMoving(Body.Get(), true);
 		Body->GetCapsuleComponent()->IgnoreActorWhenMoving(*It, true);
@@ -187,9 +223,7 @@ void UBuildingBotSubsystem::Prepare()
 		}
 	}
 
-	bPrepared = true;
-
-	BeginLap();
+	Report.Zombies = Zombies;
 }
 
 void UBuildingBotSubsystem::BeginLap()
@@ -458,6 +492,17 @@ void UBuildingBotSubsystem::Arrive()
 	if (Going.bContainer && Lap > 0)
 	{
 		++Report.Reached;
+	}
+
+	// One thing out of the main container, for what waits for it.
+	AContainerActor* Container = Lap == 0 && Going.bContainer ? UBuildingSubsystem::Get(this)->Find<AContainerActor>(Going.Name) : nullptr;
+
+	if (Container && !Container->GetItemEntries().IsEmpty())
+	{
+		TArray<int32> Wear;
+		Container->ProvideTransfer(Container->GetItemEntries()[0].Definition.LoadSynchronous(), 1, Wear);
+
+		TookAt = GetWorld()->GetTimeSeconds();
 	}
 
 	if (ADoor* Door = Going.Bolted.Get())

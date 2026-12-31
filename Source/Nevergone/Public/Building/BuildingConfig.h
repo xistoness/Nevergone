@@ -6,6 +6,7 @@
 #include "Building/BuildingTypes.h"
 #include "Engine/DataAsset.h"
 #include "Types/ContainerLook.h"
+#include "Types/ExplorationEnemyTypes.h"
 #include "BuildingConfig.generated.h"
 
 class ADoor;
@@ -13,7 +14,9 @@ class AExplorationEnemyCharacter;
 class AExcursionExit;
 class USoundBase;
 class AExcursionSurvivorNPC;
+class UAnimSequenceBase;
 class UMaterialInterface;
+class USkeletalMesh;
 class UStaticMesh;
 
 // A mesh of the kit, and what the planner has to know of it.
@@ -273,6 +276,36 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Building") TArray<FBuildingMark> Marks;
 };
 
+// How often a building is not on the way back what it was on the way in, and
+// what lies in it. None of it is tuned.
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FBuildingSurprises
+{
+	GENERATED_BODY()
+
+	// Of the visits, how many change once the main thing is taken.
+	UPROPERTY(EditAnywhere, Category = "Building") float ReturnOdds = 0.33f;
+
+	// Of the visits, how many have a zombie among the dead.
+	UPROPERTY(EditAnywhere, Category = "Building") float LyingOdds = 0.25f;
+
+	// Seconds from the main thing to the change, at the least.
+	UPROPERTY(EditAnywhere, Category = "Building") float Delay = 2.0f;
+
+	// Of the player and of whoever follows: nothing changes nearer than this, nor
+	// where the player can see it. What falls may be seen, from Clear away.
+	UPROPERTY(EditAnywhere, Category = "Building") float Unseen = 700.0f;
+	UPROPERTY(EditAnywhere, Category = "Building") float Clear = 350.0f;
+
+	// The ceiling gives a sign this long before it comes down.
+	UPROPERTY(EditAnywhere, Category = "Building") float Warning = 2.0f;
+
+	// How many come to a passage that is infested.
+	UPROPERTY(EditAnywhere, Category = "Building") int32 Infest = 2;
+
+	UPROPERTY(EditAnywhere, Category = "Building") FExplorationLying Lying;
+};
+
 // ---------------------------------------------------------------------------
 // UBuildingConfig
 //
@@ -314,6 +347,11 @@ public:
 	// Whoever waits to be found.
 	UPROPERTY(EditAnywhere, Category = "Kit") TSoftClassPtr<AExcursionSurvivorNPC> Survivor;
 
+	// Whoever of the group died there: the body of each look, in the order
+	// CycleNightLink has them, and the fall that leaves them on the floor.
+	UPROPERTY(EditAnywhere, Category = "Kit") TArray<TSoftObjectPtr<USkeletalMesh>> Bodies;
+	UPROPERTY(EditAnywhere, Category = "Kit") TSoftObjectPtr<UAnimSequenceBase> Fall;
+
 	// The bodies of whoever stands by something, and of whoever walks a round.
 	UPROPERTY(EditAnywhere, Category = "Zombies") TArray<TSoftClassPtr<AExplorationEnemyCharacter>> Guards;
 	UPROPERTY(EditAnywhere, Category = "Zombies") TArray<TSoftClassPtr<AExplorationEnemyCharacter>> Walkers;
@@ -331,6 +369,8 @@ public:
 
 	// The version of each place of the city.
 	UPROPERTY(EditAnywhere, Category = "Versions") TMap<FName, FName> Places;
+
+	UPROPERTY(EditAnywhere, Category = "Building") FBuildingSurprises Surprises;
 
 	// The flashlight of whoever the player goes as.
 	UPROPERTY(EditAnywhere, Category = "Building") float Torch = 0.6f;

@@ -27,6 +27,18 @@ public:
 	UNavArea_DoorLeaf();
 };
 
+// Floor that something may fall on (ABuildingRubble). Its own area, so that no
+// door takes it for the place of its leaf, nor gives it back.
+UCLASS()
+class NEVERGONE_API UNavArea_Collapse : public UNavArea
+{
+	GENERATED_BODY()
+
+public:
+
+	UNavArea_Collapse();
+};
+
 // A box the leaf fills at one of its open poses: centre and rotation in the
 // door's space, half size in world units.
 USTRUCT()
@@ -71,6 +83,10 @@ class NEVERGONE_API UDoorLeafNavComponent : public UNavModifierComponent
 public:
 
 	UDoorLeafNavComponent();
+
+	// What the floor is marked as, for one that is not a door. Before it is
+	// registered.
+	void SetArea(TSubclassOf<UNavArea> Area) { AreaClass = Area; }
 
 	// The places the leaf can open to. Marks the navigation dirty only when
 	// one of them changed, so loading a level rebuilds nothing.

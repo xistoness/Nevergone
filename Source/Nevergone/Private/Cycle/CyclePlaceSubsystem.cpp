@@ -3,8 +3,11 @@
 #include "Cycle/CyclePlaceSubsystem.h"
 
 #include "Actors/ContainerActor.h"
+#include "Building/BuildingBody.h"
 #include "Building/BuildingConfig.h"
+#include "Building/BuildingLeft.h"
 #include "Building/BuildingPlanner.h"
+#include "Building/BuildingReturnSubsystem.h"
 #include "Building/BuildingSubsystem.h"
 #include "Cycle/CycleConfig.h"
 #include "Cycle/CycleExcursionLink.h"
@@ -12,7 +15,9 @@
 #include "Data/ItemDefinition.h"
 #include "Data/LootTable.h"
 #include "Nevergone.h"
+#include "World/InventorySubsystem.h"
 
+#include "Algo/StableSort.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -56,14 +61,30 @@ void UCyclePlaceSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 
 	// The world has the last word. One that fails is a fault of the planner, told
 	// as an Error, and whoever is playing gets a building all the same.
-	if (!Building->Build(Plan) && !Building->Build(BuildingPlanner::Reserve(*UBuildingConfig::Get(), Order)))
+	if (!Building->Build(Plan))
 	{
-		return;
+		if (!Building->Build(BuildingPlanner::Reserve(*UBuildingConfig::Get(), Order)))
+		{
+			return;
+		}
+
+		// Another building: nothing is where it was, and whoever died is still in it.
+		Kept.Left.Reset();
+
+		for (FCycleBody& Each : Kept.Bodies)
+		{
+			Each.bPlaced = false;
+		}
 	}
 
 	Fill();
+	PutBodies();
+
+	FBuildingLeft::Unpack(Kept.Left).PutBack(InWorld);
 
 	Building->PutPeople();
+
+	InWorld.GetSubsystem<UBuildingReturnSubsystem>()->Begin();
 
 	// Already there, when the level was opened on its own.
 	if (const APlayerController* Player = InWorld.GetFirstPlayerController(); Player && Player->GetPawn())
@@ -97,6 +118,7 @@ bool UCyclePlaceSubsystem::Decide(FBuildingPlan& OutPlan, FBuildingOrder& OutOrd
 
 			if (const FCycleBuilding* Saved = State.FindBuilding(Who.Place))
 			{
+				Kept = *Saved;
 				OutPlan = FBuildingPlan::Unpack(Saved->Plan);
 			}
 
@@ -148,6 +170,33 @@ bool UCyclePlaceSubsystem::Decide(FBuildingPlan& OutPlan, FBuildingOrder& OutOrd
 		OutPlan = BuildingPlanner::Plan(*Buildings, OutOrder);
 	}
 
+	if (!CycleExcursionLink::IsOut(GetWorld()))
+	{
+		FBuildingSurpriseOrder Surprises;
+		FString Named;
+		bool bLying = false;
+
+		if (FParse::Value(FCommandLine::Get(), TEXT("BuildingReturn="), Named))
+		{
+			const int64 Value = StaticEnum<EBuildingReturn>()->GetValueByNameString(Named);
+
+			UE_CLOG(Value == INDEX_NONE, LogNevergone, Error, TEXT("[CyclePlaceSubsystem] No such way back: %s"), *Named);
+
+			Surprises.Return = Value == INDEX_NONE ? EBuildingReturn::Nothing : static_cast<EBuildingReturn>(Value);
+		}
+
+		if (FParse::Bool(FCommandLine::Get(), TEXT("BuildingLying="), bLying))
+		{
+			Surprises.Lying = bLying;
+		}
+
+		BuildingPlanner::Surprise(*Buildings, OutPlan, Surprises);
+	}
+	else
+	{
+		BuildingPlanner::Surprise(*Buildings, OutPlan);
+	}
+
 	return OutPlan.IsValid();
 }
 
@@ -167,6 +216,8 @@ void UCyclePlaceSubsystem::Fill()
 	const FBuildingContainer* Main = Plan.FindMain();
 
 	CycleRules::Gather(Shares, Main ? Main->Crate : INDEX_NONE, Place.Likely, MainPart);
+
+	const FBuildingLeft Left = FBuildingLeft::Unpack(Kept.Left);
 
 	const ULootTable* Extras = Config->Loot.LoadSynchronous();
 
@@ -207,9 +258,18 @@ void UCyclePlaceSubsystem::Fill()
 			}
 		}
 
-		Container->Put(Contents);
+		const FBuildingLeftContainer* Before = Left.FindContainer(Each.Name);
 
-		if (Crate.Skill > 0)
+		if (Before)
+		{
+			Container->Restore(Before->Items);
+		}
+		else
+		{
+			Container->Put(Contents);
+		}
+
+		if (Crate.Skill > 0 && (!Before || Before->bLocked))
 		{
 			// One strap more for each kind of lock below it: how hard it is,
 			// at a glance.
@@ -227,5 +287,179 @@ void UCyclePlaceSubsystem::Fill()
 		}
 	}
 
-	UE_LOG(LogNevergone, Log, TEXT("[CyclePlaceSubsystem] %s: %d containers, %d zombies"), *Place.Id.ToString(), Plan.Containers.Num(), Plan.Zombies.Num());
+	TakeOut(Kept.Due);
+
+	UE_LOG(LogNevergone, Log, TEXT("[CyclePlaceSubsystem] %s: %d containers, %d zombies%s"), *Place.Id.ToString(), Plan.Containers.Num(), Plan.Zombies.Num(), Left.bVisited ? TEXT(", as it was left") : TEXT(""));
+}
+
+void UCyclePlaceSubsystem::TakeOut(const FCycleStock& Due)
+{
+	const UBuildingSubsystem* Building = GetWorld()->GetSubsystem<UBuildingSubsystem>();
+
+	TArray<AContainerActor*> Crates;
+
+	for (const FBuildingContainer& Each : Building->GetPlan().Containers)
+	{
+		if (AContainerActor* Container = Building->Find<AContainerActor>(Each.Name))
+		{
+			Crates.Add(Container);
+		}
+	}
+
+	Algo::StableSortBy(Crates, [](const AContainerActor* Each) { return Each->GetLock(); });
+
+	for (const FCycleItem& Item : Due.Items)
+	{
+		UItemDefinition* Definition = UCycleConfig::Get()->FindItem(Item.Id);
+
+		int32 Missing = Item.Count;
+
+		for (AContainerActor* Crate : Crates)
+		{
+			int32 There = 0;
+
+			for (const FInventoryEntry& Entry : Crate->GetItemEntries())
+			{
+				There += Entry.Definition == Definition ? Entry.Quantity : 0;
+			}
+
+			TArray<int32> Wear;
+
+			if (const int32 Count = FMath::Min(There, Missing); Definition && Count > 0 && Crate->ProvideTransfer(Definition, Count, Wear) == EInventoryResult::Success)
+			{
+				Missing -= Count;
+			}
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Whoever died there
+// ---------------------------------------------------------------------------
+
+FName UCyclePlaceSubsystem::GetBodyName(const FCycleBody& Body)
+{
+	return *FString::Printf(TEXT("Dead_%d"), Body.Survivor);
+}
+
+void UCyclePlaceSubsystem::PutBodies()
+{
+	const UCycleConfig* Config = UCycleConfig::Get();
+	UBuildingSubsystem* Building = GetWorld()->GetSubsystem<UBuildingSubsystem>();
+	const FBuildingPlan& Plan = Building->GetPlan();
+
+	for (FCycleBody& Each : Kept.Bodies)
+	{
+		// Nobody saw where: one of the places where the floor tells of somebody who
+		// died, and there are none left, by something they came to search.
+		if (!Each.bPlaced)
+		{
+			TArray<FBuildingMark> Places = Plan.Marks.FilterByPredicate([&](const FBuildingMark& Mark)
+			{
+				return Mark.Kind == TEXT("Body") && !Kept.Bodies.ContainsByPredicate([&](const FCycleBody& Other) { return Other.bPlaced && FVector::Dist(Other.At, FVector(Mark.At)) < 250.0; });
+			});
+
+			if (Places.IsEmpty())
+			{
+				for (const FBuildingContainer& Container : Plan.Containers)
+				{
+					FBuildingMark& New = Places.AddDefaulted_GetRef();
+					New.At = Container.Stand;
+				}
+			}
+
+			if (Places.IsEmpty())
+			{
+				continue;
+			}
+
+			// Always the same one, for whoever loads the campaign again.
+			const FBuildingMark& Mark = Places[HashCombineFast(GetTypeHash(Plan.DrawnSeed), GetTypeHash(Each.Survivor)) % Places.Num()];
+
+			Each.bPlaced = true;
+			Each.At = FVector(Mark.At);
+			Each.Yaw = Mark.Yaw;
+		}
+
+		ABuildingBody* Body = Building->AddBody(GetBodyName(Each), Each.Look, FText::AsCultureInvariant(Each.Name), Each.At, Each.Yaw);
+
+		if (!Body)
+		{
+			continue;
+		}
+
+		TArray<FInventoryEntry> Items;
+
+		for (const FCycleItem& Item : Each.Items.Items)
+		{
+			UItemDefinition* Definition = Config->FindItem(Item.Id);
+
+			if (!Definition)
+			{
+				UE_LOG(LogNevergone, Error, TEXT("[CyclePlaceSubsystem] No item for %s, on %s"), *Item.Id.ToString(), *Each.Name);
+				continue;
+			}
+
+			// In stacks, the most worn first.
+			for (int32 Given = 0; Given < Item.Count;)
+			{
+				FInventoryEntry& Entry = Items.AddDefaulted_GetRef();
+				Entry.Definition = Definition;
+				Entry.Quantity = FMath::Min(FMath::Max(1, Definition->MaxStackSize), Item.Count - Given);
+
+				for (int32 Unit = Given; Unit < Given + Entry.Quantity && Item.Wear.IsValidIndex(Unit); ++Unit)
+				{
+					Entry.Wear.Add(Item.Wear[Unit]);
+				}
+
+				Given += Entry.Quantity;
+			}
+		}
+
+		Body->Restore(Items);
+
+		UE_LOG(LogNevergone, Log, TEXT("[CyclePlaceSubsystem] %s lies at %s with %d kinds of things"), *Each.Name, *Each.At.ToCompactString(), Each.Items.Items.Num());
+	}
+}
+
+void UCyclePlaceSubsystem::Keep(const APawn& Dead, FCycleExcursionResult& Result) const
+{
+	if (!bReady)
+	{
+		return;
+	}
+
+	const UCycleConfig* Config = UCycleConfig::Get();
+	const UBuildingSubsystem* Building = GetWorld()->GetSubsystem<UBuildingSubsystem>();
+
+	Result.At = Dead.GetNavAgentLocation();
+	Result.Yaw = Dead.GetActorRotation().Yaw;
+
+	FBuildingPlan Plan;
+	const FBuildingLeft Left = FBuildingLeft::Read(*GetWorld(), Plan);
+
+	// The floor tells of this one too.
+	FBuildingMark& Mark = Plan.Marks.AddDefaulted_GetRef();
+	Mark.Kind = TEXT("Body");
+	Mark.At = FVector3f(Result.At);
+	Mark.Yaw = Result.Yaw;
+	Mark.Room = Plan.FindRoom(FVector2f(Mark.At.X, Mark.At.Y));
+
+	Result.Building.Place = Place.Id;
+	Result.Building.Plan = Plan.Pack();
+	Result.Building.Left = Left.Pack();
+	Result.Building.Bodies = Kept.Bodies;
+
+	for (FCycleBody& Each : Result.Building.Bodies)
+	{
+		if (const ABuildingBody* Body = Building->Find<ABuildingBody>(GetBodyName(Each)))
+		{
+			Each.Items = FCycleStock();
+
+			for (const FInventoryEntry& Entry : Body->GetItemEntries())
+			{
+				Each.Items.Add(Config->GetItemId(Entry.Definition.LoadSynchronous()), Entry.Quantity, Entry.Wear);
+			}
+		}
+	}
 }

@@ -734,6 +734,7 @@ void UCycleMenu::WriteSummary()
 		case ECycleNote::DiedTonight: Tallies.Add({ Name, FText::GetEmpty(), false, true }); break;
 		case ECycleNote::Turned: Tallies.Add({ Name, LOCTEXT("Turned", "Turned"), false, true }); break;
 		case ECycleNote::Starved: Tallies.Add({ Name, LOCTEXT("Starved", "Starved"), false, true }); break;
+		case ECycleNote::FoundBody: Tallies.Add({ FText::AsCultureInvariant(Line.Other), LOCTEXT("BodyFound", "Body found"), false, true }); break;
 		case ECycleNote::GroupFull: Tallies.Add({ Name, LOCTEXT("GroupFull", "No room"), false, false }); break;
 
 		case ECycleNote::Found: Moved.FindOrAdd(FName(*Line.Other)) += FMath::RoundToInt32(Line.Amount); break;
@@ -959,6 +960,14 @@ void UCycleMenu::WriteMap()
 		const bool bVisited = CycleRules::IsVisited(State, Place.Id);
 
 		Spots.Add({ Place.Name, Place.Map, Place.Likely, CycleRules::CountHeads(Place, Numbers), bVisited });
+
+		if (const FCycleBuilding* Kept = State.FindBuilding(Place.Id))
+		{
+			for (const FCycleBody& Each : Kept->Bodies)
+			{
+				Spots.Last().Lost.Add(FText::AsCultureInvariant(Each.Name));
+			}
+		}
 
 		const FCycleSurvivor* There = State.FindAt(Place.Id);
 

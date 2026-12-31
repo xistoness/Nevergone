@@ -11,8 +11,11 @@
 #include "Data/NoiseDefinition.h"
 #include "World/ExcursionNoiseSubsystem.h"
 
+#include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
+#include "Animation/AnimSequenceBase.h"
 #include "Components/AudioComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "Sound/SoundBase.h"
@@ -22,6 +25,9 @@ namespace ExplorationEnemySignals
 	// Wait before trying again when the investigation loop did not start.
 	// Short enough that walking up to the enemy brings the sound in quickly.
 	static constexpr float LoopRetryIntervalSeconds = 0.5f;
+
+	// The one every montage of the zombie plays in.
+	static const FName BodySlot = TEXT("DefaultSlot");
 }
 
 UExplorationEnemySignalComponent::UExplorationEnemySignalComponent()
@@ -93,6 +99,8 @@ void UExplorationEnemySignalComponent::BeginPlay()
 	DoorSignalHandle = Enemy->OnDoorSignal.AddUObject(this, &UExplorationEnemySignalComponent::HandleDoorSignal);
 
 	EatingChangedHandle = Enemy->OnEatingChanged.AddUObject(this, &UExplorationEnemySignalComponent::HandleEatingChanged);
+
+	RisingHandle = Enemy->OnRising.AddUObject(this, &UExplorationEnemySignalComponent::HandleRising);
 }
 
 void UExplorationEnemySignalComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -104,11 +112,13 @@ void UExplorationEnemySignalComponent::EndPlay(const EEndPlayReason::Type EndPla
 		Enemy->OnStateChanged.Remove(StateChangedHandle);
 		Enemy->OnDoorSignal.Remove(DoorSignalHandle);
 		Enemy->OnEatingChanged.Remove(EatingChangedHandle);
+		Enemy->OnRising.Remove(RisingHandle);
 	}
 
 	StateChangedHandle.Reset();
 	DoorSignalHandle.Reset();
 	EatingChangedHandle.Reset();
+	RisingHandle.Reset();
 
 	Super::EndPlay(EndPlayReason);
 }
@@ -121,6 +131,11 @@ void UExplorationEnemySignalComponent::HandleStateChanged(EExplorationEnemyState
 	if (OldState == EExplorationEnemyState::Investigate)
 	{
 		StopSignalLoop();
+	}
+
+	if (NewState == EExplorationEnemyState::Lying)
+	{
+		LieDown();
 	}
 
 	const UExplorationEnemyDefinition* Definition = GetDefinition();
@@ -156,6 +171,43 @@ void UExplorationEnemySignalComponent::HandleStateChanged(EExplorationEnemyState
 
 	default:
 		break;
+	}
+}
+
+void UExplorationEnemySignalComponent::LieDown()
+{
+	AExplorationEnemyCharacter* Enemy = GetEnemy();
+	UAnimInstance* Animation = Enemy && Enemy->GetMesh() ? Enemy->GetMesh()->GetAnimInstance() : nullptr;
+	UAnimSequenceBase* Rest = Enemy ? Enemy->GetLying().Rest.LoadSynchronous() : nullptr;
+
+	if (!Animation || !Rest)
+	{
+		UE_LOG(LogNevergone, Error, TEXT("[ExplorationEnemySignalComponent] %s has nothing to lie down with"), *GetNameSafe(Enemy));
+		return;
+	}
+
+	// At once: nobody saw it fall.
+	Animation->PlaySlotAnimationAsDynamicMontage(Rest, ExplorationEnemySignals::BodySlot, 0.0f, 0.2f, 1.0f, MAX_int32);
+
+	StartSignalLoop(Enemy->GetLying().Breath.LoadSynchronous(), TEXT("breath"));
+}
+
+void UExplorationEnemySignalComponent::HandleRising()
+{
+	StopSignalLoop();
+
+	AExplorationEnemyCharacter* Enemy = GetEnemy();
+	UAnimInstance* Animation = Enemy && Enemy->GetMesh() ? Enemy->GetMesh()->GetAnimInstance() : nullptr;
+
+	if (UAnimSequenceBase* Rise = Animation ? Enemy->GetLying().Rise.LoadSynchronous() : nullptr)
+	{
+		Animation->PlaySlotAnimationAsDynamicMontage(Rise, ExplorationEnemySignals::BodySlot, 0.2f, 0.25f, Enemy->GetLying().RiseRate);
+	}
+
+	// The one it has for something it noticed.
+	if (const UExplorationEnemyDefinition* Definition = GetDefinition())
+	{
+		PlaySound(Definition->SuspicionSignal.Sound, TEXT("rising"));
 	}
 }
 
@@ -247,9 +299,14 @@ void UExplorationEnemySignalComponent::PlaySignal(const FExplorationEnemySignal&
 {
 	PlayMontage(Signal.Montage, MomentName);
 
+	PlaySound(Signal.Sound, MomentName);
+}
+
+void UExplorationEnemySignalComponent::PlaySound(USoundBase* Sound, const TCHAR* MomentName)
+{
 	AExplorationEnemyCharacter* Enemy = GetEnemy();
 
-	if (!Signal.Sound || !Enemy)
+	if (!Sound || !Enemy)
 	{
 		UE_LOG(LogNevergone, Verbose,
 			TEXT("[ExplorationEnemySignalComponent] %s has no %s sound"),
@@ -262,11 +319,11 @@ void UExplorationEnemySignalComponent::PlaySignal(const FExplorationEnemySignal&
 
 	if (UAudioSubsystem* Audio = GameInstance ? GameInstance->GetSubsystem<UAudioSubsystem>() : nullptr)
 	{
-		Audio->PlaySFXAttached(Signal.Sound, Enemy->GetRootComponent());
+		Audio->PlaySFXAttached(Sound, Enemy->GetRootComponent());
 
 		UE_LOG(LogNevergone, Verbose,
 			TEXT("[ExplorationEnemySignalComponent] %s played %s sound %s"),
-			*GetNameSafe(Enemy), MomentName, *GetNameSafe(Signal.Sound));
+			*GetNameSafe(Enemy), MomentName, *GetNameSafe(Sound));
 	}
 }
 

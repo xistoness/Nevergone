@@ -4,7 +4,9 @@
 
 #include "ActorComponents/ExcursionCoverComponent.h"
 #include "ActorComponents/ExcursionThrowComponent.h"
+#include "Building/BuildingBody.h"
 #include "Building/BuildingConfig.h"
+#include "Building/BuildingRubble.h"
 #include "Building/BuildingSubsystem.h"
 #include "Characters/CharacterBase.h"
 #include "Characters/ExplorationEnemyCharacter.h"
@@ -41,7 +43,7 @@ TArray<FNightFrame> BuildingScenes::Build(UWorld& World, const FString& Part)
 {
 	TArray<FNightFrame> Frames;
 
-	const UBuildingSubsystem* Building = UBuildingSubsystem::Get(&World);
+	UBuildingSubsystem* Building = UBuildingSubsystem::Get(&World);
 	const UBuildingConfig* Config = UBuildingConfig::Get();
 
 	if (!Building || !Building->IsBuilt() || !Config || !GetBody(World))
@@ -266,6 +268,60 @@ TArray<FNightFrame> BuildingScenes::Build(UWorld& World, const FString& Part)
 			const FVector2D Way = Mark.Kind == TEXT("Crack") ? -FVector2D(FRotator(0.0, Mark.Yaw, 0.0).Vector()) : (Middle - FVector2D(At)).GetSafeNormal();
 
 			View(FString::Printf(TEXT("Mark%02d_%s"), Index, *(Mark.What.IsNone() ? Mark.Kind : Mark.What).ToString()), FVector(FVector2D(At) + Way * 240.0, 170.0), At, 80.0f)->Wait = 1.0f;
+		}
+	}
+
+	// Somebody of the group, as if they had died at each of the first places.
+	if (bAll || Part == TEXT("Marks") || Part == TEXT("Bodies"))
+	{
+		int32 Count = 0;
+
+		for (const FBuildingContainer& Each : Plan.Containers)
+		{
+			if (Count == 3)
+			{
+				break;
+			}
+
+			const FVector At(Each.Stand);
+
+			if (const ABuildingBody* Body = Building->AddBody(*FString::Printf(TEXT("SceneBody_%d"), Count), Count, FText::GetEmpty(), At, Count * 100.0f))
+			{
+				const FVector There = Body->GetActorLocation();
+
+				View(FString::Printf(TEXT("Body%d_Near"), Count + 1), At + (At - There).GetSafeNormal2D() * 60.0 + FVector(0.0, 0.0, 165.0), There, 90.0f)->Wait = 1.0f;
+				View(FString::Printf(TEXT("Body%d_Above"), Count + 1), There + FVector(1.0, 0.0, 225.0), There, 95.0f)->Wait = 0.5f;
+				++Count;
+			}
+		}
+	}
+
+	// Who lies among the dead, and what may fall: before, and after.
+	if (bAll || Part == TEXT("Surprises"))
+	{
+		for (const FBuildingZombie& Each : Plan.Zombies)
+		{
+			const AExplorationEnemyCharacter* Zombie = Each.Duty == EBuildingDuty::Lying ? Building->Find<AExplorationEnemyCharacter>(Each.Name) : nullptr;
+
+			if (Zombie)
+			{
+				const FVector There = Zombie->GetLyingLocation() * FVector(1.0, 1.0, 0.0);
+				const FVector Side = Zombie->GetActorRightVector();
+
+				View(TEXT("Lying_Near"), There + Side * 170.0 + FVector(0.0, 0.0, 165.0), There, 80.0f)->Wait = 1.0f;
+				View(TEXT("Lying_Behind"), There - Zombie->GetActorForwardVector() * 330.0 + FVector(0.0, 0.0, 165.0), There, 80.0f)->Wait = 1.0f;
+			}
+		}
+
+		for (int32 Index = 0; Index < Plan.Collapses.Num(); ++Index)
+		{
+			ABuildingRubble* Rubble = Building->FindCollapse(Index);
+
+			const FVector Middle = Rubble->GetSpace().GetCenter() * FVector(1.0, 1.0, 0.0);
+			const FVector Eye = Middle - Rubble->GetActorForwardVector() * 420.0 + FVector(0.0, 0.0, 165.0);
+
+			View(FString::Printf(TEXT("Collapse%d_1Before"), Index + 1), Eye, Middle + FVector(0.0, 0.0, 190.0), 85.0f)->Wait = 1.0f;
+			View(FString::Printf(TEXT("Collapse%d_2After"), Index + 1), Eye, Middle + FVector(0.0, 0.0, 120.0), 85.0f)->Before = [Rubble]() { Rubble->Fall(false); };
 		}
 	}
 

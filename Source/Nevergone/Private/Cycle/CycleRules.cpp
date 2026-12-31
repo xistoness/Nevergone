@@ -219,25 +219,44 @@ namespace
 		}
 	}
 
-	// Somebody is back from the city, or is not.
-	void ComeBack(FCycleState& State, int32 Id, bool bDied, bool bBitten, const FCycleNumbers& Numbers)
+	// Somebody is back from the city, or lies there with Had. Whoever comes back
+	// closes the place, with everything still in it.
+	FCycleBody* ComeBack(FCycleState& State, int32 Id, bool bDied, bool bBitten, const FCycleStock& Had, const FCycleNumbers& Numbers)
 	{
 		FCycleSurvivor* Who = State.Find(Id);
 		const FString Name = Who->Name;
+		const FName Place = Who->Place;
 
 		if (bDied)
 		{
-			// With everything they had on.
+			FCycleBody& Body = State.OpenBuilding(Place).Bodies.AddDefaulted_GetRef();
+			Body.Survivor = Id;
+			Body.Name = Name;
+			Body.Look = Who->Look;
+			Body.Items = Had;
+
+			if (Who->bSafeguard)
+			{
+				Body.Items.Add(CycleItems::Safeguard, 1, Who->SafeguardWear);
+			}
+
+			if (Who->bShotgun)
+			{
+				Body.Items.Add(CycleItems::Shotgun, 1);
+				State.Shotguns = FMath::Max(0, State.Shotguns - 1);
+			}
+
 			State.Group.RemoveAll([Id](const FCycleSurvivor& Each) { return Each.Id == Id; });
 
 			Tell(State, ECycleNote::DiedOutside, Name);
-			return;
+			return &Body;
 		}
 
 		// Whoever does not come back tells nobody what is there.
-		if (!Who->Place.IsNone())
+		if (!Place.IsNone())
 		{
-			State.Visited.AddUnique(Who->Place);
+			State.Visited.AddUnique(Place);
+			State.Buildings.RemoveAll([Place](const FCycleBuilding& Each) { return Each.Place == Place; });
 		}
 
 		if (bBitten)
@@ -246,6 +265,15 @@ namespace
 		}
 
 		Tell(State, bBitten ? ECycleNote::BittenOutside : ECycleNote::Returned, Name);
+
+		return nullptr;
+	}
+
+	// To the depot, but for the shotguns, which are counted apart.
+	void PutAway(FCycleState& State, FCycleStock Brought)
+	{
+		State.Shotguns += Brought.Take(CycleItems::Shotgun, Brought.Get(CycleItems::Shotgun)).Count;
+		State.Stock.AddAll(Brought);
 	}
 
 	// Everybody who went without the player.
@@ -262,7 +290,31 @@ namespace
 
 			const FString Name = Who->Name;
 
-			ComeBack(State, Each.Survivor, Each.bDied, Each.bBitten, Numbers);
+			if (Each.bDied)
+			{
+				ComeBack(State, Each.Survivor, true, false, Each.Found, Numbers);
+
+				// It is with them, and no longer in the crates.
+				FCycleBuilding& Building = State.OpenBuilding(Each.Place);
+				Building.Taken.AddAll(Each.Found);
+				Building.Due.AddAll(Each.Found);
+
+				continue;
+			}
+
+			FCycleStock Brought = Each.Found;
+
+			if (const FCycleBuilding* Building = Each.bFoundBodies ? State.FindBuilding(Each.Place) : nullptr)
+			{
+				for (const FCycleBody& Body : TArray<FCycleBody>(Building->Bodies))
+				{
+					Brought.AddAll(Body.Items);
+
+					Tell(State, ECycleNote::FoundBody, Name, 0, Body.Name);
+				}
+			}
+
+			ComeBack(State, Each.Survivor, false, Each.bBitten, FCycleStock(), Numbers);
 
 			if (FCycleSurvivor* Back = State.Find(Each.Survivor); Back && Each.bSaved)
 			{
@@ -272,10 +324,10 @@ namespace
 				Tell(State, ECycleNote::Spent, FString(), 1, CycleItems::Safeguard.ToString());
 			}
 
-			for (const FCycleItem& Item : Each.Found.Items)
-			{
-				State.Stock.Add(Item.Id, Item.Count, Item.Wear);
+			PutAway(State, Brought);
 
+			for (const FCycleItem& Item : Brought.Items)
+			{
 				Tell(State, ECycleNote::Found, Name, Item.Count, Item.Id.ToString());
 			}
 		}
@@ -284,11 +336,13 @@ namespace
 	}
 
 	// Provisional, until the shelter can move to another city: with every place
-	// visited, all of them are there again. This function and its one call are
-	// the whole of the rule.
+	// visited, all of them are there again, and other buildings. One where
+	// somebody lies is not renewed, nor waited for: it stays as it was left until
+	// somebody comes back from it. This function and its one call are the whole of
+	// the rule.
 	void RenewCity(FCycleState& State, const FCycleNumbers& Numbers)
 	{
-		if (!Numbers.City.ContainsByPredicate([&State](const FCyclePlace& Each) { return !CycleRules::IsVisited(State, Each.Id); }))
+		if (!Numbers.City.ContainsByPredicate([&State](const FCyclePlace& Each) { return !CycleRules::IsVisited(State, Each.Id) && !State.HasBody(Each.Id); }))
 		{
 			State.Visited.Reset();
 		}
@@ -537,7 +591,7 @@ bool CycleRules::StartDay(FCycleState& State, const FCycleNumbers& Numbers)
 
 		if (Place)
 		{
-			State.Outings.Add(GoAlone(Each, *Place, Numbers, Random));
+			State.Outings.Add(GoAlone(Each, *Place, Numbers, Random, State.FindBuilding(Place->Id)));
 		}
 	}
 
@@ -629,7 +683,12 @@ float CycleRules::GetOpenShare(int32 Skill, const FCycleNumbers& Numbers)
 	return All > 0.0f ? Open / All : 1.0f;
 }
 
-FCycleOuting CycleRules::GoAlone(const FCycleSurvivor& Survivor, const FCyclePlace& Place, const FCycleNumbers& Numbers, FRandomStream& Random)
+float CycleRules::GetBodyOdds(int32 Intelligence, const FCyclePlace& Place, const FCycleNumbers& Numbers)
+{
+	return FMath::Clamp(Numbers.BodyOdds + (Intelligence - 2) * Numbers.BodyOddsPerIntelligence - Place.Zombies * Numbers.BodyOddsPerZombie, 0.05f, 0.95f);
+}
+
+FCycleOuting CycleRules::GoAlone(const FCycleSurvivor& Survivor, const FCyclePlace& Place, const FCycleNumbers& Numbers, FRandomStream& Random, const FCycleBuilding* Before)
 {
 	FCycleOuting Outing;
 	Outing.Survivor = Survivor.Id;
@@ -653,12 +712,20 @@ FCycleOuting CycleRules::GoAlone(const FCycleSurvivor& Survivor, const FCyclePla
 	for (const TPair<FName, int32>& Each : Place.Holds)
 	{
 		// Rounded one way or the other as often as makes it fair.
-		const int32 Count = FMath::FloorToInt32(Each.Value * Share * GetFindScale(Survivor.Intelligence, IsRare(Each.Key), Numbers) + Random.FRand());
+		const int32 Left = Before ? FMath::Max(0, Each.Value - Before->Taken.Get(Each.Key)) : Each.Value;
+		const int32 Count = FMath::FloorToInt32(Left * Share * GetFindScale(Survivor.Intelligence, IsRare(Each.Key), Numbers) + Random.FRand());
 
-		if (Count > 0 && !Outing.bDied)
+		if (Count > 0 && Left > 0)
 		{
 			Outing.Found.Add(Each.Key, Count);
 		}
+	}
+
+	if (Before && !Before->Bodies.IsEmpty())
+	{
+		const bool bFound = Random.FRand() < GetBodyOdds(Survivor.Intelligence, Place, Numbers);
+
+		Outing.bFoundBodies = bFound && !Outing.bDied;
 	}
 
 	return Outing;
@@ -798,17 +865,57 @@ bool CycleRules::ApplyExcursion(FCycleState& State, const FCycleExcursionResult&
 	const int32 Id = Leaver->Id;
 	const FString Name = Leaver->Name;
 
-	// Nobody goes back to it.
-	State.Buildings.RemoveAll([Place = Leaver->Place](const FCycleBuilding& Each) { return Each.Place == Place; });
+	const FName Place = Leaver->Place;
 
 	const FCycleStock Taken = State.Backpack;
 	State.Backpack = FCycleStock();
 
-	ComeBack(State, Id, Result.bDied, Result.bBitten, Numbers);
+	if (Result.bDied)
+	{
+		FCycleBuilding& Building = State.OpenBuilding(Place);
+
+		// Of what they found, what came out of the crates and not from whoever lay there.
+		FCycleStock Collected = Result.Brought.Without(Taken);
+
+		if (!Result.Building.Plan.IsEmpty())
+		{
+			FCycleStock Before, After;
+
+			for (const FCycleBody& Each : Building.Bodies)
+			{
+				Before.AddAll(Each.Items);
+			}
+
+			for (const FCycleBody& Each : Result.Building.Bodies)
+			{
+				After.AddAll(Each.Items);
+			}
+
+			Collected = Collected.Without(Before.Without(After));
+
+			Building.Plan = Result.Building.Plan;
+			Building.Left = Result.Building.Left;
+			Building.Bodies = Result.Building.Bodies;
+			Building.Due = FCycleStock();
+		}
+		else
+		{
+			Building.Due.AddAll(Collected);
+		}
+
+		Building.Taken.AddAll(Collected);
+	}
+
+	if (FCycleBody* Body = ComeBack(State, Id, Result.bDied, Result.bBitten, Result.Brought, Numbers); Body && !Result.Building.Plan.IsEmpty())
+	{
+		Body->bPlaced = true;
+		Body->At = Result.At;
+		Body->Yaw = Result.Yaw;
+	}
 
 	if (!Result.bDied)
 	{
-		State.Stock.AddAll(Result.Brought);
+		PutAway(State, Result.Brought);
 
 		// What protected them out there stays on them.
 		if (Result.Brought.Get(CycleItems::Safeguard) > 0)

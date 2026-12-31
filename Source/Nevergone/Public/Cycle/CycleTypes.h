@@ -81,6 +81,10 @@ namespace CycleItems
 	NEVERGONE_API extern const FName Medicine;
 	NEVERGONE_API extern const FName Food;
 	NEVERGONE_API extern const FName Safeguard;
+
+	// Counted in FCycleState::Shotguns at home, and an item only out in the city,
+	// on whoever died with one.
+	NEVERGONE_API extern const FName Shotgun;
 }
 
 USTRUCT(BlueprintType)
@@ -98,6 +102,9 @@ struct NEVERGONE_API FCycleStock
 	FCycleItem Take(FName Id, int32 Count);
 
 	void AddAll(const FCycleStock& Other);
+
+	// Without what is in the other one, as far as there is any.
+	FCycleStock Without(const FCycleStock& Other) const;
 
 	// Kinds in the depot, without the empty ones.
 	bool operator==(const FCycleStock&) const = default;
@@ -176,8 +183,11 @@ struct NEVERGONE_API FCycleOuting
 	// Caught, and the safeguard they wore took it: it is gone, they are not.
 	UPROPERTY(SaveGame) bool bSaved = false;
 
-	// Empty for the dead.
+	// The dead had it on them.
 	UPROPERTY(SaveGame) FCycleStock Found;
+
+	// Whoever died there before was found, with everything they still had.
+	UPROPERTY(SaveGame) bool bFoundBodies = false;
 
 	bool operator==(const FCycleOuting&) const = default;
 };
@@ -232,6 +242,7 @@ enum class ECycleNote : uint8
 	DiedOutside,
 	BittenOutside,
 	Found,
+	FoundBody,
 	Joined,
 	GroupFull,
 
@@ -266,7 +277,31 @@ struct NEVERGONE_API FCycleLine
 	bool operator==(const FCycleLine&) const = default;
 };
 
-// The building of a place, from the moment somebody the player drives goes there.
+// Somebody of the group who died in the city, with everything they had.
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FCycleBody
+{
+	GENERATED_BODY()
+
+	UPROPERTY(SaveGame) int32 Survivor = 0;
+
+	UPROPERTY(SaveGame) FString Name;
+	UPROPERTY(SaveGame) int32 Look = 0;
+
+	UPROPERTY(SaveGame) FCycleStock Items;
+
+	// Where in the building, on the floor. Nobody saw it of whoever went without
+	// the player: then it is drawn as the building opens.
+	UPROPERTY(SaveGame) bool bPlaced = false;
+	UPROPERTY(SaveGame) FVector At = FVector::ZeroVector;
+	UPROPERTY(SaveGame) float Yaw = 0.0f;
+
+	bool operator==(const FCycleBody&) const = default;
+};
+
+// What is kept of a place of the city: its building, from the moment somebody the
+// player drives goes there, and whoever died in it. Gone when somebody comes back
+// from it, with whatever they left there.
 USTRUCT(BlueprintType)
 struct NEVERGONE_API FCycleBuilding
 {
@@ -275,8 +310,21 @@ struct NEVERGONE_API FCycleBuilding
 	UPROPERTY(SaveGame) FName Place;
 
 	// FBuildingPlan::Pack: the plan itself, and not the seed, so that the building
-	// is the same after the planner changes.
+	// is the same after the planner changes. Empty while the player was never there.
 	UPROPERTY(SaveGame) TArray<uint8> Plan;
+
+	// FBuildingLeft::Pack: how the last one the player drove left it. Empty while
+	// nobody died there with the player.
+	UPROPERTY(SaveGame) TArray<uint8> Left;
+
+	UPROPERTY(SaveGame) TArray<FCycleBody> Bodies;
+
+	// Everything that is no longer in its crates.
+	UPROPERTY(SaveGame) FCycleStock Taken;
+
+	// Of that, what was taken without the player: still to come out of the crates
+	// when the building opens.
+	UPROPERTY(SaveGame) FCycleStock Due;
 
 	bool operator==(const FCycleBuilding&) const = default;
 };
@@ -342,8 +390,14 @@ struct NEVERGONE_API FCycleState
 
 	const FCycleMounted* FindMounted(FName Point) const;
 
-	// Null for a place nobody is or was in.
+	// Null for a place nothing is kept of.
 	const FCycleBuilding* FindBuilding(FName Place) const;
+
+	// The one there is, or a new one.
+	FCycleBuilding& OpenBuilding(FName Place);
+
+	// Somebody lies there, waiting for whoever goes next.
+	bool HasBody(FName Place) const;
 
 	bool operator==(const FCycleState&) const = default;
 };
@@ -375,8 +429,14 @@ struct NEVERGONE_API FCycleExcursionResult
 	UPROPERTY() bool bBitten = false;
 
 	// Everything in the backpack on the way out: what was taken and not used,
-	// and what was found. Ignored when the survivor died.
+	// and what was found. It stays on the survivor who died.
 	UPROPERTY() FCycleStock Brought;
+
+	// How a survivor who died left the building, with whoever lay there before, and
+	// where they lie. Without a plan nobody saw it, and only the crates change.
+	UPROPERTY() FCycleBuilding Building;
+	UPROPERTY() FVector At = FVector::ZeroVector;
+	UPROPERTY() float Yaw = 0.0f;
 
 	UPROPERTY() TArray<FCycleRescued> Rescued;
 };

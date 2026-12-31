@@ -1,6 +1,6 @@
 # The key rooms (Maps/Rooms/L_Room_<name>, each with its KR_<name>), the empty
 # level the buildings are put in (Maps/L_Building) and DA_Building, all from
-# building_data.py. Run import_kit.py and build_actors.py first, then:
+# building_data.py. Run import_kit.py, build_actors.py and build_lying.py first, then:
 # bash Scripts/building/run-py.sh build_data.py
 import os, sys, unreal
 sys.dont_write_bytecode = True
@@ -92,7 +92,10 @@ da.set_editor_properties(dict(
     devices={k: cls('%s/BP_%s' % (ACTORS, k)) for k in ('Generator', 'Radio')}, knocks={k: cls('%s/BP_Knock_%s' % (ACTORS, k)) for k in ('Bottle', 'CanStack', 'FloorLamp', 'PlantPot', 'TrafficCone')},
     looks={n: look(n) for n in B.LOOKS}, emptied={n: fixed(B.emptied(n)) for n in B.LOOKS}, sets={n: fixed(B.made(n)) for n in B.FURNITURE}, kinds={n: kind(k) for n, k in B.KINDS.items()},
     decals={**{k: need('%s/Materials/MI_Decal_%s' % (ROOT, k)) for k in ('CrackLong', 'CrackCorner')}, **{k: need(BLOOD) for k in ('Blood', 'Drag')}}, cracked=['Plaster', 'Institution'], survivor=survivor,
+    # Whoever of the group died there: the bodies of the night, in the order of Look (CycleNightLink), and its fall.
+    bodies=[need(p) for p in ('/Game/Man/Mesh/Full/SK_Man_Full_04', '/Game/Urban_Nomad/Mesh/SKM_Urban_Nomad', '/Game/Man/Mesh/Full/SK_Man_Full_03')], fall=need('/Game/AnimStarterPack/Death_1'),
     sounds={**{k: need('%s/Audio/%sLoop' % (ROOT, k)) for k in ('Wind', 'Drip', 'Breath')}, **{k: need('%s/Audio/%s' % (ROOT, k)) for k in ('Creak1', 'Creak2', 'Creak3', 'CollapseWarn', 'Collapse')}}, wet=[k for k in ('Washroom', 'Kitchen', 'StaffRoom', 'Bathroom') if k in B.KINDS],
+    surprises=struct(unreal.BuildingSurprises, **{k: v for k, v in B.SURPRISES.items() if k != 'lying'}, lying=struct(unreal.ExplorationLying, rest=need(ROOT + '/Animations/A_ZombieRest'), rise=need(ROOT + '/Animations/A_ZombieRise'), breath=need(ROOT + '/Audio/BreathLoop'), **B.SURPRISES['lying'])),
     versions={n: version(n, v) for n, v in B.VERSIONS.items()}, places=B.PLACES,
     guards=[cls('/Game/Blueprints/Characters/ExplorationEnemies/BP_StandingZombie')], walkers=[cls('/Game/Blueprints/Characters/ExplorationEnemies/BP_WanderingZombie')]))
 EAL.save_loaded_asset(da)

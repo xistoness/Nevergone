@@ -62,6 +62,9 @@ public:
     // More in it, as Stock does. Nothing else is rolled for it.
     void Put(const TArray<FRolledLoot>& Contents);
 
+    // Exactly what it had in a visit before. Nothing else is rolled for it.
+    void Restore(const TArray<FInventoryEntry>& Contents);
+
     // Shut for whoever has less Skill than this (FExcursionAptitude): it rattles
     // and stays shut. Whoever has it opens it for good. The padlock of its look
     // shows it, or straps of Bar around the body. Call after Stock.

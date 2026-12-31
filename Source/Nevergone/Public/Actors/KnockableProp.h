@@ -38,7 +38,8 @@ class UStaticMeshComponent;
 //
 // Deliberately not saveable. An excursion is a single session: the game
 // saves on entering the building and never during it, so every load starts
-// with every prop standing.
+// with every prop standing. The one exception is a building somebody died in:
+// whoever goes back finds the props where they fell (PutBack).
 // ---------------------------------------------------------------------------
 UCLASS(Blueprintable)
 class NEVERGONE_API AKnockableProp : public AActor
@@ -56,6 +57,12 @@ public:
 	// arrival itself (UExcursionCoverComponent): a mesh that nearly fills
 	// BumpTrigger stops the body before the bump reads its speed.
 	void KnockByRunner(APawn* Survivor, float Speed);
+
+	// No longer where it was placed, in this visit or in one before.
+	bool HasMoved() const { return bPhysicsEnabled || bPutBack; }
+
+	// Where it fell in a visit before, at rest until it is knocked again.
+	void PutBack(const FTransform& Where);
 
 protected:
 
@@ -143,6 +150,8 @@ private:
 	TWeakObjectPtr<APawn> KnockedBy;
 
 	bool bPhysicsEnabled = false;
+
+	bool bPutBack = false;
 
 	float LastNoiseTime = -BIG_NUMBER;
 

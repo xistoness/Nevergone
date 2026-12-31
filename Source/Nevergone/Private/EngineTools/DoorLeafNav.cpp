@@ -34,6 +34,14 @@ UNavArea_DoorLeaf::UNavArea_DoorLeaf()
 	DefaultCost = 1.01f;
 }
 
+UNavArea_Collapse::UNavArea_Collapse()
+{
+	DrawColor = FColor(200, 120, 60);
+
+	// Like the leaves', so that no link ends on floor that may go.
+	DefaultCost = 1.01f;
+}
+
 bool FDoorLeafFootprint::Equals(const FDoorLeafFootprint& Other) const
 {
 	return Center.Equals(Other.Center, DoorLeafNavConstants::SameFootprintTolerance)
@@ -135,7 +143,7 @@ void UDoorLeafNavComponent::BlockFootprint(int32 Index)
 
 	NavMesh->GetPolysInBox(Local.TransformBy(Leaf), Found);
 
-	const int32 LeafArea = NavMesh->GetAreaID(UNavArea_DoorLeaf::StaticClass());
+	const int32 LeafArea = NavMesh->GetAreaID(AreaClass);
 
 	for (const FNavPoly& Poly : Found)
 	{
@@ -177,7 +185,7 @@ void UDoorLeafNavComponent::Unblock()
 
 	if (ARecastNavMesh* NavMesh = GetNavMesh())
 	{
-		NavMesh->SetPolyArrayArea(BlockedPolys, UNavArea_DoorLeaf::StaticClass());
+		NavMesh->SetPolyArrayArea(BlockedPolys, AreaClass);
 	}
 
 	BlockedPolys.Reset();

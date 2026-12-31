@@ -285,6 +285,10 @@ VERSIONS = {
         reserve=10, keys=['Backyard'], outside='Siding', windows=['Wall_Window'], windows_in=6, boarded=3, holes=4, door='Wood', exit='Wood', containers=8,
         posts=[post('Guard', 'B'), post('Patrol', 'K'), post('Guard', 'A'), post('Guard', 'B'), post('Patrol', 'K')], zombies=(4, 5), devices=['Radio']),
 }
+# What only some visits have (FBuildingSurprises). Proposed numbers, not tuned.
+SURPRISES = dict(return_odds=.33, lying_odds=.25, delay=2.0, unseen=700.0, clear=350.0, warning=2.0, infest=2,
+                 lying=dict(wake_distance=260.0, rise_rate=1.4, ahead=100.0))
+
 PLACES = {'School': 'Ring', 'Pharmacy': 'Corridor', 'PoliceStation': 'Hall', 'Market': 'Shed', 'Workshop': 'Workshop', 'Houses': 'Homes'}
 
 def leaves_shut(k):

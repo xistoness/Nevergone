@@ -206,22 +206,6 @@ void UExcursionSubsystem::EndExcursion(EExcursionEndReason Reason)
 
 	DiffItemCounts(EntryInventory, CountInventory(), Result.ItemsFound, Result.ItemsSpent);
 
-	// Loot only stays with the group when the survivor walks out.
-	if (Reason == EExcursionEndReason::SurvivorKilled)
-	{
-		// The units found are lost, not the more worn ones brought from home.
-		UInventorySubsystem* Inventory = GetInventory(GetWorld());
-
-		const auto Wear = Inventory ? Inventory->GetAllWear() : TMap<TObjectPtr<UItemDefinition>, TArray<int32>>();
-
-		RemoveItems(Result.ItemsFound);
-
-		if (Inventory)
-		{
-			Inventory->SetAllWear(Wear);
-		}
-	}
-
 	UE_LOG(LogNevergone, Log,
 		TEXT("[ExcursionSubsystem] excursion ended (%s): condition %s, %d rescued, %d item types found%s, %d spent, %d safeguards used"),
 		*UEnum::GetValueAsString(Result.EndReason),

@@ -71,6 +71,11 @@ enum class EExplorationSenseChannel : uint8;
 //   Staggered   Struck by a survivor: pushed back and stunned on its feet,
 //               neither walking nor catching. Then chases whoever struck it,
 //               noticed before or not.
+//   Lying       On the floor like the dead, from the start. Sees and smells
+//               nothing; a noise, or a survivor on their feet within
+//               FExplorationLying::WakeDistance, makes it get up. Steps alone
+//               are no noise to it, short of somebody running. Once up it
+//               investigates where that was.
 //   Dead        Killed by a safeguard. Never acts again.
 //
 // While a player capture freezes the world, this controller's time dilation
@@ -148,6 +153,9 @@ public:
 	// happens to one that CanBeStaggered refuses.
 	void Stagger(float Seconds, const FVector& Push, AActor* Striker);
 
+	// Guards where it stands from now on, facing the way it does.
+	void TakePost();
+
 	// False during a capture, on the ground and dead.
 	bool CanBeStaggered() const;
 
@@ -215,6 +223,10 @@ private:
 	void TickKnockdown(float DeltaTime);
 	void TickStagger(float DeltaTime);
 	void TickBaited(float DeltaTime);
+	void TickLying(float DeltaTime);
+
+	// Gets up, to look for what is there.
+	void WakeUp(const FVector& Where, const AActor* Who);
 
 	// --- Patrol helpers ---
 
@@ -334,6 +346,9 @@ private:
 
 	// Seconds left on the ground after a bite.
 	float KnockdownLeft = 0.0f;
+
+	// Seconds until one that was lying is up. 0 while nothing woke it.
+	float RiseLeft = 0.0f;
 
 	// Survivor to chase again once back on its feet.
 	TWeakObjectPtr<AActor> KnockdownChaseTarget;

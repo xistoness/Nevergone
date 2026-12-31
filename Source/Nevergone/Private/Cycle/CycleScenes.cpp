@@ -153,7 +153,11 @@ TArray<FNightFrame> CycleScenes::Build(UWorld& World, const FString& Scene)
 		Screen(TEXT("1_Summary"), ECycleScreen::Summary);
 		Screen(TEXT("2_Board"), ECycleScreen::Board);
 
-		// With yesterday's place crossed out.
+		// With yesterday's place crossed out, and two who never came back from another.
+		FCycleBuilding& Building = const_cast<FCycleState&>(UCycleSubsystem::Get(&World)->GetState()).OpenBuilding(TEXT("PoliceStation"));
+		Building.Bodies.AddDefaulted_GetRef().Name = TEXT("Marcus");
+		Building.Bodies.AddDefaulted_GetRef().Name = TEXT("Ida");
+
 		Screen(TEXT("2_Map"), ECycleScreen::None);
 		Frames.Last().Before = [Menu]() { Menu->Open(ECycleScreen::Board); Menu->Hover(1, 0); Menu->Use(); };
 

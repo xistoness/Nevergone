@@ -205,6 +205,14 @@ public:
     // comes with OnPostRestore, after what a save has for it.
     void SetUp(EDoorLatchSide Side);
 
+    // As it was left in a visit before: at once, in silence and without anybody
+    // at it. Swing is what GetSwing said then. After OnPostRestore, with the
+    // paths made. A held door comes back shut.
+    void PutBack(EDoorState State, float Swing);
+
+    // Where the leaf is going, or stays: degrees from shut.
+    float GetSwing() const { return TargetSwingYaw; }
+
     // Whether paths may go through it, until its state next changes. For a walker
     // that does not wait in front of a bolted door (UBuildingBotSubsystem).
     void SetOnPaths(bool bOnPaths);

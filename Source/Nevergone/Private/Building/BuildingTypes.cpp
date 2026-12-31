@@ -16,29 +16,39 @@ int32 FBuildingPlan::FindRoom(const FVector2f& Point) const
 
 TArray<uint8> FBuildingPlan::Pack() const
 {
-	TArray<uint8> Packed;
-
-	FArchiveSaveCompressedProxy Squeezer(Packed, NAME_Zlib, COMPRESS_BiasSize);
-	FObjectAndNameAsStringProxyArchive Archive(Squeezer, false);
-
-	StaticStruct()->SerializeItem(Archive, const_cast<FBuildingPlan*>(this), nullptr);
-
-	Squeezer.Flush();
-
-	return Packed;
+	return BuildingBytes::Pack(*StaticStruct(), this);
 }
 
 FBuildingPlan FBuildingPlan::Unpack(const TArray<uint8>& Packed)
 {
 	FBuildingPlan Plan;
 
+	BuildingBytes::Unpack(*StaticStruct(), &Plan, Packed);
+
+	return Plan;
+}
+
+TArray<uint8> BuildingBytes::Pack(const UScriptStruct& Type, const void* Value)
+{
+	TArray<uint8> Packed;
+
+	FArchiveSaveCompressedProxy Squeezer(Packed, NAME_Zlib, COMPRESS_BiasSize);
+	FObjectAndNameAsStringProxyArchive Archive(Squeezer, false);
+
+	const_cast<UScriptStruct&>(Type).SerializeItem(Archive, const_cast<void*>(Value), nullptr);
+
+	Squeezer.Flush();
+
+	return Packed;
+}
+
+void BuildingBytes::Unpack(const UScriptStruct& Type, void* Value, const TArray<uint8>& Packed)
+{
 	if (!Packed.IsEmpty())
 	{
 		FArchiveLoadCompressedProxy Expander(Packed, NAME_Zlib);
 		FObjectAndNameAsStringProxyArchive Archive(Expander, true);
 
-		StaticStruct()->SerializeItem(Archive, &Plan, nullptr);
+		const_cast<UScriptStruct&>(Type).SerializeItem(Archive, Value, nullptr);
 	}
-
-	return Plan;
 }

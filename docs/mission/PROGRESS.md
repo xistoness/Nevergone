@@ -11,8 +11,8 @@ Para retomar depois de uma interrupção. Cada etapa fecha com um commit que fun
 | G4 Anel completo | feita | Sobrevivente, corpos, rachaduras, luz e som no mundo; lanterna que não queima; sem música; cobertura nas paredes do kit testada (`Nevergone.Building.Cover`) |
 | G5 robô | feita | `bash Scripts/building-check.sh`: 18 caminhadas em ~50 s, tudo alcançado, nenhum enrosco. Achou um defeito do jogo: porta aberta deixava de ter passagem |
 | G6 Corredor, Salão, Galpão, Casas | feita | As seis plantas (oficina é a sexta) saem do mesmo código, então fecharam num commit só. `BUILDING_SEEDS=10 bash Scripts/building-check.sh`: 60 de 60 prédios atravessados, também com todas as portas abertas. Nenhuma das 6000 sementes foi para a reserva |
-| G7 a volta que muda | | |
-| G8 o lugar da morte | | |
+| G7 a volta que muda | feita | Os três tipos e o zumbi deitado, testados no mundo (`Nevergone.Building.Surprise.*`) e com o robô: `BUILDING_ARGS="-BuildingReturn=Collapse" BUILDING_SEEDS=4 bash Scripts/building-check.sh`, também com `Move` e `Infest`. Direto: `-BuildingReturn=Move\|Collapse\|Infest\|Nothing`, `-BuildingLying=true\|false` |
+| G8 o lugar da morte | feita | O prédio guarda como ficou (`FBuildingLeft`), o corpo é um contêiner (`ABuildingBody`). Testes: `Nevergone.Cycle.Rules.TheDeadStayWithTheirThings` e `Nevergone.Cycle.Level.DieAndReturn` (campanha sorteada a cada vez). Commit junto com a G7: os mesmos arquivos |
 | G9 só assets nossos | | |
 | G10 `Level_01` fora de uso | | |
 
@@ -20,10 +20,10 @@ Para retomar depois de uma interrupção. Cada etapa fecha com um commit que fun
 
 - Correções do kit de 30/12 importadas. Os corredores passaram a 450 depois do teste do Cristopher na farmácia (`docs/cycle/DECISIONS.md`).
 - G3 conferido no mundo com 120 sementes por versão (`Nevergone.Building.World.*` com `-BuildingSeeds=120`): 720 de 720. A suíte roda quatro por versão.
-- Ordem para recriar os dados: `import_kit.py`, `build_actors.py`, `build_data.py` (em `Scripts/building/`), depois `Scripts/cycle/build_assets.py`.
+- Ordem para recriar os dados: `import_kit.py`, `build_actors.py`, `build_lying.py`, `build_data.py` (em `Scripts/building/`), depois `Scripts/cycle/build_assets.py`.
 - Mudou a planta ou a mobília: `Nevergone.Building.Plan` diz a semente de reserva nova, que vai em `reserve`, no `building_data.py`.
 - `Nevergone.Building.Plan` ocupa todos os núcleos: junto de outras instâncias, o áudio delas loga `Error` (fila do `LogAudioMixer`) e elas reprovam. Rodar sozinho. O mesmo vale para o `cycle-check.sh`.
-- Imagens de um prédio: `bash Scripts/building-shot.sh <versão> [semente] [All|Passages|Rooms|Marks|Top]`, em `Saved/Automation/Shots/<versão>_<semente>`.
+- Imagens de um prédio: `bash Scripts/building-shot.sh <versão> [semente] [All|Passages|Rooms|Marks|Bodies|Surprises|Top]`, em `Saved/Automation/Shots/<versão>_<semente>`.
 - Um link de navegação se prende à área mais barata a 30 cm, não à mais próxima. `UNavArea_DoorLeaf` custa 1,01 por isso: ao preço das outras, o link acabava no chão que a folha aberta tira dos caminhos. O teste é o `Nevergone.Building.Doors`.
 - O prédio congela a navegação depois de montado (`ANightNavBounds::Freeze`): refazer um ladrilho desfaria o que as portas mudaram nele.
 - `ANightNavBounds::Freeze` também solta o gerador: com ele vivo, ladrilhos refeitos perdiam o chão que as folhas abertas tinham tirado, e o robô enroscava em portas.

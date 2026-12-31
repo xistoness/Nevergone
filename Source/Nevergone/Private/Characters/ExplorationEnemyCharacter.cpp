@@ -8,6 +8,7 @@
 #include "Data/ExplorationEnemyDefinition.h"
 
 #include "Animation/AnimInstance.h"
+#include "Animation/AnimSequenceBase.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -176,6 +177,12 @@ void AExplorationEnemyCharacter::SetBehaviorState(EExplorationEnemyState NewStat
 
 	BehaviorState = NewState;
 
+	// Flat on the floor, it is stepped over; its capsule still stands.
+	if (NewState == EExplorationEnemyState::Lying || OldState == EExplorationEnemyState::Lying)
+	{
+		GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, NewState == EExplorationEnemyState::Lying ? ECR_Ignore : ECR_Block);
+	}
+
 	if (Definition)
 	{
 		if (UCharacterMovementComponent* Movement = GetCharacterMovement())
@@ -247,6 +254,55 @@ void AExplorationEnemyCharacter::SetRound(const TArray<FExplorationRoundStop>& S
 {
 	Round = Stops;
 	bRoundGiven = true;
+}
+
+void AExplorationEnemyCharacter::SetPost(const FVector& Location)
+{
+	SetRound({});
+
+	HomeLocation = Location;
+}
+
+void AExplorationEnemyCharacter::SetLying(const FExplorationLying& How)
+{
+	Lying = How;
+	bStartsLying = true;
+}
+
+void AExplorationEnemyCharacter::SetCorpse(const FExplorationLying& How)
+{
+	Lying = How;
+
+	DetachFromControllerPendingDestroy();
+	AutoPossessAI = EAutoPossessAI::Disabled;
+
+	SetBehaviorState(EExplorationEnemyState::Dead);
+
+	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	GetCharacterMovement()->DisableMovement();
+
+	// The one that only lies there breathes. This one does not.
+	if (UAnimSequenceBase* Rest = How.Rest.LoadSynchronous())
+	{
+		GetMesh()->PlayAnimation(Rest, false);
+		GetMesh()->SetPlayRate(0.0f);
+	}
+}
+
+FVector AExplorationEnemyCharacter::GetLyingLocation() const
+{
+	return GetActorLocation() + GetActorForwardVector() * Lying.Ahead;
+}
+
+float AExplorationEnemyCharacter::Rise()
+{
+	bStartsLying = false;
+
+	OnRising.Broadcast();
+
+	const UAnimSequenceBase* Animation = Lying.Rise.LoadSynchronous();
+
+	return Animation ? Animation->GetPlayLength() / FMath::Max(Lying.RiseRate, 0.1f) : 1.0f;
 }
 
 float AExplorationEnemyCharacter::GetCatchDistance() const

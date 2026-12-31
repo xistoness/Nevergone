@@ -305,35 +305,51 @@ namespace
 		TArray<TArray<TArray<int32>>> Bare;
 	};
 
-	// Whether everything there is to go to keeps a way to where people came in,
-	// without counting on a latch somebody may be on the wrong side of.
+	// Whether whatever there was a way to still has one, to where people came in.
+	// Asked with the latches shut and with them drawn: somebody may be on the
+	// wrong side of one, and one may be the only way to somewhere.
 	bool IsCollapseSafe(const FBuildingPlan& Plan, FBuildingGround& Ground, const FBuildingCollapse& Collapse, int32 Start)
 	{
 		const FBox There = BoxOf(Collapse);
 
-		Ground.Block(There);
-
-		FBuildingGround::FFlood How;
-		How.bLatchesShut = true;
-
-		const TArray<int32> Steps = Ground.Flood(Start, How);
-
-		// All of the floor, but for what is under it.
-		bool bSafe = Ground.IsFree(Start) && !Plan.Containers.ContainsByPredicate([&](const FBuildingContainer& Each) { return Steps[Ground.At(Flat(Each.Stand))] == INDEX_NONE; });
-
-		for (int32 Index = 0; bSafe && Index < Plan.Rooms.Num(); ++Index)
+		if (!Ground.IsFree(Start))
 		{
-			for (const FBox2f& Area : Plan.Rooms[Index].Areas)
-			{
-				const int32 Cell = Plan.Rooms[Index].bShut || Area.IsInside(Flat(FVector3f(There.GetCenter()))) ? INDEX_NONE : Ground.FindFree(Area.GetCenter(), 60.0);
+			return false;
+		}
 
-				bSafe &= Cell == INDEX_NONE || Steps[Cell] != INDEX_NONE;
+		for (const bool bLatchesShut : { true, false })
+		{
+			FBuildingGround::FFlood How;
+			How.bLatchesShut = bLatchesShut;
+
+			const TArray<int32> Before = Ground.Flood(Start, How);
+
+			Ground.Block(There);
+
+			const TArray<int32> After = Ground.Flood(Start, How);
+
+			const auto IsLost = [&](int32 Cell) { return Cell != INDEX_NONE && Before[Cell] != INDEX_NONE && After[Cell] == INDEX_NONE; };
+
+			bool bLost = Plan.Containers.ContainsByPredicate([&](const FBuildingContainer& Each) { return IsLost(Ground.At(Flat(Each.Stand))); });
+
+			// All of the floor, but for what is under it.
+			for (const FBuildingRoom& Room : Plan.Rooms)
+			{
+				for (const FBox2f& Area : Room.Areas)
+				{
+					bLost |= !Area.IsInside(Flat(FVector3f(There.GetCenter()))) && IsLost(Ground.FindFree(Area.GetCenter(), 60.0));
+				}
+			}
+
+			Ground.Block(There, -1);
+
+			if (bLost)
+			{
+				return false;
 			}
 		}
 
-		Ground.Block(There, -1);
-
-		return bSafe;
+		return true;
 	}
 
 	// One try: everything decided so far.
@@ -2623,20 +2639,44 @@ namespace
 
 					constexpr float Widest = Module * 1.5f + 1.0f;
 
-					// Walls on both sides, and a module deep: then what falls closes it.
-					// The piece runs along its Y, across the passage.
-					if (bFirstY && AcrossY.GetSize().Y < Widest && AcrossY.GetSize().X > Module - 1.0f && !(bFirstX && AcrossX.GetSize().X < Widest))
+					// Walls on both sides all along it: then what falls closes it. The
+					// piece runs along its Y, across the passage.
+					const auto Try = [&](const FBox2f& Across, float Yaw)
 					{
-						FBuildingCollapse& New = May.AddDefaulted_GetRef();
-						New.At = Lift(FVector2f(AcrossY.GetCenter().X, AcrossY.Min.Y));
-						New.Width = AcrossY.GetSize().Y;
+						const bool bTurned = Yaw > 0.0f;
+						const float Width = bTurned ? Across.GetSize().X : Across.GetSize().Y;
+
+						for (const float Along : { 0.0f, -75.0f, 75.0f, -150.0f, 150.0f })
+						{
+							const FVector2f From = bTurned ? FVector2f(Across.Max.X, Across.GetCenter().Y + Along) : FVector2f(Across.GetCenter().X + Along, Across.Min.Y);
+
+							bool bCloses = true;
+
+							for (const float Deep : { -135.0f, 0.0f, 135.0f })
+							{
+								const auto Is = [&](float Side) { return Plan.FindRoom(From + Turned(FVector2f(Deep, Side), Yaw)) == Index; };
+
+								bCloses &= Is(20.0f) && Is(Width - 20.0f) && !Is(-20.0f) && !Is(Width + 20.0f);
+							}
+
+							if (bCloses)
+							{
+								FBuildingCollapse& New = May.AddDefaulted_GetRef();
+								New.At = Lift(From);
+								New.Yaw = Yaw;
+								New.Width = Width;
+							}
+						}
+					};
+
+					if (bFirstY && AcrossY.GetSize().Y < Widest)
+					{
+						Try(AcrossY, 0.0f);
 					}
-					else if (bFirstX && AcrossX.GetSize().X < Widest && AcrossX.GetSize().Y > Module - 1.0f && !(bFirstY && AcrossY.GetSize().Y < Widest))
+
+					if (bFirstX && AcrossX.GetSize().X < Widest)
 					{
-						FBuildingCollapse& New = May.AddDefaulted_GetRef();
-						New.At = Lift(FVector2f(AcrossX.Max.X, AcrossX.GetCenter().Y));
-						New.Yaw = 90.0f;
-						New.Width = AcrossX.GetSize().X;
+						Try(AcrossX, 90.0f);
 					}
 				}
 			}
@@ -2645,6 +2685,20 @@ namespace
 
 			for (const FBuildingCollapse& New : May)
 			{
+				// Not where a leaf would open into what fell.
+				const FBox There = BoxOf(New).ExpandBy(LeafRoom);
+
+				if (Plan.Doors.ContainsByPredicate([&There](const FBuildingDoor& Each) { return There.IsInside(FVector(Each.At) + FVector(0.0, 0.0, 50.0)); }))
+				{
+					continue;
+				}
+
+				// Nor two in the same place.
+				if (Plan.Collapses.ContainsByPredicate([&There](const FBuildingCollapse& Each) { return There.Intersect(BoxOf(Each)); }))
+				{
+					continue;
+				}
+
 				if (Plan.Collapses.Num() < 4 && IsCollapseSafe(Plan, *Ground, New, StartCell))
 				{
 					Plan.Collapses.Add(New);
@@ -2713,6 +2767,101 @@ namespace
 		// Where nothing else goes: what is there, and what has to stay clear.
 		TArray<FBox2f> Taken, Keep;
 	};
+
+	// What is in the way, from the plan alone.
+	void PutGround(const UBuildingConfig& Config, const FBuildingVersion& Version, const FBuildingPlan& Plan, FBuildingGround& Ground, FLanes* Lanes, TArray<FString>& Faults)
+	{
+		const auto Block = [&Ground, Lanes](const TArray<FBox>& Boxes, const FVector3f& At, const FRotator3f& Turn, bool bWall = false)
+		{
+			for (const FBox& Box : Boxes)
+			{
+				Ground.Block(Moved(Box, At, Turn));
+
+				if (!bWall && Lanes)
+				{
+					Lanes->Block(Moved(Box, At, Turn));
+				}
+			}
+		};
+
+		for (int32 Index = 0; Index < Plan.Rooms.Num(); ++Index)
+		{
+			for (const FBox2f& Area : Plan.Rooms[Index].Areas)
+			{
+				Ground.PutRoom(Area, Index);
+			}
+		}
+
+		for (const FBuildingPiece& Piece : Plan.Pieces)
+		{
+			const FBuildingPieceInfo* Info = Config.Pieces.Find(Piece.Piece);
+
+			if (!Info)
+			{
+				Faults.Add(FString::Printf(TEXT("no piece %s"), *Piece.Piece.ToString()));
+			}
+			else if (!Piece.bGhost)
+			{
+				Block(Info->Blocks, Piece.At, Piece.Turn, Piece.Piece.ToString().StartsWith(TEXT("Wall_")));
+			}
+		}
+
+		for (const FBuildingKeyPlace& Place : Plan.KeyPlaces)
+		{
+			if (const UBuildingKeyRoom* Room = FindKeyRoom(Version, Place.Level))
+			{
+				Block(Room->Blocks, Place.At, FRotator3f(0.0f, Place.Yaw, 0.0f));
+			}
+			else
+			{
+				Faults.Add(FString::Printf(TEXT("no key room %s"), *Place.Level.ToString()));
+			}
+		}
+
+		for (const FBuildingContainer& Each : Plan.Containers)
+		{
+			const FBuildingSet* Look = Config.Emptied.Find(Each.Look);
+
+			if (Look && Config.Looks.Contains(Each.Look))
+			{
+				Block(Look->Blocks, Each.At, Each.Turn);
+			}
+			else
+			{
+				Faults.Add(FString::Printf(TEXT("no look %s"), *Each.Look.ToString()));
+			}
+		}
+
+		for (const FBuildingMark& Mark : Plan.Marks)
+		{
+			if (Mark.Kind == TEXT("Device") && Mark.At.Z < 10.0f)
+			{
+				if (const FBuildingPieceInfo* Info = Config.Pieces.Find(Mark.What))
+				{
+					Block(Info->Blocks, Mark.At, FRotator3f(0.0f, Mark.Yaw, 0.0f));
+				}
+			}
+			else if (Mark.Kind == TEXT("Knock"))
+			{
+				// Not in the way of whoever runs past somebody: they knock it over.
+				Ground.Block(BoxOfKnock(Flat(Mark.At), Mark.At.Z));
+			}
+		}
+
+		for (int32 Index = 0; Index < Plan.Doors.Num(); ++Index)
+		{
+			const FBuildingDoor& Door = Plan.Doors[Index];
+
+			if (Door.bExit)
+			{
+				Block({ FBox(FVector(-3.0, -60.0, 0.0), FVector(3.0, 60.0, 199.0)) }, Door.At, FRotator3f(0.0f, Door.Yaw, 0.0f), true);
+			}
+			else
+			{
+				Ground.PutDoor(Index, Flat(Door.At), Turned(FVector2f(1.0f, 0.0f), Door.Yaw), Door.Latch);
+			}
+		}
+	}
 }
 
 int32 BuildingPlanner::GetTrySeed(int32 Seed, int32 Try)
@@ -2786,6 +2935,85 @@ FBuildingPlan BuildingPlanner::Reserve(const UBuildingConfig& Config, const FBui
 	return FBuildingPlan();
 }
 
+void BuildingPlanner::Surprise(const UBuildingConfig& Config, FBuildingPlan& Plan, const FBuildingSurpriseOrder& Order)
+{
+	const FBuildingVersion* Version = Config.Versions.Find(Plan.Version);
+
+	if (!Version || Plan.bSurprised)
+	{
+		return;
+	}
+
+	Plan.bSurprised = true;
+
+	FRandomStream Random(HashCombineFast(GetTypeHash(Plan.DrawnSeed), FCrc::StrCrc32(TEXT("Surprises"))));
+
+	// Every draw is made, whatever comes of it: one does not move the others.
+	const bool bChanges = Random.FRand() < Config.Surprises.ReturnOdds;
+	const EBuildingReturn Kinds[] = { EBuildingReturn::Move, EBuildingReturn::Collapse, EBuildingReturn::Infest };
+	const EBuildingReturn Drawn = Kinds[Random.RandRange(0, 2)];
+	const bool bLies = Random.FRand() < Config.Surprises.LyingOdds;
+
+	Plan.Return = Order.Return.Get(bChanges ? Drawn : EBuildingReturn::Nothing);
+
+	// Both of these are only where the rest of the building is reached without.
+	if (Plan.Collapses.IsEmpty() && (Plan.Return == EBuildingReturn::Collapse || Plan.Return == EBuildingReturn::Infest))
+	{
+		Plan.Return = EBuildingReturn::Move;
+	}
+
+	if (!Order.Lying.Get(bLies))
+	{
+		return;
+	}
+
+	FBuildingGround Ground(Plan.Bounds, Config.Passage * 0.5);
+	TArray<FString> Faults;
+
+	PutGround(Config, *Version, Plan, Ground, nullptr, Faults);
+
+	const TArray<int32> Steps = Ground.Flood(Ground.At(Flat(Plan.Start)));
+
+	TArray<FBuildingMark> Places = Plan.Marks.FilterByPredicate([](const FBuildingMark& Each) { return Each.Kind == TEXT("Body"); });
+
+	Shuffle(Places, Random);
+
+	const float Ahead = Config.Surprises.Lying.Ahead;
+
+	for (const FBuildingMark& Place : Places)
+	{
+		const int32 First = Random.RandRange(0, 15);
+
+		for (int32 Turn = 0; Turn < 16; ++Turn)
+		{
+			const float Yaw = (First + Turn) * 22.5f;
+			const FVector2f Way = Turned(FVector2f(1.0f, 0.0f), Yaw);
+
+			// All of it on free floor of the same room: from its feet to its head,
+			// and where it stands up.
+			bool bFits = true;
+
+			for (float Along = -Ahead; Along <= 75.0f && bFits; Along += 25.0f)
+			{
+				const int32 Cell = Ground.At(Flat(Place.At) + Way * Along);
+
+				bFits = Cell != INDEX_NONE && Ground.IsFree(Cell) && Steps[Cell] != INDEX_NONE && Ground.RoomAt(Cell) == Place.Room;
+			}
+
+			if (bFits)
+			{
+				FBuildingZombie& New = Plan.Zombies.AddDefaulted_GetRef();
+				New.Name = *FString::Printf(TEXT("Zombie_%d_Lying"), FMath::Abs(Plan.Seed));
+				New.Duty = EBuildingDuty::Lying;
+				New.At = Place.At - FVector3f(Way.X, Way.Y, 0.0f) * Ahead;
+				New.Yaw = Yaw;
+				New.Room = Place.Room;
+				return;
+			}
+		}
+	}
+}
+
 TArray<FString> BuildingPlanner::Check(const UBuildingConfig& Config, const FBuildingPlan& Plan)
 {
 	TArray<FString> Faults;
@@ -2797,101 +3025,10 @@ TArray<FString> BuildingPlanner::Check(const UBuildingConfig& Config, const FBui
 		return { TEXT("no such version") };
 	}
 
-	// --- What is in the way, from the plan alone ---
-
 	FBuildingGround Ground(Plan.Bounds, Config.Passage * 0.5);
 	FLanes Lanes(Config, *Version, Plan);
 
-	const auto Block = [&Ground, &Lanes](const TArray<FBox>& Boxes, const FVector3f& At, const FRotator3f& Turn, bool bWall = false)
-	{
-		for (const FBox& Box : Boxes)
-		{
-			Ground.Block(Moved(Box, At, Turn));
-
-			if (!bWall)
-			{
-				Lanes.Block(Moved(Box, At, Turn));
-			}
-		}
-	};
-
-	for (int32 Index = 0; Index < Plan.Rooms.Num(); ++Index)
-	{
-		for (const FBox2f& Area : Plan.Rooms[Index].Areas)
-		{
-			Ground.PutRoom(Area, Index);
-		}
-	}
-
-	for (const FBuildingPiece& Piece : Plan.Pieces)
-	{
-		const FBuildingPieceInfo* Info = Config.Pieces.Find(Piece.Piece);
-
-		if (!Info)
-		{
-			Faults.Add(FString::Printf(TEXT("no piece %s"), *Piece.Piece.ToString()));
-		}
-		else if (!Piece.bGhost)
-		{
-			Block(Info->Blocks, Piece.At, Piece.Turn, Piece.Piece.ToString().StartsWith(TEXT("Wall_")));
-		}
-	}
-
-	for (const FBuildingKeyPlace& Place : Plan.KeyPlaces)
-	{
-		if (const UBuildingKeyRoom* Room = FindKeyRoom(*Version, Place.Level))
-		{
-			Block(Room->Blocks, Place.At, FRotator3f(0.0f, Place.Yaw, 0.0f));
-		}
-		else
-		{
-			Faults.Add(FString::Printf(TEXT("no key room %s"), *Place.Level.ToString()));
-		}
-	}
-
-	for (const FBuildingContainer& Each : Plan.Containers)
-	{
-		const FBuildingSet* Look = Config.Emptied.Find(Each.Look);
-
-		if (Look && Config.Looks.Contains(Each.Look))
-		{
-			Block(Look->Blocks, Each.At, Each.Turn);
-		}
-		else
-		{
-			Faults.Add(FString::Printf(TEXT("no look %s"), *Each.Look.ToString()));
-		}
-	}
-
-	for (const FBuildingMark& Mark : Plan.Marks)
-	{
-		if (Mark.Kind == TEXT("Device") && Mark.At.Z < 10.0f)
-		{
-			if (const FBuildingPieceInfo* Info = Config.Pieces.Find(Mark.What))
-			{
-				Block(Info->Blocks, Mark.At, FRotator3f(0.0f, Mark.Yaw, 0.0f));
-			}
-		}
-		else if (Mark.Kind == TEXT("Knock"))
-		{
-			// Not in the way of whoever runs past somebody: they knock it over.
-			Ground.Block(BoxOfKnock(Flat(Mark.At), Mark.At.Z));
-		}
-	}
-
-	for (int32 Index = 0; Index < Plan.Doors.Num(); ++Index)
-	{
-		const FBuildingDoor& Door = Plan.Doors[Index];
-
-		if (Door.bExit)
-		{
-			Block({ FBox(FVector(-3.0, -60.0, 0.0), FVector(3.0, 60.0, 199.0)) }, Door.At, FRotator3f(0.0f, Door.Yaw, 0.0f), true);
-		}
-		else
-		{
-			Ground.PutDoor(Index, Flat(Door.At), Turned(FVector2f(1.0f, 0.0f), Door.Yaw), Door.Latch);
-		}
-	}
+	PutGround(Config, *Version, Plan, Ground, &Lanes, Faults);
 
 	if (!Faults.IsEmpty())
 	{

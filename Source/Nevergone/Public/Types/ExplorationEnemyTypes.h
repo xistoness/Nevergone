@@ -7,6 +7,7 @@
 
 class UAnimInstance;
 class UAnimMontage;
+class UAnimSequenceBase;
 class UNoiseDefinition;
 class USkeletalMesh;
 class USoundBase;
@@ -77,6 +78,44 @@ enum class EExplorationEnemyState : uint8
 	// Struck by a survivor: pushed back and stunned on its feet. Last for the
 	// same reason.
 	Staggered,
+
+	// On the floor like the dead, blind and without smell, until a noise or
+	// somebody upright going by wakes it. Then gets up, and looks for them.
+	Lying,
+};
+
+// ---------------------------------------------------------------------------
+// FExplorationLying
+//
+// How an enemy lies on the floor like the dead. What tells it from them is its
+// own: it breathes, and can be heard near.
+// ---------------------------------------------------------------------------
+USTRUCT(BlueprintType)
+struct FExplorationLying
+{
+	GENERATED_BODY()
+
+	// On the floor and breathing, looped, and from there to its feet.
+	UPROPERTY(EditAnywhere, Category = "Lying")
+	TSoftObjectPtr<UAnimSequenceBase> Rest;
+
+	UPROPERTY(EditAnywhere, Category = "Lying")
+	TSoftObjectPtr<UAnimSequenceBase> Rise;
+
+	UPROPERTY(EditAnywhere, Category = "Lying")
+	TSoftObjectPtr<USoundBase> Breath;
+
+	// How near somebody on their feet wakes it. Whoever crouches does not.
+	UPROPERTY(EditAnywhere, Category = "Lying")
+	float WakeDistance = 260.0f;
+
+	// How much faster than it was made it gets up.
+	UPROPERTY(EditAnywhere, Category = "Lying")
+	float RiseRate = 1.4f;
+
+	// Its body lies this far ahead of where it stands once up.
+	UPROPERTY(EditAnywhere, Category = "Lying")
+	float Ahead = 100.0f;
 };
 
 // Where an enemy on its round stops, and for how long.

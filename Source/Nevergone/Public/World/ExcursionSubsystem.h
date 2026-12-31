@@ -26,8 +26,9 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnExcursionEnded, const FExcursionResult& /
 //           the player's survivor (heard on OnCaptureResolved).
 //   Result  Condition of the survivor, safeguards used, rescued survivors
 //           (the ones following at the exit) and the item difference against
-//           the baseline. When the survivor dies, what was found is removed
-//           from the inventory: loot only stays with the group on exit.
+//           the baseline. When the survivor dies, what was found stays on
+//           them: it is still in the inventory, for whoever writes down the
+//           body (CycleExcursionLink::Finish).
 //
 // The result is broadcast on OnExcursionEnded; the player controller shows
 // it. The subsystem knows nothing about UI.

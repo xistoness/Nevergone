@@ -20,6 +20,8 @@ for version in versions:
         walks.setdefault(version, []).append(r)
         print('%-12s %5.2fs %5.2fs %6.0fs %6.0fm %5d/%-2d %6.0fs %6d/%-2d %6d %6d %6d %5d%s' % (key, r['buildSeconds'], r['pathSeconds'], r['mainSeconds'], r['mainMetres'], r['seers'], r['zombies'],
             r['tourSeconds'], r['reached'], r['containers'], r['doorsOpened'], r['doorsClosed'], r['boltsDrawn'], len(r['stuck']), '  reserve' if r['bReserve'] else ''))
+        if r['return']:
+            print('%19s the way back: %s' % ('', '%s %.0f s after the main thing, on the %s' % (r['return'], r['returnSeconds'], 'way out' if r['returnLap'] == 0 else 'long walk') if r['returnLap'] >= 0 else r['return'] + ', and it never happened'))
         if r['noWay'] or r['reached'] < r['containers'] or not r['tourSeconds']:
             fails.append('%s: no way to %s' % (key, ', '.join(r['noWay']) or 'some of it'))
         for each in r['stuck']:

@@ -13,6 +13,9 @@
 #include "Actors/ContainerActor.h"
 #include "Characters/CharacterBase.h"
 #include "Characters/ExplorationEnemyCharacter.h"
+#include "Building/BuildingBody.h"
+#include "Building/BuildingConfig.h"
+#include "Building/BuildingPlanner.h"
 #include "Building/BuildingSubsystem.h"
 #include "Cycle/CycleConfig.h"
 #include "Cycle/CyclePlaceSubsystem.h"
@@ -115,7 +118,11 @@ namespace NevergoneCycleLevel
 
 				const FBuildingPlan& Plan = UBuildingSubsystem::Get(World)->GetPlan();
 
-				Test->TestTrue(TEXT("The building is the one that was drawn"), Plan == FBuildingPlan::Unpack(Drawn));
+				// The surprises are drawn from it on the way in, always the same.
+				FBuildingPlan Saved = FBuildingPlan::Unpack(Drawn);
+				BuildingPlanner::Surprise(*UBuildingConfig::Get(), Saved);
+
+				Test->TestTrue(TEXT("The building is the one that was drawn"), Plan == Saved);
 				Test->TestEqual(TEXT("Containers to open"), OpenAll(), Plan.Containers.Num());
 				Test->TestTrue(TEXT("One for each crate of the place, at least"), Plan.Containers.Num() >= Cycle->GetNumbers().Crates.Num());
 				CheckPlace(*Cycle);

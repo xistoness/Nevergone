@@ -115,6 +115,9 @@ public:
 	// Where the turn-on noise sounds: the centre of the mesh.
 	FVector GetNoiseLocation() const;
 
+	// For one placed by code, before it starts: it was left running.
+	void LeaveOn() { bStartOn = true; }
+
 	// For one placed by code, before it starts.
 	void SetMaskVolume(AExcursionNoiseMaskVolume* Volume) { MaskVolume = Volume; }
 

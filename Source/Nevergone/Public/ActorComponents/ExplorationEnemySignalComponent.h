@@ -78,11 +78,18 @@ private:
 
 	void HandleEatingChanged(bool bEating);
 
+	// On the floor from the first moment, breathing.
+	void LieDown();
+
+	void HandleRising();
+
 	// Plays the montage and emits the noise at the door.
 	void PlayDoorSignal(const FExplorationEnemyNoiseSignal& Signal, ADoor* Door, const TCHAR* MomentName);
 
 	// Plays the montage and the one-shot sound of a signal.
 	void PlaySignal(const FExplorationEnemySignal& Signal, const TCHAR* MomentName);
+
+	void PlaySound(USoundBase* Sound, const TCHAR* MomentName);
 
 	void PlayChaseSignal(const FExplorationEnemyNoiseSignal& Signal);
 
@@ -119,4 +126,6 @@ private:
 	FDelegateHandle DoorSignalHandle;
 
 	FDelegateHandle EatingChangedHandle;
+
+	FDelegateHandle RisingHandle;
 };

@@ -1804,6 +1804,28 @@ void ADoor::SetUp(EDoorLatchSide Side)
     bStartLatched = Side != EDoorLatchSide::None;
 }
 
+void ADoor::PutBack(EDoorState State, float Swing)
+{
+    const bool bAway = State == EDoorState::Open || State == EDoorState::Broken;
+
+    bIsUnlocked = State != EDoorState::Locked;
+
+    if (State == EDoorState::Broken && BrokenLeaf)
+    {
+        DoorMesh->SetStaticMesh(BrokenLeaf);
+    }
+
+    // Before the state, which asks where the leaf is.
+    SwingYaw = bAway ? Swing : 0.f;
+    TargetSwingYaw = SwingYaw;
+
+    ApplyLeafRotation();
+
+    SetState(State == EDoorState::Held ? EDoorState::Closed : State);
+
+    UpdateTickEnabled();
+}
+
 void ADoor::OnPostRestore_Implementation()
 {
     // Two-path initialization, runs once per level load BEFORE BeginPlay:

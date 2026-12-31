@@ -60,6 +60,13 @@ void AKnockableProp::BeginPlay()
 	}
 }
 
+void AKnockableProp::PutBack(const FTransform& Where)
+{
+	bPutBack = true;
+
+	SetActorTransform(Where, false, nullptr, ETeleportType::TeleportPhysics);
+}
+
 void AKnockableProp::HandleBumpBegin(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {

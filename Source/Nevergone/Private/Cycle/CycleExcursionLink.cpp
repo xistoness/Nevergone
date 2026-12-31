@@ -6,6 +6,7 @@
 #include "ActorComponents/UnitStatsComponent.h"
 #include "Characters/CharacterBase.h"
 #include "Cycle/CycleConfig.h"
+#include "Cycle/CyclePlaceSubsystem.h"
 #include "Cycle/CycleSubsystem.h"
 #include "Data/ItemDefinition.h"
 #include "Data/LootTable.h"
@@ -14,6 +15,8 @@
 
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 
 namespace
 {
@@ -201,7 +204,18 @@ void CycleExcursionLink::Finish(const UObject* Context, const FExcursionResult& 
 		return;
 	}
 
-	Cycle->FinishExcursion(ReadResult(Cycle->GetState(), Result, *Inventory));
+	FCycleExcursionResult Read = ReadResult(Cycle->GetState(), Result, *Inventory);
+
+	const UWorld* World = Context->GetWorld();
+	const APlayerController* Player = World->GetFirstPlayerController();
+	const UCyclePlaceSubsystem* Place = World->GetSubsystem<UCyclePlaceSubsystem>();
+
+	if (Read.bDied && Place && Player && Player->GetPawn())
+	{
+		Place->Keep(*Player->GetPawn(), Read);
+	}
+
+	Cycle->FinishExcursion(Read);
 
 	FillInventory(*Inventory, FCycleStock());
 }

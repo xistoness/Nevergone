@@ -4,6 +4,7 @@
 #include "Tests/AutomationCommon.h"
 
 #include "Actors/ContainerActor.h"
+#include "Algo/Count.h"
 #include "Async/ParallelFor.h"
 #include "Building/BuildingConfig.h"
 #include "Building/BuildingPlanner.h"
@@ -112,6 +113,40 @@ namespace NevergoneBuildingPlan
 
 		Test.TestEqual(TEXT("Every plan delivered is a good one"), Bad, 0);
 		Test.TestTrue(TEXT("The reserve is for the odd seed"), Reserves <= Seeds / 50);
+
+		// --- What only some visits have ---
+
+		int32 Changes = 0, Lying = 0, Passages = 0, Fits = 0;
+
+		for (int32 Seed = 1; Seed <= 200; ++Seed)
+		{
+			FBuildingPlan Plan = BuildingPlanner::Plan(*Config, MakeOrder(Version, Seed));
+			FBuildingPlan Forced = Plan;
+
+			BuildingPlanner::Surprise(*Config, Plan);
+
+			const auto Lies = [](const FBuildingPlan& Each) { return Algo::CountIf(Each.Zombies, [](const FBuildingZombie& Zombie) { return Zombie.Duty == EBuildingDuty::Lying; }); };
+
+			Changes += Plan.Return != EBuildingReturn::Nothing;
+			Lying += Lies(Plan);
+			Passages += Plan.Collapses.Num() > 0;
+
+			const FBuildingPlan Once = Plan;
+			BuildingPlanner::Surprise(*Config, Plan);
+			Test.TestTrue(TEXT("Only one surprise for each plan"), Plan == Once);
+
+			FBuildingSurpriseOrder Order;
+			Order.Return = EBuildingReturn::Collapse;
+			Order.Lying = true;
+			BuildingPlanner::Surprise(*Config, Forced, Order);
+
+			Fits += Lies(Forced);
+			Test.TestTrue(TEXT("One lies at the most"), Lies(Forced) <= 1);
+			Test.TestEqual(TEXT("A ceiling only falls where there is one that may"), Forced.Return == EBuildingReturn::Collapse, Forced.Collapses.Num() > 0);
+		}
+
+		Test.AddInfo(FString::Printf(TEXT("%s: of 200, %d change on the way back, %d have one lying (%d could), %d have a passage that may fall"), *Version.ToString(), Changes, Lying, Fits, Passages));
+		Test.TestTrue(TEXT("About a third change on the way back"), Changes > 40 && Changes < 95);
 
 		// --- The reserve is good for any place ---
 

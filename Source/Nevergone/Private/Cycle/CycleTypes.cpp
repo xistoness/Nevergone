@@ -7,6 +7,7 @@ const FName CycleItems::Shells(TEXT("Shells"));
 const FName CycleItems::Medicine(TEXT("Medicine"));
 const FName CycleItems::Food(TEXT("Food"));
 const FName CycleItems::Safeguard(TEXT("Safeguard"));
+const FName CycleItems::Shotgun(TEXT("Shotgun"));
 
 int32 FCycleStock::Get(FName Id) const
 {
@@ -74,6 +75,18 @@ void FCycleStock::AddAll(const FCycleStock& Other)
 	}
 }
 
+FCycleStock FCycleStock::Without(const FCycleStock& Other) const
+{
+	FCycleStock Rest = *this;
+
+	for (const FCycleItem& Item : Other.Items)
+	{
+		Rest.Take(Item.Id, FMath::Min(Item.Count, Rest.Get(Item.Id)));
+	}
+
+	return Rest;
+}
+
 const FCycleSurvivor* FCycleState::Find(int32 Id) const
 {
 	return Group.FindByPredicate([Id](const FCycleSurvivor& Each) { return Each.Id == Id; });
@@ -97,6 +110,26 @@ const FCycleSurvivor* FCycleState::FindAt(FName Place) const
 const FCycleBuilding* FCycleState::FindBuilding(FName Place) const
 {
 	return Buildings.FindByPredicate([Place](const FCycleBuilding& Each) { return Each.Place == Place; });
+}
+
+FCycleBuilding& FCycleState::OpenBuilding(FName Place)
+{
+	if (FCycleBuilding* Found = Buildings.FindByPredicate([Place](const FCycleBuilding& Each) { return Each.Place == Place; }))
+	{
+		return *Found;
+	}
+
+	FCycleBuilding& New = Buildings.AddDefaulted_GetRef();
+	New.Place = Place;
+
+	return New;
+}
+
+bool FCycleState::HasBody(FName Place) const
+{
+	const FCycleBuilding* Building = FindBuilding(Place);
+
+	return Building && !Building->Bodies.IsEmpty();
 }
 
 const FCycleMounted* FCycleState::FindMounted(FName Point) const

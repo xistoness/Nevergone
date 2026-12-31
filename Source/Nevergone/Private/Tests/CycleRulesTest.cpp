@@ -516,7 +516,8 @@ namespace
 			Told.Dead += Each.bDied ? 1.0f / Times : 0.0f;
 			Back += Each.bDied ? 0 : 1;
 
-			for (const FCycleItem& Item : Each.Found.Items)
+			// What the dead had found is still there, with them.
+			for (const FCycleItem& Item : Each.bDied ? TArray<FCycleItem>() : Each.Found.Items)
 			{
 				Told.Found.FindOrAdd(Item.Id) += Item.Count;
 				Told.Units += Item.Count;
@@ -998,6 +999,196 @@ bool FCycleBuildingSeedTest::RunTest(const FString&)
 	return true;
 }
 
+// Whoever dies out there stays there, with everything, until somebody comes back.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCycleBodiesTest, "Nevergone.Cycle.Rules.TheDeadStayWithTheirThings", CycleFlags)
+
+bool FCycleBodiesTest::RunTest(const FString&)
+{
+	FCycleNumbers Numbers;
+
+	const FName School = TEXT("School");
+	const FCyclePlace& Place = *CycleRules::FindPlace(School, Numbers);
+
+	const auto NextMorning = [&](FCycleState& State)
+	{
+		State.Stock.Add(CycleItems::Food, 20);
+		CycleRules::StartNight(State);
+		CycleRules::ApplyNight(State, QuietNight(State), Numbers);
+	};
+
+	// --- With the player ---
+
+	FCycleState State = CycleRules::NewCampaign(Numbers, 5);
+
+	const int32 A = State.Group[0].Id, B = State.Group[1].Id, C = State.Group[2].Id;
+	const FString Name = State.Group[0].Name;
+	const int32 Shotguns = State.Shotguns;
+
+	TestTrue(TEXT("Goes armed"), State.Group[0].bShotgun);
+	CycleRules::Send(State, A, School, Numbers);
+	CycleRules::Pack(State, CycleItems::Safeguard, Numbers);
+	CycleRules::StartDay(State, Numbers);
+
+	FCycleExcursionResult Death;
+	Death.bDied = true;
+	Death.Brought = State.Backpack;
+	Death.Brought.Add(CycleItems::Material, 3);
+	Death.Building.Plan = { 1, 2, 3 };
+	Death.Building.Left = { 4 };
+	Death.At = FVector(100.0, 200.0, 0.0);
+	Death.Yaw = 30.0f;
+
+	const FCycleStock Before = State.Stock;
+	CycleRules::ApplyExcursion(State, Death, Numbers);
+
+	const FCycleBuilding* Kept = State.FindBuilding(School);
+
+	TestTrue(TEXT("The place is kept as it was left"), Kept && Kept->Plan == Death.Building.Plan && Kept->Left == Death.Building.Left && !CycleRules::IsVisited(State, School));
+
+	if (!Kept || Kept->Bodies.Num() != 1)
+	{
+		AddError(TEXT("Nobody lies there"));
+		return false;
+	}
+
+	const FCycleBody Body = Kept->Bodies[0];
+
+	TestTrue(TEXT("Whoever died, where they died"), Body.Survivor == A && Body.Name == Name && Body.bPlaced && Body.At == Death.At && Body.Yaw == Death.Yaw);
+	TestTrue(TEXT("With everything"), Body.Items.Get(CycleItems::Safeguard) == 1 && Body.Items.Get(CycleItems::Material) == 3 && Body.Items.Get(CycleItems::Shotgun) == 1);
+	TestEqual(TEXT("The shotgun is not at home"), State.Shotguns, Shotguns - 1);
+	TestTrue(TEXT("Nor is anything else"), State.Stock == Before);
+	TestTrue(TEXT("Only what they found is out of the crates"), Kept->Taken.Get(CycleItems::Material) == 3 && Kept->Taken.Get(CycleItems::Safeguard) == 0 && Kept->Due.Items.IsEmpty());
+
+	NextMorning(State);
+	TestTrue(TEXT("Somebody else may go"), CycleRules::Send(State, B, School, Numbers));
+	CycleRules::StartDay(State, Numbers);
+
+	// Two of them, one after the other: the second took something of the first.
+	FCycleState Twice = State;
+	FCycleExcursionResult Again = Death;
+	Again.Building.Bodies = { Body };
+	Again.Building.Bodies[0].Items.Take(CycleItems::Material, 2);
+	Again.Brought = FCycleStock();
+	Again.Brought.Add(CycleItems::Material, 2 + 4);
+	CycleRules::ApplyExcursion(Twice, Again, Numbers);
+	Kept = Twice.FindBuilding(School);
+	TestTrue(TEXT("Both lie there"), Kept && Kept->Bodies.Num() == 2 && Kept->Bodies[0].Items.Get(CycleItems::Material) == 1 && Kept->Bodies[1].Items.Get(CycleItems::Material) == 6);
+	TestEqual(TEXT("What was on the first one did not come out of a crate"), Kept ? Kept->Taken.Get(CycleItems::Material) : 0, 3 + 4);
+
+	// One comes back having found it, the other without.
+	FCycleState Lost = State;
+
+	FCycleExcursionResult Found;
+	Found.Brought = Body.Items;
+	CycleRules::ApplyExcursion(State, Found, Numbers);
+	TestEqual(TEXT("The shotgun is home"), State.Shotguns, Shotguns);
+	TestTrue(TEXT("And no thing of the depot"), State.Stock.Get(CycleItems::Shotgun) == 0);
+	TestTrue(TEXT("The place is over"), CycleRules::IsVisited(State, School) && !State.FindBuilding(School));
+
+	CycleRules::ApplyExcursion(Lost, FCycleExcursionResult(), Numbers);
+	TestTrue(TEXT("Not found, lost with the place"), Lost.Shotguns == Shotguns - 1 && CycleRules::IsVisited(Lost, School) && !Lost.FindBuilding(School));
+
+	// --- Without the player ---
+
+	FCycleNumbers Deadly;
+	FCyclePlace& Worst = *Deadly.City.FindByPredicate([&](const FCyclePlace& Each) { return Each.Id == School; });
+	Worst.Difficulty = 100.0f;
+	Deadly.DeathShare = 1.0f;
+
+	FCycleState Alone = CycleRules::NewCampaign(Deadly, 5);
+	CycleRules::Send(Alone, A, School, Deadly);
+	CycleRules::Control(Alone, A, Deadly);
+	CycleRules::StartDay(Alone, Deadly);
+
+	Kept = Alone.FindBuilding(School);
+
+	if (!Kept || Kept->Bodies.Num() != 1)
+	{
+		AddError(TEXT("Nobody lies there, alone"));
+		return false;
+	}
+
+	TestTrue(TEXT("Nobody knows where, nor what the building is like"), !Kept->Bodies[0].bPlaced && Kept->Plan.IsEmpty() && Kept->Left.IsEmpty());
+	TestTrue(TEXT("They had taken something, still to come out of the crates"), !Kept->Due.Items.IsEmpty() && Kept->Due == Kept->Taken);
+	TestTrue(TEXT("It is on them, with the shotgun"), Kept->Bodies[0].Items.Get(CycleItems::Material) == Kept->Due.Get(CycleItems::Material) && Kept->Bodies[0].Items.Get(CycleItems::Shotgun) == 1);
+
+	// --- Sent alone after them ---
+
+	NextMorning(Alone);
+
+	const auto Look = [&](int32 Intelligence, int32 Zombies)
+	{
+		FCyclePlace There = Place;
+		There.Difficulty = 0.0f;
+		There.Zombies = Zombies;
+
+		FCycleSurvivor Who = *Alone.Find(C);
+		Who.Intelligence = Intelligence;
+
+		FRandomStream Random(9);
+		int32 Times = 0;
+
+		for (int32 Index = 0; Index < 2000; ++Index)
+		{
+			Times += CycleRules::GoAlone(Who, There, Numbers, Random, Alone.FindBuilding(School)).bFoundBodies ? 1 : 0;
+		}
+
+		return Times;
+	};
+
+	const int32 Usual = Look(2, 4);
+	TestTrue(TEXT("Not always, and not never"), Usual > 200 && Usual < 1800);
+	TestTrue(TEXT("Intelligence helps"), Look(4, 4) > Usual + 100);
+	TestTrue(TEXT("Zombies do not"), Look(2, 9) < Usual - 100);
+
+	FRandomStream With(3), Without(3);
+	FCyclePlace Calm = Place;
+	Calm.Difficulty = 0.0f;
+	TestTrue(TEXT("There is less left to bring"), CycleRules::GoAlone(*Alone.Find(C), Calm, Numbers, With, Kept = Alone.FindBuilding(School)).Found.Get(CycleItems::Material)
+		<= CycleRules::GoAlone(*Alone.Find(C), Calm, Numbers, Without).Found.Get(CycleItems::Material));
+
+	for (const bool bFinds : { true, false })
+	{
+		FCycleState Sent = Alone;
+		const FCycleStock On = Sent.FindBuilding(School)->Bodies[0].Items;
+
+		CycleRules::Send(Sent, C, School, Numbers);
+		CycleRules::Send(Sent, B, TEXT("Workshop"), Numbers);
+		CycleRules::Control(Sent, B, Numbers);
+		CycleRules::StartDay(Sent, Numbers);
+
+		FCycleOuting& Outing = Sent.Outings[0];
+		Outing.bDied = Outing.bBitten = false;
+		Outing.bFoundBodies = bFinds;
+		Outing.Found = FCycleStock();
+
+		const int32 Material = Sent.Stock.Get(CycleItems::Material);
+		CycleRules::ApplyExcursion(Sent, FCycleExcursionResult(), Numbers);
+
+		TestEqual(TEXT("What was on them comes home, or does not"), Sent.Stock.Get(CycleItems::Material), Material + (bFinds ? On.Get(CycleItems::Material) : 0));
+		TestEqual(TEXT("And the shotgun"), Sent.Shotguns, Shotguns - (bFinds ? 0 : 1));
+		TestTrue(TEXT("Either way the place is over"), CycleRules::IsVisited(Sent, School) && !Sent.FindBuilding(School));
+		TestEqual(TEXT("Told by name"), Sent.Lines.ContainsByPredicate([&](const FCycleLine& Line) { return Line.Note == ECycleNote::FoundBody && Line.Other == Name; }), bFinds);
+	}
+
+	// --- The city is there again, but for the place where somebody lies ---
+
+	for (const FCyclePlace& Each : Numbers.City)
+	{
+		if (Each.Id != School)
+		{
+			Alone.Visited.AddUnique(Each.Id);
+		}
+	}
+
+	CycleRules::StartDay(Alone, Numbers);
+	NextMorning(Alone);
+	TestTrue(TEXT("The others are back"), Alone.Visited.IsEmpty());
+	TestTrue(TEXT("That one waits"), Alone.HasBody(School));
+
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCycleSaveTest, "Nevergone.Cycle.Rules.SaveKeepsEverything", CycleFlags)
 
 bool FCycleSaveTest::RunTest(const FString&)
@@ -1030,6 +1221,16 @@ bool FCycleSaveTest::RunTest(const FString&)
 	State.Outings[0].bDied = State.Outings[0].bBitten = false;
 	State.Outings[0].bSaved = true;
 	Check(State, TEXT("Excursion"));
+
+	FCycleState Dead = State;
+	FCycleExcursionResult Death;
+	Death.bDied = true;
+	Death.Brought = State.Backpack;
+	Death.Building.Plan = { 7, 7 };
+	Death.Building.Left = { 1 };
+	Death.At = FVector(10.0, 20.0, 30.0);
+	CycleRules::ApplyExcursion(Dead, Death, Numbers);
+	Check(Dead, TEXT("With somebody lying in the city"));
 
 	FCycleExcursionResult Result;
 	Result.Brought = State.Backpack;

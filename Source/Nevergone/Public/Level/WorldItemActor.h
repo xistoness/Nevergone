@@ -55,6 +55,9 @@ public:
     // distraction in flight).
     UStaticMeshComponent* GetPickupMesh() const { return PickupMesh; }
 
+    // Strikes it had taken when it was dropped.
+    int32 GetWear() const { return Wear; }
+
     // Initializes this actor as a runtime-dropped item.
     // Sets ItemDefinition, VisitsRemaining from ItemDef->DropVisitLifetime,
     // and bPersistAcrossLoads = true so the save system tracks it.

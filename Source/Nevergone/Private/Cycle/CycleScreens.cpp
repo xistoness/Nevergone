@@ -568,6 +568,22 @@ void FCycleScreens::DrawMap(FInterfacePen& Pen, const UCycleMenu& Menu)
 			Tag += Wide + 28.0f;
 		}
 
+		// Whoever lies there: their name, struck out. One over the other, for none to
+		// leave the map.
+		const float Lost = X + Pen.Measure(Spot.Name, NameSize) + 34.0f;
+		float Row = Y - 12.0f * FMath::Max(0, Spot.Lost.Num() - 1);
+
+		for (const FText& Name : Spot.Lost)
+		{
+			const float Wide = Pen.Measure(Name, TagSize);
+
+			Pen.Pen(Name, Lost, Row + 4.0f - Rise(TagSize), TagSize, Style.Blood);
+			Pen.Over();
+			Pen.Stroke(FVector2D(Lost - 6.0f, Row + 6.0f), FVector2D(Lost + Wide + 6.0f, Row - 2.0f), 5.0f, Style.Blood);
+
+			Row += 34.0f;
+		}
+
 		for (int32 Head = 0; Head < Spot.Heads; ++Head)
 		{
 			Pen.Picture(TEXT("Head"), X + 2.0f + Head * 65.0f, Y + 84.0f, HeadSize, HeadSize, Style.Blood);

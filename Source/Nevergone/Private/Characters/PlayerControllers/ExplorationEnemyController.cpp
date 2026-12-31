@@ -17,6 +17,7 @@
 #include "World/ExcursionEncounterSubsystem.h"
 
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Character.h"
 #include "Kismet/GameplayStatics.h"
 #include "NavigationSystem.h"
@@ -41,6 +42,14 @@ namespace ExplorationEnemyAI
 	// Slack on top of BaitReachRadius and the capsule radius before a walk
 	// that ended counts as not having reached the bait (a partial path).
 	static constexpr float BaitReachTolerance = 60.0f;
+
+	// A noise this close to whoever made it is their steps, and slower than this
+	// they are not running.
+	static constexpr float OwnStepRadius = 120.0f;
+	static constexpr float RunningSpeed = 400.0f;
+
+	// How far above or below somebody is still on the same floor.
+	static constexpr float SameFloor = 200.0f;
 
 	// How fast a strike pushes the enemy back.
 	static constexpr float StaggerPushSpeed = 450.0f;
@@ -275,7 +284,7 @@ void AExplorationEnemyController::Tick(float DeltaTime)
 	{
 		bPatrolStartPending = false;
 
-		EnterState(EExplorationEnemyState::Patrol);
+		EnterState(ControlledEnemy->StartsLying() ? EExplorationEnemyState::Lying : EExplorationEnemyState::Patrol);
 
 		return;
 	}
@@ -293,6 +302,10 @@ void AExplorationEnemyController::Tick(float DeltaTime)
 
 	case EExplorationEnemyState::Staggered:
 		TickStagger(DeltaTime);
+		return;
+
+	case EExplorationEnemyState::Lying:
+		TickLying(DeltaTime);
 		return;
 
 	default:
@@ -1613,6 +1626,7 @@ bool AExplorationEnemyController::CanStateBeStaggered(EExplorationEnemyState Sta
 {
 	return State != EExplorationEnemyState::Catch &&
 		State != EExplorationEnemyState::KnockedDown &&
+		State != EExplorationEnemyState::Lying &&
 		State != EExplorationEnemyState::Dead;
 }
 
@@ -1727,6 +1741,84 @@ void AExplorationEnemyController::TickStagger(float DeltaTime)
 	EnterState(EExplorationEnemyState::Patrol);
 }
 
+// ---------------------------------------------------------------------------
+// Lying
+// ---------------------------------------------------------------------------
+
+void AExplorationEnemyController::WakeUp(const FVector& Where, const AActor* Who)
+{
+	if (RiseLeft > 0.0f)
+	{
+		return;
+	}
+
+	RiseLeft = ControlledEnemy->Rise();
+
+	// Where it goes once up.
+	if (EnemyPerceptionComponent)
+	{
+		EnemyPerceptionComponent->SetMostRecentStimulus(Where);
+	}
+
+	UE_LOG(LogNevergone, Log, TEXT("[ExplorationEnemyController] %s was lying and gets up, because of %s"),
+		*GetNameSafe(ControlledEnemy.Get()), *GetNameSafe(Who));
+}
+
+void AExplorationEnemyController::TickLying(float DeltaTime)
+{
+	if (RiseLeft > 0.0f)
+	{
+		RiseLeft -= DeltaTime;
+
+		if (RiseLeft <= 0.0f)
+		{
+			EnterState(EExplorationEnemyState::Investigate);
+		}
+
+		return;
+	}
+
+	const FVector There = ControlledEnemy->GetLyingLocation();
+
+	for (TActorIterator<ACharacter> It(GetWorld()); It; ++It)
+	{
+		if (It->bIsCrouched || !AExcursionSurvivorNPC::IsSurvivorBody(*It) || FMath::Abs(It->GetActorLocation().Z - There.Z) > ExplorationEnemyAI::SameFloor
+			|| FVector::Dist2D(It->GetActorLocation(), There) > ControlledEnemy->GetLying().WakeDistance)
+		{
+			continue;
+		}
+
+		// Not through a wall.
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(ExplorationLying), false, ControlledEnemy.Get());
+		Params.AddIgnoredActor(*It);
+
+		if (!GetWorld()->LineTraceTestByObjectType(There, FVector(It->GetActorLocation().X, It->GetActorLocation().Y, There.Z), FCollisionObjectQueryParams(ECC_WorldStatic), Params))
+		{
+			WakeUp(It->GetActorLocation(), *It);
+			return;
+		}
+	}
+}
+
+void AExplorationEnemyController::TakePost()
+{
+	if (!ControlledEnemy.IsValid())
+	{
+		return;
+	}
+
+	StopMovement();
+
+	HomeRotation = ControlledEnemy->GetActorRotation();
+
+	ControlledEnemy->SetPost(ControlledEnemy->GetActorLocation());
+
+	if (ControlledEnemy->GetBehaviorState() == EExplorationEnemyState::Patrol)
+	{
+		StartPatrol();
+	}
+}
+
 void AExplorationEnemyController::Kill()
 {
 	UE_LOG(LogNevergone, Log,
@@ -1791,6 +1883,19 @@ void AExplorationEnemyController::HandleSurvivorSensed(AActor* Survivor, const F
 		return;
 	}
 
+	if (CurrentState == EExplorationEnemyState::Lying)
+	{
+		// Steps are not enough, short of running: it would be up long before it
+		// was seen. What somebody throws, or knocks over, is.
+		if (Channel == EExplorationSenseChannel::Hearing
+			&& (Survivor->GetVelocity().Size2D() > ExplorationEnemyAI::RunningSpeed || FVector::Dist2D(StimulusLocation, Survivor->GetActorLocation()) > ExplorationEnemyAI::OwnStepRadius))
+		{
+			WakeUp(StimulusLocation, Survivor);
+		}
+
+		return;
+	}
+
 	switch (Channel)
 	{
 	case EExplorationSenseChannel::Smell:
@@ -1846,6 +1951,13 @@ void AExplorationEnemyController::HandlePlaceNoiseHeard(AActor* Source, const FV
 	if (ControlledEnemy->GetBehaviorState() == EExplorationEnemyState::Suspicious)
 	{
 		HoldNoise(NoiseLocation, Source);
+
+		return;
+	}
+
+	if (ControlledEnemy->GetBehaviorState() == EExplorationEnemyState::Lying)
+	{
+		WakeUp(NoiseLocation, Source);
 
 		return;
 	}
