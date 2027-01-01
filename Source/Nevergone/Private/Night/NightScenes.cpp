@@ -7,6 +7,7 @@
 #include "Characters/CharacterBase.h"
 #include "Building/BuildingScenes.h"
 #include "Cycle/CycleScenes.h"
+#include "Debug/AnimationTestGameMode.h"
 #include "Night/NightAlly.h"
 #include "Night/NightBarrier.h"
 #include "Night/NightDefences.h"
@@ -623,6 +624,13 @@ namespace
 TArray<FNightFrame> NightScenes::Build(UWorld& World, const FString& Scene)
 {
 	TArray<FNightFrame> Frames;
+
+	if (AAnimationTestGameMode* Test = World.GetAuthGameMode<AAnimationTestGameMode>())
+	{
+		Test->BuildFrames(Frames);
+
+		return Frames;
+	}
 
 	const FStage Stage(World);
 

@@ -5,7 +5,7 @@ Para retomar depois de uma interrupção. Cada etapa fecha com um commit que fun
 | Etapa | Estado | Observações |
 |---|---|---|
 | P pendências da 19.437 | feita | Painel de equipamento fora da mochila, com as casas rápidas no lugar; "Choose slot:" não cobre "Equip"; save herdado removido |
-| A animações no CM4/M6 | | |
+| A animações no CM4/M6 | feita | Malha, cinco animações nossas e as dez do pacote tocam sem retarget manual; `jogar-animacoes.bat` |
 | B armas como dados | | |
 | C rifle e submetralhadora | | |
 | D tiro de dia | | |
@@ -16,3 +16,7 @@ Para retomar depois de uma interrupção. Cada etapa fecha com um commit que fun
 
 - Os `WBP_*` da mochila ainda citam, e por isso ficam: `EEquipmentSlot` e os quatro campos de equipamento do `FEquipmentLoadout`, `OnEquipmentSlotClicked`, `InitAsEquipmentSlot` e `BP_RefreshEquipmentPanel`. Nada no C++ usa.
 - `SetSaveIdentifier` fica: `BuildingSubsystem` o preenche. Só um teste o lê.
+- FBX do rig: o exportador próprio grava dois campos que o leitor do Unreal recusa (`Shading` com o tipo `B`, e nenhum `DefaultAttributeIndex`). O arquivo cru dá "File is corrupted" e, com o primeiro consertado, "has no bones". `Scripts/cycle/fbx_mend.py` conserta uma cópia; o original não é tocado. Consertar no exportador é com quem faz o rig.
+- Mordida com a Quinn a 76 cm: a cabeça da zumbi entra no peito dela e os braços fecham na cintura. A animação foi feita para uma vítima da altura da zumbi, que recua; a Quinn é mais alta e fica parada.
+- Pacote `FreeZombieVol1`: dez animações (cinco ataques, três tiros levados, duas paradas), todas no lugar, sem movimento de raiz e sem nenhuma caminhada.
+- Perseguição do zumbi comum: 450 de dia (`EED_BasicZombie`, `EED_StationaryZombie`, `ZD_Guard`, `ZD_Walker`), 330 ±15% de noite. A corrida nova foi feita para 360.
