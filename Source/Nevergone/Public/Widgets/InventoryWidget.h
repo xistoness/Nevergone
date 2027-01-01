@@ -21,7 +21,7 @@ class UCharacterPreviewSubsystem;
 //
 // Identifies which of the two focusable panels the cursor is currently in.
 // Left  = item grid (6 cols x 5 rows = 30 slots).
-// Right = equipment panel (1 col, 8 rows: 4 gear + 4 consumables).
+// Right = the quick slots (1 col, 4 rows).
 // ---------------------------------------------------------------------------
 UENUM(BlueprintType)
 enum class EInventoryPanel : uint8
@@ -38,9 +38,9 @@ enum class EInventoryPanel : uint8
 // Navigation model:
 //   Left panel:  6-column x 5-row grid. Up/Down/Left/Right move the cursor.
 //                NavigateRight from column 5 → jumps to right panel.
-//   Right panel: single column of 8 slots (rows 0-3 = gear, 4-7 = consumables).
+//   Right panel: single column of the 4 quick slots.
 //                NavigateLeft → returns to left panel.
-//   Confirm (UIConfirm) → opens context menu on the focused item (equipment has none).
+//   Confirm (UIConfirm) → opens context menu on the focused item, or gives a quick slot's item back to the grid.
 //   Cancel          → closes context menu if open, otherwise signals controller to close.
 //   Menu open: Up/Down move the menu's highlight, Confirm runs it.
 //
@@ -86,7 +86,7 @@ public:
     void NavigateRight();
 
     // Confirms the currently focused slot — opens the context menu of an item
-    // in the grid; the equipment panel has no options.
+    // in the grid, or empties the quick slot.
     // With the menu open, runs its highlighted option and returns false.
     UFUNCTION(BlueprintCallable, Category = "Inventory|Navigation")
     bool ConfirmSelection();
@@ -105,9 +105,12 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Inventory|Interaction")
     void OnInventorySlotClicked(int32 SlotIndex, UWidget* OriginWidget);
 
+    // Of the gear slots of WBP_EquipmentSlot, which are never shown. The WBP
+    // still calls it, so it goes when the WBP does.
     UFUNCTION(BlueprintCallable, Category = "Inventory|Interaction")
     void OnEquipmentSlotClicked(EEquipmentSlot EquipSlot, UWidget* OriginWidget);
 
+    // Gives what is in the quick slot back to the grid.
     UFUNCTION(BlueprintCallable, Category = "Inventory|Interaction")
     void OnConsumableSlotClicked(int32 SlotIndex, UWidget* OriginWidget);
 
@@ -120,9 +123,6 @@ public:
     // -----------------------------------------------------------------------
     // Context menu callbacks (called by UInventoryContextMenuWidget)
     // -----------------------------------------------------------------------
-
-    UFUNCTION(BlueprintCallable, Category = "Inventory|ContextMenu")
-    void OnContextMenuEquip();
 
     UFUNCTION(BlueprintCallable, Category = "Inventory|ContextMenu")
     void OnContextMenuEquipConsumable(int32 TargetSlotIndex);
@@ -162,6 +162,8 @@ protected:
     UFUNCTION(BlueprintImplementableEvent, Category = "Inventory")
     void BP_RefreshInventorySlots(const TArray<FInventoryEntry>& Entries);
 
+    // Never called: RefreshQuickSlots does it. The WBP still implements it, so it
+    // goes when the WBP does.
     UFUNCTION(BlueprintImplementableEvent, Category = "Inventory")
     void BP_RefreshEquipmentPanel(const FEquipmentLoadout& Loadout);
 
@@ -203,9 +205,6 @@ private:
     // -----------------------------------------------------------------------
 
     int32 PendingSlotIndex = INDEX_NONE;
-    EEquipmentSlot PendingEquipmentSlot = EEquipmentSlot::None;
-    bool bPendingIsConsumable = false;
-    int32 PendingConsumableSlot = INDEX_NONE;
 
     // True while a context menu is open — navigation input is absorbed until closed.
     bool bContextMenuOpen = false;
@@ -236,9 +235,9 @@ private:
     int32 CursorCol = 0;
     int32 CursorRow = 0;
 
-    // Right panel cursor: 1 column, 8 rows (0-3 gear, 4-7 consumables).
-    static constexpr int32 EquipRows = 8;
-    int32 EquipCursorRow = 0;
+    // Right panel cursor: 1 column, one row for each quick slot.
+    static constexpr int32 QuickRows = 4;
+    int32 QuickCursorRow = 0;
 
     // -----------------------------------------------------------------------
     // SceneCapture
@@ -258,6 +257,8 @@ private:
     void HandleInventoryChanged();
     void HandleWeightChanged(float NewWeight);
     void RefreshAll();
+    void RefreshQuickSlots();
+    void EmptyQuickSlot(int32 SlotIndex);
     void SetupSceneCapture();
     void TeardownSceneCapture();
     bool Entries_IsValidPendingSlot() const;

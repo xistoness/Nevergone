@@ -1,6 +1,7 @@
 // Copyright Xyzto Works
 
 #include "Widgets/InventoryWidget.h"
+#include "Widgets/EquipmentSlotWidget.h"
 #include "Widgets/InventoryContextMenuWidget.h"
 #include "World/InventorySubsystem.h"
 #include "World/CharacterPreviewSubsystem.h"
@@ -60,7 +61,7 @@ void UInventoryWidget::OpenInventory()
     ActivePanel    = EInventoryPanel::Left;
     CursorCol      = 0;
     CursorRow      = 0;
-    EquipCursorRow = 0;
+    QuickCursorRow = 0;
     bContextMenuOpen = false;
 
     SetVisibility(ESlateVisibility::Visible);
@@ -109,12 +110,12 @@ void UInventoryWidget::NavigateUp()
     }
     else
     {
-        EquipCursorRow = FMath::Max(0, EquipCursorRow - 1);
+        QuickCursorRow = FMath::Max(0, QuickCursorRow - 1);
     }
 
     BroadcastCursorVisual();
-    UE_LOG(LogTemp, Verbose, TEXT("[InventoryWidget] NavigateUp — panel=%d col=%d row=%d equipRow=%d"),
-        (int32)ActivePanel, CursorCol, CursorRow, EquipCursorRow);
+    UE_LOG(LogTemp, Verbose, TEXT("[InventoryWidget] NavigateUp — panel=%d col=%d row=%d quickRow=%d"),
+        (int32)ActivePanel, CursorCol, CursorRow, QuickCursorRow);
 }
 
 void UInventoryWidget::NavigateDown()
@@ -131,12 +132,12 @@ void UInventoryWidget::NavigateDown()
     }
     else
     {
-        EquipCursorRow = FMath::Min(EquipRows - 1, EquipCursorRow + 1);
+        QuickCursorRow = FMath::Min(QuickRows - 1, QuickCursorRow + 1);
     }
 
     BroadcastCursorVisual();
-    UE_LOG(LogTemp, Verbose, TEXT("[InventoryWidget] NavigateDown — panel=%d col=%d row=%d equipRow=%d"),
-        (int32)ActivePanel, CursorCol, CursorRow, EquipCursorRow);
+    UE_LOG(LogTemp, Verbose, TEXT("[InventoryWidget] NavigateDown — panel=%d col=%d row=%d quickRow=%d"),
+        (int32)ActivePanel, CursorCol, CursorRow, QuickCursorRow);
 }
 
 void UInventoryWidget::NavigateLeft()
@@ -148,7 +149,7 @@ void UInventoryWidget::NavigateLeft()
         // Return to left panel, preserving the row clamped to valid grid rows.
         ActivePanel = EInventoryPanel::Left;
         CursorCol   = GridCols - 1;
-        CursorRow   = FMath::Clamp(EquipCursorRow, 0, GridRows - 1);
+        CursorRow   = FMath::Clamp(QuickCursorRow, 0, GridRows - 1);
     }
     else
     {
@@ -170,9 +171,9 @@ void UInventoryWidget::NavigateRight()
         }
         else
         {
-            // Edge of grid — jump to right equipment panel.
+            // Edge of grid — jump to quick slots.
             ActivePanel    = EInventoryPanel::Right;
-            EquipCursorRow = FMath::Clamp(CursorRow, 0, EquipRows - 1);
+            QuickCursorRow = FMath::Clamp(CursorRow, 0, QuickRows - 1);
         }
     }
     // Already on right panel — no further right navigation.
@@ -243,9 +244,6 @@ void UInventoryWidget::OnInventorySlotClicked(int32 SlotIndex, UWidget* OriginWi
     BroadcastCursorVisual();
 
     PendingSlotIndex      = SlotIndex;
-    PendingEquipmentSlot  = EEquipmentSlot::None;
-    bPendingIsConsumable  = false;
-    PendingConsumableSlot = INDEX_NONE;
 
     const FInventoryEntry& Entry = Entries[SlotIndex];
     const UItemDefinition* Def   = Entry.Definition.Get();
@@ -260,66 +258,31 @@ void UInventoryWidget::OnInventorySlotClicked(int32 SlotIndex, UWidget* OriginWi
         LastContextMenuPosition.X, LastContextMenuPosition.Y);
 }
 
-void UInventoryWidget::OnEquipmentSlotClicked(EEquipmentSlot EquipSlot, UWidget* OriginWidget)
+void UInventoryWidget::OnEquipmentSlotClicked(EEquipmentSlot, UWidget*)
 {
-    // Sync cursor to the clicked equipment slot.
-    ActivePanel    = EInventoryPanel::Right;
-    EquipCursorRow = (int32)EquipSlot - 1; // EEquipmentSlot: None=0, Armor=1, Weapon=2, Necklace=3, Belt=4
-    EquipCursorRow = FMath::Clamp(EquipCursorRow, 0, EquipRows - 1);
-    BroadcastCursorVisual();
-
-    PendingSlotIndex      = INDEX_NONE;
-    PendingEquipmentSlot  = EquipSlot;
-    bPendingIsConsumable  = false;
-    PendingConsumableSlot = INDEX_NONE;
-
-    FInventoryEntry DummyEntry;
-    CapturePositionFromWidget(OriginWidget);
-    BP_ShowContextMenu(DummyEntry, false, false);
-
-    UE_LOG(LogTemp, Log, TEXT("[InventoryWidget] Equipment slot %d clicked — menu pos (%.0f, %.0f)."),
-        (int32)EquipSlot, LastContextMenuPosition.X, LastContextMenuPosition.Y);
+    // Nobody wears gear: RefreshQuickSlots takes those slots off the screen.
 }
 
-void UInventoryWidget::OnConsumableSlotClicked(int32 SlotIndex, UWidget* OriginWidget)
+void UInventoryWidget::OnConsumableSlotClicked(int32 SlotIndex, UWidget*)
 {
-    // Consumable slots occupy right panel rows 4-7.
     ActivePanel    = EInventoryPanel::Right;
-    EquipCursorRow = 4 + SlotIndex;
+    QuickCursorRow = FMath::Clamp(SlotIndex, 0, QuickRows - 1);
     BroadcastCursorVisual();
 
-    PendingSlotIndex      = INDEX_NONE;
-    PendingEquipmentSlot  = EEquipmentSlot::None;
-    bPendingIsConsumable  = true;
-    PendingConsumableSlot = SlotIndex;
+    EmptyQuickSlot(SlotIndex);
+}
 
-    FInventoryEntry DummyEntry;
-    CapturePositionFromWidget(OriginWidget);
-    BP_ShowContextMenu(DummyEntry, false, false);
+void UInventoryWidget::EmptyQuickSlot(int32 SlotIndex)
+{
+    // An empty slot has nothing to give back. The subsystem's broadcast refreshes the screen.
+    const EInventoryResult Result = InventorySubsystem ? InventorySubsystem->UnequipConsumable(SlotIndex) : EInventoryResult::FailedNotFound;
 
-    UE_LOG(LogTemp, Log, TEXT("[InventoryWidget] Consumable slot %d clicked — menu pos (%.0f, %.0f)."),
-        SlotIndex, LastContextMenuPosition.X, LastContextMenuPosition.Y);
+    UE_LOG(LogTemp, Log, TEXT("[InventoryWidget] Quick slot %d emptied, result=%d."), SlotIndex, (int32)Result);
 }
 
 // ---------------------------------------------------------------------------
 // Context menu callbacks
 // ---------------------------------------------------------------------------
-
-void UInventoryWidget::OnContextMenuEquip()
-{
-    bContextMenuOpen = false;
-    if (!InventorySubsystem || !Entries_IsValidPendingSlot()) { BP_HideContextMenu(); return; }
-
-    const UItemDefinition* Def = InventorySubsystem->GetInventory()[PendingSlotIndex].Definition.Get();
-    if (!Def) { BP_HideContextMenu(); return; }
-
-    const EInventoryResult Result = InventorySubsystem->EquipItem(const_cast<UItemDefinition*>(Def));
-
-    UE_LOG(LogTemp, Log, TEXT("[InventoryWidget] Equip '%s' result=%d."), *Def->DisplayName.ToString(), (int32)Result);
-
-    BP_HideContextMenu();
-    RefreshAll();
-}
 
 void UInventoryWidget::OnContextMenuEquipConsumable(int32 TargetSlotIndex)
 {
@@ -382,9 +345,6 @@ void UInventoryWidget::OnContextMenuCancel()
 {
     bContextMenuOpen = false;
     PendingSlotIndex      = INDEX_NONE;
-    PendingEquipmentSlot  = EEquipmentSlot::None;
-    bPendingIsConsumable  = false;
-    PendingConsumableSlot = INDEX_NONE;
     BP_HideContextMenu();
 
     UE_LOG(LogTemp, Verbose, TEXT("[InventoryWidget] Context menu closed via its Cancel button."));
@@ -454,14 +414,39 @@ void UInventoryWidget::RefreshAll()
     const FCycleSurvivor* Who = Cycle && Cycle->IsActive() ? Cycle->GetState().FindLeaver() : nullptr;
 
     BP_SetCharacterInfo(Who ? FText::AsCultureInvariant(Who->Name) : FText::GetEmpty());
-    BP_RefreshEquipmentPanel(InventorySubsystem->GetLoadout());
+    RefreshQuickSlots();
 
     // The slots may have been rebuilt: show the cursor again, as the
     // container screen does after a refresh.
     BroadcastCursorVisual();
 }
 
-// ---------------------------------------------------------------------------
+void UInventoryWidget::RefreshQuickSlots()
+{
+    // The WBP makes its slots over and over, one set on top of the other, with
+    // the ones for gear among them. One of each quick slot stays.
+    UPanelWidget* Grid = Cast<UPanelWidget>(GetWidgetFromName(TEXT("EquipmentGrid")));
+    const FEquipmentLoadout& Loadout = InventorySubsystem->GetLoadout();
+
+    TSet<int32> Kept;
+
+    for (int32 Index = Grid ? Grid->GetChildrenCount() - 1 : INDEX_NONE; Index >= 0; --Index)
+    {
+        UEquipmentSlotWidget* Each = Cast<UEquipmentSlotWidget>(Grid->GetChildAt(Index));
+        if (!Each) continue;
+
+        const int32 QuickIndex = Each->GetConsumableIndex();
+        if (!Loadout.QuickItems.IsValidIndex(QuickIndex) || Kept.Contains(QuickIndex))
+        {
+            Grid->RemoveChildAt(Index);
+            continue;
+        }
+
+        Kept.Add(QuickIndex);
+        Each->SetEquippedItem(Loadout.QuickItems[QuickIndex].LoadSynchronous());
+    }
+}
+
 // ---------------------------------------------------------------------------
 // SceneCapture — delegates entirely to UCharacterPreviewSubsystem
 // ---------------------------------------------------------------------------
@@ -521,12 +506,24 @@ void UInventoryWidget::BroadcastCursorVisual()
 {
     const int32 FlatIndex = (ActivePanel == EInventoryPanel::Left)
         ? GetFocusedInventorySlotIndex()
-        : 30 + EquipCursorRow; // Right panel slots are 30-37
+        : 34 + QuickCursorRow; // The WBP counts the quick slots as 34-37
 
     BP_UpdateCursorVisual(ActivePanel,
         ActivePanel == EInventoryPanel::Left ? CursorCol : 0,
-        ActivePanel == EInventoryPanel::Left ? CursorRow : EquipCursorRow,
+        ActivePanel == EInventoryPanel::Left ? CursorRow : 4 + QuickCursorRow,
         FlatIndex);
+
+    // The WBP shows no cursor on its right panel: the slots draw their own.
+    if (const UPanelWidget* Grid = Cast<UPanelWidget>(GetWidgetFromName(TEXT("EquipmentGrid"))))
+    {
+        for (UWidget* Child : Grid->GetAllChildren())
+        {
+            if (UEquipmentSlotWidget* Each = Cast<UEquipmentSlotWidget>(Child))
+            {
+                Each->SetFocusedSlot(ActivePanel == EInventoryPanel::Right && Each->GetConsumableIndex() == QuickCursorRow);
+            }
+        }
+    }
 }
 
 int32 UInventoryWidget::GetFocusedInventorySlotIndex() const
@@ -552,9 +549,6 @@ void UInventoryWidget::OpenContextMenuForFocusedSlot()
         if (!Entries.IsValidIndex(SlotIndex) || !Entries[SlotIndex].IsValid()) return;
 
         PendingSlotIndex      = SlotIndex;
-        PendingEquipmentSlot  = EEquipmentSlot::None;
-        bPendingIsConsumable  = false;
-        PendingConsumableSlot = INDEX_NONE;
 
         const FInventoryEntry& Entry = Entries[SlotIndex];
         const UItemDefinition* Def   = Entry.Definition.Get();
@@ -578,11 +572,9 @@ void UInventoryWidget::OpenContextMenuForFocusedSlot()
         UE_LOG(LogTemp, Log, TEXT("[InventoryWidget] ConfirmSelection: slot %d — '%s'."),
             SlotIndex, Def ? *Def->DisplayName.ToString() : TEXT("empty"));
     }
-    else // Right panel
+    else
     {
-        // Equipment and consumable slots have no menu option yet, so there is
-        // nothing for the gamepad to open.
-        UE_LOG(LogTemp, Verbose, TEXT("[InventoryWidget] ConfirmSelection: equipment row %d has no options."), EquipCursorRow);
+        EmptyQuickSlot(QuickCursorRow);
     }
 }
 

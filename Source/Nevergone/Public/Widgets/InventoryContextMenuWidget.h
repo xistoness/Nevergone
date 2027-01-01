@@ -119,6 +119,10 @@ protected:
 
 private:
 
+    // What to do with it, or which slot to put it in. The WBP lays the two one
+    // over the other and, when it shows the second, leaves the first.
+    void ShowOnePicker();
+
     // Direct reference to the owning InventoryWidget.
     // Set via SetOwnerInventoryWidget(); never resolved via outer chain.
     UPROPERTY()
@@ -132,4 +136,6 @@ private:
     // Shown options in display order, rebuilt by Configure().
     TArray<EInventoryContextOption> Options;
     int32 HighlightIndex = INDEX_NONE;
+
+    int32 TicksToSettle = 0;
 };

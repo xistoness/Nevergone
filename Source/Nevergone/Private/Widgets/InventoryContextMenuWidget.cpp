@@ -9,6 +9,7 @@
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
 #include "Components/PanelWidget.h"
+#include "Components/TextBlock.h"
 
 void UInventoryContextMenuWidget::Configure(const FInventoryEntry& Entry, bool bInCanEquip, bool bInCanDrop)
 {
@@ -29,6 +30,11 @@ void UInventoryContextMenuWidget::Configure(const FInventoryEntry& Entry, bool b
     HighlightIndex = Options.IsEmpty() ? INDEX_NONE : 0;
     BP_OnHighlightChanged(GetHighlightedOption(), HighlightIndex);
 
+    if (UWidget* Picker = GetWidgetFromName(TEXT("ConsumableSlotPicker")))
+    {
+        Picker->SetVisibility(ESlateVisibility::Collapsed);
+    }
+
     UE_LOG(LogTemp, Log, TEXT("[InventoryContextMenuWidget] Configured for '%s' — Equip=%d Drop=%d Consumable=%d."),
         Def ? *Def->DisplayName.ToString() : TEXT("empty"),
         bCanEquip, bCanDrop, bIsConsumable);
@@ -38,17 +44,27 @@ void UInventoryContextMenuWidget::NativeTick(const FGeometry& MyGeometry, float 
 {
     Super::NativeTick(MyGeometry, InDeltaTime);
 
+    ShowOnePicker();
+
+    // What is cached is of the last paint: for a moment after a move it is still
+    // where it was, and would be moved again.
+    if (TicksToSettle > 0)
+    {
+        --TicksToSettle;
+        return;
+    }
+
     constexpr double Margin = 8.0;
 
     const FGeometry Screen = UWidgetLayoutLibrary::GetViewportWidgetGeometry(this);
 
-    // The canvas the menu is laid out on says nothing of its size: its buttons do.
+    // The canvas the menu is laid out on says nothing of its size: its buttons and its title do.
     FBox2D Menu(ForceInit);
 
     WidgetTree->ForEachWidget([&](UWidget* Widget)
     {
         const FGeometry& Each = Widget->GetCachedGeometry();
-        if (!Widget->IsA<UButton>() || !Widget->IsRendered() || Each.GetLocalSize().Y <= 0.0) return;
+        if ((!Widget->IsA<UButton>() && !Widget->IsA<UTextBlock>()) || !Widget->IsRendered() || Each.GetLocalSize().Y <= 0.0) return;
 
         for (const UWidget* Parent = Widget->GetParent(); Parent; Parent = Parent->GetParent())
         {
@@ -68,23 +84,26 @@ void UInventoryContextMenuWidget::NativeTick(const FGeometry& MyGeometry, float 
 
     const FVector2D Wanted(FMath::Max(Margin, FMath::Min(First.X, Room.X)) - First.X, FMath::Max(Margin, FMath::Min(First.Y, Room.Y)) - First.Y);
 
-    if (!Wanted.Equals(Moved, 0.5)) SetRenderTranslation(Wanted);
+    if (!Wanted.Equals(Moved, 0.5))
+    {
+        SetRenderTranslation(Wanted);
+        TicksToSettle = 2;
+    }
+}
+
+void UInventoryContextMenuWidget::ShowOnePicker()
+{
+    const UWidget* Picker = GetWidgetFromName(TEXT("ConsumableSlotPicker"));
+
+    if (UWidget* First = GetWidgetFromName(TEXT("OptionsPicker")))
+    {
+        First->SetVisibility(Picker && Picker->IsVisible() ? ESlateVisibility::Collapsed : ESlateVisibility::SelfHitTestInvisible);
+    }
 }
 
 void UInventoryContextMenuWidget::OnEquipPressed()
 {
-    if (!OwnerInventoryWidget)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("[InventoryContextMenuWidget] OnEquipPressed: OwnerInventoryWidget is null. Call SetOwnerInventoryWidget() after CreateWidget."));
-        return;
-    }
-
-    // Gear items equip directly. Consumables wait for the BP slot-picker to call
-    // OnEquipConsumableToSlot() with the chosen slot index.
-    if (!bIsConsumable)
-    {
-        OwnerInventoryWidget->OnContextMenuEquip();
-    }
+    // The WBP asks which slot next (OnEquipConsumableToSlot).
 }
 
 void UInventoryContextMenuWidget::OnEquipConsumableToSlot(int32 SlotIndex)
@@ -135,12 +154,10 @@ void UInventoryContextMenuWidget::ConfirmHighlighted()
     {
     case EInventoryContextOption::Equip:
         // The gamepad does not drive the slot-picker of the BP.
-        if (bIsConsumable && OwnerInventoryWidget)
+        if (OwnerInventoryWidget)
         {
             OwnerInventoryWidget->OnContextMenuEquipQuick();
-            return;
         }
-        OnEquipPressed();
         break;
     case EInventoryContextOption::Drop:
         OnDropPressed();

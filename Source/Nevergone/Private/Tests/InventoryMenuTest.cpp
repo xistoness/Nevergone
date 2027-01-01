@@ -5,6 +5,7 @@
 #include "Tests/LevelTestCommands.h"
 
 #include "Data/ItemDefinition.h"
+#include "Widgets/EquipmentSlotWidget.h"
 #include "Widgets/InventoryWidget.h"
 #include "World/InventorySubsystem.h"
 
@@ -85,10 +86,37 @@ namespace NevergoneInventoryMenu
 
 			Test->TestFalse(TEXT("With no slot left it is not offered"), Inventory->CanEquip(Bottle));
 
-			if (const UPanelWidget* Grid = Cast<UPanelWidget>(Widget->GetWidgetFromName(TEXT("EquipmentGrid"))))
+			// The screen has been drawn many times over by now.
+			int32 Shown = 0;
+
+			for (UWidget* Child : CastChecked<UPanelWidget>(Widget->GetWidgetFromName(TEXT("EquipmentGrid")))->GetAllChildren())
 			{
-				Test->AddInfo(FString::Printf(TEXT("EquipmentGrid: %d slots"), Grid->GetChildrenCount()));
+				if (const UEquipmentSlotWidget* Each = Cast<UEquipmentSlotWidget>(Child))
+				{
+					Test->TestTrue(TEXT("No slot for gear"), Each->IsConsumableSlot());
+					++Shown;
+				}
 			}
+
+			Test->TestEqual(TEXT("Each quick slot once"), Shown, Slots);
+
+			// Out of the grid to the right, down to the last slot, and back in the grid.
+			Widget->OpenInventory();
+
+			for (int32 Step = 0; Step < 6; ++Step)
+			{
+				Widget->NavigateRight();
+			}
+
+			for (int32 Step = 0; Step < Slots + 2; ++Step)
+			{
+				Widget->NavigateDown();
+			}
+
+			Widget->ConfirmSelection();
+			Widget->CloseInventory();
+
+			Test->TestTrue(TEXT("The last slot gives back what it had"), Inventory->GetLoadout().QuickItems.Last().IsNull() && Inventory->HasItem(Bottle, 2));
 
 			Inventory->ClearLoadout();
 			Inventory->RemoveItem(Bottle, MAX_int32);

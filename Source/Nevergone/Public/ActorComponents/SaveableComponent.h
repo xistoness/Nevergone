@@ -7,13 +7,11 @@
 #include "SaveableComponent.generated.h"
 
 
-struct FActorSaveData;
-
 // ---------------------------------------------------------------------------
 // USaveableComponent
 //
-// Marks an actor as participating in the persistent save system.
-// Identifies the actor across save/load cycles via a stable FName "save id":
+// Gives an actor a name that is the same every time its level is built, and has
+// it told when the world is ready (UWorldManagerSubsystem):
 //
 //   - For LEVEL-PLACED actors (bNetStartup == true):
 //       The save id is the actor's FName, which is serialized in the level
@@ -24,8 +22,7 @@ struct FActorSaveData;
 //       Used for dropped items and any other actor that does
 //       not exist in the level asset.
 //
-// This identifier is what the world save system uses to match world actors
-// against entries in the save game when a level is loaded.
+// Whoever places an actor by code gives it its name (SetSaveIdentifier).
 // ---------------------------------------------------------------------------
 UCLASS( ClassGroup=(Custom), meta=(BlueprintSpawnableComponent) )
 class NEVERGONE_API USaveableComponent : public UActorComponent
@@ -47,21 +44,8 @@ public:
 	// No-op for placed actors — their id is the actor FName, set by the engine.
 	void SetSaveIdentifier(FName NewIdentifier);
 
-	// Called before saving; actor fills OutData
-	void WriteSaveData(FActorSaveData& OutData) const;
-
-	// Called after loading; actor restores internal state
-	void ReadSaveData(const FActorSaveData& InData);
-
-	TSoftClassPtr<AActor> GetActorClass() const;
-
-	// Optional hook after full world restoration
+	// The world is ready and nothing has begun play yet (ISaveParticipant).
 	void OnPostRestore();
-
-	// If false, this actor is saved within a session but never respawned on load.
-	// Use for player pawns and other transient actors managed by the GameMode.
-	UPROPERTY(EditAnywhere, Category = "Save")
-	bool bPersistAcrossLoads = true;
 
 private:
 

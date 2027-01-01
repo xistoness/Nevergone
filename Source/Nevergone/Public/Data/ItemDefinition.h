@@ -103,32 +103,8 @@ public:
     bool bIsKeyItem = false;
 
     // -----------------------------------------------------------------------
-    // Equipment (only relevant when Category == EItemCategory::Equipment)
-    // -----------------------------------------------------------------------
-
-    // Which character slot this item occupies when equipped.
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Equipment",
-        meta = (EditCondition = "Category == EItemCategory::Equipment"))
-    EEquipmentSlot EquipmentSlot = EEquipmentSlot::None;
-
-    // Visual mesh attached to the character's socket when this item is equipped.
-    // Null = no visual change (e.g. a necklace with no visible model).
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Equipment|Visual")
-    TSoftObjectPtr<USkeletalMesh> EquipMesh;
-
-    // Socket on the character's skeleton where EquipMesh is attached.
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Equipment|Visual")
-    FName AttachSocketName = NAME_None;
-
-    // -----------------------------------------------------------------------
     // Drop behavior
     // -----------------------------------------------------------------------
-
-    // How many level visits a dropped instance of this item survives before
-    // being removed. Default is 1: the item persists until the player leaves,
-    // then disappears on the next visit. Set to 0 to make drops permanent.
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Drop", meta = (ClampMin = "0"))
-    int32 DropVisitLifetime = 2;
 
     // The AWorldItemActor Blueprint subclass that represents this item as a
     // physical pickup in the world. Used both when dropping from inventory and

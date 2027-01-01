@@ -49,7 +49,7 @@ struct FDoorOnPath
 //                        What it will do is settled when the order
 //                        is given (DoorRules::ResolveFollowerOrder) and carried
 //                        out on arrival (ResolveFollowerArrival).
-//   - ISaveParticipant — persists the bIsUnlocked flag via SaveableComponent.
+//   - ISaveParticipant — takes its first state before anything begins play.
 //
 // State machine (the door stays as it was left):
 //
@@ -178,8 +178,6 @@ public:
     // -----------------------------------------------------------------------
     // ISaveParticipant
     // -----------------------------------------------------------------------
-    virtual void WriteSaveData_Implementation(FActorSaveData& OutData) const override;
-    virtual void ReadSaveData_Implementation(const FActorSaveData& InData) override;
     virtual void OnPostRestore_Implementation() override;
 
     // -----------------------------------------------------------------------
@@ -203,7 +201,7 @@ public:
 
     // For one placed by code: bolted from that side, if any, or locked, for whoever
     // has Key; Prompt is what is said to who has not. Its state comes with
-    // OnPostRestore, after what a save has for it.
+    // OnPostRestore.
     void SetUp(EDoorLatchSide Side, const TSoftObjectPtr<UItemDefinition>& Key = nullptr, const FText& Prompt = FText());
 
     // As it was left in a visit before: at once, in silence and without anybody
@@ -504,8 +502,6 @@ private:
 
     UPROPERTY()
     bool bIsUnlocked = false;
-
-    static const FName SaveKey;
 
     // -----------------------------------------------------------------------
     // Internal — state transitions

@@ -26,8 +26,8 @@ enum class EItemCategory : uint8
 // EEquipmentSlot
 //
 // Identifies which of the four equipment slots a piece of gear occupies.
-// Items with EItemCategory::Equipment must declare a slot; the inventory
-// system uses this to route the item into the correct FEquipmentLoadout field.
+// Gear that nobody wears. Here only while WBP_Inventory and WBP_EquipmentSlot
+// refer to it.
 // ---------------------------------------------------------------------------
 UENUM(BlueprintType)
 enum class EEquipmentSlot : uint8
@@ -124,8 +124,9 @@ struct FInventoryEntry
 // ---------------------------------------------------------------------------
 // FEquipmentLoadout
 //
-// What the survivor has on: four gear slots and four quick slots, null when
-// empty. Items moved into any slot are removed from the inventory.
+// What the survivor has at hand: four quick slots, null when empty. Items moved
+// into one are removed from the inventory. Nobody wears gear: its four fields
+// are there only while WBP_Inventory refers to them.
 // ---------------------------------------------------------------------------
 USTRUCT(BlueprintType)
 struct FEquipmentLoadout
@@ -156,31 +157,5 @@ struct FEquipmentLoadout
     {
         QuickItems.SetNum(4);
         QuickItemWear.SetNumZeroed(4);
-    }
-
-    // Returns the item in the given equipment slot, or null if empty.
-    TSoftObjectPtr<UItemDefinition> GetSlot(EEquipmentSlot Slot) const
-    {
-        switch (Slot)
-        {
-        case EEquipmentSlot::Armor:    return Armor;
-        case EEquipmentSlot::Weapon:   return Weapon;
-        case EEquipmentSlot::Necklace: return Necklace;
-        case EEquipmentSlot::Belt:     return Belt;
-        default:                       return nullptr;
-        }
-    }
-
-    // Writes ItemDef into the given slot. Pass nullptr to clear the slot.
-    void SetSlot(EEquipmentSlot Slot, TSoftObjectPtr<UItemDefinition> ItemDef)
-    {
-        switch (Slot)
-        {
-        case EEquipmentSlot::Armor:    Armor    = ItemDef; break;
-        case EEquipmentSlot::Weapon:   Weapon   = ItemDef; break;
-        case EEquipmentSlot::Necklace: Necklace = ItemDef; break;
-        case EEquipmentSlot::Belt:     Belt     = ItemDef; break;
-        default: break;
-        }
     }
 };

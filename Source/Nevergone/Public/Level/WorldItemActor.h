@@ -21,13 +21,6 @@ class UWidgetComponent;
 // Represents any item that exists as a physical pickup actor in the world.
 // Handles both level-placed collectibles and runtime-dropped items.
 //
-// Lifetime modes (controlled by VisitsRemaining):
-//   VisitsRemaining = -1 (default): level-placed item, no expiry.
-//     Collected → saved as absent → destroyed on next restore (discrepancy check).
-//   VisitsRemaining >= 0: dropped item with visit-based lifetime.
-//     Each save decrements the counter. When it reaches 0, bPersistAcrossLoads
-//     is set to false and the actor is excluded from the next SpawnMissingActors.
-//
 // Blueprint subclass responsibilities:
 //   - Assign PickupMesh (required for visibility).
 //   - Implement BP_OnVisualsReady to update mesh and nameplate when ItemDefinition is set.
@@ -59,8 +52,7 @@ public:
     int32 GetWear() const { return Wear; }
 
     // Initializes this actor as a runtime-dropped item.
-    // Sets ItemDefinition, VisitsRemaining from ItemDef->DropVisitLifetime,
-    // and bPersistAcrossLoads = true so the save system tracks it.
+    // Sets ItemDefinition and the strikes it had taken.
     // Called by InventorySubsystem::DropItem immediately after spawning.
     UFUNCTION(BlueprintCallable, Category = "Item")
     void InitializeAsDroppedItem(UItemDefinition* InItemDef, int32 InWear = 0);
@@ -70,8 +62,6 @@ public:
     virtual bool ShinesNearby() const override { return true; }
 
     // ISaveParticipant
-    virtual void WriteSaveData_Implementation(FActorSaveData& OutData) const override;
-    virtual void ReadSaveData_Implementation(const FActorSaveData& InData) override;
     virtual void OnPostRestore_Implementation() override;
 
 protected:
@@ -100,9 +90,7 @@ protected:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
     UInteractableComponent* InteractableComponent;
 
-    // Registers this actor with the save system.
-    // bPersistAcrossLoads defaults to false for level-placed items (no respawn on load).
-    // Set to true by InitializeAsDroppedItem so dropped items respawn until visits expire.
+    // Has OnPostRestore called for it.
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
     USaveableComponent* SaveableComponent;
 
@@ -112,12 +100,6 @@ protected:
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item")
     TSoftObjectPtr<UItemDefinition> ItemDefinition;
-
-    // How many more level unloads this actor survives before being removed.
-    // -1 = level-placed item (no expiry, removed when collected).
-    // >= 0 = dropped item (decremented each save, removed when reaches 0).
-    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Item")
-    int32 VisitsRemaining = -1;
 
     // Strikes this unit had taken when it was dropped (ItemWearRules).
     int32 Wear = 0;
@@ -140,10 +122,4 @@ protected:
 
     virtual void PickUp(AActor* Interactor);
     void RefreshVisuals();
-
-private:
-
-    static const FName SaveKey_ItemPath;
-    static const FName SaveKey_VisitsRemaining;
-    static const FName SaveKey_Wear;
 };

@@ -13,7 +13,6 @@
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SphereComponent.h"
-#include "Data/ActorSaveData.h"
 #include "Data/ItemDefinition.h"
 #include "Data/NoiseDefinition.h"
 #include "Engine/OverlapResult.h"
@@ -24,15 +23,11 @@
 #include "EngineTools/NavReach.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
-#include "GameInstance/SaveKeys.h"
 #include "Interfaces/DoorAgent.h"
 #include "Kismet/GameplayStatics.h"
 #include "NavLinkCustomComponent.h"
 #include "NavigationSystem.h"
 #include "Navigation/PathFollowingComponent.h"
-#include "Serialization/MemoryReader.h"
-#include "Serialization/MemoryWriter.h"
-#include "Serialization/ObjectAndNameAsStringProxyArchive.h"
 #include "TimerManager.h"
 #include "Types/FollowerOrderTypes.h"
 #include "Widgets/ExplorationPromptWidget.h"
@@ -45,8 +40,6 @@
 #include "Engine/Level.h"
 #include "StaticMeshCompiler.h"
 #endif
-
-const FName ADoor::SaveKey = SaveKeys::Door;
 
 namespace DoorConstants
 {
@@ -157,11 +150,6 @@ ADoor::ADoor()
     InteractableComponent = CreateDefaultSubobject<UInteractableComponent>(TEXT("InteractableComponent"));
     SaveableComponent     = CreateDefaultSubobject<USaveableComponent>(TEXT("SaveableComponent"));
     CoverSpotComponent    = CreateDefaultSubobject<UCoverSpotComponent>(TEXT("CoverSpotComponent"));
-
-    // Level-placed actor: state is saved while alive (bIsUnlocked) but the
-    // actor itself is loaded from the level package — the save system must NOT
-    // respawn it on load. Same pattern as AContainerActor.
-    SaveableComponent->bPersistAcrossLoads = false;
 
     // Sensible default for the locked-prompt fallback.
     LockedPromptText = NSLOCTEXT("Door", "DefaultLockedPrompt", "It's locked.");
@@ -667,11 +655,8 @@ void ADoor::BeginPlay()
     Super::BeginPlay();
 
     // State authority: OnPostRestore runs BEFORE BeginPlay in this project
-    // (driven by FWorldDelegates::OnWorldInitializedActors). On a first visit,
-    // OnPostRestore initializes CurrentState from bStartLocked. On a revisit,
-    // it initializes from the persisted bIsUnlocked flag. Either way, by the
-    // time BeginPlay fires, CurrentState and bIsUnlocked are already correct
-    // and BeginPlay must NOT overwrite them.
+    // (driven by FWorldDelegates::OnWorldInitializedActors) and initializes
+    // CurrentState from bStartLocked: BeginPlay must NOT overwrite it.
 
     if (DoorNavLink)
     {
@@ -1758,45 +1743,6 @@ void ADoor::EmitDoorNoise(const UNoiseDefinition* Noise, const TCHAR* DebugLabel
 // ISaveParticipant
 // ===========================================================================
 
-void ADoor::WriteSaveData_Implementation(FActorSaveData& OutData) const
-{
-    TArray<uint8> Bytes;
-    FMemoryWriter Writer(Bytes, true);
-    FObjectAndNameAsStringProxyArchive Proxy(Writer, false);
-
-    bool TempUnlocked = bIsUnlocked;
-    Proxy << TempUnlocked;
-
-    FSavePayload Payload;
-    Payload.Data = MoveTemp(Bytes);
-    OutData.CustomDataMap.Add(SaveKey, MoveTemp(Payload));
-
-    UE_LOG(LogTemp, Log, TEXT("[Door] '%s' WriteSaveData: bIsUnlocked=%s"),
-        *GetName(),
-        bIsUnlocked ? TEXT("true") : TEXT("false"));
-}
-
-void ADoor::ReadSaveData_Implementation(const FActorSaveData& InData)
-{
-    const FSavePayload* Payload = InData.CustomDataMap.Find(SaveKey);
-    if (!Payload)
-    {
-        UE_LOG(LogTemp, Warning,
-            TEXT("[Door] '%s' ReadSaveData: no payload for key '%s' — keeping defaults (bIsUnlocked stays false)."),
-            *GetName(), *SaveKey.ToString());
-        return;
-    }
-
-    FMemoryReader Reader(Payload->Data, true);
-    FObjectAndNameAsStringProxyArchive Proxy(Reader, false);
-
-    Proxy << bIsUnlocked;
-
-    UE_LOG(LogTemp, Log, TEXT("[Door] '%s' ReadSaveData: bIsUnlocked=%s"),
-        *GetName(),
-        bIsUnlocked ? TEXT("true") : TEXT("false"));
-}
-
 void ADoor::SetUp(EDoorLatchSide Side, const TSoftObjectPtr<UItemDefinition>& Key, const FText& Prompt)
 {
     bStartLocked = !Key.IsNull();
@@ -1830,12 +1776,8 @@ void ADoor::PutBack(EDoorState State, float Swing)
 
 void ADoor::OnPostRestore_Implementation()
 {
-    // Two-path initialization, runs once per level load BEFORE BeginPlay:
-    //   - First visit: bIsUnlocked stays false (no payload was read) → state
-    //     comes from the bStartLocked designer flag.
-    //   - Revisit:     bIsUnlocked was set by ReadSaveData → if true, the
-    //     door starts Closed (Open, Latched and Broken are never persisted).
-    // The navmesh is not registered yet: BeginPlay pushes the nav link
+    // Runs once per level load, BEFORE BeginPlay. What a visit before left of
+    // the door comes later, with PutBack. The navmesh is not registered yet: BeginPlay pushes the nav link
     // state to it.
     SetState(bIsUnlocked
         ? EDoorState::Closed

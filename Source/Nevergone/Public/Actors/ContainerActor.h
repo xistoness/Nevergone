@@ -27,14 +27,13 @@ struct FRolledLoot;
 // item storage. Implements:
 //
 //   - IInteractable   — opens the transfer UI when the player presses Interact
-//   - ISaveParticipant — persists Items + bHasBeenLooted via SaveableComponent
+//   - ISaveParticipant — tells its listeners when the world is ready
 //   - IItemSource     — exposes its contents to UItemContainerSubsystem
 //
 // First-open loot:
 //   bHasBeenLooted starts false. On the first Interact, the optional loot
 //   table on Definition is rolled once and the rolled items are added to
-//   Items, then the flag is set. Save/restore preserves both Items and the
-//   flag so future opens read the persisted state.
+//   Items, then the flag is set.
 //
 // No weight limit — see UContainerDefinition comment.
 // ---------------------------------------------------------------------------
@@ -88,8 +87,6 @@ public:
     // -----------------------------------------------------------------------
     // ISaveParticipant
     // -----------------------------------------------------------------------
-    virtual void WriteSaveData_Implementation(FActorSaveData& OutData) const override;
-    virtual void ReadSaveData_Implementation(const FActorSaveData& InData) override;
     virtual void OnPostRestore_Implementation() override;
 
     // -----------------------------------------------------------------------
@@ -158,8 +155,7 @@ protected:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Container")
     TObjectPtr<USaveableComponent> SaveableComponent;
 
-    // Persistent contents. SaveGame so it round-trips through FActorSaveData
-    // when serialized via FObjectAndNameAsStringProxyArchive in WriteSaveData.
+    // What is in it.
     UPROPERTY(SaveGame, BlueprintReadOnly, Category = "Container")
     TArray<FInventoryEntry> Items;
 

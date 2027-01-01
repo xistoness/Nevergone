@@ -116,26 +116,6 @@ public:
     void SetAllWear(const TMap<TObjectPtr<UItemDefinition>, TArray<int32>>& Wear);
 
     /**
-     * Equips ItemDef from the inventory into its matching slot.
-     * If a different item already occupies the slot it is swapped back to inventory.
-     * Removes the equipped item's weight from the total.
-     *
-     * @param ItemDef       Item to equip. Must be EItemCategory::Equipment.
-     * @return              EInventoryResult code.
-     */
-    UFUNCTION(BlueprintCallable, Category = "Inventory")
-    EInventoryResult EquipItem(UItemDefinition* ItemDef);
-
-    /**
-     * Puts the item in Slot back into the inventory, with its weight.
-     *
-     * @param Slot          Which equipment slot to clear.
-     * @return              EInventoryResult code.
-     */
-    UFUNCTION(BlueprintCallable, Category = "Inventory")
-    EInventoryResult UnequipItem(EEquipmentSlot Slot);
-
-    /**
      * Assigns ItemDef to a quick slot.
      * The item is removed from the inventory immediately.
      *

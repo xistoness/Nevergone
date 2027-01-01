@@ -2,7 +2,6 @@
 
 
 #include "ActorComponents/SaveableComponent.h"
-#include "Data/ActorSaveData.h"
 #include "Interfaces/SaveParticipant.h"
 #include "GameFramework/Actor.h"
 
@@ -87,104 +86,6 @@ void USaveableComponent::SetSaveIdentifier(FName NewIdentifier)
 	}
 
 	RuntimeSaveId = NewIdentifier;
-}
-
-void USaveableComponent::WriteSaveData(FActorSaveData& OutData) const
-{
-	AActor* Owner = GetOwner();
-	if (!Owner)
-	{
-		return;
-	}
-
-	// Resolve the identifier — const_cast because GetSaveIdentifier is non-const
-	// (it lazily initializes RuntimeSaveId), but the operation is idempotent.
-	const FName Identifier = const_cast<USaveableComponent*>(this)->GetSaveIdentifier();
-
-	OutData.ActorIdentifier    = Identifier;
-	OutData.ActorClass         = Owner->GetClass();
-	OutData.Transform          = Owner->GetActorTransform();
-	OutData.LevelName          = Owner->GetWorld()->GetOutermost()->GetFName();
-	OutData.bPersistAcrossLoads = bPersistAcrossLoads;
-
-	UE_LOG(LogTemp, Log,
-		TEXT("[SaveableComponent] WriteSaveData: actor='%s' id='%s' placed=%d bPersistAcrossLoads=%d"),
-		*Owner->GetName(),
-		*Identifier.ToString(),
-		(int32)IsPlacedActor(Owner),
-		(int32)bPersistAcrossLoads);
-
-	// IMPORTANT:
-	// Do NOT reset CustomDataMap here. Each SaveParticipant owns its own payload key.
-
-	// Actor-level save
-	if (Owner->GetClass()->ImplementsInterface(USaveParticipant::StaticClass()))
-	{
-		ISaveParticipant::Execute_WriteSaveData(Owner, OutData);
-	}
-
-	// Component-level save
-	for (UActorComponent* Component : Owner->GetComponents())
-	{
-		if (!Component)
-		{
-			continue;
-		}
-
-		if (Component->GetClass()->ImplementsInterface(USaveParticipant::StaticClass()))
-		{
-			ISaveParticipant::Execute_WriteSaveData(Component, OutData);
-		}
-	}
-}
-
-void USaveableComponent::ReadSaveData(const FActorSaveData& InData)
-{
-	AActor* Owner = GetOwner();
-	if (!Owner)
-	{
-		return;
-	}
-
-	UE_LOG(LogTemp, Log,
-		TEXT("[SaveableComponent] ReadSaveData: actor='%s' id='%s' placed=%d"),
-		*Owner->GetName(),
-		*InData.ActorIdentifier.ToString(),
-		(int32)IsPlacedActor(Owner));
-
-	// For spawned actors, reclaim the runtime save id from the save data.
-	// For placed actors, this is a no-op (their id is GetFName()).
-	if (!IsPlacedActor(Owner))
-	{
-		RuntimeSaveId = InData.ActorIdentifier;
-	}
-
-	Owner->SetActorTransform(InData.Transform);
-
-	// Actor-level restore
-	if (Owner->GetClass()->ImplementsInterface(USaveParticipant::StaticClass()))
-	{
-		ISaveParticipant::Execute_ReadSaveData(Owner, InData);
-	}
-
-	// Component-level restore
-	for (UActorComponent* Component : Owner->GetComponents())
-	{
-		if (!Component)
-		{
-			continue;
-		}
-
-		if (Component->GetClass()->ImplementsInterface(USaveParticipant::StaticClass()))
-		{
-			ISaveParticipant::Execute_ReadSaveData(Component, InData);
-		}
-	}
-}
-
-TSoftClassPtr<AActor> USaveableComponent::GetActorClass() const
-{
-	return GetClass();
 }
 
 void USaveableComponent::OnPostRestore()

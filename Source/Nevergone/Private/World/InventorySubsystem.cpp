@@ -241,105 +241,6 @@ void UInventorySubsystem::SetAllWear(const TMap<TObjectPtr<UItemDefinition>, TAr
 }
 
 // ---------------------------------------------------------------------------
-// EquipItem
-// ---------------------------------------------------------------------------
-
-EInventoryResult UInventorySubsystem::EquipItem(UItemDefinition* ItemDef)
-{
-    if (!ItemDef) return EInventoryResult::FailedNotFound;
-
-    if (ItemDef->Category != EItemCategory::Equipment)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("[InventorySubsystem] EquipItem: %s is not an equipment item."),
-            *ItemDef->DisplayName.ToString());
-        return EInventoryResult::FailedWrongCategory;
-    }
-
-    if (ItemDef->EquipmentSlot == EEquipmentSlot::None)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("[InventorySubsystem] EquipItem: %s has no equipment slot set."),
-            *ItemDef->DisplayName.ToString());
-        return EInventoryResult::FailedWrongCategory;
-    }
-
-    // Verify the item is currently in the inventory.
-    if (!HasItem(ItemDef))
-    {
-        UE_LOG(LogTemp, Warning, TEXT("[InventorySubsystem] EquipItem: %s not in inventory."),
-            *ItemDef->DisplayName.ToString());
-        return EInventoryResult::FailedNotFound;
-    }
-
-    const EEquipmentSlot TargetSlot = ItemDef->EquipmentSlot;
-
-    // Swap: if the slot is already occupied, return the old item to inventory.
-    TSoftObjectPtr<UItemDefinition> CurrentlyEquipped = Loadout.GetSlot(TargetSlot);
-    if (!CurrentlyEquipped.IsNull())
-    {
-        UItemDefinition* OldItem = CurrentlyEquipped.LoadSynchronous();
-        if (OldItem)
-        {
-            // Return old item to inventory — bypass weight check since we're also
-            // removing the new item's weight simultaneously.
-            FInventoryEntry ReturnEntry;
-            ReturnEntry.Definition        = OldItem;
-            ReturnEntry.Quantity          = 1;
-            ReturnEntry.AcquiredTimestamp = FDateTime::UtcNow();
-            RuntimeInventory.Add(ReturnEntry);
-
-            UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] EquipItem: Swapped out %s from slot %d."),
-                *OldItem->DisplayName.ToString(), (int32)TargetSlot);
-        }
-    }
-
-    // Remove new item from inventory (weight exits the pool).
-    RemoveItem(ItemDef, 1);
-
-    // Write new item into the loadout slot.
-    Loadout.SetSlot(TargetSlot, ItemDef);
-
-    UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] EquipItem: %s in slot %d."),
-        *ItemDef->DisplayName.ToString(), (int32)TargetSlot);
-
-    OnInventoryChanged.Broadcast();
-    return EInventoryResult::Success;
-}
-
-// ---------------------------------------------------------------------------
-// UnequipItem
-// ---------------------------------------------------------------------------
-
-EInventoryResult UInventorySubsystem::UnequipItem(EEquipmentSlot Slot)
-{
-    TSoftObjectPtr<UItemDefinition> Equipped = Loadout.GetSlot(Slot);
-    if (Equipped.IsNull()) return EInventoryResult::FailedNotFound;
-
-    UItemDefinition* ItemDef = Equipped.LoadSynchronous();
-    if (!ItemDef) return EInventoryResult::FailedNotFound;
-
-    // Weight check: returning this item to inventory must not overflow.
-    const float ReturnWeight = ItemDef->WeightPerUnit;
-    if (GetCurrentWeight() + ReturnWeight > GetMaxWeight())
-    {
-        UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] UnequipItem: Cannot unequip %s — would exceed max weight."),
-            *ItemDef->DisplayName.ToString());
-        return EInventoryResult::FailedOverweight;
-    }
-
-    // Clear the slot first to avoid counting its weight twice during AddItem.
-    Loadout.SetSlot(Slot, nullptr);
-
-    // Return item to inventory.
-    AddItem(ItemDef, 1);
-
-    UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] UnequipItem: %s back in the inventory."),
-        *ItemDef->DisplayName.ToString());
-
-    OnInventoryChanged.Broadcast();
-    return EInventoryResult::Success;
-}
-
-// ---------------------------------------------------------------------------
 // EquipConsumable / UnequipConsumable
 // ---------------------------------------------------------------------------
 
@@ -358,8 +259,7 @@ int32 UInventorySubsystem::FindFreeQuickSlot() const
 
 bool UInventorySubsystem::CanEquip(const UItemDefinition* ItemDef) const
 {
-    return ItemDef && ((ItemDef->Category == EItemCategory::Equipment && ItemDef->EquipmentSlot != EEquipmentSlot::None)
-        || (ItemDef->IsQuickItem() && FindFreeQuickSlot() != INDEX_NONE));
+    return ItemDef && ItemDef->IsQuickItem() && FindFreeQuickSlot() != INDEX_NONE;
 }
 
 EInventoryResult UInventorySubsystem::EquipConsumable(int32 SlotIndex, UItemDefinition* ItemDef)
@@ -400,10 +300,12 @@ EInventoryResult UInventorySubsystem::UnequipConsumable(int32 SlotIndex)
     TSoftObjectPtr<UItemDefinition> Consumable = Loadout.QuickItems[SlotIndex];
     if (Consumable.IsNull()) return EInventoryResult::FailedNotFound;
 
+    // No room or too heavy: it stays in the slot.
     UItemDefinition* ItemDef = Consumable.LoadSynchronous();
-    Loadout.QuickItems[SlotIndex] = nullptr;
+    const EInventoryResult Result = ItemDef ? AddWornItem(ItemDef, 1, { Loadout.QuickItemWear[SlotIndex] }) : EInventoryResult::Success;
+    if (Result != EInventoryResult::Success) return Result;
 
-    if (ItemDef) AddWornItem(ItemDef, 1, { Loadout.QuickItemWear[SlotIndex] });
+    Loadout.QuickItems[SlotIndex] = nullptr;
     Loadout.QuickItemWear[SlotIndex] = 0;
 
     UE_LOG(LogTemp, Log, TEXT("[InventorySubsystem] UnequipConsumable: Returned slot %d."), SlotIndex);

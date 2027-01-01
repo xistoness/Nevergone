@@ -10,8 +10,15 @@
 #include "Night/NightDefences.h"
 
 #include "Actors/ContainerActor.h"
+#include "Data/ItemDefinition.h"
+#include "Widgets/InventoryContextMenuWidget.h"
+#include "Widgets/InventoryWidget.h"
+#include "World/InventorySubsystem.h"
 
+#include "Blueprint/WidgetBlueprintLibrary.h"
+#include "Components/Button.h"
 #include "Components/SpotLightComponent.h"
+#include "Engine/GameInstance.h"
 #include "Engine/SpotLight.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -105,6 +112,61 @@ TArray<FNightFrame> CycleScenes::Build(UWorld& World, const FString& Scene)
 		FNightFrame& Walk = Frames.AddDefaulted_GetRef();
 		Walk.Name = TEXT("0_Walk");
 		Walk.Wait = 2.0f;
+
+		// The backpack, with something in a quick slot and something to put in one.
+		const auto Backpack = [&Frames, &World](const TCHAR* Name, TFunction<void(UInventoryWidget&)> Before)
+		{
+			FNightFrame& Frame = Frames.AddDefaulted_GetRef();
+			Frame.Name = Name;
+			Frame.Wait = 1.0f;
+			Frame.Before = [&World, Before]()
+			{
+				TArray<UUserWidget*> Found;
+				UWidgetBlueprintLibrary::GetAllWidgetsOfClass(&World, Found, UInventoryWidget::StaticClass(), true);
+
+				if (!Found.IsEmpty())
+				{
+					Before(*CastChecked<UInventoryWidget>(Found[0]));
+				}
+			};
+		};
+
+		Backpack(TEXT("0_Backpack"), [&World](UInventoryWidget& Screen)
+		{
+			UInventorySubsystem* Inventory = World.GetGameInstance()->GetSubsystem<UInventorySubsystem>();
+			UItemDefinition* Bottle = LoadObject<UItemDefinition>(nullptr, TEXT("/Game/Cycle/BuildingKit/Items/ID_Bottle.ID_Bottle"));
+
+			Inventory->AddItem(Bottle, 2);
+			Inventory->EquipConsumable(1, Bottle);
+
+			Screen.OpenInventory();
+			Screen.ConfirmSelection();
+		});
+		Backpack(TEXT("0_BackpackPicker"), [](UInventoryWidget& Screen)
+		{
+			TArray<UUserWidget*> Found;
+			UWidgetBlueprintLibrary::GetAllWidgetsOfClass(&Screen, Found, UInventoryContextMenuWidget::StaticClass(), false);
+
+			for (UUserWidget* Each : Found)
+			{
+				if (const UButton* Equip = Cast<UButton>(Each->GetWidgetFromName(TEXT("EquipButton"))))
+				{
+					Equip->OnClicked.Broadcast();
+				}
+			}
+		});
+		Backpack(TEXT("0_BackpackQuick"), [](UInventoryWidget& Screen)
+		{
+			Screen.CancelSelection();
+
+			for (int32 Step = 0; Step < 6; ++Step)
+			{
+				Screen.NavigateRight();
+			}
+
+			Screen.NavigateDown();
+		});
+		Backpack(TEXT("0_Walk2"), [](UInventoryWidget& Screen) { Screen.CloseInventory(); });
 
 		int32 Index = 0;
 

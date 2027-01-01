@@ -8,7 +8,6 @@
 #include "Data/LootTable.h"
 #include "Data/ItemDefinition.h"
 #include "Types/ItemWearRules.h"
-#include "Data/ActorSaveData.h"
 #include "Interfaces/Interactable.h"
 #include "ActorComponents/InteractableComponent.h"
 #include "ActorComponents/SaveableComponent.h"
@@ -24,9 +23,7 @@
 #include "TimerManager.h"
 #include "Serialization/MemoryReader.h"
 #include "Serialization/MemoryWriter.h"
-#include "Serialization/ObjectAndNameAsStringProxyArchive.h"
 
-#include "GameInstance/SaveKeys.h"
 
 // ===========================================================================
 // Lifecycle
@@ -63,12 +60,6 @@ AContainerActor::AContainerActor()
     InteractableComponent = CreateDefaultSubobject<UInteractableComponent>(TEXT("InteractableComponent"));
     SaveableComponent     = CreateDefaultSubobject<USaveableComponent>(TEXT("SaveableComponent"));
 
-    // Level-placed actor: state is saved while alive (Items, bHasBeenLooted)
-    // but the actor itself is NEVER respawned by SpawnMissingActors — it lives in
-    // the level package and is loaded by the engine. Setting this to false prevents
-    // duplicate instances from being spawned by the save system if the world-actor
-    // matching ever fails.
-    SaveableComponent->bPersistAcrossLoads = false;
 
 }
 
@@ -601,106 +592,6 @@ float AContainerActor::GetTotalWeight() const
 // ===========================================================================
 // ISaveParticipant
 // ===========================================================================
-
-void AContainerActor::WriteSaveData_Implementation(FActorSaveData& OutData) const
-{
-    TArray<uint8> Bytes;
-    FMemoryWriter Writer(Bytes, true);
-    FObjectAndNameAsStringProxyArchive Proxy(Writer, false);
-
-    // Manual per-field serialization. FArchive does NOT have a built-in
-    // operator<< for FInventoryEntry (USTRUCT), so we serialize each field
-    // explicitly. Same pattern WorldItemActor uses for its primitives.
-    //
-    // Order: count, then for each entry [path-string, quantity, ticks].
-    // The DateTime is written as raw int64 ticks (FDateTime exposes GetTicks /
-    // ctor-from-ticks) to dodge the same operator<< issue.
-    int32 NumItems = Items.Num();
-    Proxy << NumItems;
-
-    for (const FInventoryEntry& Entry : Items)
-    {
-        FString PathStr = Entry.Definition.IsNull()
-            ? FString()
-            : Entry.Definition.ToSoftObjectPath().ToString();
-
-        int32  TempQuantity  = Entry.Quantity;
-        int64  TempTicks     = Entry.AcquiredTimestamp.GetTicks();
-
-        Proxy << PathStr;
-        Proxy << TempQuantity;
-        Proxy << TempTicks;
-    }
-
-    bool TempLooted = bHasBeenLooted;
-    Proxy << TempLooted;
-
-    // After everything else: a save from before wear simply ends above.
-    for (const FInventoryEntry& Entry : Items)
-    {
-        TArray<int32> TempWear = Entry.Wear;
-        Proxy << TempWear;
-    }
-
-    FSavePayload Payload;
-    Payload.Data = MoveTemp(Bytes);
-    OutData.CustomDataMap.Add(SaveKeys::Container, MoveTemp(Payload));
-
-    UE_LOG(LogTemp, Log, TEXT("[ContainerActor] '%s' WriteSaveData: %d entries, looted=%s."),
-        *GetName(), Items.Num(), bHasBeenLooted ? TEXT("true") : TEXT("false"));
-}
-
-void AContainerActor::ReadSaveData_Implementation(const FActorSaveData& InData)
-{
-    const FSavePayload* Payload = InData.CustomDataMap.Find(SaveKeys::Container);
-    if (!Payload)
-    {
-        UE_LOG(LogTemp, Warning,
-            TEXT("[ContainerActor] '%s' ReadSaveData: no payload for key '%s' — keeping defaults (will re-roll loot on first open)."),
-            *GetName(), *SaveKeys::Container.ToString());
-        return;
-    }
-
-    FMemoryReader Reader(Payload->Data, true);
-    FObjectAndNameAsStringProxyArchive Proxy(Reader, false);
-
-    Items.Reset();
-
-    int32 NumItems = 0;
-    Proxy << NumItems;
-
-    Items.Reserve(NumItems);
-    for (int32 i = 0; i < NumItems; ++i)
-    {
-        FString PathStr;
-        int32   TempQuantity = 0;
-        int64   TempTicks    = 0;
-
-        Proxy << PathStr;
-        Proxy << TempQuantity;
-        Proxy << TempTicks;
-
-        FInventoryEntry NewEntry;
-        if (!PathStr.IsEmpty())
-        {
-            NewEntry.Definition = TSoftObjectPtr<UItemDefinition>(FSoftObjectPath(PathStr));
-        }
-        NewEntry.Quantity          = TempQuantity;
-        NewEntry.AcquiredTimestamp = FDateTime(TempTicks);
-        Items.Add(MoveTemp(NewEntry));
-    }
-
-    Proxy << bHasBeenLooted;
-
-    for (FInventoryEntry& Entry : Items)
-    {
-        if (Reader.AtEnd()) break;
-        Proxy << Entry.Wear;
-    }
-
-    UE_LOG(LogTemp, Log, TEXT("[ContainerActor] '%s' ReadSaveData: %d entries, looted=%s."),
-        *GetName(), Items.Num(), bHasBeenLooted ? TEXT("true") : TEXT("false"));
-}
 
 void AContainerActor::OnPostRestore_Implementation()
 {

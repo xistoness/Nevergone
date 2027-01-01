@@ -79,7 +79,7 @@ Tarefa de Análise: só leitura, não cria branch. Responda no Relatório e pass
 
 ## Missão
 
-Quando o Briefing disser "Missão", o Code trabalha sem aprovação de plano e sem parar entre etapas, anota em `docs/night/DECISIONS.md` as escolhas que o Cristopher poderia querer diferentes e só chama no fim. A Missão continua numa branch, e o merge em `main` continua esperando o OK dele.
+Quando o Briefing disser "Missão", o Code trabalha sem aprovação de plano e sem parar entre etapas, anota as escolhas que o Cristopher poderia querer diferentes em `docs/night/DECISIONS.md` ou `docs/cycle/DECISIONS.md`, conforme o assunto, e só chama no fim. A Missão continua numa branch, e o merge em `main` continua esperando o OK dele.
 
 ## Comandos
 

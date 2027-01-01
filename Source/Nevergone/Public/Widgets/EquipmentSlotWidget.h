@@ -13,11 +13,11 @@ class UItemDefinition;
 // ---------------------------------------------------------------------------
 // UEquipmentSlotWidget
 //
-// Represents one equipment or consumable slot in the right panel of the
-// inventory screen (shown per-character alongside the 3D render).
+// Represents one quick slot [0..3] in the right panel of the inventory screen.
 //
-// Used for both gear slots (Armor/Weapon/Necklace/Belt) and consumable hotbar
-// slots [0..3]. The SlotType and ConsumableIndex fields differentiate them.
+// The WBPs also make four gear slots (Armor/Weapon/Necklace/Belt), which
+// UInventoryWidget takes away: nobody wears gear. What is here for them is what
+// the WBPs still refer to.
 //
 // BP subclass responsibilities:
 //   - Show slot-type icon (armor silhouette, sword icon, etc.) when empty.
@@ -54,6 +54,9 @@ public:
     UFUNCTION(BlueprintPure, Category = "Inventory|Equipment")
     bool IsConsumableSlot() const { return bIsConsumableSlot; }
 
+    // With the cursor of the gamepad and the keyboard on it.
+    void SetFocusedSlot(bool bFocused);
+
     UFUNCTION(BlueprintPure, Category = "Inventory|Equipment")
     bool IsOccupied() const { return CurrentItem != nullptr; }
     
@@ -69,6 +72,9 @@ public:
 
 protected:
 
+    virtual int32 NativePaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,
+        FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const override;
+
     // BP shows the item icon and name; called when an item is equipped.
     UFUNCTION(BlueprintImplementableEvent, Category = "Inventory|Equipment")
     void BP_OnItemEquipped(UItemDefinition* ItemDef, UTexture2D* Icon);
@@ -82,6 +88,7 @@ private:
     EEquipmentSlot SlotType         = EEquipmentSlot::None;
     int32          ConsumableIndex  = INDEX_NONE;
     bool           bIsConsumableSlot = false;
+    bool           bFocusedSlot      = false;
 
     UPROPERTY()
     UItemDefinition* CurrentItem = nullptr;
