@@ -20,6 +20,7 @@ Para retomar depois de uma interrupção. Cada etapa fecha com um commit que fun
 | Terceiro teste do Cristopher | feita | Onze pedidos; dez feitos aqui (linhas de cima do `docs/cycle/DECISIONS.md`). Armas de dia ficam para a ordem seguinte: o Briefing as deixa de fora. Achado junto: escrivaninha, cama e sala de TV nunca cabiam em lugar nenhum, porque as peças do conjunto fechavam umas às outras. A revisão por subagente e a suíte acharam mais: derrubável que caía com a pessoa agachada, mureta que a checagem de passagem não via, corpo com 1 cm na primeira vez que a pose era usada |
 | Quarto teste do Cristopher | feita | Cinco pontos (linhas de cima do `docs/cycle/DECISIONS.md`): móveis contra a parede, seguidor que abre passagem, peças quebradas refeitas, sobrevivente escondido ou trancado, prédios com o dobro do piso e cobertura nos salões |
 | Quinto teste do Cristopher | feita | Aprovado, com cinco ajustes (linhas de cima do `docs/cycle/DECISIONS.md`): arremessável só existe na excursão, muretas soltas trocadas por móveis com uso, tranca que diz a Perícia, saída que pergunta e se distingue, sem o desenho da casa. A revisão achou arremessável voltando pelo corpo de quem morreu |
+| Fase 2, a remoção | feita | 01/01/2027, com snapshot e o OK do Cristopher: 3.901 pacotes, 8,9 GB. `Content/` ficou com 3,8 GB. Nenhuma referência nova quebrada; todas as verificações repetidas |
 
 ## Notas
 
@@ -37,8 +38,7 @@ Para retomar depois de uma interrupção. Cada etapa fecha com um commit que fun
 - Nas Casas, o robô às vezes fecha a porta atrás de si para sair (coluna `closed`), como um jogador faria.
 - Sem empacotar, uma malha recém-carregada ainda está sendo compilada, e a navegação a ignora: o gerador ficava fora dos caminhos. `MakePaths` espera a compilação antes de construir.
 - Três paletes empilhados tortos (45 cm) são escada para a navegação e parede para um corpo. A pilha tem dois.
-- Lista da fase 2: `bash Scripts/building/run-py.sh removal_list.py` (só lê; `Removal.txt` e `RemovalPackages.txt`, em `Saved/Automation/`).
-- Pasta órfã a apagar por script: `Content/Cycle/BuildingKit/Openings` (só ela mesma se referencia).
+- Fase 2: os dois scripts que fizeram a lista e a apagaram (`removal_list.py`, `remove_listed.py`) saíram no último commit e estão no histórico da branch. Ainda faltam 148 referências de assets de terceiros (demos do manequim e afins), que já faltavam antes.
 
 ## Para o chat
 

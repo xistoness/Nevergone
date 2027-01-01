@@ -6,6 +6,10 @@ Levantado em 30/12/2026, na branch da ordem 19.436 (L4), só leitura. Nada foi a
 - **Nosso:** o que vem de `Asset Production` ou é criado pelos scripts. Por isso `Content/Night`, `Content/Cycle` e `Content/Interface` não aparecem aqui, com as exceções da última seção.
 - A excursão da campanha também abre o `Level_01`. "Só o `Level_01`" quer dizer que nem a noite, nem o abrigo, nem o prédio de teste usam.
 
+## Depois da fase 2 (ordem 19.437, 01/01/2027)
+
+O que nada usava foi apagado: 3.901 pacotes, 8,9 GB, com o `Level_01` junto. `SD_Art`, `IndustrialPropsPack`, `BloodPack_SplashesAndWashed…` e `PostProcessing` não existem mais; dos outros pacotes ficou só o que algum asset ou script ainda cita. As contas abaixo são de antes disso.
+
 ## Depois da G9 (ordem 19.437, 30/12/2026)
 
 O abrigo, o pátio e os prédios gerados usam só peças nossas. `bash Scripts/building/run-py.sh third_party.py` refaz esta conta a partir do que o jogo abre e escreve em `Saved/Automation/ThirdParty.txt`. Do que não é personagem, animação, som nem música, resta:
