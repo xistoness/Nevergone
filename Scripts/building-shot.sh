@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Photographs a generated building, without a window.
-# Usage: bash Scripts/building-shot.sh <Ring|Corridor|Hall|Shed|Workshop|Homes> [seed] [All|Passages|Rooms|Refuge|Broken|Marks|Bodies|Surprises|Top] [more switches]
+# Usage: bash Scripts/building-shot.sh <Ring|Corridor|Hall|Shed|Workshop|Homes> [seed] [All|Passages|Rooms|Exit|Refuge|Broken|Marks|Bodies|Surprises|Top] [more switches]
 # PNG and log in Saved/Automation/Shots/<version>_<seed>.
 VERSION="${1:-Ring}"; SEED="${2:-7}"
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1

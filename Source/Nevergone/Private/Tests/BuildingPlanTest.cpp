@@ -297,7 +297,7 @@ namespace NevergoneBuildingPlan
 			for (const FBuildingPiece& Piece : Plan.Pieces)
 			{
 				const FString Name = Piece.Piece.ToString();
-				const FBuildingPieceInfo* Info = Piece.bGhost || (Name.StartsWith(TEXT("Wall_")) && !Name.StartsWith(TEXT("Wall_Half"))) ? nullptr : Config->Pieces.Find(Piece.Piece);
+				const FBuildingPieceInfo* Info = Piece.bGhost || Name.StartsWith(TEXT("Wall_")) ? nullptr : Config->Pieces.Find(Piece.Piece);
 
 				AddCovers(Info ? Info->Blocks : TArray<FBox>(), FTransform(FRotator(Piece.Turn), FVector(Piece.At)));
 			}

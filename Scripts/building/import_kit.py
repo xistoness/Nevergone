@@ -19,7 +19,7 @@ MATERIALS = ROOT + '/Materials'
 broken = being_corrected()
 # What make_pieces.py makes stands for the piece of the same name.
 MADE = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), 'Saved', 'Automation', 'BuildingPieces')
-if not os.path.isfile(os.path.join(MADE, 'SM_RoomKey.fbx')): raise RuntimeError('run make_pieces.py in Blender first')
+if not os.path.isfile(os.path.join(MADE, 'SM_ExitDay.fbx')): raise RuntimeError('run make_pieces.py in Blender first')
 made_here = lambda n: os.path.isfile(os.path.join(MADE, 'SM_%s.fbx' % n))
 source_of = lambda folder, n: os.path.join(MADE, 'SM_%s.fbx' % n) if made_here(n) else need_file(folder, 'SM_%s.fbx' % n)
 
@@ -80,6 +80,13 @@ MEL.connect_material_property(node('Constant3Vector', -400, 0, constant=unreal.L
 for v, p, y in ((0.22, MP.MP_OPACITY, 200), (0.12, MP.MP_ROUGHNESS, 300)): MEL.connect_material_property(node('Constant', -400, y, r=v), '', p)
 glass = done(m)
 
+# One colour, with a light of its own or none.
+m, node, _ = master('M_KitPlain', {}, used_with_nanite=True)
+c = node('VectorParameter', -600, 0, parameter_name='Color', default_value=unreal.LinearColor(0.5, 0.5, 0.5)); g = node('ScalarParameter', -600, 250, parameter_name='Glow', default_value=0.0); lit = node('Multiply', -300, 200)
+MEL.connect_material_expressions(c, '', lit, 'A'); MEL.connect_material_expressions(g, '', lit, 'B')
+MEL.connect_material_property(c, '', MP.MP_BASE_COLOR); MEL.connect_material_property(lit, '', MP.MP_EMISSIVE_COLOR); MEL.connect_material_property(node('Constant', -400, 400, r=0.55), '', MP.MP_ROUGHNESS)
+single = done(m)
+
 m, node, sample = master('M_KitDecal', marks['Damp'], material_domain=unreal.MaterialDomain.MD_DEFERRED_DECAL, blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT)
 c = sample('BaseColor', ST.SAMPLERTYPE_COLOR, -300)
 MEL.connect_material_property(c, 'RGB', MP.MP_BASE_COLOR); MEL.connect_material_property(c, 'A', MP.MP_OPACITY)
@@ -95,6 +102,11 @@ worn = {n: make_instance(MATERIALS, 'MI_Surface_' + n, surface, sets[n]) for n i
 plain = {n: make_instance(MATERIALS, 'MI_' + n, prop, s) for n, s in sets.items() if n not in SURFACES and n != 'ChainLink'}
 wires = make_instance(MATERIALS, 'MI_ChainLink', wiring, sets['ChainLink'])
 for n in DECALS: make_instance(MATERIALS, 'MI_Decal_' + n, decal, marks[n])
+
+def coloured(name, colour, glow):
+    i = make_instance(MATERIALS, 'MI_Plain_' + name, single, {})
+    MEL.set_material_instance_vector_parameter_value(i, 'Color', unreal.LinearColor(*colour)); MEL.set_material_instance_scalar_parameter_value(i, 'Glow', glow); MEL.update_material_instance(i); EAL.save_loaded_asset(i); return i
+ways_out = {'ExitSign': [worn['Metal'], coloured('ExitGreen', (0.01, 0.30, 0.08), 0.5), coloured('ExitWhite', (0.85, 1.0, 0.88), 1.2)], 'ExitBar': [worn['Metal']], 'ExitDay': [coloured('Day', (1.0, 0.93, 0.80), 2.5)]}
 
 def shining(set_name, mesh, strength):
     i = make_instance(MATERIALS, 'MI_Lit_' + mesh, prop, sets[set_name])
@@ -141,7 +153,7 @@ def pieces_of(folder):
     pieces = sorted(f[3:-4] for f in os.listdir(os.path.join(SOURCE, folder)) if f.startswith('SM_') and f.endswith('.fbx'))
     if any('`SM_%s`' % n in broken for n in pieces): raise RuntimeError('something in %s is being corrected' % folder)
     return pieces
-pieces = pieces_of(KIT) + ['Rubble_Low']
+pieces = pieces_of(KIT) + ['Rubble_Low', 'Planter_300', 'Planter_150']
 for n, s in zip(pieces, bring([(source_of(KIT, n), ROOT + '/Building', 'SM_' + n) for n in pieces], options())):
     finish(s, n, KIT, [worn[w] for w in wear_of(n, len(s.static_materials))], True, None)
 for folder in PROPS:
@@ -151,6 +163,8 @@ for folder in PROPS:
         mats, nanite = materials_for(name, n, len(s.static_materials)); finish(s, n, folder, mats, nanite, SOLID.get(n))
 # Two surfaces of the building: the key, and the wood of its tag.
 s, = bring([(source_of(None, 'RoomKey'), PROPS_ROOT + '/HandItems', 'SM_RoomKey')], options()); finish(s, 'RoomKey', None, [worn['Metal'], worn['FloorWood']], True, None)
+for n, mats in ways_out.items():
+    s, = bring([(source_of(None, n), PROPS_ROOT + '/RoomDoors', 'SM_' + n)], options()); finish(s, n, None, mats, True, None)
 
 missing = set(SOLID) - set(facts)
 if missing: raise RuntimeError('SOLID names what does not exist: %s' % sorted(missing))

@@ -39,6 +39,13 @@ namespace
 		return CycleRules::MakeRescued(State, Asked);
 	}
 
+	// What opens a door of that building opens none at home, and what is thrown
+	// is picked up where it is needed.
+	bool GoesHome(const UItemDefinition& Item)
+	{
+		return Item.Category != EItemCategory::KeyItem && !Item.IsThrowable();
+	}
+
 	void EmptyInventory(UInventorySubsystem& Inventory)
 	{
 		TMap<UItemDefinition*, int32> Before;
@@ -142,12 +149,14 @@ FExcursionResult CycleExcursionLink::Describe(const UObject* Context, const FExc
 	const UCycleSubsystem* Cycle = FindCampaign(Context);
 	const FCycleSurvivor* Who = Cycle ? Cycle->GetState().FindLeaver() : nullptr;
 
+	FExcursionResult Told = Result;
+
+	Told.ItemsFound.RemoveAll([](const FExcursionItemCount& Each) { return Each.Item && !GoesHome(*Each.Item); });
+
 	if (!Who)
 	{
-		return Result;
+		return Told;
 	}
-
-	FExcursionResult Told = Result;
 
 	Told.SurvivorName = FText::AsCultureInvariant(Who->Name);
 	Told.RescuedSurvivors.Reset();
@@ -171,8 +180,7 @@ FCycleExcursionResult CycleExcursionLink::ReadResult(const FCycleState& State, c
 
 	const auto Bring = [&Read](const UItemDefinition* Definition, int32 Count, const TArray<int32>& Wear)
 	{
-		// What opens a door of that building opens none at home.
-		if (Definition && Definition->Category != EItemCategory::KeyItem)
+		if (Definition && GoesHome(*Definition))
 		{
 			Read.Brought.Add(UCycleConfig::Get()->GetItemId(Definition), Count, Wear);
 		}

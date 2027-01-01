@@ -2,6 +2,8 @@
 # what is broken (glass, the hole in a wall, the hole in a roof), the rubble
 # under it and the key of a locked room. Same names, pivots, slots and
 # collision as the ones they stand for; import_kit.py takes these instead.
+# And what Asset Production has none of: flower beds, and what tells the way
+# out from the other doors.
 # Everything is said in Unreal's axes and in cm, and turned over on the way out.
 # Run: blender --background --python Scripts/building/make_pieces.py -- <output folder>
 import math, os, random, sys
@@ -231,5 +233,33 @@ for x, w, l in ((8.5, .7, 1.7), (7.3, .5, 1.3), (6.3, .6, 1.6)): t = [(x - w / 2
 key.rod([(-2.6 + math.cos(t) * 2.0, math.sin(t) * 2.0, .5 + .35 * math.sin(t)) for t in (2 * math.pi * k / 18 for k in range(19))], .17, 0, 5)
 tag = [(-4.4, .6), (-5.2, 1.6), (-10.6, 2.6), (-11.4, -.9), (-6.0, -1.9), (-4.7, -.9)]; key.prism([(.05, tag), (.5, tag)], (1, 1, 1), axis=2)
 export('RoomKey', key)
+
+# --- Raised flower beds, that nobody waters any more ---
+for long in (300, 150):
+    q = random.Random(long); bed = Body('Brick', 'Cap', 'Soil', 'Stalk'); a, t, top = 30, 11, 100
+    loop = lambda d, z0, z1: [(z0, [(-a + d, d), (a - d, d), (a - d, long - d), (-a + d, long - d)]), (z1, [(-a + d, d), (a - d, d), (a - d, long - d), (-a + d, long - d)])]
+    ring = lambda d: loop(d, 0, 1)[0][1]
+    bed.holed(ring(1.5), ring(t), ring(t), 0, top - 6, (0, 0, 0), axis=2); bed.holed(ring(0), ring(t + .5), ring(t + .5), top - 6, top, (1, 1, 1), axis=2); bed.prism(loop(t - 1, 78, 86), (2, 2, 2), axis=2)
+    for _ in range(long // 6): r = q.uniform(3, 9); bed.lump((q.uniform(-14, 14), q.uniform(t + 6, long - t - 6), 86), (r * 1.6, r * 1.3, r * .7), 2, q)
+    for _ in range(long // 7):
+        x, y = q.uniform(-13, 13), q.uniform(t + 8, long - t - 8); h, lean = q.uniform(14, 44), (q.uniform(-.3, .3), q.uniform(-.45, .45)); at = lambda u: (max(-26, min(26, x + lean[0] * h * u * u)), max(4, min(long - 4, y + lean[1] * h * u * u)), 85 + h * u)
+        bed.rod([at(u / 4) for u in range(5)], .55, 3, 5)
+        for _ in range(q.randint(1, 4)): u = q.uniform(.35, .95); p, s = at(u), q.choice((-1, 1)); w = q.uniform(5, 11); bed.rod([p, (max(-28, min(28, p[0] + q.uniform(-4, 4))), max(2, min(long - 2, p[1] + s * w * .6)), p[2] + w * .5), (max(-28, min(28, p[0] + q.uniform(-5, 5))), max(2, min(long - 2, p[1] + s * w)), p[2] + w * .35)], .35, 3, 4)
+    export('Planter_%d' % long, bed, [(-a, a, 0, long, 0, top)])
+
+# --- The way out: seen from -X, about the middle of its opening ---
+box = lambda body, x0, x1, y0, y1, z0, z1, slot: body.prism([(x0, [(y0, z0), (y1, z0), (y1, z1), (y0, z1)]), (x1, [(y0, z0), (y1, z0), (y1, z1), (y0, z1)])], (slot, slot, slot))
+sign = Body('Case', 'Board', 'Letters'); box(sign, -14, -9, -37, 37, 217, 243, 0); box(sign, -14.4, -14, -35, 35, 219, 241, 1)
+text = bpy.data.curves.new('t', 'FONT'); text.body = 'EXIT'; text.size = 24; text.extrude = .3; text.offset = .55; text.space_character = 1.12; text.align_x = 'CENTER'; text.align_y = 'CENTER'; o = bpy.data.objects.new('t', text); bpy.context.scene.collection.objects.link(o)
+bpy.context.view_layer.update(); letters = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); ys = [v.co.x for v in letters.vertices]; zs = [v.co.y for v in letters.vertices]; my, mz = (min(ys) + max(ys)) / 2, (min(zs) + max(zs)) / 2
+sign.add([(-14.7 - v.co.z, v.co.x - my, 230 + v.co.y - mz) for v in letters.vertices], [tuple(p.vertices) for p in letters.polygons], 2); bpy.data.objects.remove(o)
+export('ExitSign', sign)
+bar = Body('Metal')
+for y in (-44, 44): box(bar, -9, -2.5, y - 4, y + 4, 94, 106, 0)
+box(bar, -11, -7.5, -48, 48, 97.5, 102.5, 0); export('ExitBar', bar)
+# What of the day gets in between the leaf and its frame.
+day = Body('Day'); box(day, -3.3, -2.9, -59, 59, 0, 1.6, 0); box(day, -1, 0, -60, 60, 199.2, 203, 0)
+for s in (-1, 1): box(day, -3.2, -2.8, min(s * 59.2, s * 60.4), max(s * 59.2, s * 60.4), 0, 203, 0)
+export('ExitDay', day)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'pieces.blend'))
 print('DONE pieces')

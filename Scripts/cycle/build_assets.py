@@ -137,12 +137,11 @@ items['Safeguard'] = need(f'{KIT}/Items/ID_Hammer')
 # On whoever died with one, out in the city.
 items['Shotgun'] = need(f'{KIT}/Items/ID_Shotgun')
 if 'Item.Safeguard' not in items['Safeguard'].get_editor_property('item_tags').export_text(): raise RuntimeError('ID_Hammer is no safeguard')
-bait, bottle, brick = (need(f'{KIT}/Items/ID_{n}') for n in ('Bait', 'Bottle', 'Brick'))
 
 # --- What a container may hold besides its share of the place: chance, from, to ---
 loot = data_asset('LT_Cycle', f'{ROOT}/Data', '/Script/Nevergone.LootTable')
 rows = []
-for a, chance, lo, hi in ((items['Safeguard'], .10, 1, 1), (bottle, .25, 1, 1), (brick, .12, 1, 1), (bait, .20, 1, 1), (items['Material'], .18, 1, 2), (items['Food'], .10, 1, 1)):
+for a, chance, lo, hi in ((items['Safeguard'], .10, 1, 1), (items['Material'], .18, 1, 2), (items['Food'], .10, 1, 1)):
     r = unreal.LootEntry(); r.import_text(f'(ItemDef="{a.get_path_name()}",DropChance={chance},MinQuantity={lo},MaxQuantity={hi})'); rows.append(r)
     if r.get_editor_property('item_def') != a: raise RuntimeError('LT_Cycle did not take ' + a.get_name())
 loot.set_editor_property('entries', rows); EAL.save_loaded_asset(loot)

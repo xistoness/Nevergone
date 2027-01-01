@@ -84,6 +84,13 @@ void FCycleScreens::Draw(FInterfacePen& Pen, const UCycleMenu& Menu)
 		DrawControls(Pen, Menu);
 		break;
 
+	case ECycleScreen::Leave:
+		Shade();
+		Pen.Text(Menu.GetTitle(), 240.0f, 150.0f, 130.0f, Style.Chalk);
+		Pen.Text(Menu.GetNote(), 252.0f, 310.0f, 48.0f, Style.Chalk);
+		DrawList(Pen, Menu, 252.0f, 480.0f, 86.0f, 74.0f, 0.0f);
+		break;
+
 	case ECycleScreen::NightOver:
 		Shade();
 		Pen.Text(Menu.GetTitle(), 144.0f, 100.0f, 130.0f, Style.Chalk);
@@ -138,7 +145,8 @@ void FCycleScreens::Draw(FInterfacePen& Pen, const UCycleMenu& Menu)
 
 	Pen.Over();
 
-	if (!Menu.GetNote().IsEmpty())
+	// That one has it under its title.
+	if (!Menu.GetNote().IsEmpty() && Menu.GetScreen() != ECycleScreen::Leave)
 	{
 		// The main menu has its rows down to there.
 		Pen.Text(Menu.GetNote(), 252.0f, Menu.GetScreen() == ECycleScreen::Title ? 440.0f : 900.0f, 34.0f, Style.Alarm, EInterfaceAlign::Left, EInterfaceFont::Print);

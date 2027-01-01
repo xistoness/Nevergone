@@ -240,6 +240,7 @@ TArray<FNightFrame> CycleScenes::Build(UWorld& World, const FString& Scene)
 
 	Screen(TEXT("B_Backpack"), ECycleScreen::Backpack);
 	Screen(TEXT("C_Pause"), ECycleScreen::Pause);
+	Screen(TEXT("C_Leave"), ECycleScreen::Leave);
 	Screen(TEXT("D_Title"), ECycleScreen::Title);
 
 	// More than there is room for, somewhere down the list.

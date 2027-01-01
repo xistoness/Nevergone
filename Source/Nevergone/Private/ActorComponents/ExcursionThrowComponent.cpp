@@ -405,7 +405,7 @@ void UExcursionThrowComponent::CollectThrowables(TArray<FThrowableOption>& OutOp
 	{
 		UItemDefinition* Item = Entry.Definition.LoadSynchronous();
 
-		if (!Item || (!Item->ItemTags.HasTag(TAG_Item_Distraction) && !Item->ItemTags.HasTag(TAG_Item_ScentBait)))
+		if (!Item || !Item->IsThrowable())
 		{
 			continue;
 		}

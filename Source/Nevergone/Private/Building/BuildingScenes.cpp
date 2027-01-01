@@ -306,6 +306,22 @@ TArray<FNightFrame> BuildingScenes::Build(UWorld& World, const FString& Part)
 		}
 	}
 
+	// The way out, from across the room and from beside it.
+	if (bAll || Part == TEXT("Exit"))
+	{
+		for (const FBuildingDoor& Each : Plan.Doors)
+		{
+			if (Each.bExit)
+			{
+				const FVector2D Out(FRotator(0.0, Each.Yaw, 0.0).Vector());
+				const FVector2D At(Each.At.X, Each.At.Y);
+
+				View(TEXT("Exit_1Across"), FVector(At - Out * 520.0 + FVector2D(-Out.Y, Out.X) * 60.0, 165.0), FVector(At, 125.0), 85.0f);
+				View(TEXT("Exit_2Beside"), FVector(At - Out * 230.0 - FVector2D(-Out.Y, Out.X) * 110.0, 165.0), FVector(At, 120.0), 85.0f);
+			}
+		}
+	}
+
 	// The room somebody shut themselves in, from outside to where they hide, and its key.
 	if (bAll || Part == TEXT("Refuge"))
 	{

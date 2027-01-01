@@ -133,6 +133,11 @@ namespace NevergoneCycleLevel
 				const FCycleItem Looted = TakeOne();
 				Test->TestTrue(TEXT("Something in them to take home"), Looted.Count > 0);
 
+				UItemDefinition* Bottle = UBuildingConfig::Get()->Loose.FindChecked(TEXT("Bottle")).Item.LoadSynchronous();
+				UInventorySubsystem* Carried = World->GetGameInstance()->GetSubsystem<UInventorySubsystem>();
+
+				Test->TestTrue(TEXT("A bottle is picked up"), Bottle->IsThrowable() && Carried->AddItem(Bottle, 2) == EInventoryResult::Success);
+
 				PutAtHand(CycleItems::Safeguard);
 				CheckBite(*Cycle);
 
@@ -140,10 +145,16 @@ namespace NevergoneCycleLevel
 
 				Test->TestTrue(TEXT("What is in a quick slot was not spent"), UExcursionSubsystem::Get(World)->GetResult().ItemsSpent.IsEmpty());
 
+				const FExcursionResult Told = CycleExcursionLink::Describe(World, UExcursionSubsystem::Get(World)->GetResult());
+
+				Test->TestTrue(TEXT("The result tells of what goes home"), !Told.ItemsFound.IsEmpty());
+				Test->TestFalse(TEXT("And not of a bottle"), Told.ItemsFound.ContainsByPredicate([](const FExcursionItemCount& Each) { return Each.Item->IsThrowable(); }));
+
 				// Before its screen is read: who quits there loses nothing.
 				Test->TestTrue(TEXT("Already in the campaign"), Cycle->GetState().Phase == ECyclePhase::Preparation);
 				Test->TestNull(TEXT("Nobody goes back to that building"), Cycle->GetState().FindBuilding(TEXT("School")));
 				Test->TestEqual(TEXT("What was found is in the depot"), Cycle->GetState().Stock.Get(Looted.Id), Before.Get(Looted.Id) + Looted.Count);
+				Test->TestEqual(TEXT("What is thrown stays there"), Cycle->GetState().Stock.Get(UCycleConfig::Get()->GetItemId(Bottle)), 0);
 				Test->TestTrue(TEXT("The safeguard is home, from the quick slot too"), Cycle->GetState().Group[0].bSafeguard
 					&& Cycle->GetState().Stock.Get(CycleItems::Safeguard) == Cycle->GetNumbers().StartSafeguards - 1);
 
@@ -436,7 +447,10 @@ namespace NevergoneCycleLevel
 
 			for (const FLootEntry& Row : UCycleConfig::Get()->Loot.LoadSynchronous()->Entries)
 			{
-				Known.Add(Row.ItemDef.LoadSynchronous());
+				const UItemDefinition* Held = Row.ItemDef.LoadSynchronous();
+
+				Known.Add(Held);
+				Test->TestFalse(FString::Printf(TEXT("%s is not in containers"), *GetNameSafe(Held)), Held->IsThrowable());
 			}
 
 			int32 Opened = 0;

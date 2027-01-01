@@ -71,10 +71,16 @@ for kind, broken in (('Wood', 'WoodBroken'), ('Metal', None), ('Shop', None)):
     if broken: d.set_editor_property('broken_leaf', prop('RoomDoors', 'RoomDoor_' + broken))
     keep(bp)
 
-# --- The way out: the same leaves, that do not open ---
+# --- The way out: the same leaves, that do not open, with the day behind them ---
 for kind in ('Wood', 'Metal', 'Shop'):
     bp = blueprint(HERE, 'BP_Exit_' + kind, 'ExcursionExit'); m = defaults(bp).get_editor_property('exit_mesh')
-    m.set_editor_property('static_mesh', prop('RoomDoors', 'RoomDoor_' + kind)); m.set_editor_property('relative_location', V(0, -60, 0)); keep(bp)
+    m.set_editor_property('static_mesh', prop('RoomDoors', 'RoomDoor_' + kind)); m.set_editor_property('relative_location', V(0, -60, 0)); d = defaults(bp)
+    d.get_editor_property('day_mesh').set_editor_property('static_mesh', prop('RoomDoors', 'ExitDay')); l = d.get_editor_property('day_light')
+    l.set_editor_properties(dict(intensity=1.2, light_color=unreal.Color(r=255, g=240, b=214, a=255), attenuation_radius=320.0, source_radius=4.0, relative_location=V(-26, 0, 9)))
+    # Nobody hangs these at home.
+    if kind != 'Wood':
+        for part, mesh in (('sign_mesh', 'ExitSign'), ('bar_mesh', 'ExitBar')): d.get_editor_property(part).set_editor_property('static_mesh', prop('RoomDoors', mesh))
+    keep(bp)
 
 # --- Devices ---
 def part(folder, mesh, socket, **more):

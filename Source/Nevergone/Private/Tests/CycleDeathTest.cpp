@@ -9,6 +9,7 @@
 #include "Actors/ExcursionDevice.h"
 #include "Actors/KnockableProp.h"
 #include "Building/BuildingBody.h"
+#include "Building/BuildingConfig.h"
 #include "Building/BuildingLeft.h"
 #include "Building/BuildingRubble.h"
 #include "Building/BuildingSubsystem.h"
@@ -127,6 +128,11 @@ namespace NevergoneCycleDeath
 				Other.Items.Add(CycleItems::Medicine, 1);
 				Kept.Due.Add(CycleItems::Medicine, 1);
 
+				// As in a campaign from when what is thrown was taken home.
+				const FName Bottle = UCycleConfig::Get()->GetItemId(GetBottle());
+				Other.Items.Add(Bottle, 2);
+				const_cast<FCycleState&>(Cycle->GetState()).Stock.Add(Bottle, 3);
+
 				Cycle->StartNight();
 
 				FCycleNightResult Night;
@@ -139,6 +145,7 @@ namespace NevergoneCycleDeath
 				// Quit and back: nothing of it is lost.
 				Cycle->Leave();
 				Test->TestTrue(TEXT("The campaign goes on"), Cycle->Continue());
+				Test->TestEqual(TEXT("No bottle in the depot"), Cycle->GetState().Stock.Get(UCycleConfig::Get()->GetItemId(GetBottle())), 0);
 				Cycle->Travel();
 				return Next();
 			}
@@ -175,6 +182,11 @@ namespace NevergoneCycleDeath
 			const UCyclePlaceSubsystem* Place = World->GetSubsystem<UCyclePlaceSubsystem>();
 
 			return World->GetMapName().EndsWith(TEXT("L_Building")) && World->GetTimeSeconds() > 0.3 && Place && Place->IsReady() && Player && Cast<ACharacterBase>(Player->GetPawn());
+		}
+
+		static UItemDefinition* GetBottle()
+		{
+			return UBuildingConfig::Get()->Loose.FindChecked(TEXT("Bottle")).Item.LoadSynchronous();
 		}
 
 		static FCycleStock ReadItems(const TArray<FInventoryEntry>& Entries)
@@ -358,7 +370,14 @@ namespace NevergoneCycleDeath
 			Stand(*Body, FVector(Plan.FindMain()->Stand));
 
 			DiedAt = Body->GetNavAgentLocation();
-			Carried = ReadItems(World->GetGameInstance()->GetSubsystem<UInventorySubsystem>()->GetInventory());
+			UInventorySubsystem* Inventory = World->GetGameInstance()->GetSubsystem<UInventorySubsystem>();
+			Test->TestTrue(TEXT("With a bottle on them"), Inventory->AddItem(GetBottle(), 1) == EInventoryResult::Success);
+
+			// What is thrown is never brought to anybody, not by a body either.
+			TArray<FInventoryEntry> Kept = Inventory->GetInventory();
+			Kept.RemoveAll([](const FInventoryEntry& Each) { return Each.Definition.LoadSynchronous()->IsThrowable(); });
+
+			Carried = ReadItems(Kept);
 			Crates = ReadCrates();
 			Left = FBuildingLeft::Read(*World, Was);
 
@@ -471,6 +490,8 @@ namespace NevergoneCycleDeath
 
 				Test->TestTrue(TEXT("Somebody can get there"), Path && Path->IsValid() && FVector::Dist2D(Path->PathPoints.Last(), Each->GetActorLocation()) < 120.0);
 			}
+
+			Test->TestEqual(TEXT("No bottle on the other one"), ReadItems(Other->GetItemEntries()).Items.Num(), 1);
 
 			FCycleStock On = ReadItems(Mine->GetItemEntries());
 

@@ -146,4 +146,8 @@ public:
     {
         return Category == EItemCategory::Consumable;
     }
+
+    // Thrown to draw enemies. It lies about the building, and stays there: no
+    // container holds one and none goes home.
+    bool IsThrowable() const;
 };

@@ -402,7 +402,7 @@ public:
 	// What the marks of Kind Item are: keys of Sets too.
 	UPROPERTY(EditAnywhere, Category = "Kit") TMap<FName, FBuildingLoose> Loose;
 
-	// What is left on walls and floors: Blood, Drag, CrackLong, CrackCorner and House.
+	// What is left on walls and floors: Blood, Drag, CrackLong and CrackCorner.
 	UPROPERTY(EditAnywhere, Category = "Kit") TMap<FName, TSoftObjectPtr<UMaterialInterface>> Decals;
 
 	// What a building sounds like: Wind, Drip, Creak1 to Creak3, Breath,

@@ -68,6 +68,12 @@ if "%LYING%"=="2" set "MORE=%MORE% -BuildingLying=true"
 if "%LYING%"=="3" set "MORE=%MORE% -BuildingLying=false"
 
 echo.
+echo  Caixote com uma cinta pede Pericia 3; com duas, 4.
+set "SKILL=4"
+set /p "SKILL= Pericia de quem sai, de 1 a 5 [4]: "
+set "MORE=%MORE% -BuildingSkill=%SKILL%"
+
+echo.
 echo  %VERSION%, semente %SEED% %MORE%
 echo  A semente tambem fica no log, em Saved\Logs\Nevergone.log.
 start "" "%EDITOR%" "%~dp0Nevergone.uproject" /Game/Cycle/BuildingKit/Maps/L_Building -game -windowed -ResX=1600 -ResY=900 -nosplash -culture=en -BuildingVersion=%VERSION% -BuildingSeed=%SEED% %MORE% %*

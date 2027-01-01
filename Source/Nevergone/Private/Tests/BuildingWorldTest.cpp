@@ -416,10 +416,20 @@ namespace NevergoneBuildingWorld
 			{
 				for (const double Which : { 1.0, -1.0 })
 				{
-					const UNavigationPath* Path = UNavigationSystemV1::FindPathToLocationSynchronously(Door->GetWorld(), Side(*Door, Which), Side(*Door, -Which));
+					// A little off the middle of the door: when the edge of two polygons runs
+					// along it, a way right on that edge goes to the end of it and back.
+					const FVector Aside = Door->GetActorRightVector() * 7.0;
+					const UNavigationPath* Path = UNavigationSystemV1::FindPathToLocationSynchronously(Door->GetWorld(), Side(*Door, Which) + Aside, Side(*Door, -Which) + Aside);
+
+					FString Way;
+
+					for (const FVector& Each : Path ? Path->PathPoints : TArray<FVector>())
+					{
+						Way += TEXT(" ") + Door->GetActorTransform().InverseTransformPosition(Each).ToCompactString();
+					}
 
 					// Not another way round, through another door.
-					Test.TestTrue(FString::Printf(TEXT("%s, %s, side %+.0f: a way through"), *Door->GetName(), When, Which),
+					Test.TestTrue(FString::Printf(TEXT("%s, %s, side %+.0f: a way through (by%s)"), *Door->GetName(), When, Which, *Way),
 						Path && Path->IsValid() && !Path->IsPartial() && Path->GetPathLength() < 450.0);
 				}
 			}

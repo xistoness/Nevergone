@@ -234,6 +234,15 @@ bool AContainerActor::TryLock(const AActor* Interactor)
         ShakeStart = GetWorld()->GetTimeSeconds();
         GetWorldTimerManager().SetTimer(ShakeTimer, this, &AContainerActor::Shake, 0.016f, true);
 
+        const APawn* Hands = Cast<APawn>(Interactor);
+
+        if (AExplorationPlayerController* Player = Hands ? Cast<AExplorationPlayerController>(Hands->GetController()) : nullptr)
+        {
+            Player->ShowExplorationPrompt(FText::Format(
+                NSLOCTEXT("Container", "NeedsSkill", "Padlocked. It takes Skill {0} to open, and this survivor has {1}."),
+                FText::AsNumber(RequiredSkill), FText::AsNumber(Skill)), 3.5f);
+        }
+
         return false;
     }
 

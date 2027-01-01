@@ -2,6 +2,7 @@
 
 #include "Building/BuildingSubsystem.h"
 
+#include "ActorComponents/ExplorationModeComponent.h"
 #include "ActorComponents/SaveableComponent.h"
 #include "Actors/ContainerActor.h"
 #include "Actors/Door.h"
@@ -15,6 +16,7 @@
 #include "Characters/ExcursionSurvivorNPC.h"
 #include "Characters/ExplorationEnemyCharacter.h"
 #include "Cycle/CycleConfig.h"
+#include "Cycle/CycleExcursionLink.h"
 #include "Data/ContainerDefinition.h"
 #include "Data/LootTable.h"
 #include "Nevergone.h"
@@ -38,6 +40,7 @@
 #include "NavigationSystem.h"
 #include "NavMesh/RecastNavMesh.h"
 #include "Sound/SoundBase.h"
+#include "StaticMeshCompiler.h"
 #include "TimerManager.h"
 
 namespace
@@ -392,10 +395,6 @@ void UBuildingSubsystem::PutMarks(const UBuildingConfig& Config)
 				Device->SetMaskVolume(Mask);
 			}
 		}
-		else if (Mark.Kind == TEXT("Sign"))
-		{
-			PutDecal(Config, Mark.What, ToWorld(Mark.At), FRotator(0.0, Mark.Yaw, 90.0), 40.0);
-		}
 		else if (Mark.Kind == TEXT("Crack"))
 		{
 			PutDecal(Config, Mark.What, ToWorld(Mark.At), FRotator(0.0, Mark.Yaw, 0.0), Mark.What == TEXT("CrackLong") ? 85.0 : 48.0);
@@ -529,6 +528,12 @@ void UBuildingSubsystem::MakePaths()
 	}
 
 	Actors.Add(Bounds);
+
+#if WITH_EDITOR
+	// Not cooked, a mesh just loaded is still being made ready, and until it is
+	// the paths go through it: a generator stood in the way of whoever came.
+	FStaticMeshCompilingManager::Get().FinishAllCompilation();
+#endif
 
 	// Whole and at once.
 	Navigation->Build();
@@ -671,6 +676,17 @@ void UBuildingSubsystem::Welcome(AActor& Body) const
 	if (!Config)
 	{
 		return;
+	}
+
+	int32 Skill = 0;
+
+	// Without a campaign nobody has an attribute, and the locks would never open.
+	if (UExplorationModeComponent* Mode = FParse::Value(FCommandLine::Get(), TEXT("BuildingSkill="), Skill) && !CycleExcursionLink::IsOut(this)
+		? Body.FindComponentByClass<UExplorationModeComponent>() : nullptr)
+	{
+		FExcursionAptitude Aptitude = UExplorationModeComponent::GetAptitudeOf(&Body);
+		Aptitude.Skill = Skill;
+		Mode->SetAptitude(Aptitude);
 	}
 
 	TInlineComponentArray<USpotLightComponent*> Lights(&Body);

@@ -213,7 +213,7 @@ bool UMenuHostComponent::HandleKey(const FInputKeyEventArgs& Params)
 	else if (Is({ EKeys::Gamepad_Special_Right, EKeys::Subtract }))
 	{
 		// What paused resumes.
-		if (Menu->GetScreen() == ECycleScreen::Pause)
+		if (Menu->GetScreen() == ECycleScreen::Pause || Menu->GetScreen() == ECycleScreen::Leave)
 		{
 			Menu->Close();
 		}

@@ -294,6 +294,9 @@ public:
     UFUNCTION(BlueprintCallable, Category = "UI")
     void ShowExplorationPrompt(const FText& Message, float Duration = 2.0f);
 
+    // Asks whether to leave the building, over the paused world.
+    void AskToLeave();
+
 private:
     // --- Internal Input Handlers ---
 

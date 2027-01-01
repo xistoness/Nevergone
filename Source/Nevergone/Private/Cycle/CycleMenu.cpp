@@ -467,6 +467,7 @@ void UCycleMenu::Write()
 	case ECycleScreen::Talk: WriteTalk(); break;
 	case ECycleScreen::StartNight: WriteStartNight(); break;
 	case ECycleScreen::Pause: WritePause(); break;
+	case ECycleScreen::Leave: WriteLeave(); break;
 	case ECycleScreen::Over: WriteOver(); break;
 	case ECycleScreen::NightOver: WriteNightOver(); break;
 	case ECycleScreen::Result: WriteResult(); break;
@@ -1189,6 +1190,19 @@ void UCycleMenu::WritePause()
 
 	Hint(ECycleButton::Use, LOCTEXT("HintChoose", "Choose"));
 	Hint(ECycleButton::Back, LOCTEXT("Resume", "Resume"));
+}
+
+void UCycleMenu::WriteLeave()
+{
+	Title = LOCTEXT("LeaveTitle", "Leave the building?");
+	Note = LOCTEXT("LeaveNote", "What is still in there stays, and so does whoever is not following.");
+
+	// Staying first: the button that opened this must not also answer it.
+	Add(LOCTEXT("LeaveNot", "Keep looking"), [this]() { OnConfirm.Broadcast(); Close(); });
+	Add(LOCTEXT("LeaveNow", "Leave"), [this]() { OnConfirm.Broadcast(); OnExit.ExecuteIfBound(); });
+
+	Hint(ECycleButton::Use, LOCTEXT("HintChoose", "Choose"));
+	Hint(ECycleButton::Back, LOCTEXT("LeaveNot", "Keep looking"));
 }
 
 void UCycleMenu::WriteOver()

@@ -19,6 +19,7 @@ Para retomar depois de uma interrupção. Cada etapa fecha com um commit que fun
 | Primeiro teste do Cristopher | feita | Seis reclamações, todas em `docs/cycle/DECISIONS.md` (as linhas de cima). Causa do "detectam pelo som agachado": o faro de 3 m através da parede |
 | Terceiro teste do Cristopher | feita | Onze pedidos; dez feitos aqui (linhas de cima do `docs/cycle/DECISIONS.md`). Armas de dia ficam para a ordem seguinte: o Briefing as deixa de fora. Achado junto: escrivaninha, cama e sala de TV nunca cabiam em lugar nenhum, porque as peças do conjunto fechavam umas às outras. A revisão por subagente e a suíte acharam mais: derrubável que caía com a pessoa agachada, mureta que a checagem de passagem não via, corpo com 1 cm na primeira vez que a pose era usada |
 | Quarto teste do Cristopher | feita | Cinco pontos (linhas de cima do `docs/cycle/DECISIONS.md`): móveis contra a parede, seguidor que abre passagem, peças quebradas refeitas, sobrevivente escondido ou trancado, prédios com o dobro do piso e cobertura nos salões |
+| Quinto teste do Cristopher | feita | Aprovado, com cinco ajustes (linhas de cima do `docs/cycle/DECISIONS.md`): arremessável só existe na excursão, muretas soltas trocadas por móveis com uso, tranca que diz a Perícia, saída que pergunta e se distingue, sem o desenho da casa. A revisão achou arremessável voltando pelo corpo de quem morreu |
 
 ## Notas
 
@@ -28,12 +29,15 @@ Para retomar depois de uma interrupção. Cada etapa fecha com um commit que fun
 - Para olhar rápido a planta: `-PlanSeeds=200` no teste `Nevergone.Building.Plan` (o normal são 1000; com menos de 200, os limites de proporção são ditos e não julgados).
 - Mudou a planta ou a mobília: `Nevergone.Building.Plan` diz a semente de reserva nova, que vai em `reserve`, no `building_data.py`.
 - `Nevergone.Building.Plan` ocupa todos os núcleos: junto de outras instâncias, o áudio delas loga `Error` (fila do `LogAudioMixer`) e elas reprovam. Rodar sozinho. O mesmo vale para o `cycle-check.sh`.
-- Imagens de um prédio: `bash Scripts/building-shot.sh <versão> [semente] [All|Passages|Rooms|Refuge|Broken|Marks|Bodies|Surprises|Top]`, em `Saved/Automation/Shots/<versão>_<semente>`.
+- Imagens de um prédio: `bash Scripts/building-shot.sh <versão> [semente] [All|Passages|Rooms|Exit|Refuge|Broken|Marks|Bodies|Surprises|Top]`, em `Saved/Automation/Shots/<versão>_<semente>`.
 - Um link de navegação se prende à área mais barata a 30 cm, não à mais próxima. `UNavArea_DoorLeaf` custa 1,01 por isso: ao preço das outras, o link acabava no chão que a folha aberta tira dos caminhos. O teste é o `Nevergone.Building.Doors`.
 - O prédio congela a navegação depois de montado (`ANightNavBounds::Freeze`): refazer um ladrilho desfaria o que as portas mudaram nele.
 - `ANightNavBounds::Freeze` também solta o gerador: com ele vivo, ladrilhos refeitos perdiam o chão que as folhas abertas tinham tirado, e o robô enroscava em portas.
 - Paredes, pisos e tetos do kit são importados sem Nanite: em triângulos do tamanho de uma parede, ele borrava a textura perto da câmera. Não é defeito do kit.
 - Nas Casas, o robô às vezes fecha a porta atrás de si para sair (coluna `closed`), como um jogador faria.
+- Sem empacotar, uma malha recém-carregada ainda está sendo compilada, e a navegação a ignora: o gerador ficava fora dos caminhos. `MakePaths` espera a compilação antes de construir.
+- Três paletes empilhados tortos (45 cm) são escada para a navegação e parede para um corpo. A pilha tem dois.
+- Lista da fase 2: `bash Scripts/building/run-py.sh removal_list.py` (só lê; `Removal.txt` e `RemovalPackages.txt`, em `Saved/Automation/`).
 - Pasta órfã a apagar por script: `Content/Cycle/BuildingKit/Openings` (só ela mesma se referencia).
 
 ## Para o chat

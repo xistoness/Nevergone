@@ -316,6 +316,16 @@ void AExplorationPlayerController::HandlePause()
     }
 }
 
+void AExplorationPlayerController::AskToLeave()
+{
+    if (Host->GetMenu() && !Host->IsOpen())
+    {
+        HandlePauseOpened();
+
+        Host->GetMenu()->Open(ECycleScreen::Leave);
+    }
+}
+
 void AExplorationPlayerController::HandleHostScreen(ECycleScreen Screen)
 {
     if (Screen == ECycleScreen::None && CurrentInputMode == EExplorationInputMode::PauseMenu)
@@ -1114,6 +1124,13 @@ void AExplorationPlayerController::BeginPlay()
     if (UCycleMenu* Menu = IsLocalController() ? Host->GetMenu() : nullptr)
     {
         Menu->OnScreen.AddUObject(this, &AExplorationPlayerController::HandleHostScreen);
+        Menu->OnExit.BindWeakLambda(this, [this]()
+        {
+            if (UExcursionSubsystem* Excursion = UExcursionSubsystem::Get(this))
+            {
+                Excursion->ExitExcursion();
+            }
+        });
         Menu->OnResult.BindUObject(this, &AExplorationPlayerController::HandleExcursionResultContinue);
 
         Menu->Controls =

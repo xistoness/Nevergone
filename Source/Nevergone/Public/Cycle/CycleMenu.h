@@ -46,6 +46,9 @@ enum class ECycleScreen : uint8
 
 	Pause,
 
+	// At the way out of a building: whether to leave it.
+	Leave,
+
 	// Everybody died.
 	Over,
 
@@ -304,6 +307,9 @@ public:
 	FSimpleDelegate OnLeave;
 
 	FSimpleDelegate OnQuit;
+	// Out of the building.
+	FSimpleDelegate OnExit;
+
 	FSimpleDelegate OnResult;
 	FSimpleDelegate OnNight;
 
@@ -334,6 +340,7 @@ private:
 	void WriteTalk();
 	void WriteStartNight();
 	void WritePause();
+	void WriteLeave();
 	void WriteOver();
 	void WriteNightOver();
 	void WriteResult();

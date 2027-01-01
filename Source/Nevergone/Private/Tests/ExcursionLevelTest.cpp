@@ -11,6 +11,7 @@
 #include "ActorComponents/ExcursionThrowComponent.h"
 #include "ActorComponents/ExplorationModeComponent.h"
 #include "ActorComponents/UnitStatsComponent.h"
+#include "Actors/ExcursionExit.h"
 #include "Characters/CharacterBase.h"
 #include "Characters/ExplorationEnemyCharacter.h"
 #include "Characters/PlayerControllers/ExplorationPlayerController.h"
@@ -21,6 +22,7 @@
 #include "Data/ExplorationEnemyDefinition.h"
 #include "Data/ItemDefinition.h"
 #include "Interface/MenuHostComponent.h"
+#include "Interfaces/Interactable.h"
 #include "World/DialogueSubsystem.h"
 #include "World/ExcursionEncounterSubsystem.h"
 #include "World/ExcursionSubsystem.h"
@@ -86,9 +88,9 @@ namespace NevergoneExcursionLevel
 
 				Survivor->SetActorLocation(Entry + FVector(0.0, 0.0, 400.0));
 
-				UExcursionSubsystem::Get(World)->ExitExcursion();
-
 				UCycleMenu* Menu = Player->GetHost()->GetMenu();
+
+				Leave(*Player, Menu);
 
 				if (Test->TestTrue(TEXT("The result is on screen"), Menu && Menu->GetScreen() == ECycleScreen::Result))
 				{
@@ -114,6 +116,33 @@ namespace NevergoneExcursionLevel
 		}
 
 	private:
+
+		// By the door: asked first, and only leaving leaves.
+		void Leave(AExplorationPlayerController& Player, UCycleMenu* Menu) const
+		{
+			TActorIterator<AExcursionExit> Door(World);
+			const UExcursionSubsystem* Excursion = UExcursionSubsystem::Get(World);
+
+			if (!Test->TestTrue(TEXT("A way out"), Door && Menu))
+			{
+				return;
+			}
+
+			IInteractable::Execute_Interact(*Door, Survivor);
+			Test->TestTrue(TEXT("Asked, with the world paused"), Menu->GetScreen() == ECycleScreen::Leave && World->IsPaused() && !Excursion->HasEnded());
+
+			Menu->Use();
+			Test->TestTrue(TEXT("The button that asks does not answer"), Menu->GetScreen() == ECycleScreen::None && !World->IsPaused() && !Excursion->HasEnded());
+
+			IInteractable::Execute_Interact(*Door, Survivor);
+			Menu->Back();
+			Test->TestTrue(TEXT("Back stays too"), Menu->GetScreen() == ECycleScreen::None && !World->IsPaused() && !Excursion->HasEnded());
+
+			IInteractable::Execute_Interact(*Door, Survivor);
+			Menu->Move(1);
+			Menu->Use();
+			Test->TestTrue(TEXT("And out"), Excursion->HasEnded());
+		}
 
 		void CheckSurvivor() const
 		{

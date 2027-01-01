@@ -23,6 +23,7 @@ BUILDING = {
     'Floor_': SLAB, 'Floor_Broken': SLAB + ('Metal',), 'Ceiling_': ('Ceiling',), 'Ceiling_Broken': ('Ceiling', 'Metal'),
     'Stairs': ('Concrete',), 'Column': ('Concrete',), 'Beam_': ('Concrete',), 'Canopy_': ('Concrete',), 'Band_': ('Concrete',),
     'Skirting_': ('FloorWood',), 'Rail_': ('Metal',), 'SignBoard': ('Metal',),
+    'Planter_': ('Brick', 'Concrete', 'Rubble', 'FloorWood'),
     'Roof_300': ('RoofTile', 'Ceiling', 'Concrete'), 'Roof_Eave': ('Metal',), 'Roof_Ridge': ('RoofTile',), 'Collapse_300': ('Concrete', 'Rubble'), 'Rubble_Low': ('Concrete', 'Ceiling', 'Metal')}
 def wear_of(piece, slots):
     wear = BUILDING[max((k for k in BUILDING if piece.startswith(k)), key=len)]

@@ -243,12 +243,6 @@ namespace
 		});
 	}
 
-	// Furniture, and not what holds the building up.
-	bool IsLowWall(FName Piece)
-	{
-		return Piece.ToString().StartsWith(TEXT("Wall_Half"));
-	}
-
 	// The furniture of a passage leaves a lane all along it. For the passages
 	// inside: the yards and the halls of the key rooms are open, and have ways round.
 	class FLanes
@@ -286,7 +280,7 @@ namespace
 
 			for (const FBuildingPiece& Piece : Plan.Pieces)
 			{
-				const FBuildingPieceInfo* Info = Piece.bGhost || !Piece.Piece.ToString().StartsWith(TEXT("Wall_")) || IsLowWall(Piece.Piece) ? nullptr : Config.Pieces.Find(Piece.Piece);
+				const FBuildingPieceInfo* Info = Piece.bGhost || !Piece.Piece.ToString().StartsWith(TEXT("Wall_")) ? nullptr : Config.Pieces.Find(Piece.Piece);
 
 				for (const FBox& Box : Info ? Info->Blocks : TArray<FBox>())
 				{
@@ -1415,21 +1409,6 @@ namespace
 			Plan.Rooms[Refuge].bRefuge = true;
 			Plan.Rooms[Refuge].bEmpty = true;
 			Plan.Doors[Edges[RefugeDoor].Door].bLocked = Kind == 2;
-
-			// Painted beside the door, on the side people come from.
-			const FEdge& Edge = Edges[RefugeDoor];
-			const FVector2f Out = Edge.Across() * (Edge.High == Refuge ? -1.0f : 1.0f);
-			const FVector2f Along = FVector2f(-Out.Y, Out.X) * ((Edge.Length() * 0.25f + DoorHalf * 0.5f) * (Random.RandRange(0, 1) ? 1.0f : -1.0f));
-
-			if (Edge.Length() > Module - 1.0f)
-			{
-				const FVector2f At = Edge.Middle() + Out * WallHalf + Along;
-
-				AddMark(TEXT("Sign"), TEXT("House"), Lift(At, 150.0f), FMath::RadiansToDegrees(FMath::Atan2(-Out.Y, -Out.X)), Edge.Other(Refuge));
-
-				const FVector2f Half(42.0f, 42.0f);
-				Keep.Add(FBox2f(At - Half, At + Half));
-			}
 
 			return true;
 		}
@@ -3664,7 +3643,7 @@ namespace
 			}
 			else if (!Piece.bGhost)
 			{
-				Block(Info->Blocks, Piece.At, Piece.Turn, Piece.Piece.ToString().StartsWith(TEXT("Wall_")) && !IsLowWall(Piece.Piece));
+				Block(Info->Blocks, Piece.At, Piece.Turn, Piece.Piece.ToString().StartsWith(TEXT("Wall_")));
 			}
 		}
 
@@ -3743,7 +3722,7 @@ namespace
 
 		for (const FBuildingPiece& Piece : Plan.Pieces)
 		{
-			const FBuildingPieceInfo* Info = Piece.bGhost || (Piece.Piece.ToString().StartsWith(TEXT("Wall_")) && !IsLowWall(Piece.Piece)) ? nullptr : Config.Pieces.Find(Piece.Piece);
+			const FBuildingPieceInfo* Info = Piece.bGhost || Piece.Piece.ToString().StartsWith(TEXT("Wall_")) ? nullptr : Config.Pieces.Find(Piece.Piece);
 
 			if (Info)
 			{
@@ -4037,7 +4016,7 @@ TArray<FString> BuildingPlanner::Check(const UBuildingConfig& Config, const FBui
 
 	for (const FBuildingMark& Mark : Plan.Marks)
 	{
-		if (Mark.Kind != TEXT("Body") && Mark.Kind != TEXT("Crack") && Mark.Kind != TEXT("Sign") && !Reached(Flat(Mark.At), 130.0))
+		if (Mark.Kind != TEXT("Body") && Mark.Kind != TEXT("Crack") && !Reached(Flat(Mark.At), 130.0))
 		{
 			Faults.Add(FString::Printf(TEXT("the %s is out of reach"), *Mark.Kind.ToString()));
 		}

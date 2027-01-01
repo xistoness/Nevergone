@@ -280,7 +280,17 @@ void UCyclePlaceSubsystem::Fill()
 
 		if (Before)
 		{
-			Container->Restore(Before->Items, Before->bSearched);
+			// Of a building from when containers held what is thrown.
+			TArray<FInventoryEntry> Items = Before->Items;
+
+			Items.RemoveAll([](const FInventoryEntry& Entry)
+			{
+				const UItemDefinition* Definition = Entry.Definition.LoadSynchronous();
+
+				return Definition && Definition->IsThrowable();
+			});
+
+			Container->Restore(Items, Before->bSearched);
 		}
 		else
 		{
@@ -510,7 +520,13 @@ void UCyclePlaceSubsystem::Keep(const APawn& Dead, FCycleExcursionResult& Result
 
 			for (const FInventoryEntry& Entry : Body->GetItemEntries())
 			{
-				Each.Items.Add(Config->GetItemId(Entry.Definition.LoadSynchronous()), Entry.Quantity, Entry.Wear);
+				const UItemDefinition* Definition = Entry.Definition.LoadSynchronous();
+
+				// Whoever finds the body without the player takes all of it home.
+				if (Definition && !Definition->IsThrowable())
+				{
+					Each.Items.Add(Config->GetItemId(Definition), Entry.Quantity, Entry.Wear);
+				}
 			}
 		}
 	}

@@ -8,6 +8,7 @@
 #include "Cycle/CycleExcursionLink.h"
 #include "GameInstance/MyGameInstance.h"
 #include "World/FlagsSubsystem.h"
+#include "Data/ItemDefinition.h"
 #include "Nevergone.h"
 #include "World/InventorySubsystem.h"
 
@@ -262,6 +263,32 @@ bool UCycleSubsystem::Continue(int32 Slot)
 	bActive = true;
 
 	CycleRules::Mend(State, GetNumbers());
+
+	// Of a campaign from when what is thrown was taken home.
+	TArray<FCycleStock*> Stocks = { &State.Stock, &State.Backpack };
+
+	for (FCycleOuting& Each : State.Outings)
+	{
+		Stocks.Add(&Each.Found);
+	}
+
+	for (FCycleBuilding& Each : State.Buildings)
+	{
+		for (FCycleBody& Body : Each.Bodies)
+		{
+			Stocks.Add(&Body.Items);
+		}
+	}
+
+	for (FCycleStock* Each : Stocks)
+	{
+		Each->Items.RemoveAll([](const FCycleItem& Item)
+		{
+			const UItemDefinition* Definition = UCycleConfig::Get()->FindItem(Item.Id);
+
+			return Definition && Definition->IsThrowable();
+		});
+	}
 
 	UE_LOG(LogNevergone, Log, TEXT("[CycleSubsystem] Campaign of %s continues: day %d, %s"), *GetSlotName(From), State.Day, *UEnum::GetValueAsString(State.Phase));
 
