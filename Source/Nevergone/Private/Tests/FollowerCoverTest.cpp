@@ -213,7 +213,8 @@ namespace NevergoneFollowerCover
 					Entries += bWasInCover ? 1 : 0;
 				}
 
-				if (Waited < 12.0) { return false; }
+				// As long as the way there takes: the far place is drawn.
+				if (Waited < FMath::Max(12.0, FVector::Dist2D(Far, Player->GetActorLocation()) / 180.0)) { return false; }
 
 				Test->TestTrue(TEXT("From afar, it comes closer"), FVector::Dist2D(Follower->GetActorLocation(), Player->GetActorLocation()) < 820.0);
 				Test->TestTrue(TEXT("Hides once, not over and over"), Entries <= 2);
