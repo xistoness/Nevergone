@@ -12,6 +12,7 @@
 #include "Night/NightSurvivorComponent.h"
 #include "Night/NightZombie.h"
 #include "Nevergone.h"
+#include "Weapons/WeaponDefinition.h"
 
 namespace
 {
@@ -358,7 +359,7 @@ void UNightAllyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 
 	const FNightProfileSpec& Spec = Person->GetProfileSpec();
 
-	Person->ExtraSpread = Spec.AllySpread * (Person->GetMounted() ? 0.6f : bWalking ? Spec.WalkSpreadScale : 1.0f);
+	Person->SetExtraSpread(Spec.AllySpread * (Person->GetMounted() ? 0.6f : bWalking ? Spec.WalkSpreadScale : 1.0f));
 
 	UpdateFight(DeltaTime);
 
@@ -1031,7 +1032,7 @@ void UNightAllyComponent::UpdateFight(float DeltaTime)
 			Body->SetActorRotation(FMath::RInterpTo(Body->GetActorRotation(), Out.Rotation(), DeltaTime, 5.0f));
 		}
 
-		if (Person->GetLoaded() < Config->GetWeapon(Person->GetWeapon()).Magazine / 2)
+		if (Person->GetLoaded() < Person->GetWeapon()->Spec.Magazine / 2)
 		{
 			Person->Reload();
 		}
@@ -1068,36 +1069,39 @@ void UNightAllyComponent::UpdateFight(float DeltaTime)
 		return;
 	}
 
-	// Shells only for what a pistol does not answer, and never the last ones.
+	// Rounds that run out only for what a pistol does not answer, and never the last ones.
 	const float Distance = FVector::Dist2D(Zombie->GetFeet(), Person->GetFeet());
 
-	int32 AtHand = 0;
+	const auto HasRounds = [this](const UWeaponDefinition& Weapon) { return GetMode()->GetAmmo(Weapon.Ammo) > Weapon.AllyReserve; };
 
-	for (const ANightZombie* Other : GetMode()->GetZombies())
+	const UWeaponDefinition* Wanted = Config->Sidearm;
+
+	if (const UWeaponDefinition* Other = Person->GetSecondWeapon())
 	{
-		AtHand += Other->IsAlive() && FVector::Dist2D(Other->GetFeet(), Person->GetFeet()) < 420.0f ? 1 : 0;
+		const int32 AtHand = GetMode()->CountNear(Person->GetFeet(), Other->Ally.CrowdRange);
+
+		if (WeaponRules::IsWorthIt(Other->Ally, Zombie->GetType() == ENightZombieType::Brute, Zombie->GetType() == ENightZombieType::Leaper, Distance, AtHand)
+			&& (HasRounds(*Other) || (Person->GetWeapon() == Other && Person->GetLoaded() > 0)))
+		{
+			Wanted = Other;
+		}
 	}
 
-	const bool bHardTarget = (Zombie->GetType() == ENightZombieType::Brute && Distance < 900.0f) || (AtHand >= 4 && Distance < 420.0f);
+	Person->SelectWeapon(Wanted);
 
-	const bool bShells = GetMode()->GetShells() > Config->AllyShellReserve;
+	const UWeaponDefinition* Weapon = Person->GetWeapon();
 
-	Person->SelectWeapon(bHardTarget && (bShells || (Person->GetWeapon() == ENightWeapon::Shotgun && Person->GetLoaded() > 0))
-		? ENightWeapon::Shotgun : ENightWeapon::Pistol);
-
-	if (Engaged < Config->AllyReaction || !Pull.IsReady())
+	if (!Weapon || Engaged < Config->AllyReaction || !Pull.IsReady())
 	{
 		return;
 	}
 
-	if (Person->GetWeapon() == ENightWeapon::Shotgun && Person->GetLoaded() <= 0 && !bShells)
+	if (!Weapon->Spec.bInfiniteAmmo && Person->GetLoaded() <= 0 && !HasRounds(*Weapon))
 	{
 		return;
 	}
 
 	Person->SetTrigger(true);
 
-	const FNightWeaponSpec& Spec = Config->GetWeapon(Person->GetWeapon());
-
-	Pull.Fired(1.0f / (Spec.ShotsPerSecond * (Person->GetWeapon() == ENightWeapon::Pistol ? Config->AllyFireRate : 0.8f)));
+	Pull.Fired(1.0f / (Weapon->Spec.ShotsPerSecond * Weapon->AllyPace));
 }

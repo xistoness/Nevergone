@@ -57,6 +57,6 @@ Quem você não controla defende o próprio posto sozinho. São cinco postos par
 
 ## Para mexer nos números
 
-Quase tudo está em `Content/Night/Data/DA_Night`: como as noites crescem (`Growth`), vida, dano, depósito, tempo do agarrão, aliados. Rodar `Scripts/night/build_assets.py` recria esse arquivo e apaga mudanças feitas à mão; o que for para ficar vai em `NightConfig.h/.cpp`.
+Quase tudo está em `Content/Night/Data/DA_Night`: como as noites crescem (`Growth`), vida, dano, depósito, tempo do agarrão, aliados. Rodar `Scripts/night/build_assets.py` recria esse arquivo e apaga mudanças feitas à mão; o que for para ficar vai em `NightConfig.h/.cpp` e, das armas, em `Scripts/night/weapons.py`.
 
 Para conferir depois de mexer: `bash Scripts/night-check.sh`, uns 2 minutos.

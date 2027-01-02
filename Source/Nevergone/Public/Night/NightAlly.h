@@ -7,6 +7,7 @@
 #include "Night/NightNav.h"
 #include "Night/NightRules.h"
 #include "Night/NightTypes.h"
+#include "Weapons/WeaponRules.h"
 #include "NightAlly.generated.h"
 
 class ANightBarrier;
@@ -195,7 +196,7 @@ private:
 	float Engaged = 0.0f;
 
 	// How often it pulls, slower than the weapon allows.
-	FNightCadence Pull;
+	FWeaponCadence Pull;
 
 	float ThinkIn = 0.0f;
 

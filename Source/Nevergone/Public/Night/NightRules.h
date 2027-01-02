@@ -6,6 +6,7 @@
 #include "Night/NightTypes.h"
 
 class UNightConfig;
+struct FWeaponSpec;
 
 // What a zombie sees of one barrier when it chooses.
 struct FNightBarrierOption
@@ -18,30 +19,6 @@ struct FNightBarrierOption
 
 	// Somebody is at the post behind it.
 	bool bManned = false;
-};
-
-// ---------------------------------------------------------------------------
-// FNightCadence
-//
-// The time between two shots. What a frame leaves over after a shot was due
-// counts for the next one, so the rate is the weapon's at any frame rate.
-// Letting go of the trigger forgets it: nothing is saved up for a burst.
-// ---------------------------------------------------------------------------
-struct NEVERGONE_API FNightCadence
-{
-	void Advance(float DeltaTime, bool bHeld);
-
-	bool IsReady() const { return Wait <= 0.0f; }
-
-	void Fired(float Interval) { Wait += Interval; }
-
-	// Not before this long from now, whatever it was waiting for.
-	void Hold(float Seconds) { Wait = FMath::Max(Wait, Seconds); }
-
-private:
-
-	// Below zero, and only for the frame it happened in: how late that is.
-	float Wait = 0.0f;
 };
 
 // ---------------------------------------------------------------------------
@@ -111,7 +88,7 @@ struct FNightSpot
 namespace NightRules
 {
 	// What one pellet takes from a zombie.
-	NEVERGONE_API float ShotDamage(const FNightWeaponSpec& Weapon, ENightZombieType Type, float Distance, bool bHead);
+	NEVERGONE_API float ShotDamage(const FWeaponSpec& Weapon, ENightZombieType Type, float Distance, bool bHead);
 
 	// The stretch of perimeter a zombie outside goes for: the nearest one,
 	// standing (to break) or down (to walk through). A standing one with no
@@ -158,25 +135,6 @@ namespace NightRules
 	// for the first half and the sun is out for the last ones.
 	NEVERGONE_API float DawnAlpha(float KilledShare);
 
-	// What is left in the depot and goes to the magazine on a reload.
-	NEVERGONE_API int32 RoundsToLoad(const FNightWeaponSpec& Weapon, int32 Loaded, int32 Depot);
-
-	// How far back a pump is, 0 to 1, for a share of the time between shots.
-	// All the way back at PumpBack.
-	inline constexpr float PumpBack = 0.45f;
-
-	NEVERGONE_API float PumpTravel(float Share);
-
-	// How far back the pistol's slide is, 0 to 1, for a share of the time
-	// between shots: all the way at SlideBack, and home well before the next.
-	inline constexpr float SlideBack = 0.12f;
-
-	NEVERGONE_API float SlideTravel(float Share);
-
-	// How far out of the grip the magazine is, 0 to 1, for a share of the
-	// reload. At 1 it is all out, and nobody sees it.
-	NEVERGONE_API float MagazineTravel(float Share);
-
 	// Heat a shot of the fixed gun adds. Interval is the time since the last
 	// shot. What the gun loses meanwhile is always made up, and Climb scales
 	// only the rest, so that half the climb means twice as long at any frame rate.
@@ -189,13 +147,6 @@ namespace NightRules
 	inline constexpr float BurstEvery = 1.3f;
 
 	NEVERGONE_API bool IsInBurst(float Seconds);
-
-	// Whether an empty weapon loads itself: something to load, and an ally does
-	// not take what is kept for the player.
-	NEVERGONE_API bool ShouldLoadItself(const FNightWeaponSpec& Weapon, int32 Loaded, int32 Depot, int32 Kept);
-
-	// Boxes of shells on the depot's bench: one for every five, or what is left of five.
-	NEVERGONE_API int32 ShellBoxes(int32 Shells);
 
 	// The one of that night: the last that is not of a later one, or null.
 	NEVERGONE_API const FNightPrep* FindPrep(TConstArrayView<FNightPrep> Preps, int32 Night);
@@ -216,8 +167,4 @@ namespace NightRules
 	// never the first to arrive.
 	NEVERGONE_API TArray<ENightZombieType> BuildWave(const FNightWave& Wave, FRandomStream& Random);
 
-	// Whether a ray passes within Radius of the segment A-B, and how far along
-	// the ray. Distance is only written on a hit.
-	NEVERGONE_API bool RayHitsCapsule(const FVector& Origin, const FVector& Direction, float Length,
-		const FVector& A, const FVector& B, float Radius, float& OutDistance);
 }

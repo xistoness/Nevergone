@@ -6,7 +6,7 @@ Para retomar depois de uma interrupção. Cada etapa fecha com um commit que fun
 |---|---|---|
 | P pendências da 19.437 | feita | Painel de equipamento fora da mochila, com as casas rápidas no lugar; "Choose slot:" não cobre "Equip"; save herdado removido |
 | A animações no CM4/M6 | feita | Malha, cinco animações nossas e as dez do pacote tocam sem retarget manual; `jogar-animacoes.bat` |
-| B armas como dados | | |
+| B armas como dados | feita | `Weapons/` (comum: dados, regras, segurar, mirar, atirar, recarregar) serve a noite, os aliados e, na D, o dia. Ficou na noite: agarrão, reparo, arma fixa, depósito |
 | C rifle e submetralhadora | | |
 | D tiro de dia | | |
 | Robô que atira e medições | | |

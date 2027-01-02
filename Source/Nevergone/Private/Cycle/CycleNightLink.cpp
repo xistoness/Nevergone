@@ -8,6 +8,7 @@
 #include "Night/NightDefences.h"
 #include "Night/NightGameMode.h"
 #include "Night/NightSurvivorComponent.h"
+#include "Weapons/WeaponDefinition.h"
 
 FNightPerson CycleNightLink::MakePerson(const FCycleSurvivor& Survivor, const FCycleNumbers& Numbers, const UNightConfig& Night)
 {
@@ -49,12 +50,27 @@ FNightPerson CycleNightLink::MakePerson(const FCycleSurvivor& Survivor, const FC
 
 	Person.Post = Survivor.Post;
 	Person.bPatrol = Survivor.bPatrol;
-	Person.bShotgun = Survivor.bShotgun;
+	Person.Weapon = Survivor.Weapon;
 	Person.bSafeguard = Survivor.bSafeguard;
 	Person.bBitten = Survivor.bInfected;
 	Person.bTurns = CycleRules::TurnsTonight(Survivor);
 
 	return Person;
+}
+
+TMap<FName, int32> CycleNightLink::GetAmmo(const FCycleState& State, const UNightConfig& Night)
+{
+	TMap<FName, int32> Ammo;
+
+	for (const UWeaponDefinition* Weapon : Night.Weapons)
+	{
+		if (!Weapon->Ammo.IsNone())
+		{
+			Ammo.Add(Weapon->Ammo, State.Stock.Get(Weapon->Ammo));
+		}
+	}
+
+	return Ammo;
 }
 
 FNightSetup CycleNightLink::MakeSetup(const FCycleState& State, const UCycleConfig& Config, const UNightConfig& Night)
@@ -68,7 +84,7 @@ FNightSetup CycleNightLink::MakeSetup(const FCycleState& State, const UCycleConf
 		Setup.People.Add(MakePerson(Survivor, Config.Numbers, Night));
 	}
 
-	Setup.Shells = State.Stock.Get(CycleItems::Shells);
+	Setup.Ammo = GetAmmo(State, Night);
 	Setup.Material = State.Stock.Get(CycleItems::Material);
 	Setup.Safeguards = State.Stock.Get(CycleItems::Safeguard);
 
@@ -91,7 +107,7 @@ FCycleNightResult CycleNightLink::ReadResult(const ANightGameMode& Mode)
 {
 	FCycleNightResult Result;
 
-	Result.ShellsLeft = Mode.GetShells();
+	Result.AmmoLeft = Mode.GetAmmo();
 	Result.MaterialLeft = Mode.GetMaterial();
 	Result.SafeguardsLeft = Mode.GetSafeguards();
 
@@ -130,8 +146,14 @@ FCycleNightResult CycleNightLink::ReadResult(const ANightGameMode& Mode)
 			Result.Bitten.Add(Before.Id);
 		}
 
-		// What is in the shotgun goes back to the box, whoever held it.
-		Result.ShellsLeft += Person.GetLoadedOf(ENightWeapon::Shotgun);
+		// What is loaded goes back to the box, whoever held it.
+		for (const UWeaponDefinition* Weapon : Mode.GetConfig()->Weapons)
+		{
+			if (!Weapon->Ammo.IsNone())
+			{
+				Result.AmmoLeft.FindOrAdd(Weapon->Ammo) += Person.GetLoadedOf(Weapon);
+			}
+		}
 	}
 
 	const auto Keep = [&Result](const TArray<TObjectPtr<ANightBarrier>>& Barriers, bool bPost)

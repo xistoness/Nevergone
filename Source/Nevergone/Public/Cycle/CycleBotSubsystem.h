@@ -37,7 +37,7 @@ struct FCycleBotEntry
 
 	UPROPERTY() int32 Mounted = 0;
 
-	// Safeguards on somebody, besides those in the depot, and shotguns in hand.
+	// Safeguards on somebody, besides those in the depot, and people with more than a pistol.
 	UPROPERTY() int32 Worn = 0;
 	UPROPERTY() int32 Armed = 0;
 

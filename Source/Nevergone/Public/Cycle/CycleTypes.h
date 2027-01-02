@@ -81,10 +81,6 @@ namespace CycleItems
 	NEVERGONE_API extern const FName Medicine;
 	NEVERGONE_API extern const FName Food;
 	NEVERGONE_API extern const FName Safeguard;
-
-	// Counted in FCycleState::Shotguns at home, and an item only out in the city,
-	// on whoever died with one.
-	NEVERGONE_API extern const FName Shotgun;
 }
 
 USTRUCT(BlueprintType)
@@ -143,8 +139,12 @@ struct NEVERGONE_API FCycleSurvivor
 	// Days in a row without food.
 	UPROPERTY(SaveGame) int32 Hunger = 0;
 
-	// Carries one of the shotguns tonight.
-	UPROPERTY(SaveGame) bool bShotgun = false;
+	// What they carry tonight besides the pistol, one of FCycleState::Weapons.
+	// None: nothing.
+	UPROPERTY(SaveGame) FName Weapon;
+
+	// Of a campaign of version 1. CycleRules::Upgrade reads it.
+	UPROPERTY(SaveGame) bool bShotgun_DEPRECATED = false;
 
 	// Wears a safeguard, taken from the depot, and what it had been through.
 	UPROPERTY(SaveGame) bool bSafeguard = false;
@@ -366,7 +366,12 @@ struct NEVERGONE_API FCycleState
 
 	UPROPERTY(SaveGame) TArray<FCycleBuilding> Buildings;
 
-	UPROPERTY(SaveGame) int32 Shotguns = 0;
+	// Every weapon of the group besides the pistols, whoever has it, by
+	// UWeaponDefinition::Id. An item only out in the city, on whoever died with one.
+	UPROPERTY(SaveGame) FCycleStock Weapons;
+
+	// Of a campaign of version 1. CycleRules::Upgrade reads it.
+	UPROPERTY(SaveGame) int32 Shotguns_DEPRECATED = 0;
 
 	// Empty until the first night: everything is whole.
 	UPROPERTY(SaveGame) TArray<FCycleBarrier> Barriers;
@@ -451,7 +456,8 @@ struct NEVERGONE_API FCycleNightResult
 	UPROPERTY() TArray<int32> Turned;
 	UPROPERTY() TArray<int32> Bitten;
 
-	UPROPERTY() int32 ShellsLeft = 0;
+	// Of each kind the night was given, by UWeaponDefinition::Ammo.
+	UPROPERTY() TMap<FName, int32> AmmoLeft;
 	UPROPERTY() int32 MaterialLeft = 0;
 	// In the depot, and by id the people who still wear one.
 	UPROPERTY() int32 SafeguardsLeft = 0;

@@ -10,6 +10,7 @@
 class UAnimSequence;
 class UMaterialInterface;
 class UStaticMesh;
+class UWeaponDefinition;
 
 // ---------------------------------------------------------------------------
 // UNightConfig
@@ -27,7 +28,11 @@ public:
 
 	UNightConfig();
 
-	const FNightWeaponSpec& GetWeapon(ENightWeapon Weapon) const;
+	// One of Weapons, by its Id. Null for none.
+	const UWeaponDefinition* FindWeapon(FName Id) const;
+
+	// Boxes of ammunition on the depot's bench for that much of each.
+	int32 CountAmmoBoxes(const TMap<FName, int32>& Ammo) const;
 
 	const FNightZombieSpec& GetZombie(ENightZombieType Type) const;
 
@@ -112,8 +117,6 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Shelter") int32 StartMaterial = 12;
 
-	UPROPERTY(EditAnywhere, Category = "Shelter") int32 StartShells = 40;
-
 	// Of the night by itself: one each, and the rest in the depot.
 	UPROPERTY(EditAnywhere, Category = "Shelter") int32 StartSafeguards = 4;
 
@@ -175,9 +178,6 @@ public:
 	// for one that matters more.
 	UPROPERTY(EditAnywhere, Category = "People", meta = (Units = "cm")) float AllyTargetGain = 600.0f;
 
-	// Share of the pistol's rate an ally keeps up.
-	UPROPERTY(EditAnywhere, Category = "People") float AllyFireRate = 0.36f;
-
 	// Somebody whose infection runs out tonight turns at any moment between
 	// these shares of the horde dead, and this long after the first sign.
 	UPROPERTY(EditAnywhere, Category = "People") float TurnEarliestShare = 0.1f;
@@ -199,19 +199,22 @@ public:
 	// with a clear line to the threat is worth 100 more than one without.
 	UPROPERTY(EditAnywhere, Category = "People") float AllySpotGain = 25.0f;
 
-	// Allies leave this many shells for the player.
-	UPROPERTY(EditAnywhere, Category = "People") int32 AllyShellReserve = 16;
-
 	// An ally forgets a focus order after this long.
 	UPROPERTY(EditAnywhere, Category = "People", meta = (Units = "s")) float FocusSeconds = 15.0f;
 
 	// --- Weapons ---
 
-	UPROPERTY(EditAnywhere, Category = "Weapons") FNightWeaponSpec Pistol;
+	// Everything that can be carried, made out of Scripts/night/weapons.py.
+	UPROPERTY(EditAnywhere, Category = "Weapons") TArray<TObjectPtr<UWeaponDefinition>> Weapons;
 
-	UPROPERTY(EditAnywhere, Category = "Weapons") FNightWeaponSpec Shotgun;
+	// The one everybody has, by day and by night.
+	UPROPERTY(EditAnywhere, Category = "Weapons") TObjectPtr<UWeaponDefinition> Sidearm;
 
-	UPROPERTY(EditAnywhere, Category = "Weapons") FNightWeaponSpec Turret;
+	// The one on the tripod of a post.
+	UPROPERTY(EditAnywhere, Category = "Weapons") TObjectPtr<UWeaponDefinition> FixedGun;
+
+	// What everybody has besides, in a night opened by itself.
+	UPROPERTY(EditAnywhere, Category = "Weapons") FName StartWeapon = TEXT("Shotgun");
 
 	// The view is thrown up over this long, and is back a few times this after.
 	UPROPERTY(EditAnywhere, Category = "Weapons", meta = (Units = "s")) float RecoilRise = 0.05f;

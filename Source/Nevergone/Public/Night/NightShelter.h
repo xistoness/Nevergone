@@ -119,7 +119,7 @@ private:
 
 	void Dress(const UNightConfig& From);
 
-	void Show(int32 Shells, int32 Material, int32 Safeguards);
+	void Show(int32 AmmoBoxes, int32 Material, int32 Safeguards);
 
 	UPROPERTY(VisibleAnywhere, Category = "Night") TObjectPtr<UStaticMeshComponent> Bench;
 

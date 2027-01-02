@@ -24,7 +24,7 @@ for name, night, seed in expected:
         continue
     r = nights[(name, night, seed)] = json.load(open(path))
     print('%-9s %-8s %5.1fm %3d/%d %9s %6d/%-3d %5d %5d %6d %5d %6d %6d %4.0fs %6d %5d' % (key, r['outcome'], r['seconds'] / 60, r['wavesStarted'], r['wavesTotal'],
-        '%d/%d/%d' % (r['killsCommon'], r['killsBrute'], r['killsLeaper']), r['perimeterLost'], r['postBarriersLost'], r['grabs'], r['rescues'], r['bites'], r['deaths'], r['shellsLeft'], r['materialLeft'],
+        '%d/%d/%d' % (r['killsCommon'], r['killsBrute'], r['killsLeaper']), r['perimeterLost'], r['postBarriersLost'], r['grabs'], r['rescues'], r['bites'], r['deaths'], r['ammoLeft'].get('Shells', 0), r['materialLeft'],
         r['longestIdle'], r['repositioned'], r['maxAlive']))
     if r['outcome'] not in ('Victory', 'Defeat'):
         fails.append('%s: ended as %s' % (key, r['outcome']))

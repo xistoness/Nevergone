@@ -19,6 +19,18 @@ FNightCommandLine FNightCommandLine::Read()
 	FString Prep;
 	Out.bGoodPrep = FParse::Value(Line, TEXT("NightPrep="), Prep) && Prep == TEXT("Good");
 
+	FString Weapons;
+
+	// Without the comma ending the value.
+	if (FParse::Value(Line, TEXT("NightWeapons="), Weapons, false))
+	{
+		TArray<FString> Each;
+
+		Weapons.ParseIntoArray(Each, TEXT(","));
+
+		Out.Weapons.Append(Each);
+	}
+
 	FParse::Value(Line, TEXT("NightReport="), Out.ReportPath);
 	FParse::Value(Line, TEXT("NightShots="), Out.ShotFolder);
 	FParse::Value(Line, TEXT("NightShotSet="), Out.ShotSet);

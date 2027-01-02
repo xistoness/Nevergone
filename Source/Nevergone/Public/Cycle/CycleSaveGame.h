@@ -49,7 +49,8 @@ class NEVERGONE_API UCycleSaveGame : public USaveGame
 
 public:
 
-	static constexpr int32 CurrentVersion = 1;
+	// 2: the weapons are a list, and no longer a count of shotguns.
+	static constexpr int32 CurrentVersion = 2;
 
 	UPROPERTY(SaveGame) int32 Version = CurrentVersion;
 

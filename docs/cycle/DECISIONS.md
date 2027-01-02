@@ -100,6 +100,8 @@ O que o Cristopher poderia querer diferente. As mais novas em cima. As da noite 
 | Quem voltou não faz tarefa no mesmo dia; quem foi resgatado também não | Sair é a tarefa do dia | `CycleRules::ApplyExcursion` |
 | Desmontar uma defesa sem uso devolve o material; usada, não | Permite mudar de ideia sem virar estoque | `CycleRules::Unmount` |
 | A bancada enche os frascos com 40 pontos de pesquisa, sem efeito | A tela diz que não muda nada ainda | `ResearchGoal` |
+| A tela Gear mostra o nome da arma no singular ("Shotgun 2", antes "Shotguns 2") | O nome vem do data asset da arma, um só para todas as telas | `UCycleMenu::GetWeaponName` |
+| Campanha antiga abre: as escopetas viram itens da lista de armas, e quem tinha uma continua com ela | O save agora é a versão 2; a 1 é convertida ao abrir | `CycleRules::Upgrade` |
 | Nas telas, os textos estão em inglês, como os da noite | O resto do jogo é escrito em inglês e traduzido depois | `UCycleMenu` |
 | O controle da pessoa certa: na noite você começa com o primeiro do grupo; na excursão, com quem saiu | É a ordem do quadro | `CycleNightLink::MakeSetup` |
 | Golpe: gatilho direito no controle, `F` no teclado | O clique do analógico direito, sugerido, já é o agachar. O gatilho direito estava livre e é o de atirar na noite | `Scripts/cycle/build_assets.py`, no `IMC_Strike` |

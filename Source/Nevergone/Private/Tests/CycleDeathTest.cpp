@@ -43,6 +43,7 @@ namespace NevergoneCycleDeath
 {
 	static const TCHAR* const Slot = TEXT("Automation_CycleDeath_Test");
 	const FName Pharmacy = TEXT("Pharmacy");
+	const FName Shotgun = TEXT("Shotgun");
 
 	// Somebody touches everything in a building and dies in it. Somebody else goes
 	// there the next day, and finds it as it was left, and them.
@@ -79,7 +80,7 @@ namespace NevergoneCycleDeath
 				Name = Cycle->GetState().Group[0].Name;
 				First = Cycle->GetState().Group[0].Id;
 				Second = Cycle->GetState().Group[1].Id;
-				Shotguns = Cycle->GetState().Shotguns;
+				Shotguns = Cycle->GetState().Weapons.Get(Shotgun);
 
 				Cycle->Send(First, Pharmacy);
 				Test->TestTrue(TEXT("Packs a safeguard"), Cycle->Pack(CycleItems::Safeguard));
@@ -136,7 +137,7 @@ namespace NevergoneCycleDeath
 				Cycle->StartNight();
 
 				FCycleNightResult Night;
-				Night.ShellsLeft = 5;
+				Night.AmmoLeft = { { CycleItems::Shells, 5 } };
 				Cycle->FinishNight(Night);
 
 				Test->TestTrue(TEXT("Somebody may go there again"), Cycle->Send(Second, Pharmacy));
@@ -495,7 +496,7 @@ namespace NevergoneCycleDeath
 
 			FCycleStock On = ReadItems(Mine->GetItemEntries());
 
-			Test->TestEqual(TEXT("The shotgun is on them"), On.Get(CycleItems::Shotgun), 1);
+			Test->TestEqual(TEXT("The shotgun is on them"), On.Get(Shotgun), 1);
 			Test->TestEqual(TEXT("What they had taken"), On.Get(Collected), Carried.Get(Collected));
 			Test->TestEqual(TEXT("And what they had brought"), On.Get(CycleItems::Safeguard), 1);
 			Test->TestEqual(TEXT("And no more"), On.Items.Num(), Carried.Items.Num() + 1 - (bKeyTaken ? 1 : 0));
@@ -511,11 +512,11 @@ namespace NevergoneCycleDeath
 				Test->TestTrue(TEXT("Taken from them"), Mine->ProvideTransfer(Item, Entry.Quantity, Wear) == EInventoryResult::Success && Inventory->AddWornItem(Item, Entry.Quantity, Wear) == EInventoryResult::Success);
 			}
 
-			Test->TestEqual(TEXT("One shotgun less, until then"), Cycle.GetState().Shotguns, Shotguns - 1);
+			Test->TestEqual(TEXT("One shotgun less, until then"), Cycle.GetState().Weapons.Get(Shotgun), Shotguns - 1);
 
 			UExcursionSubsystem::Get(World)->ExitExcursion();
 
-			Test->TestEqual(TEXT("The shotgun is home"), Cycle.GetState().Shotguns, Shotguns);
+			Test->TestEqual(TEXT("The shotgun is home"), Cycle.GetState().Weapons.Get(Shotgun), Shotguns);
 			Test->TestTrue(TEXT("And the place is over"), CycleRules::IsVisited(Cycle.GetState(), Pharmacy) && !Cycle.GetState().FindBuilding(Pharmacy));
 		}
 

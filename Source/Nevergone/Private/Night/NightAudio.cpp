@@ -24,9 +24,12 @@ namespace
 void NightAudio::Play(const UObject* Context, const UNightConfig* Config, FName Name, const FVector& Location,
 	float Volume, float Pitch, AActor* Emitter)
 {
-	UAudioSubsystem* Audio = GetAudio(Context);
+	Play(Context, Config ? Config->Sound(Name) : nullptr, Location, Volume, Pitch, Emitter);
+}
 
-	USoundBase* Sound = Config ? Config->Sound(Name) : nullptr;
+void NightAudio::Play(const UObject* Context, USoundBase* Sound, const FVector& Location, float Volume, float Pitch, AActor* Emitter)
+{
+	UAudioSubsystem* Audio = GetAudio(Context);
 
 	if (Audio && Sound)
 	{

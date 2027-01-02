@@ -77,7 +77,7 @@ bool CycleScenes::Arrange(UCycleSubsystem& Cycle, const FString& Scene)
 	Cycle.StartNight();
 
 	FCycleNightResult Night;
-	Night.ShellsLeft = 21;
+	Night.AmmoLeft = { { CycleItems::Shells, 21 } };
 	Night.MaterialLeft = 3;
 	Night.Dead = { Cycle.GetState().Group.Last().Id };
 	Night.Bitten = { Group[2].Id };

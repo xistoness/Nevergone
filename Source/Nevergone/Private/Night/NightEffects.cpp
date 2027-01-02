@@ -134,10 +134,8 @@ namespace
 	}
 }
 
-void NightEffects::Muzzle(const AActor& Context, const UNightConfig& Config, const FVector& Where, const FVector& Direction, ENightWeapon Weapon)
+void NightEffects::Muzzle(const AActor& Context, const UNightConfig& Config, const FVector& Where, const FVector& Direction, bool bBig)
 {
-	const bool bBig = Weapon == ENightWeapon::Shotgun;
-
 	ANightBurst* Burst = SpawnBurst(Context, Where, bBig ? 0.1f : 0.07f, 0.0f);
 
 	if (!Burst)
@@ -153,7 +151,7 @@ void NightEffects::Muzzle(const AActor& Context, const UNightConfig& Config, con
 		FVector(Size * 2.2f, Size * 0.6f, Size * 0.6f)), Direction * 200.0f, FVector(Size * 0.4f, 0.01f, 0.01f));
 }
 
-void NightEffects::Eject(const AActor& Context, const UNightConfig& Config, FName Mesh, const FTransform& Port)
+void NightEffects::Eject(const AActor& Context, UStaticMesh* Case, const FTransform& Port)
 {
 	const FVector Where = Port.GetLocation();
 
@@ -176,7 +174,7 @@ void NightEffects::Eject(const AActor& Context, const UNightConfig& Config, FNam
 	// It lies along the barrel, a quarter turn from the way out.
 	const FRotator Along = (Port.GetRotation() * FRotator(0.0f, -90.0f, 0.0f).Quaternion()).Rotator();
 
-	Burst->AddBit(Config.Mesh(Mesh), nullptr, FTransform(Along, Where), Out, FVector::OneVector,
+	Burst->AddBit(Case, nullptr, FTransform(Along, Where), Out, FVector::OneVector,
 		FRotator(FMath::FRandRange(400.0f, 900.0f), FMath::FRandRange(-300.0f, 300.0f), 0.0f));
 }
 

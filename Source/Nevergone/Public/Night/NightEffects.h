@@ -9,6 +9,7 @@
 
 class UNightConfig;
 class UPointLightComponent;
+class UStaticMesh;
 class UStaticMeshComponent;
 
 // ---------------------------------------------------------------------------
@@ -74,10 +75,10 @@ private:
 // nothing is spawned in a run without rendering.
 namespace NightEffects
 {
-	void Muzzle(const AActor& Context, const UNightConfig& Config, const FVector& Where, const FVector& Direction, ENightWeapon Weapon);
+	void Muzzle(const AActor& Context, const UNightConfig& Config, const FVector& Where, const FVector& Direction, bool bBig);
 
 	// An empty case thrown along the +X of where it comes out.
-	void Eject(const AActor& Context, const UNightConfig& Config, FName Mesh, const FTransform& Port);
+	void Eject(const AActor& Context, UStaticMesh* Case, const FTransform& Port);
 
 	void Tracer(const AActor& Context, const UNightConfig& Config, const FVector& From, const FVector& To);
 

@@ -12,6 +12,8 @@
 #include "Night/NightShelter.h"
 #include "Night/NightSurvivorComponent.h"
 #include "Nevergone.h"
+#include "Weapons/WeaponDefinition.h"
+#include "Weapons/WeaponRules.h"
 
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -164,7 +166,7 @@ bool ANightZombie::TraceShot(const FVector& Origin, const FVector& Direction, fl
 
 	const float HeadRadius = GetSpec().HeadRadius;
 
-	bOutHead = NightRules::RayHitsCapsule(Origin, Direction, Length, Head, Head + FVector(0.0f, 0.0f, 1.0f), HeadRadius, HeadDistance);
+	bOutHead = WeaponRules::RayHitsCapsule(Origin, Direction, Length, Head, Head + FVector(0.0f, 0.0f, 1.0f), HeadRadius, HeadDistance);
 
 	if (bOutHead)
 	{
@@ -178,11 +180,13 @@ bool ANightZombie::TraceShot(const FVector& Origin, const FVector& Direction, fl
 
 	const FVector Centre = GetFeet() + FVector(0.0f, 0.0f, GetSpec().HalfHeight);
 
-	return NightRules::RayHitsCapsule(Origin, Direction, Length, Centre - FVector(0.0f, 0.0f, Half), Centre + FVector(0.0f, 0.0f, Half * 0.9f), Radius, OutDistance);
+	return WeaponRules::RayHitsCapsule(Origin, Direction, Length, Centre - FVector(0.0f, 0.0f, Half), Centre + FVector(0.0f, 0.0f, Half * 0.9f), Radius, OutDistance);
 }
 
-void ANightZombie::TakeShot(float Damage, const FVector& Direction, bool bHead, float Push, ENightWeapon Weapon, const FVector& Where)
+void ANightZombie::TakeShot(float Damage, const FVector& Direction, bool bHead, const UWeaponDefinition& Weapon, const FVector& Where)
 {
+	const float Push = Weapon.Spec.Push;
+
 	if (!IsAlive())
 	{
 		return;
@@ -199,7 +203,7 @@ void ANightZombie::TakeShot(float Damage, const FVector& Direction, bool bHead, 
 		SetState(ENightZombieState::Staggered);
 	}
 
-	TakeRawDamage(Damage, Weapon == ENightWeapon::Turret ? TEXT("Turret") : TEXT("Shot"), Direction);
+	TakeRawDamage(Damage, Weapon.bAtPost ? TEXT("Turret") : TEXT("Shot"), Direction);
 }
 
 void ANightZombie::TakeRawDamage(float Damage, FName Cause, const FVector& Direction)

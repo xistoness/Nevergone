@@ -16,6 +16,7 @@
 #include "Night/NightGameMode.h"
 #include "Night/NightSurvivorComponent.h"
 #include "Nevergone.h"
+#include "Weapons/WeaponDefinition.h"
 
 #include "Camera/CameraComponent.h"
 #include "Engine/LocalPlayer.h"
@@ -528,15 +529,29 @@ void ANightPlayerController::OpenResult()
 		People.Add({ Each->GetProfileSpec().Name, FText::GetEmpty(), Each->IsAlive() && Each->IsBitten(), !Each->IsAlive() });
 	}
 
-	const TArray<FCycleFigure> Figures =
+	TArray<FCycleFigure> Figures =
 	{
 		{ NSLOCTEXT("Night", "ResultKills", "Zombies"), FText::AsNumber(Report.Kills()) },
 		{ NSLOCTEXT("Night", "ResultGrabs", "Grabs"), FText::AsNumber(Report.Grabs) },
 		{ NSLOCTEXT("Night", "ResultRescues", "Rescues"), FText::AsNumber(Report.Rescues) },
 		{ NSLOCTEXT("Night", "ResultPerimeter", "Barricades lost"), FText::AsNumber(Report.PerimeterLost + Report.PostBarriersLost) },
-		{ NSLOCTEXT("Night", "ResultShells", "Shells left"), FText::AsNumber(Report.ShellsLeft) },
-		{ NSLOCTEXT("Night", "ResultMaterial", "Material left"), FText::AsNumber(Report.MaterialLeft) },
 	};
+
+	TSet<FName> Told;
+
+	for (const UWeaponDefinition* Weapon : Mode->GetConfig()->Weapons)
+	{
+		bool bTold = false;
+
+		Told.Add(Weapon->Ammo, &bTold);
+
+		if (!bTold && Report.AmmoLeft.Contains(Weapon->Ammo))
+		{
+			Figures.Add({ FText::Format(NSLOCTEXT("Night", "ResultAmmo", "{0} left"), Weapon->AmmoName), FText::AsNumber(Report.AmmoLeft[Weapon->Ammo]) });
+		}
+	}
+
+	Figures.Add({ NSLOCTEXT("Night", "ResultMaterial", "Material left"), FText::AsNumber(Report.MaterialLeft) });
 
 	Host->GetMenu()->OpenNight(Report.Outcome == ENightOutcome::Victory, Mode->IsCampaign(), People, Figures);
 }
@@ -803,7 +818,7 @@ void ANightPlayerController::PlayerTick(float DeltaTime)
 
 	if (Turret)
 	{
-		const FVector Point = Mode->FindAimPoint(Origin, Direction, Mode->GetConfig()->Turret.Range);
+		const FVector Point = Mode->FindAimPoint(Origin, Direction, Mode->GetConfig()->FixedGun->Spec.Range);
 
 		Turret->PointAtSpot(Origin + Direction * FMath::Max(NearestAim, float(FVector::Dist(Origin, Point))));
 

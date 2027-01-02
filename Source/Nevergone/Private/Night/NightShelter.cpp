@@ -8,6 +8,7 @@
 #include "Night/NightConfig.h"
 #include "Night/NightRules.h"
 #include "Night/NightSurvivorComponent.h"
+#include "Weapons/WeaponDefinition.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -157,7 +158,10 @@ void ANightDepot::OnConstruction(const FTransform& Transform)
 	if (const UNightConfig* Default = UNightConfig::DefaultAsset().LoadSynchronous())
 	{
 		Dress(*Default);
-		Show(Default->StartShells, Default->StartMaterial, Default->StartSafeguards);
+
+		const UWeaponDefinition* Weapon = Default->FindWeapon(Default->StartWeapon);
+
+		Show(Weapon ? Default->CountAmmoBoxes({ { Weapon->Ammo, Weapon->StartAmmo } }) : 0, Default->StartMaterial, Default->StartSafeguards);
 	}
 }
 
@@ -194,7 +198,7 @@ void ANightDepot::Dress(const UNightConfig& From)
 	}
 }
 
-void ANightDepot::Show(int32 Shells, int32 Material, int32 Safeguards)
+void ANightDepot::Show(int32 AmmoBoxes, int32 Material, int32 Safeguards)
 {
 	// Filled from the first socket on, so it empties from the last. More than
 	// there is room for shows as full.
@@ -210,20 +214,20 @@ void ANightDepot::Show(int32 Shells, int32 Material, int32 Safeguards)
 		return Shown;
 	};
 
-	ShownBoxes = Fill(Boxes, NightRules::ShellBoxes(Shells));
+	ShownBoxes = Fill(Boxes, AmmoBoxes);
 	ShownPlanks = Fill(Planks, Material);
 	ShownBars = Fill(Bars, Safeguards);
 
-	OpenBox->SetVisibility(Shells > 0);
+	OpenBox->SetVisibility(AmmoBoxes > 0);
 }
 
 void ANightDepot::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	if (const ANightGameMode* Mode = ANightGameMode::Get(this))
+	if (const ANightGameMode* Mode = ANightGameMode::Get(this); Mode && Mode->GetConfig())
 	{
-		Show(Mode->GetShells(), Mode->GetMaterial(), Mode->GetSafeguards());
+		Show(Mode->GetConfig()->CountAmmoBoxes(Mode->GetAmmo()), Mode->GetMaterial(), Mode->GetSafeguards());
 	}
 }
 

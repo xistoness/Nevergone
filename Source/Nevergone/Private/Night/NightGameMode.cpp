@@ -19,6 +19,7 @@
 #include "Night/NightSurvivorComponent.h"
 #include "Night/NightZombie.h"
 #include "Nevergone.h"
+#include "Weapons/WeaponDefinition.h"
 
 #include "Components/CapsuleComponent.h"
 #include "Engine/GameInstance.h"
@@ -123,13 +124,23 @@ void ANightGameMode::Prepare(FNightSetup& Made, const FNightPrep& Prep) const
 		Person.Spec.Mesh = Config->GetProfile(Person.Profile).Mesh;
 	}
 
+	TArray<FName> Weapons;
+
+	for (const TPair<FName, int32>& Each : Prep.Weapons)
+	{
+		for (int32 Count = 0; Count < Each.Value; ++Count)
+		{
+			Weapons.Add(Each.Key);
+		}
+	}
+
 	for (int32 Index = 0; Index < Made.People.Num(); ++Index)
 	{
-		Made.People[Index].bShotgun = Index < Prep.Shotguns;
+		Made.People[Index].Weapon = Weapons.IsValidIndex(Index) ? Weapons[Index] : NAME_None;
 		Made.People[Index].bSafeguard = Index < Prep.Safeguards;
 	}
 
-	Made.Shells = Prep.Shells;
+	Made.Ammo = Prep.Ammo;
 	Made.Material = Prep.Material;
 	Made.Safeguards = FMath::Max(0, Prep.Safeguards - Made.People.Num());
 
@@ -151,7 +162,6 @@ FNightSetup ANightGameMode::MakeSetup() const
 	FNightSetup Made;
 
 	Made.Night = CommandLine.Night;
-	Made.Shells = Config->StartShells;
 	Made.Material = Config->StartMaterial;
 	Made.Safeguards = Config->StartSafeguards;
 
@@ -162,6 +172,16 @@ FNightSetup ANightGameMode::MakeSetup() const
 		Person.Profile = Profile;
 		Person.Spec = Config->GetProfile(Profile);
 		Person.bSafeguard = Made.Safeguards > 0;
+
+		const int32 Index = Made.People.Num() - 1;
+
+		// One each, in the order they were asked for, and round again.
+		Person.Weapon = CommandLine.Weapons.IsEmpty() ? Config->StartWeapon : CommandLine.Weapons[Index % CommandLine.Weapons.Num()];
+
+		if (const UWeaponDefinition* Weapon = Config->FindWeapon(Person.Weapon); Weapon && !Weapon->Ammo.IsNone())
+		{
+			Made.Ammo.Add(Weapon->Ammo, Weapon->StartAmmo);
+		}
 
 		Made.Safeguards -= Person.bSafeguard ? 1 : 0;
 	}
@@ -216,7 +236,7 @@ void ANightGameMode::GatherLevel()
 	GatherActors(World, Turrets);
 	GatherActors(World, Traps);
 
-	Shells = Setup.Shells;
+	Ammo = Setup.Ammo;
 	Material = Setup.Material;
 	Safeguards = Setup.Safeguards;
 
@@ -1075,11 +1095,28 @@ void ANightGameMode::NotifyGrabEnded(UNightSurvivorComponent* Person, ENightGrab
 // Depot
 // ---------------------------------------------------------------------------
 
-int32 ANightGameMode::TakeShells(int32 Count)
+int32 ANightGameMode::CountNear(const FVector& Point, float Within) const
 {
-	const int32 Given = FMath::Clamp(Count, 0, Shells);
+	int32 Count = 0;
 
-	Shells -= Given;
+	for (const ANightZombie* Each : Zombies)
+	{
+		Count += Each->IsAlive() && FVector::Dist2D(Each->GetFeet(), Point) < Within ? 1 : 0;
+	}
+
+	return Count;
+}
+
+int32 ANightGameMode::TakeAmmo(FName Kind, int32 Count)
+{
+	int32* Left = Ammo.Find(Kind);
+
+	const int32 Given = Left ? FMath::Clamp(Count, 0, *Left) : 0;
+
+	if (Given > 0)
+	{
+		*Left -= Given;
+	}
 
 	return Given;
 }
@@ -1108,9 +1145,9 @@ bool ANightGameMode::CanTakeSafeguard(const UNightSurvivorComponent& Person) con
 	return Depot && Safeguards > 0 && !Person.HasSafeguard() && FVector::DistSquared2D(Depot->GetActorLocation(), Person.GetFeet()) < FMath::Square(UseReach);
 }
 
-void ANightGameMode::SetDepot(int32 InShells, int32 InMaterial, int32 InSafeguards)
+void ANightGameMode::SetDepot(const TMap<FName, int32>& InAmmo, int32 InMaterial, int32 InSafeguards)
 {
-	Shells = InShells;
+	Ammo = InAmmo;
 	Material = InMaterial;
 	Safeguards = InSafeguards;
 }
@@ -1148,9 +1185,9 @@ FVector ANightGameMode::FindAimPoint(const FVector& Origin, const FVector& Direc
 	return Origin + Direction * Length;
 }
 
-int32 ANightGameMode::FireRay(const FVector& Origin, const FVector& Direction, const FVector& Muzzle, ENightWeapon Weapon, bool bTracer, UNightSurvivorComponent* By)
+int32 ANightGameMode::FireRay(const FVector& Origin, const FVector& Direction, const FVector& Muzzle, const UWeaponDefinition& Weapon, bool bTracer, UNightSurvivorComponent* By)
 {
-	const FNightWeaponSpec& Spec = Config->GetWeapon(Weapon);
+	const FWeaponSpec& Spec = Weapon.Spec;
 
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(NightShot), false);
 
@@ -1192,7 +1229,7 @@ int32 ANightGameMode::FireRay(const FVector& Origin, const FVector& Direction, c
 		const FBody& Body = Bodies[Index];
 
 		Body.Zombie->TakeShot(NightRules::ShotDamage(Spec, Body.Zombie->GetType(), Body.Distance, Body.bHead), Direction, Body.bHead,
-			Spec.Push, Weapon, Origin + Direction * Body.Distance);
+			Weapon, Origin + Direction * Body.Distance);
 
 		Body.Zombie->Notice(By);
 	}
@@ -1261,7 +1298,7 @@ void ANightGameMode::CheckEnd()
 void ANightGameMode::EndNight(ENightOutcome Outcome)
 {
 	Report.Outcome = Outcome;
-	Report.ShellsLeft = Shells;
+	Report.AmmoLeft = Ammo;
 	Report.MaterialLeft = Material;
 
 	if (!FrameMs.IsEmpty())

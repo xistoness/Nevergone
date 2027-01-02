@@ -70,7 +70,8 @@ struct NEVERGONE_API FNightReport
 	// Times somebody on patrol changed posts.
 	UPROPERTY() int32 PatrolMoves = 0;
 
-	UPROPERTY() int32 ShellsLeft = 0;
+	// By UWeaponDefinition::Ammo.
+	UPROPERTY() TMap<FName, int32> AmmoLeft;
 
 	UPROPERTY() int32 MaterialLeft = 0;
 

@@ -6,6 +6,7 @@
 #include "Components/ActorComponent.h"
 #include "Night/NightRules.h"
 #include "Night/NightTypes.h"
+#include "Weapons/WeaponComponent.h"
 #include "NightSurvivorComponent.generated.h"
 
 class ACharacterBase;
@@ -18,7 +19,7 @@ class UExplorationModeComponent;
 class UNightConfig;
 class UNightSurvivorAnimInstance;
 class USpotLightComponent;
-class UStaticMeshComponent;
+class UWeaponDefinition;
 
 // ---------------------------------------------------------------------------
 // UNightSurvivorComponent
@@ -28,7 +29,7 @@ class UStaticMeshComponent;
 // bot and the ally brain all drive it through the same few commands.
 // ---------------------------------------------------------------------------
 UCLASS()
-class NEVERGONE_API UNightSurvivorComponent : public UActorComponent
+class NEVERGONE_API UNightSurvivorComponent : public UActorComponent, public IWeaponBearer
 {
 	GENERATED_BODY()
 
@@ -42,16 +43,20 @@ public:
 
 	// --- Commands ---
 
-	void SetTrigger(bool bHeld);
+	void SetTrigger(bool bHeld) { Weapons->SetTrigger(bHeld); }
 
-	void SetAiming(bool bHeld) { bAiming = bHeld; }
+	void SetAiming(bool bHeld) { Weapons->SetAiming(bHeld); }
 
 	// Where a shot fired now would go.
-	void SetAimRay(const FVector& Origin, const FVector& Direction);
+	void SetAimRay(const FVector& Origin, const FVector& Direction) { Weapons->SetAimRay(Origin, Direction); }
+
+	// Aim error on top of the weapon's, in degrees. The player has none.
+	void SetExtraSpread(float Degrees) { Weapons->ExtraSpread = Degrees; }
 
 	void Reload();
 
-	void SelectWeapon(ENightWeapon Weapon);
+	// One they carry.
+	void SelectWeapon(const UWeaponDefinition* Weapon);
 
 	void SwapWeapon();
 
@@ -106,10 +111,13 @@ public:
 	// Died of the infection, and rose.
 	bool HasTurned() const { return bTurned; }
 
-	int32 GetLoadedOf(ENightWeapon Weapon) const { return Loaded[static_cast<int32>(Weapon)]; }
+	int32 GetLoadedOf(const UWeaponDefinition* Weapon) const { return Weapons->GetLoadedOf(Weapon); }
 
-	bool HasShotgun() const { return Who.bShotgun; }
-	void SetShotgun(bool bHas);
+	// What they have besides the pistol, or null.
+	const UWeaponDefinition* GetSecondWeapon() const;
+
+	// By its Id, and not loaded. None: only the pistol.
+	void SetSecondWeapon(FName Weapon);
 
 	bool HasSafeguard() const { return Who.bSafeguard; }
 	void SetSafeguard(bool bHas) { Who.bSafeguard = bHas; }
@@ -132,9 +140,9 @@ public:
 	// True when it is over and the one on the ground is no longer a person.
 	bool UpdateTurning(float DeltaTime);
 
-	bool IsAiming() const { return bAiming; }
+	bool IsAiming() const { return Weapons->IsAiming(); }
 
-	bool IsReloading() const { return ReloadLeft > 0.0f; }
+	bool IsReloading() const { return Weapons->IsReloading(); }
 
 	bool IsRepairing() const { return RepairTarget != nullptr; }
 
@@ -142,9 +150,11 @@ public:
 
 	float GetRepairShare() const;
 
-	ENightWeapon GetWeapon() const;
+	// The one that fires: the fixed gun's, while they are at it.
+	const UWeaponDefinition* GetWeapon() const { return Weapons->GetWeapon(); }
 
-	int32 GetLoaded() const { return Loaded[static_cast<int32>(GetWeapon())]; }
+	// In the one they hold.
+	int32 GetLoaded() const { return Weapons->GetLoaded(); }
 
 	ANightTurret* GetMounted() const { return Mounted; }
 
@@ -164,27 +174,28 @@ public:
 
 	FVector GetMuzzle() const;
 
-	const FVector& GetAimDirection() const { return AimDirection; }
+	const FVector& GetAimDirection() const { return Weapons->GetAimDirection(); }
 
 	// The barrier in reach that repairing would work on, or null.
 	ANightBarrier* FindRepairable() const;
 
 	bool WasJustFired(float Within) const;
 
-	// Aim error on top of the weapon's, in degrees. The player has none.
-	float ExtraSpread = 0.0f;
+	// --- IWeaponBearer ---
+
+	virtual int32 GetAmmo(const UWeaponDefinition& Weapon) const override;
+	virtual int32 TakeAmmo(const UWeaponDefinition& Weapon, int32 Count) override;
+	virtual FRandomStream& GetShotRandom() override;
+	virtual void SendPellet(const UWeaponDefinition& Weapon, const FVector& Origin, const FVector& Direction, const FVector& Muzzle, bool bFirst) override;
+	virtual void OnShot(const UWeaponDefinition& Weapon, float Kick) override;
+	virtual bool SpendFixedRound() override;
+	virtual FVector ClampFixedAim(const FVector& Direction) const override;
+	virtual FVector GetShotMuzzle() const override { return GetMuzzle(); }
 
 	// The post this person defends when nobody controls them.
 	UPROPERTY(Transient) TObjectPtr<ANightPost> Post;
 
 private:
-
-	bool TryFire();
-
-	void UpdateReload(float DeltaTime);
-
-	// An empty weapon in the hand loads itself.
-	void LoadIfEmpty();
 
 	void UpdateRepair(float DeltaTime);
 
@@ -194,20 +205,11 @@ private:
 
 	void UpdateBody(float DeltaTime);
 
-	void CancelReload();
-
 	void Die();
 
 	void GoDown(float Seconds);
 
-	void BuildWeapons();
-
-	// The pump goes back and home between shots, and the shell jumps out.
-	void UpdatePump(float DeltaTime);
-
-	// The same for the pistol's slide and its case, and the magazine out and
-	// in during a reload.
-	void UpdatePistol(float DeltaTime);
+	void BuildTorch();
 
 	UNightSurvivorAnimInstance* GetAnim() const;
 
@@ -221,19 +223,7 @@ private:
 
 	UPROPERTY(Transient) TObjectPtr<ANightTurret> Mounted;
 
-	UPROPERTY(Transient) TObjectPtr<USceneComponent> PistolRoot;
-
-	UPROPERTY(Transient) TObjectPtr<USceneComponent> ShotgunRoot;
-
-	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> PistolBody;
-
-	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> PistolSlide;
-
-	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> PistolMagazine;
-
-	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ShotgunBody;
-
-	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ShotgunPump;
+	UPROPERTY(Transient) TObjectPtr<UWeaponComponent> Weapons;
 
 	UPROPERTY(Transient) TObjectPtr<USpotLightComponent> Torch;
 
@@ -248,33 +238,11 @@ private:
 	float TurnTime = 0.0f;
 	float NextGroan = 0.0f;
 
-	ENightWeapon Carried = ENightWeapon::Pistol;
-
-	int32 Loaded[3] = { 0, 0, 0 };
-
-	FVector AimOrigin = FVector::ZeroVector;
-
-	FVector AimDirection = FVector::ForwardVector;
-
-	bool bTrigger = false;
-
-	// The trigger was let go since the last shot.
-	bool bTriggerFresh = true;
-
-	bool bAiming = false;
-
 	bool bWantsRepair = false;
 
 	bool bDead = false;
 
 	bool bBitten = false;
-
-	FNightCadence Cadence;
-
-	float ReloadLeft = 0.0f;
-
-	// The whole of the reload under way.
-	float ReloadTime = 1.0f;
 
 	float RepairTime = 0.0f;
 
@@ -288,18 +256,6 @@ private:
 	float DownLeft = 0.0f;
 
 	float ImmuneLeft = 0.0f;
-
-	float SinceShot = 1000.0f;
-
-	// Since the last shot of the shotgun alone.
-	float SincePump = 1000.0f;
-
-	bool bShellInside = false;
-
-	// And of the pistol alone.
-	float SinceSlide = 1000.0f;
-
-	bool bCaseInside = false;
 
 	// The speed the exploration asked for, before this person's own pace.
 	float BaseSpeed = 0.0f;

@@ -14,6 +14,7 @@ class ANightGameMode;
 class UNightConfig;
 class UNightSurvivorComponent;
 class UNightZombieAnimInstance;
+class UWeaponDefinition;
 
 UENUM()
 enum class ENightZombieState : uint8
@@ -65,7 +66,7 @@ public:
 	// How the ray of a shot meets this body. False when it misses.
 	bool TraceShot(const FVector& Origin, const FVector& Direction, float Length, float& OutDistance, bool& bOutHead) const;
 
-	void TakeShot(float Damage, const FVector& Direction, bool bHead, float Push, ENightWeapon Weapon, const FVector& Where);
+	void TakeShot(float Damage, const FVector& Direction, bool bHead, const UWeaponDefinition& Weapon, const FVector& Where);
 
 	// Damage with no weapon behind it. Cause says who gets the kill.
 	void TakeRawDamage(float Damage, FName Cause, const FVector& Direction = FVector::ZeroVector);

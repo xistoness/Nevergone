@@ -101,6 +101,15 @@ struct FNightSurvivorAnimProxy : public FAnimInstanceProxy
 	float AimPitch = 0.0f;
 
 	float AimYaw = 0.0f;
+
+	// Where the left wrist goes, from the right hand's bone.
+	FVector LeftHand = FVector::ZeroVector;
+
+	float LeftHandAlpha = 0.0f;
+
+private:
+
+	void ReachWithLeft(FPoseContext& Output) const;
 };
 
 // Parent of ABP_NightSurvivor, a copy of the exploration's AnimBP.
@@ -121,6 +130,10 @@ public:
 
 	void SetAim(float Pitch, float Yaw) { AimPitch = Pitch; AimYaw = Yaw; }
 
+	// Where the left wrist goes, from the right hand's bone. Unset: where the
+	// animation has it.
+	void SetLeftHand(const TOptional<FVector>& Where);
+
 	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
 
 	FNightAnimTrack Upper;
@@ -139,6 +152,10 @@ public:
 
 	float AimYaw = 0.0f;
 
+	FVector LeftHand = FVector::ZeroVector;
+
+	float LeftHandAlpha = 0.0f;
+
 protected:
 
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override { return new FNightSurvivorAnimProxy(this); }
@@ -148,6 +165,8 @@ protected:
 private:
 
 	bool bUpper = false;
+
+	bool bLeftHand = false;
 
 	bool bFull = false;
 };

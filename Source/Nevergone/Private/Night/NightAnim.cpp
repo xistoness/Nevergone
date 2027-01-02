@@ -6,6 +6,7 @@
 #include "Animation/AnimNodeBase.h"
 #include "Animation/AnimSequence.h"
 #include "AnimationRuntime.h"
+#include "TwoBoneIK.h"
 
 namespace
 {
@@ -170,6 +171,16 @@ void UNightSurvivorAnimInstance::PlayFull(UAnimSequence* Sequence, bool bLoop, f
 	bFull = Sequence != nullptr;
 }
 
+void UNightSurvivorAnimInstance::SetLeftHand(const TOptional<FVector>& Where)
+{
+	bLeftHand = Where.IsSet();
+
+	if (bLeftHand)
+	{
+		LeftHand = *Where;
+	}
+}
+
 void UNightSurvivorAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 {
 	Super::NativeUpdateAnimation(DeltaSeconds);
@@ -181,6 +192,7 @@ void UNightSurvivorAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	UpperBlend = FMath::Min(1.0f, UpperBlend + DeltaSeconds / CrossfadeSeconds);
 
 	UpperAlpha = FMath::FInterpConstantTo(UpperAlpha, bUpper ? 1.0f : 0.0f, DeltaSeconds, 6.0f);
+	LeftHandAlpha = FMath::FInterpConstantTo(LeftHandAlpha, bLeftHand ? 1.0f : 0.0f, DeltaSeconds, 6.0f);
 	FullAlpha = FMath::FInterpConstantTo(FullAlpha, bFull ? 1.0f : 0.0f, DeltaSeconds, 6.0f);
 }
 
@@ -198,6 +210,48 @@ void FNightSurvivorAnimProxy::PreUpdate(UAnimInstance* Instance, float DeltaSeco
 	FullAlpha = Source->FullAlpha;
 	AimPitch = Source->AimPitch;
 	AimYaw = Source->AimYaw;
+	LeftHand = Source->LeftHand;
+	LeftHandAlpha = Source->LeftHandAlpha;
+}
+
+void FNightSurvivorAnimProxy::ReachWithLeft(FPoseContext& Output) const
+{
+	const FBoneContainer& Bones = Output.Pose.GetBoneContainer();
+
+	const auto Bone = [&Bones](const TCHAR* Name)
+	{
+		const int32 Mesh = Bones.GetPoseBoneIndexForBoneName(Name);
+
+		return Mesh != INDEX_NONE ? Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Mesh)) : FCompactPoseBoneIndex(INDEX_NONE);
+	};
+
+	const FCompactPoseBoneIndex Right = Bone(TEXT("hand_r"));
+	const FCompactPoseBoneIndex Left = Bone(TEXT("hand_l"));
+
+	if (Right == INDEX_NONE || Left == INDEX_NONE)
+	{
+		return;
+	}
+
+	const FCompactPoseBoneIndex Elbow = Bones.GetParentBoneIndex(Left);
+	const FCompactPoseBoneIndex Arm = Bones.GetParentBoneIndex(Elbow);
+
+	FCSPose<FCompactPose> Whole;
+
+	Whole.InitPose(Output.Pose);
+
+	FTransform UpperArm = Whole.GetComponentSpaceTransform(Arm);
+	FTransform LowerArm = Whole.GetComponentSpaceTransform(Elbow);
+	FTransform Hand = Whole.GetComponentSpaceTransform(Left);
+
+	const FVector Goal = FMath::Lerp(Hand.GetLocation(), Whole.GetComponentSpaceTransform(Right).TransformPosition(LeftHand), LeftHandAlpha * UpperAlpha);
+
+	// The elbow keeps to the side the animation has it on.
+	AnimationCore::SolveTwoBoneIK(UpperArm, LowerArm, Hand, LowerArm.GetLocation(), Goal, false, 1.0, 1.0);
+
+	Output.Pose[Arm] = UpperArm.GetRelativeTransform(Whole.GetComponentSpaceTransform(Bones.GetParentBoneIndex(Arm)));
+	Output.Pose[Elbow] = LowerArm.GetRelativeTransform(UpperArm);
+	Output.Pose[Left] = Hand.GetRelativeTransform(LowerArm);
 }
 
 bool FNightSurvivorAnimProxy::Evaluate_WithRoot(FPoseContext& Output, FAnimNode_Base* InRootNode)
@@ -262,6 +316,11 @@ bool FNightSurvivorAnimProxy::Evaluate_WithRoot(FPoseContext& Output, FAnimNode_
 		}
 
 		BlendInto(Output.Pose, Hold.Pose, UpperAlpha, [&](FCompactPoseBoneIndex Bone) { return bUpperBody[Bone.GetInt()] ? 1.0f : 0.0f; });
+	}
+
+	if (UpperAlpha * LeftHandAlpha > 0.0f)
+	{
+		ReachWithLeft(Output);
 	}
 
 	if (FullAlpha > 0.0f && Full.Sequence)

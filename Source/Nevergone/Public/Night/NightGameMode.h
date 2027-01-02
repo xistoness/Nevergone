@@ -21,6 +21,7 @@ class ANightTurret;
 class ANightZombie;
 class UNightConfig;
 class UNightSurvivorComponent;
+class UWeaponDefinition;
 struct FNightOrderTarget;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnNightPerson, UNightSurvivorComponent*);
@@ -79,6 +80,9 @@ public:
 	// --- Horde ---
 
 	const TArray<TObjectPtr<ANightZombie>>& GetZombies() const { return Zombies; }
+
+	// Living ones this close, on the ground.
+	int32 CountNear(const FVector& Point, float Within) const;
 
 	int32 GetAlive() const;
 
@@ -185,14 +189,17 @@ public:
 
 	// --- Depot ---
 
-	int32 GetShells() const { return Shells; }
+	// By UWeaponDefinition::Ammo, here and below.
+	int32 GetAmmo(FName Kind) const { return Ammo.FindRef(Kind); }
+
+	const TMap<FName, int32>& GetAmmo() const { return Ammo; }
 
 	int32 GetMaterial() const { return Material; }
 
 	int32 GetSafeguards() const { return Safeguards; }
 
 	// Takes up to Count and says how many it gave.
-	int32 TakeShells(int32 Count);
+	int32 TakeAmmo(FName Kind, int32 Count);
 
 	void SpendMaterial(int32 Count);
 
@@ -201,7 +208,7 @@ public:
 	// Beside the depot, with one left there and none on.
 	bool CanTakeSafeguard(const UNightSurvivorComponent& Person) const;
 
-	void SetDepot(int32 InShells, int32 InMaterial, int32 InSafeguards);
+	void SetDepot(const TMap<FName, int32>& InAmmo, int32 InMaterial, int32 InSafeguards);
 
 	// --- Shots and defences ---
 
@@ -209,7 +216,7 @@ public:
 	FVector FindAimPoint(const FVector& Origin, const FVector& Direction, float Range) const;
 
 	// One pellet through the world. Returns how many bodies it hit.
-	int32 FireRay(const FVector& Origin, const FVector& Direction, const FVector& Muzzle, ENightWeapon Weapon, bool bTracer, UNightSurvivorComponent* By = nullptr);
+	int32 FireRay(const FVector& Origin, const FVector& Direction, const FVector& Muzzle, const UWeaponDefinition& Weapon, bool bTracer, UNightSurvivorComponent* By = nullptr);
 
 	// Whether nothing solid stands between two points.
 	bool HasLineOfFire(const FVector& From, const FVector& To) const;
@@ -343,7 +350,7 @@ private:
 	// Real seconds since the night was over, before the program quits.
 	float QuitIn = -1.0f;
 
-	int32 Shells = 0;
+	TMap<FName, int32> Ammo;
 
 	int32 Material = 0;
 

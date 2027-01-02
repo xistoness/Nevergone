@@ -240,10 +240,10 @@ namespace
 				Body.Items.Add(CycleItems::Safeguard, 1, Who->SafeguardWear);
 			}
 
-			if (Who->bShotgun)
+			if (!Who->Weapon.IsNone())
 			{
-				Body.Items.Add(CycleItems::Shotgun, 1);
-				State.Shotguns = FMath::Max(0, State.Shotguns - 1);
+				Body.Items.Add(Who->Weapon, 1);
+				State.Weapons.Take(Who->Weapon, 1);
 			}
 
 			State.Group.RemoveAll([Id](const FCycleSurvivor& Each) { return Each.Id == Id; });
@@ -269,10 +269,14 @@ namespace
 		return nullptr;
 	}
 
-	// To the depot, but for the shotguns, which are counted apart.
-	void PutAway(FCycleState& State, FCycleStock Brought)
+	// To the depot, but for the weapons, which are counted apart.
+	void PutAway(FCycleState& State, FCycleStock Brought, const FCycleNumbers& Numbers)
 	{
-		State.Shotguns += Brought.Take(CycleItems::Shotgun, Brought.Get(CycleItems::Shotgun)).Count;
+		for (const FName Weapon : Numbers.Weapons)
+		{
+			State.Weapons.Add(Weapon, Brought.Take(Weapon, Brought.Get(Weapon)).Count);
+		}
+
 		State.Stock.AddAll(Brought);
 	}
 
@@ -324,7 +328,7 @@ namespace
 				Tell(State, ECycleNote::Spent, FString(), 1, CycleItems::Safeguard.ToString());
 			}
 
-			PutAway(State, Brought);
+			PutAway(State, Brought, Numbers);
 
 			for (const FCycleItem& Item : Brought.Items)
 			{
@@ -359,7 +363,7 @@ namespace
 
 FCycleNumbers::FCycleNumbers()
 {
-	const auto Starter = [this](const TCHAR* Name, int32 Look, int32 Strength, int32 Dexterity, int32 Intelligence, int32 Skill, int32 Resistance, bool bShotgun)
+	const auto Starter = [this](const TCHAR* Name, int32 Look, int32 Strength, int32 Dexterity, int32 Intelligence, int32 Skill, int32 Resistance, FName Weapon)
 	{
 		FCycleStarter& New = Starters.AddDefaulted_GetRef();
 		New.Name = Name;
@@ -369,12 +373,17 @@ FCycleNumbers::FCycleNumbers()
 		New.Intelligence = Intelligence;
 		New.Skill = Skill;
 		New.Resistance = Resistance;
-		New.bShotgun = bShotgun;
+		New.Weapon = Weapon;
 	};
 
-	Starter(TEXT("Marcus"), 0, 4, 2, 2, 2, 3, true);
-	Starter(TEXT("Nolan"), 1, 2, 4, 2, 2, 2, true);
-	Starter(TEXT("Elias"), 2, 2, 2, 3, 4, 2, false);
+	const FName Shotgun(TEXT("Shotgun"));
+
+	Starter(TEXT("Marcus"), 0, 4, 2, 2, 2, 3, Shotgun);
+	Starter(TEXT("Nolan"), 1, 2, 4, 2, 2, 2, Shotgun);
+	Starter(TEXT("Elias"), 2, 2, 2, 3, 4, 2, NAME_None);
+
+	StartWeapons = { { Shotgun, 2 } };
+	Weapons = { Shotgun };
 
 	Crates.SetNum(4);
 	Crates.Add({ 3, 1.25f, 1.5f });
@@ -419,12 +428,15 @@ FCycleState CycleRules::NewCampaign(const FCycleNumbers& Numbers, int32 Luck)
 		New.Intelligence = Starter.Intelligence;
 		New.Skill = Starter.Skill;
 		New.Resistance = Starter.Resistance;
-		New.bShotgun = Starter.bShotgun;
+		New.Weapon = Starter.Weapon;
 
 		State.NamesUsed.Add(New.Name);
 	}
 
-	State.Shotguns = Numbers.StartShotguns;
+	for (const TPair<FName, int32>& Each : Numbers.StartWeapons)
+	{
+		State.Weapons.Add(Each.Key, Each.Value);
+	}
 
 	State.Stock.Add(CycleItems::Material, Numbers.StartMaterial);
 	State.Stock.Add(CycleItems::Shells, Numbers.StartShells);
@@ -919,7 +931,7 @@ bool CycleRules::ApplyExcursion(FCycleState& State, const FCycleExcursionResult&
 
 	if (!Result.bDied)
 	{
-		PutAway(State, Result.Brought);
+		PutAway(State, Result.Brought, Numbers);
 
 		// What protected them out there stays on them.
 		if (Result.Brought.Get(CycleItems::Safeguard) > 0)
@@ -1022,28 +1034,44 @@ bool CycleRules::Unmount(FCycleState& State, FName Point, int32 FullUses, const 
 	return true;
 }
 
-int32 CycleRules::CountFreeShotguns(const FCycleState& State)
+int32 CycleRules::CountFree(const FCycleState& State, FName Weapon)
 {
-	int32 Free = State.Shotguns;
+	int32 Free = State.Weapons.Get(Weapon);
 
 	for (const FCycleSurvivor& Each : State.Group)
 	{
-		Free -= Each.bShotgun ? 1 : 0;
+		Free -= Each.Weapon == Weapon ? 1 : 0;
 	}
 
 	return FMath::Max(0, Free);
 }
 
-bool CycleRules::ToggleShotgun(FCycleState& State, int32 Survivor)
+bool CycleRules::ChangeWeapon(FCycleState& State, int32 Survivor)
 {
 	FCycleSurvivor* Who = State.Find(Survivor);
 
-	if (State.Phase != ECyclePhase::Preparation || !Who || (!Who->bShotgun && CountFreeShotguns(State) == 0))
+	if (State.Phase != ECyclePhase::Preparation || !Who)
 	{
 		return false;
 	}
 
-	Who->bShotgun = !Who->bShotgun;
+	const TArray<FCycleItem>& Owned = State.Weapons.Items;
+
+	const int32 At = Owned.IndexOfByPredicate([Who](const FCycleItem& Each) { return Each.Id == Who->Weapon; });
+
+	FName Next;
+
+	for (int32 Index = At + 1; Index < Owned.Num() && Next.IsNone(); ++Index)
+	{
+		Next = CountFree(State, Owned[Index].Id) > 0 ? Owned[Index].Id : FName();
+	}
+
+	if (Next == Who->Weapon)
+	{
+		return false;
+	}
+
+	Who->Weapon = Next;
 
 	return true;
 }
@@ -1128,6 +1156,24 @@ namespace
 	{
 
 		return FMath::Max(Numbers.LeastPace, 1.0f - (Survivor.bInfected ? InfectionLoss : 0.0f) - Survivor.Hunger * HungerLoss);
+	}
+}
+
+void CycleRules::Upgrade(FCycleState& State)
+{
+	// Version 1 knew the shotgun by these two, and by this same name on a body.
+	const FName Shotgun(TEXT("Shotgun"));
+
+	State.Weapons.Add(Shotgun, State.Shotguns_DEPRECATED);
+	State.Shotguns_DEPRECATED = 0;
+
+	for (FCycleSurvivor& Each : State.Group)
+	{
+		if (Each.bShotgun_DEPRECATED)
+		{
+			Each.Weapon = Shotgun;
+			Each.bShotgun_DEPRECATED = false;
+		}
 	}
 }
 
@@ -1322,7 +1368,11 @@ bool CycleRules::ApplyNight(FCycleState& State, const FCycleNightResult& Result,
 		}
 	};
 
-	Leave(CycleItems::Shells, Result.ShellsLeft);
+	for (const TPair<FName, int32>& Each : Result.AmmoLeft)
+	{
+		Leave(Each.Key, Each.Value);
+	}
+
 	Leave(CycleItems::Material, Result.MaterialLeft);
 
 	if (SafeguardsBroken > 0)

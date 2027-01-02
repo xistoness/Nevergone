@@ -251,7 +251,7 @@ bool UCycleSubsystem::Continue(int32 Slot)
 	const UCycleSaveGame* Saved = GetSlots().IsValidIndex(From) && !Slots[From].IsFree()
 		? Cast<UCycleSaveGame>(UGameplayStatics::LoadGameFromSlot(GetSlotName(From), 0)) : nullptr;
 
-	if (!Saved || Saved->Version != UCycleSaveGame::CurrentVersion || Saved->State.Group.IsEmpty())
+	if (!Saved || Saved->Version < 1 || Saved->Version > UCycleSaveGame::CurrentVersion || Saved->State.Group.IsEmpty())
 	{
 		UE_LOG(LogNevergone, Warning, TEXT("[CycleSubsystem] No campaign to continue in %s"), *GetSlotName(From));
 
@@ -262,6 +262,7 @@ bool UCycleSubsystem::Continue(int32 Slot)
 	State = Saved->State;
 	bActive = true;
 
+	CycleRules::Upgrade(State);
 	CycleRules::Mend(State, GetNumbers());
 
 	// Of a campaign from when what is thrown was taken home.
@@ -491,9 +492,9 @@ bool UCycleSubsystem::Unmount(FName Point, int32 FullUses)
 	return Report(bActive && CycleRules::Unmount(State, Point, FullUses, GetNumbers()));
 }
 
-bool UCycleSubsystem::ToggleShotgun(int32 Survivor)
+bool UCycleSubsystem::ChangeWeapon(int32 Survivor)
 {
-	return Report(bActive && CycleRules::ToggleShotgun(State, Survivor));
+	return Report(bActive && CycleRules::ChangeWeapon(State, Survivor));
 }
 
 bool UCycleSubsystem::ToggleSafeguard(int32 Survivor)

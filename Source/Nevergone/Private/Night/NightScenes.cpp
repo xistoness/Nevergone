@@ -10,12 +10,14 @@
 #include "Debug/AnimationTestGameMode.h"
 #include "Night/NightAlly.h"
 #include "Night/NightBarrier.h"
+#include "Night/NightConfig.h"
 #include "Night/NightDefences.h"
 #include "Night/NightGameMode.h"
 #include "Night/NightPlayerController.h"
 #include "Night/NightShelter.h"
 #include "Night/NightSurvivorComponent.h"
 #include "Night/NightZombie.h"
+#include "Weapons/WeaponDefinition.h"
 #include "EngineUtils.h"
 #include "GameFramework/WorldSettings.h"
 
@@ -105,7 +107,7 @@ namespace
 
 		const FVector Chest = Feet + FVector(0.0f, 0.0f, 118.0f);
 
-		auto Stand = [Stage, Feet](ENightWeapon Weapon, bool bAim)
+		auto Stand = [Stage, Feet](FName Weapon, bool bAim)
 		{
 			Stage.Mode().SetWavesEnabled(false);
 
@@ -115,7 +117,13 @@ namespace
 
 			Stage.Player().SetControlRotation(FRotator(0.0f, 180.0f, 0.0f));
 
-			Stage.Me().SelectWeapon(Weapon);
+			// Whoever has another one gets it for the picture.
+			if (Weapon != Stage.Mode().GetConfig()->Sidearm->Id)
+			{
+				Stage.Me().SetSecondWeapon(Weapon);
+			}
+
+			Stage.Me().SelectWeapon(Stage.Mode().GetConfig()->FindWeapon(Weapon));
 
 			Stage.Player().Input_Aim(bAim);
 		};
@@ -123,9 +131,9 @@ namespace
 		const FVector Front = Chest + FVector(-190.0f, -110.0f, 20.0f);
 		const FVector Back = Chest + FVector(150.0f, 120.0f, 50.0f);
 
-		Out.Add(From(TEXT("PistolHold"), 1.5f, Front, Chest, [=]() { Stand(ENightWeapon::Pistol, false); }));
-		Out.Add(From(TEXT("PistolAim"), 1.0f, Front, Chest, [=]() { Stand(ENightWeapon::Pistol, true); }));
-		Out.Add(From(TEXT("PistolAimBack"), 1.0f, Back, Chest, [=]() { Stand(ENightWeapon::Pistol, true); }));
+		Out.Add(From(TEXT("PistolHold"), 1.5f, Front, Chest, [=]() { Stand(TEXT("Pistol"), false); }));
+		Out.Add(From(TEXT("PistolAim"), 1.0f, Front, Chest, [=]() { Stand(TEXT("Pistol"), true); }));
+		Out.Add(From(TEXT("PistolAimBack"), 1.0f, Back, Chest, [=]() { Stand(TEXT("Pistol"), true); }));
 
 		// One shot and one reload, slowed down to be caught half way.
 		const FVector PistolSide = Chest + FVector(-75.0f, -95.0f, 40.0f);
@@ -145,9 +153,9 @@ namespace
 		}, 50.0f));
 
 		Out.Add(From(TEXT("TheOther"), 1.5f, FVector(420.0f, 320.0f, 170.0f), FVector(560.0f, 450.0f, 115.0f), [Stage]() { Stage.World->GetWorldSettings()->SetTimeDilation(1.0f); }, 90.0f));
-		Out.Add(From(TEXT("ShotgunHold"), 1.5f, Front, Chest, [=]() { Stand(ENightWeapon::Shotgun, false); }));
-		Out.Add(From(TEXT("ShotgunAim"), 1.0f, Front, Chest, [=]() { Stand(ENightWeapon::Shotgun, true); }));
-		Out.Add(From(TEXT("ShotgunAimBack"), 1.0f, Back, Chest, [=]() { Stand(ENightWeapon::Shotgun, true); }));
+		Out.Add(From(TEXT("ShotgunHold"), 1.5f, Front, Chest, [=]() { Stand(TEXT("Shotgun"), false); }));
+		Out.Add(From(TEXT("ShotgunAim"), 1.0f, Front, Chest, [=]() { Stand(TEXT("Shotgun"), true); }));
+		Out.Add(From(TEXT("ShotgunAimBack"), 1.0f, Back, Chest, [=]() { Stand(TEXT("Shotgun"), true); }));
 
 		// The right side, where the shell comes out.
 		const FVector Side = Chest + FVector(-60.0f, -170.0f, 45.0f);
@@ -184,11 +192,11 @@ namespace
 		const FVector Near(-260.0f, 90.0f, 180.0f);
 		const FVector Across(-640.0f, 40.0f, 170.0f);
 
-		Out.Add(From(TEXT("Depot_1_Full"), 0.8f, Near, At, [Stage]() { Stage.Mode().SetDepot(60, 15, 4); }, 60.0f));
+		Out.Add(From(TEXT("Depot_1_Full"), 0.8f, Near, At, [Stage]() { Stage.Mode().SetDepot({ { TEXT("Shells"), 60 } }, 15, 4); }, 60.0f));
 		Out.Add(From(TEXT("Depot_1_FullAcross"), 0.3f, Across, At, []() {}, 60.0f));
-		Out.Add(From(TEXT("Depot_2_Half"), 0.5f, Near, At, [Stage]() { Stage.Mode().SetDepot(27, 7, 2); }, 60.0f));
+		Out.Add(From(TEXT("Depot_2_Half"), 0.5f, Near, At, [Stage]() { Stage.Mode().SetDepot({ { TEXT("Shells"), 27 } }, 7, 2); }, 60.0f));
 		Out.Add(From(TEXT("Depot_2_HalfAcross"), 0.3f, Across, At, []() {}, 60.0f));
-		Out.Add(From(TEXT("Depot_3_Empty"), 0.5f, Near, At, [Stage]() { Stage.Mode().SetDepot(0, 0, 0); }, 60.0f));
+		Out.Add(From(TEXT("Depot_3_Empty"), 0.5f, Near, At, [Stage]() { Stage.Mode().SetDepot({ { TEXT("Shells"), 0 } }, 0, 0); }, 60.0f));
 	}
 
 	// Each door shut, half way and open, from both sides.
@@ -460,7 +468,7 @@ namespace
 		{
 			Stage.Mode().SetWavesEnabled(false);
 			Stage.Mode().SetAlliesActive(false);
-			Stage.Mode().SetDepot(40, 12, 0);
+			Stage.Mode().SetDepot({ { TEXT("Shells"), 40 } }, 12, 0);
 
 			UNightSurvivorComponent* Held = Stage.Mode().GetSurvivors()[0];
 

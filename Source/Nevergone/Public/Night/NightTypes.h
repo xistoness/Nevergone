@@ -24,17 +24,6 @@ enum class ENightZombieType : uint8
 };
 
 UENUM(BlueprintType)
-enum class ENightWeapon : uint8
-{
-	Pistol,
-
-	Shotgun,
-
-	// The fixed gun of a post. Never carried.
-	Turret,
-};
-
-UENUM(BlueprintType)
 enum class ENightProfile : uint8
 {
 	Strength,
@@ -115,55 +104,6 @@ enum class ENightGrabEnd : uint8
 	Bitten,
 
 	Killed,
-};
-
-USTRUCT(BlueprintType)
-struct NEVERGONE_API FNightWeaponSpec
-{
-	GENERATED_BODY()
-
-	UPROPERTY(EditAnywhere) float Damage = 34.0f;
-
-	UPROPERTY(EditAnywhere) int32 Pellets = 1;
-
-	UPROPERTY(EditAnywhere) float HeadMultiplier = 3.0f;
-
-	// How much of the damage a brute takes from this weapon.
-	UPROPERTY(EditAnywhere) float BruteMultiplier = 1.0f;
-
-	UPROPERTY(EditAnywhere, meta = (Units = "deg")) float HipSpread = 2.0f;
-
-	UPROPERTY(EditAnywhere, meta = (Units = "deg")) float AimSpread = 0.4f;
-
-	UPROPERTY(EditAnywhere) float ShotsPerSecond = 4.0f;
-
-	UPROPERTY(EditAnywhere) int32 Magazine = 12;
-
-	UPROPERTY(EditAnywhere, meta = (Units = "s")) float ReloadSeconds = 1.6f;
-
-	// Pitch the view climbs per shot.
-	UPROPERTY(EditAnywhere, meta = (Units = "deg")) float Recoil = 0.6f;
-
-	UPROPERTY(EditAnywhere, meta = (Units = "cm")) float Range = 6000.0f;
-
-	// Past this distance the damage falls, down to a quarter at Range.
-	UPROPERTY(EditAnywhere, meta = (Units = "cm")) float FalloffStart = 3000.0f;
-
-	// How far a hit pushes a common zombie back.
-	UPROPERTY(EditAnywhere, meta = (Units = "cm")) float Push = 0.0f;
-
-	// How many bodies one pellet goes through.
-	UPROPERTY(EditAnywhere) int32 MaxTargets = 1;
-
-	// The trigger can be held.
-	UPROPERTY(EditAnywhere) bool bAutomatic = false;
-
-	// Never runs dry. False: rounds come from the shared depot.
-	UPROPERTY(EditAnywhere) bool bInfiniteAmmo = true;
-
-	UPROPERTY(EditAnywhere) TObjectPtr<USoundBase> FireSound;
-
-	UPROPERTY(EditAnywhere) TObjectPtr<USoundBase> ReloadSound;
 };
 
 USTRUCT(BlueprintType)
@@ -352,7 +292,8 @@ struct NEVERGONE_API FNightPerson
 	// Holds no post: goes wherever the pressure is.
 	UPROPERTY() bool bPatrol = false;
 
-	UPROPERTY() bool bShotgun = true;
+	// What they have besides the pistol, by UWeaponDefinition::Id. None: nothing.
+	UPROPERTY() FName Weapon;
 
 	// Wears a safeguard, which breaks on the first grab.
 	UPROPERTY() bool bSafeguard = false;
@@ -379,9 +320,11 @@ struct NEVERGONE_API FNightPrep
 	// The three of the profiles first, then people good at nothing.
 	UPROPERTY(EditAnywhere) int32 People = 3;
 
-	UPROPERTY(EditAnywhere) int32 Shotguns = 3;
+	// One each, from the first of them on, by UWeaponDefinition::Id.
+	UPROPERTY(EditAnywhere) TMap<FName, int32> Weapons;
 
-	UPROPERTY(EditAnywhere) int32 Shells = 0;
+	// By UWeaponDefinition::Ammo.
+	UPROPERTY(EditAnywhere) TMap<FName, int32> Ammo;
 
 	UPROPERTY(EditAnywhere) int32 Material = 0;
 
@@ -412,7 +355,8 @@ struct NEVERGONE_API FNightSetup
 
 	UPROPERTY() TArray<FNightPerson> People;
 
-	UPROPERTY() int32 Shells = 0;
+	// By UWeaponDefinition::Ammo.
+	UPROPERTY() TMap<FName, int32> Ammo;
 
 	UPROPERTY() int32 Material = 0;
 

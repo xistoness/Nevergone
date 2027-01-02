@@ -157,7 +157,7 @@ void ACycleShelterGameMode::Refresh()
 {
 	const FCycleState& State = GetState();
 
-	SetDepot(State.Stock.Get(CycleItems::Shells), State.Stock.Get(CycleItems::Material), State.Stock.Get(CycleItems::Safeguard));
+	SetDepot(CycleNightLink::GetAmmo(State, *GetConfig()), State.Stock.Get(CycleItems::Material), State.Stock.Get(CycleItems::Safeguard));
 
 	Props->Show(State, UCycleConfig::Get()->Numbers);
 
@@ -172,7 +172,7 @@ void ACycleShelterGameMode::Refresh()
 			continue;
 		}
 
-		Person->SetShotgun(Each.bShotgun);
+		Person->SetSecondWeapon(Each.Weapon);
 		Person->SetSafeguard(Each.bSafeguard);
 		Person->Post = nullptr;
 

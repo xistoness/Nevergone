@@ -4,6 +4,8 @@
 
 #include "Night/NightConfig.h"
 #include "Night/NightRules.h"
+#include "Weapons/WeaponDefinition.h"
+#include "Weapons/WeaponRules.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -13,7 +15,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightDamageTest, "Nevergone.Night.Rules.Damage
 
 bool FNightDamageTest::RunTest(const FString& Parameters)
 {
-	FNightWeaponSpec Weapon;
+	FWeaponSpec Weapon;
 
 	Weapon.Damage = 30.0f;
 	Weapon.HeadMultiplier = 3.0f;
@@ -338,30 +340,30 @@ bool FNightWaveRulesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Day at the end"), NightRules::DawnAlpha(1.0f), 1.0f);
 	TestTrue(TEXT("Lighter as they die"), NightRules::DawnAlpha(0.7f) > NightRules::DawnAlpha(0.3f));
 
-	FNightWeaponSpec Shotgun;
+	FWeaponSpec Shotgun;
 
 	Shotgun.Magazine = 5;
 	Shotgun.bInfiniteAmmo = false;
 
-	TestEqual(TEXT("Loads what is missing"), NightRules::RoundsToLoad(Shotgun, 2, 40), 3);
-	TestEqual(TEXT("Never more than the depot has"), NightRules::RoundsToLoad(Shotgun, 0, 2), 2);
+	TestEqual(TEXT("Loads what is missing"), WeaponRules::RoundsToLoad(Shotgun, 2, 40), 3);
+	TestEqual(TEXT("Never more than the depot has"), WeaponRules::RoundsToLoad(Shotgun, 0, 2), 2);
 
-	TestEqual(TEXT("A box for every five shells"), NightRules::ShellBoxes(40), 8);
-	TestEqual(TEXT("And one for what is left of five"), NightRules::ShellBoxes(1), 1);
-	TestEqual(TEXT("None with none"), NightRules::ShellBoxes(0), 0);
+	TestEqual(TEXT("A box for every five shells"), WeaponRules::CountBoxes(40, 5), 8);
+	TestEqual(TEXT("And one for what is left of five"), WeaponRules::CountBoxes(1, 5), 1);
+	TestEqual(TEXT("None with none"), WeaponRules::CountBoxes(0, 5), 0);
 
-	TestEqual(TEXT("The pump is home when the shot leaves"), NightRules::PumpTravel(0.0f), 0.0f);
-	TestEqual(TEXT("It goes all the way back"), NightRules::PumpTravel(NightRules::PumpBack), 1.0f);
-	TestEqual(TEXT("And is home before the next shot"), NightRules::PumpTravel(0.9f), 0.0f);
-	TestEqual(TEXT("And stays there"), NightRules::PumpTravel(50.0f), 0.0f);
+	TestEqual(TEXT("The pump is home when the shot leaves"), WeaponRules::PumpTravel(0.0f), 0.0f);
+	TestEqual(TEXT("It goes all the way back"), WeaponRules::PumpTravel(WeaponRules::PumpBack), 1.0f);
+	TestEqual(TEXT("And is home before the next shot"), WeaponRules::PumpTravel(0.9f), 0.0f);
+	TestEqual(TEXT("And stays there"), WeaponRules::PumpTravel(50.0f), 0.0f);
 
-	TestEqual(TEXT("The slide starts at home"), NightRules::SlideTravel(0.0f), 0.0f);
-	TestEqual(TEXT("It goes all the way back"), NightRules::SlideTravel(NightRules::SlideBack), 1.0f);
-	TestEqual(TEXT("And is home before the next shot"), NightRules::SlideTravel(0.9f), 0.0f);
+	TestEqual(TEXT("The slide starts at home"), WeaponRules::SlideTravel(0.0f), 0.0f);
+	TestEqual(TEXT("It goes all the way back"), WeaponRules::SlideTravel(WeaponRules::SlideBack), 1.0f);
+	TestEqual(TEXT("And is home before the next shot"), WeaponRules::SlideTravel(0.9f), 0.0f);
 
-	TestEqual(TEXT("The magazine starts in the grip"), NightRules::MagazineTravel(0.0f), 0.0f);
-	TestEqual(TEXT("It is all out half way through"), NightRules::MagazineTravel(0.5f), 1.0f);
-	TestEqual(TEXT("And in again before the reload is done"), NightRules::MagazineTravel(0.95f), 0.0f);
+	TestEqual(TEXT("The magazine starts in the grip"), WeaponRules::MagazineTravel(0.0f), 0.0f);
+	TestEqual(TEXT("It is all out half way through"), WeaponRules::MagazineTravel(0.5f), 1.0f);
+	TestEqual(TEXT("And in again before the reload is done"), WeaponRules::MagazineTravel(0.95f), 0.0f);
 
 	return true;
 }
@@ -370,14 +372,14 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightTurretHeatTest, "Nevergone.Night.Rules.Fi
 
 bool FNightTurretHeatTest::RunTest(const FString& Parameters)
 {
-	const UNightConfig* Config = GetDefault<UNightConfig>();
+	const UNightConfig* Config = UNightConfig::DefaultAsset().LoadSynchronous();
 
-	const float Interval = 1.0f / Config->Turret.ShotsPerSecond;
+	const float Interval = 1.0f / Config->FixedGun->Spec.ShotsPerSecond;
 
 	// The trigger held down for ten seconds.
 	auto ShotsInTen = [Interval](float FrameRate)
 	{
-		FNightCadence Cadence;
+		FWeaponCadence Cadence;
 
 		int32 Shots = 0;
 
@@ -397,7 +399,7 @@ bool FNightTurretHeatTest::RunTest(const FString& Parameters)
 	{
 		const float Frame = 1.0f / FrameRate;
 
-		FNightCadence Cadence;
+		FWeaponCadence Cadence;
 
 		float Heat = 0.0f;
 		float Since = Interval;
@@ -424,10 +426,10 @@ bool FNightTurretHeatTest::RunTest(const FString& Parameters)
 		return -1.0f;
 	};
 
-	const float Wanted = 10.0f * Config->Turret.ShotsPerSecond;
+	const float Wanted = 10.0f * Config->FixedGun->Spec.ShotsPerSecond;
 	const float Reference = SecondsToOverheat(Config->Strength, 144.0f);
 
-	FNightCadence LetGo;
+	FWeaponCadence LetGo;
 
 	LetGo.Fired(0.1f);
 	LetGo.Advance(5.0f, false);

@@ -193,10 +193,10 @@ namespace NevergoneCycleLevel
 				Menu->Open(ECycleScreen::StartNight);
 
 				// The first of the group is the one the player drives: armed from here.
-				const bool bShotgun = Cycle->GetState().Group[0].bShotgun;
+				const FName Weapon = Cycle->GetState().Group[0].Weapon;
 				Menu->Turn(1);
 				Menu->Use();
-				Test->TestTrue(TEXT("Their weapon changes"), Cycle->GetState().Group[0].bShotgun != bShotgun);
+				Test->TestTrue(TEXT("Their weapon changes"), Cycle->GetState().Group[0].Weapon != Weapon);
 
 				// The last row, from the first.
 				Menu->Move(-1);
@@ -205,7 +205,7 @@ namespace NevergoneCycleLevel
 
 				// A quiet one, without playing it.
 				FCycleNightResult Night;
-				Night.ShellsLeft = 5;
+				Night.AmmoLeft = { { CycleItems::Shells, 5 } };
 				Cycle->FinishNight(Night);
 				Test->TestFalse(TEXT("Not to the same place again"), Cycle->Send(Cycle->GetState().Group[0].Id, TEXT("School")));
 				Cycle->Send(Cycle->GetState().Group[0].Id, TEXT("PoliceStation"));

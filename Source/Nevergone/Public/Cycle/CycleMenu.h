@@ -262,6 +262,9 @@ public:
 
 	FText GetItemName(FName Item) const;
 
+	// None: what everybody has.
+	FText GetWeaponName(FName Weapon) const;
+
 	// What the item is drawn with in a pocket. There may be no such picture.
 	FName GetPicture(FName Item) const;
 
@@ -339,6 +342,9 @@ private:
 	void OpenMap(int32 Survivor);
 	void WriteTalk();
 	void WriteStartNight();
+
+	// A figure for each kind there is, or that a weapon of the group takes.
+	void WriteAmmo();
 	void WritePause();
 	void WriteLeave();
 	void WriteOver();

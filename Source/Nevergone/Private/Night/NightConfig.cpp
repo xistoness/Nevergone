@@ -3,6 +3,8 @@
 #include "Night/NightConfig.h"
 
 #include "Nevergone.h"
+#include "Weapons/WeaponDefinition.h"
+#include "Weapons/WeaponRules.h"
 
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimSequence.h"
@@ -43,9 +45,12 @@ UNightConfig::UNightConfig()
 {
 	const TArray<FName> Mounted = { TEXT("Trap_South"), TEXT("Charge_East"), TEXT("Charge_South") };
 
-	GoodPreps.Add({ 6, 6, 2, 58, 5, 4, 0.63f, 0.3f, Mounted });
-	GoodPreps.Add({ 7, 6, 2, 45, 5, 3, 0.28f, 0.2f, Mounted });
-	GoodPreps.Add({ 8, 6, 2, 24, 4, 3, 0.05f, 0.2f, Mounted });
+	const TMap<FName, int32> Armed = { { TEXT("Shotgun"), 2 } };
+	const FName Shells(TEXT("Shells"));
+
+	GoodPreps.Add({ 6, 6, Armed, { { Shells, 58 } }, 5, 4, 0.63f, 0.3f, Mounted });
+	GoodPreps.Add({ 7, 6, Armed, { { Shells, 45 } }, 5, 3, 0.28f, 0.2f, Mounted });
+	GoodPreps.Add({ 8, 6, Armed, { { Shells, 24 } }, 4, 3, 0.05f, 0.2f, Mounted });
 
 	Common.Health = 130.0f;
 
@@ -76,38 +81,6 @@ UNightConfig::UNightConfig()
 	Leaper.HeadRadius = 17.0f;
 	Leaper.VoicePitch = 1.5f;
 
-	// One to the head is enough for a Common; four to the body.
-	Pistol.HeadMultiplier = 4.0f;
-	Pistol.BruteMultiplier = 0.45f;
-
-	Shotgun.Damage = 28.0f;
-	Shotgun.Pellets = 9;
-	Shotgun.HeadMultiplier = 1.6f;
-	Shotgun.HipSpread = 4.2f;
-	Shotgun.AimSpread = 2.8f;
-	Shotgun.ShotsPerSecond = 1.1f;
-	Shotgun.Magazine = 5;
-	Shotgun.ReloadSeconds = 2.8f;
-	Shotgun.Recoil = 2.6f;
-	Shotgun.Range = 2600.0f;
-	Shotgun.FalloffStart = 800.0f;
-	Shotgun.Push = 110.0f;
-	Shotgun.MaxTargets = 3;
-	Shotgun.bInfiniteAmmo = false;
-
-	Turret.Damage = 30.0f;
-	Turret.HeadMultiplier = 1.8f;
-	Turret.HipSpread = 1.7f;
-	Turret.AimSpread = 1.2f;
-	Turret.ShotsPerSecond = 9.0f;
-	Turret.Magazine = 0;
-	Turret.Recoil = 0.12f;
-	Turret.FalloffStart = 4000.0f;
-	Turret.Push = 25.0f;
-	Turret.MaxTargets = 2;
-	Turret.bAutomatic = true;
-	Turret.bInfiniteAmmo = false;
-
 	Strength.Name = LOCTEXT("NameStrength", "Marcus");
 	Strength.Trait = LOCTEXT("TraitStrength", "Strength");
 	Strength.RecoilScale = 0.55f;
@@ -129,14 +102,26 @@ UNightConfig::UNightConfig()
 	Skill.TurretHeatClimb = 0.5f;
 }
 
-const FNightWeaponSpec& UNightConfig::GetWeapon(ENightWeapon Weapon) const
+const UWeaponDefinition* UNightConfig::FindWeapon(FName Id) const
 {
-	switch (Weapon)
+	const TObjectPtr<UWeaponDefinition>* Found = Id.IsNone() ? nullptr
+		: Weapons.FindByPredicate([Id](const UWeaponDefinition* Each) { return Each && Each->Id == Id; });
+
+	return Found ? Found->Get() : nullptr;
+}
+
+int32 UNightConfig::CountAmmoBoxes(const TMap<FName, int32>& Ammo) const
+{
+	int32 Boxes = 0;
+
+	for (const TPair<FName, int32>& Each : Ammo)
 	{
-		case ENightWeapon::Shotgun: return Shotgun;
-		case ENightWeapon::Turret: return Turret;
-		default: return Pistol;
+		const TObjectPtr<UWeaponDefinition>* Found = Weapons.FindByPredicate([&Each](const UWeaponDefinition* Weapon) { return Weapon && Weapon->Ammo == Each.Key; });
+
+		Boxes += Found ? WeaponRules::CountBoxes(Each.Value, (*Found)->AmmoPerBox) : 0;
 	}
+
+	return Boxes;
 }
 
 const FNightZombieSpec& UNightConfig::GetZombie(ENightZombieType Type) const

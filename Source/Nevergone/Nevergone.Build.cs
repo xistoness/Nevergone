@@ -25,6 +25,8 @@ public class Nevergone : ModuleRules
 			// --- Audio ---
 			// AudioMixer: required for UAudioComponent, USoundBase, USoundClass, USoundMix
 			"AudioMixer",
+			// Two-bone IK of the left hand on a long gun
+			"AnimationCore",
 			// Night report written as JSON
 			"Json",
 			"JsonUtilities",

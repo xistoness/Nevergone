@@ -14,10 +14,12 @@ namespace
 {
 	constexpr EAutomationTestFlags CycleFlags = EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter;
 
+	const FName Shotgun(TEXT("Shotgun"));
+
 	FCycleNightResult QuietNight(const FCycleState& State)
 	{
 		FCycleNightResult Result;
-		Result.ShellsLeft = State.Stock.Get(CycleItems::Shells);
+		Result.AmmoLeft = { { CycleItems::Shells, State.Stock.Get(CycleItems::Shells) } };
 		Result.MaterialLeft = State.Stock.Get(CycleItems::Material);
 		Result.SafeguardsLeft = State.Stock.Get(CycleItems::Safeguard);
 		Result.Barriers = State.Barriers;
@@ -261,9 +263,9 @@ bool FCyclePreparationTest::RunTest(const FString&)
 
 	const int32 Marcus = State.Group[0].Id, Nolan = State.Group[1].Id, Elias = State.Group[2].Id;
 
-	TestFalse(TEXT("No third shotgun"), CycleRules::ToggleShotgun(State, Elias));
-	TestTrue(TEXT("Marcus gives his"), CycleRules::ToggleShotgun(State, Marcus));
-	TestTrue(TEXT("Elias takes it"), CycleRules::ToggleShotgun(State, Elias));
+	TestFalse(TEXT("No third shotgun"), CycleRules::ChangeWeapon(State, Elias));
+	TestTrue(TEXT("Marcus gives his"), CycleRules::ChangeWeapon(State, Marcus));
+	TestTrue(TEXT("Elias takes it"), CycleRules::ChangeWeapon(State, Elias));
 
 	CycleRules::SetPost(State, Marcus, TEXT("Gate"));
 	CycleRules::SetPost(State, Nolan, TEXT("Dock"));
@@ -348,7 +350,7 @@ bool FCycleDawnTest::RunTest(const FString&)
 
 	FCycleNightResult Night = QuietNight(State);
 	Night.Bitten = { First };
-	Night.ShellsLeft = 7;
+	Night.AmmoLeft = { { CycleItems::Shells, 7 } };
 	Night.Barriers = { { TEXT("Wall"), false, 0.0f } };
 	CycleRules::ApplyNight(State, Night, Numbers);
 
@@ -1022,9 +1024,9 @@ bool FCycleBodiesTest::RunTest(const FString&)
 
 	const int32 A = State.Group[0].Id, B = State.Group[1].Id, C = State.Group[2].Id;
 	const FString Name = State.Group[0].Name;
-	const int32 Shotguns = State.Shotguns;
+	const int32 Shotguns = State.Weapons.Get(Shotgun);
 
-	TestTrue(TEXT("Goes armed"), State.Group[0].bShotgun);
+	TestTrue(TEXT("Goes armed"), State.Group[0].Weapon == Shotgun);
 	CycleRules::Send(State, A, School, Numbers);
 	CycleRules::Pack(State, CycleItems::Safeguard, Numbers);
 	CycleRules::StartDay(State, Numbers);
@@ -1054,8 +1056,8 @@ bool FCycleBodiesTest::RunTest(const FString&)
 	const FCycleBody Body = Kept->Bodies[0];
 
 	TestTrue(TEXT("Whoever died, where they died"), Body.Survivor == A && Body.Name == Name && Body.bPlaced && Body.At == Death.At && Body.Yaw == Death.Yaw);
-	TestTrue(TEXT("With everything"), Body.Items.Get(CycleItems::Safeguard) == 1 && Body.Items.Get(CycleItems::Material) == 3 && Body.Items.Get(CycleItems::Shotgun) == 1);
-	TestEqual(TEXT("The shotgun is not at home"), State.Shotguns, Shotguns - 1);
+	TestTrue(TEXT("With everything"), Body.Items.Get(CycleItems::Safeguard) == 1 && Body.Items.Get(CycleItems::Material) == 3 && Body.Items.Get(Shotgun) == 1);
+	TestEqual(TEXT("The shotgun is not at home"), State.Weapons.Get(Shotgun), Shotguns - 1);
 	TestTrue(TEXT("Nor is anything else"), State.Stock == Before);
 	TestTrue(TEXT("Only what they found is out of the crates"), Kept->Taken.Get(CycleItems::Material) == 3 && Kept->Taken.Get(CycleItems::Safeguard) == 0 && Kept->Due.Items.IsEmpty());
 
@@ -1090,12 +1092,12 @@ bool FCycleBodiesTest::RunTest(const FString&)
 	FCycleExcursionResult Found;
 	Found.Brought = Body.Items;
 	CycleRules::ApplyExcursion(State, Found, Numbers);
-	TestEqual(TEXT("The shotgun is home"), State.Shotguns, Shotguns);
-	TestTrue(TEXT("And no thing of the depot"), State.Stock.Get(CycleItems::Shotgun) == 0);
+	TestEqual(TEXT("The shotgun is home"), State.Weapons.Get(Shotgun), Shotguns);
+	TestTrue(TEXT("And no thing of the depot"), State.Stock.Get(Shotgun) == 0);
 	TestTrue(TEXT("The place is over"), CycleRules::IsVisited(State, School) && !State.FindBuilding(School));
 
 	CycleRules::ApplyExcursion(Lost, FCycleExcursionResult(), Numbers);
-	TestTrue(TEXT("Not found, lost with the place"), Lost.Shotguns == Shotguns - 1 && CycleRules::IsVisited(Lost, School) && !Lost.FindBuilding(School));
+	TestTrue(TEXT("Not found, lost with the place"), Lost.Weapons.Get(Shotgun) == Shotguns - 1 && CycleRules::IsVisited(Lost, School) && !Lost.FindBuilding(School));
 
 	// --- Without the player ---
 
@@ -1119,7 +1121,7 @@ bool FCycleBodiesTest::RunTest(const FString&)
 
 	TestTrue(TEXT("Nobody knows where, nor what the building is like"), !Kept->Bodies[0].bPlaced && Kept->Plan.IsEmpty() && Kept->Left.IsEmpty());
 	TestTrue(TEXT("They had taken something, still to come out of the crates"), !Kept->Due.Items.IsEmpty() && Kept->Due == Kept->Taken);
-	TestTrue(TEXT("It is on them, with the shotgun"), Kept->Bodies[0].Items.Get(CycleItems::Material) == Kept->Due.Get(CycleItems::Material) && Kept->Bodies[0].Items.Get(CycleItems::Shotgun) == 1);
+	TestTrue(TEXT("It is on them, with the shotgun"), Kept->Bodies[0].Items.Get(CycleItems::Material) == Kept->Due.Get(CycleItems::Material) && Kept->Bodies[0].Items.Get(Shotgun) == 1);
 
 	// --- Sent alone after them ---
 
@@ -1175,7 +1177,7 @@ bool FCycleBodiesTest::RunTest(const FString&)
 		CycleRules::ApplyExcursion(Sent, FCycleExcursionResult(), Numbers);
 
 		TestEqual(TEXT("What was on them comes home, or does not"), Sent.Stock.Get(CycleItems::Material), Material + (bFinds ? On.Get(CycleItems::Material) : 0));
-		TestEqual(TEXT("And the shotgun"), Sent.Shotguns, Shotguns - (bFinds ? 0 : 1));
+		TestEqual(TEXT("And the shotgun"), Sent.Weapons.Get(Shotgun), Shotguns - (bFinds ? 0 : 1));
 		TestTrue(TEXT("Either way the place is over"), CycleRules::IsVisited(Sent, School) && !Sent.FindBuilding(School));
 		TestEqual(TEXT("Told by name"), Sent.Lines.ContainsByPredicate([&](const FCycleLine& Line) { return Line.Note == ECycleNote::FoundBody && Line.Other == Name; }), bFinds);
 	}

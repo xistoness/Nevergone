@@ -5,6 +5,8 @@
 #include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Night/NightRules.h"
+#include "Weapons/WeaponDefinition.h"
+#include "Weapons/WeaponRules.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -443,17 +445,17 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightLoadsItselfTest, "Nevergone.Night.Rules.L
 
 bool FNightLoadsItselfTest::RunTest(const FString& Parameters)
 {
-	const UNightConfig* Config = GetDefault<UNightConfig>();
+	const UNightConfig* Config = UNightConfig::DefaultAsset().LoadSynchronous();
 
-	const FNightWeaponSpec& Pistol = Config->GetWeapon(ENightWeapon::Pistol);
-	const FNightWeaponSpec& Shotgun = Config->GetWeapon(ENightWeapon::Shotgun);
+	const FWeaponSpec& Pistol = Config->Sidearm->Spec;
+	const FWeaponSpec& Shotgun = Config->FindWeapon(TEXT("Shotgun"))->Spec;
 
-	TestTrue(TEXT("An empty pistol does"), NightRules::ShouldLoadItself(Pistol, 0, 0, 0));
-	TestFalse(TEXT("Not with a round in it"), NightRules::ShouldLoadItself(Pistol, 1, 0, 0));
-	TestTrue(TEXT("An empty shotgun does"), NightRules::ShouldLoadItself(Shotgun, 0, 1, 0));
-	TestFalse(TEXT("Not with a shell in it"), NightRules::ShouldLoadItself(Shotgun, 1, 8, 0));
-	TestFalse(TEXT("Nor with none in the depot"), NightRules::ShouldLoadItself(Shotgun, 0, 0, 0));
-	TestFalse(TEXT("Nor from what is kept for the player"), NightRules::ShouldLoadItself(Shotgun, 0, 6, 6));
+	TestTrue(TEXT("An empty pistol does"), WeaponRules::ShouldLoadItself(Pistol, 0, 0, 0));
+	TestFalse(TEXT("Not with a round in it"), WeaponRules::ShouldLoadItself(Pistol, 1, 0, 0));
+	TestTrue(TEXT("An empty shotgun does"), WeaponRules::ShouldLoadItself(Shotgun, 0, 1, 0));
+	TestFalse(TEXT("Not with a shell in it"), WeaponRules::ShouldLoadItself(Shotgun, 1, 8, 0));
+	TestFalse(TEXT("Nor with none in the depot"), WeaponRules::ShouldLoadItself(Shotgun, 0, 0, 0));
+	TestFalse(TEXT("Nor from what is kept for the player"), WeaponRules::ShouldLoadItself(Shotgun, 0, 6, 6));
 
 	return true;
 }
@@ -474,8 +476,8 @@ bool FNightAutoReloadTest::RunTest(const FString& Parameters)
 	Stage->Do([Stage]()
 	{
 		Stage->Mode().SetAlliesActive(false);
-		Stage->Mode().SetDepot(0, 12, 0);
-		Stage->Person(0).SetShotgun(true);
+		Stage->Mode().SetDepot({}, 12, 0);
+		Stage->Person(0).SetSecondWeapon(TEXT("Shotgun"));
 	});
 
 	// The pistol, then away from it half way.
@@ -486,7 +488,7 @@ bool FNightAutoReloadTest::RunTest(const FString& Parameters)
 	{
 		Stage->Player().Input_Swap();
 
-		TestTrue(TEXT("The shotgun in hand"), Stage->Person(0).GetWeapon() == ENightWeapon::Shotgun);
+		TestTrue(TEXT("The shotgun in hand"), Stage->Person(0).GetWeapon()->Id == TEXT("Shotgun"));
 		TestFalse(TEXT("Swapping stops it"), Stage->Person(0).IsReloading());
 	});
 
@@ -507,7 +509,7 @@ bool FNightAutoReloadTest::RunTest(const FString& Parameters)
 	{
 		TestEqual(TEXT("Nothing starts with nothing to load"), Stage->Number, 0.0f);
 
-		Stage->Mode().SetDepot(3, 12, 0);
+		Stage->Mode().SetDepot({ { TEXT("Shells"), 3 } }, 12, 0);
 	});
 	Stage->Until(TEXT("shells arrive and it loads"), 8.0, [Stage]() { return Stage->Person(0).GetLoaded() > 0; });
 

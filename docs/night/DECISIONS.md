@@ -72,12 +72,15 @@ Uma linha por escolha, a mais nova em cima. "Config" é `Content/Night/Data/DA_N
 | Com o Elias, o cano sobe metade do que sobe com o Marcus sob fogo contínuo (16 s contra 8 s a 9 tiros/s) | Ele superaquece como todos, só mais tarde | Config, `TurretHeatClimb` |
 | O limite de tempo de `Scripts/test.sh` foi de 600 para 1200 s | A suíte cresceu com os testes da noite | `Scripts/common.sh` |
 | As duas armadilhas ficam coladas nas barricadas do portão sul e da doca | No meio do pátio, quase ninguém pisava nelas | `Scripts/night/build_map.py` |
-| Comum aguenta 4 tiros de pistola no corpo ou 1 na cabeça | Mira passa a valer mais do que cadência | Config, `Common`, `Pistol` |
-| A arma fixa tem 180 tiros para a noite toda e esquenta | Sem limite, o posto dela resolvia a noite | Config, `Turret` |
+| Comum aguenta 4 tiros de pistola no corpo ou 1 na cabeça | Mira passa a valer mais do que cadência | Config, `Common`; `Scripts/night/weapons.py`, `Pistol` |
+| A arma fixa tem 180 tiros para a noite toda e esquenta | Sem limite, o posto dela resolvia a noite | Config, `TurretBelt` e calor; `Scripts/night/weapons.py`, `FixedGun` |
 | Para detonar, alguém anda até o painel dentro do abrigo, inclusive por ordem | Acionar tira uma pessoa do posto | `build_map.py`, `charge()` |
 | Um botão só de ordem: o que está na mira decide qual das quatro é (zumbi: focar; barricada gasta: reparar; lâmpada do posto: mudar; carga: acionar) | Quatro botões seriam muito no gamepad | `ANightPlayerController` |
 | O aliado segura o posto caído por 7 s antes de recuar para outro | Recuando na hora, quase ninguém era agarrado | Config, `AllyHoldSeconds` |
-| Aliado usa poucos cartuchos e guarda 16 no depósito para o jogador | Munição rara não some sozinha | Config, `AllyShellReserve` |
+| Aliado usa poucos cartuchos e guarda 16 no depósito para o jogador | Munição rara não some sozinha | `Scripts/night/weapons.py`, `ammo` |
+| Uma arma é um data asset; uma tabela em Python os cria. Arma nova que funciona como as que existem entra só por ela | Nenhum número, malha ou som de arma fica no C++ | `Scripts/night/weapons.py`, `UWeaponDefinition` |
+| Quando um aliado ou o robô troca para a segunda arma também é dado: contra quem, a que distância, com quantos zumbis em volta | Cada arma serve para uma coisa, e a regra antiga só conhecia a escopeta | `weapons.py`, `ally` e `robot` |
+| O balcão do depósito mostra as caixas de todas as munições juntas | O balcão tem um modelo de caixa só; a contagem de cada uma está no HUD da arma | `UNightConfig::CountAmmoBoxes` |
 | Agarrão sem resposta: 35% de chance de morte, senão mordida | Mordida e morte precisam ser as duas possíveis | Config, `GrabDeathChance` |
 | Os três levam pistola e escopeta; a recarga puxa do depósito de qualquer lugar | Buscar munição a pé ficou fora | `UNightSurvivorComponent` |
 | Sons de tiro, explosão e grito são sintetizados por script | O projeto não tem esses sons e nada pode vir de fora | `Scripts/night/make_sounds.py` |

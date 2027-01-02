@@ -20,7 +20,7 @@ struct NEVERGONE_API FCycleStarter
 	UPROPERTY(EditAnywhere) int32 Intelligence = 2;
 	UPROPERTY(EditAnywhere) int32 Skill = 2;
 	UPROPERTY(EditAnywhere) int32 Resistance = 2;
-	UPROPERTY(EditAnywhere) bool bShotgun = false;
+	UPROPERTY(EditAnywhere) FName Weapon;
 };
 
 // Somewhere in the city worth going to.
@@ -83,7 +83,10 @@ struct NEVERGONE_API FCycleNumbers
 	UPROPERTY(EditAnywhere, Category = "Stock") int32 StartMedicine = 1;
 	UPROPERTY(EditAnywhere, Category = "Stock") int32 StartFood = 6;
 	UPROPERTY(EditAnywhere, Category = "Stock") int32 StartSafeguards = 2;
-	UPROPERTY(EditAnywhere, Category = "Stock") int32 StartShotguns = 2;
+	UPROPERTY(EditAnywhere, Category = "Stock") TMap<FName, int32> StartWeapons;
+
+	// What the group counts apart from the depot, by UWeaponDefinition::Id.
+	UPROPERTY(EditAnywhere, Category = "Stock") TArray<FName> Weapons;
 
 	// Things somebody going out can take from the depot, and the Strength that
 	// carries one more.
@@ -291,9 +294,10 @@ namespace CycleRules
 	// Only one that was not used yet gives its material back.
 	NEVERGONE_API bool Unmount(FCycleState& State, FName Point, int32 FullUses, const FCycleNumbers& Numbers);
 
-	// Gives this person a shotgun or takes it back. False without one to give.
-	NEVERGONE_API bool ToggleShotgun(FCycleState& State, int32 Survivor);
-	NEVERGONE_API int32 CountFreeShotguns(const FCycleState& State);
+	// Gives this person the next weapon nobody has, or none after the last.
+	// False without one to give.
+	NEVERGONE_API bool ChangeWeapon(FCycleState& State, int32 Survivor);
+	NEVERGONE_API int32 CountFree(const FCycleState& State, FName Weapon);
 
 	// Puts a safeguard of the depot on this person or takes it back, at the
 	// board or before the night. Whoever is going out has it in the backpack.
@@ -322,6 +326,9 @@ namespace CycleRules
 
 	// A campaign saved before the map had nobody in a place. Returns whether it
 	// changed anything.
+	// Brings a campaign of an older UCycleSaveGame::Version up to this one.
+	NEVERGONE_API void Upgrade(FCycleState& State);
+
 	NEVERGONE_API bool Mend(FCycleState& State, const FCycleNumbers& Numbers);
 
 	// How strong a thing an attribute scales is: 1 at 2, AtFour at 4, straight

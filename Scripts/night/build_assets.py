@@ -6,6 +6,7 @@ import os, sys, unreal
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), 'Scripts', 'night'))
 from asset_list import ASSETS, mesh_path
+from weapons import FIXED, SIDEARM, PALM, WEAPONS
 def log(m): unreal.log('[night] ' + str(m))
 EAL = unreal.EditorAssetLibrary
 MEL = unreal.MaterialEditingLibrary
@@ -126,13 +127,37 @@ ZM = '/Game/Fab/Zombie_Number_3_-_Animated/zom_3/SkeletalMeshes/zom_3'
 MQ = '/Game/Characters/Mannequins/Anims/'
 anims = {'ZombieRun': need(ZM + 'Run'), 'ZombieRunningCrawl': need(ZM + 'Running_Crawl'), 'ZombieAttack': need(ZM + 'Attack'), 'ZombieNeckBite': need(ZM + 'Neck_Bite'), 'ZombieIdle': need(ZM + 'Idle'),
     'ZombieDeath': need(ZM + 'Death'), 'ZombieDying': need(ZM + 'Dying'),
-    'HoldPistol': need(MQ + 'Pistol/Jog/MF_Pistol_Jog_Bwd'), 'AimPistol': need(MQ + 'Pistol/MF_Pistol_Idle_ADS'), 'FirePistol': need(MQ + 'Pistol/MM_Pistol_DryFire'), 'ReloadPistol': need(MQ + 'Pistol/MM_Pistol_Reload'),
-    'HoldShotgun': need('/Game/SampleAnimationPack/Animations/Rifle/AS_F_Rifle_Idle_01'), 'AimShotgun': need(MQ + 'Rifle/MF_Rifle_Idle_ADS'), 'FireShotgun': need(MQ + 'Rifle/MM_Rifle_DryFire'), 'ReloadShotgun': need(MQ + 'Rifle/MM_Rifle_Reload'),
     'Death': need('/Game/AnimStarterPack/Death_1'), 'Struggle': need('/Game/GameAnimsPack/Animations/Anim_Death_Reaction'), 'Hammering': need('/Game/GameAnimsPack/Animations/Anim_CrossJab_Action')}
+MP_, MR = MQ + 'Pistol/', MQ + 'Rifle/'
+held = {'HoldPistol': MP_ + 'Jog/MF_Pistol_Jog_Bwd', 'AimPistol': MP_ + 'MF_Pistol_Idle_ADS', 'FirePistol': MP_ + 'MM_Pistol_DryFire', 'ReloadPistol': MP_ + 'MM_Pistol_Reload',
+    'HoldShotgun': '/Game/SampleAnimationPack/Animations/Rifle/AS_F_Rifle_Idle_01', 'AimShotgun': MR + 'MF_Rifle_Idle_ADS', 'FireShotgun': MR + 'MM_Rifle_DryFire', 'ReloadShotgun': MR + 'MM_Rifle_Reload'}
 meshes = {'Cube': need('/Engine/BasicShapes/Cube'), 'Sphere': need('/Engine/BasicShapes/Sphere'), 'Cylinder': need('/Engine/BasicShapes/Cylinder')}
 # Everything on the list, by its name without SM_.
 for e in ASSETS:
     for n in e['meshes']: meshes[n] = need(mesh_path(e, n))
+
+# --- The weapons ---
+def weapon(w):
+    path = f'{ROOT}/Weapons/WD_{w["id"]}'; fresh(path)
+    f = unreal.DataAssetFactory(); c = unreal.load_class(None, '/Script/Nevergone.WeaponDefinition'); f.set_editor_property('data_asset_class', c)
+    d = tools.create_asset('WD_' + w['id'], f'{ROOT}/Weapons', c, f)
+    def part(mesh, motion, way, socket='None', roll=0.0):
+        p = unreal.WeaponPart(); p.set_editor_properties(dict(mesh=meshes[mesh], motion=getattr(unreal.WeaponMotion, motion), way=unreal.Vector(*way), socket=socket, roll=roll)); return p
+    def tactics(t): r = unreal.WeaponTactics(); r.set_editor_properties(t); return r
+    spec = unreal.WeaponSpec(); spec.set_editor_properties(w['spec'])
+    v = dict(id=w['id'], name=unreal.Text(w['name']), spec=spec, by_day='day' in w['use'], by_night='night' in w['use'], at_post='post' in w['use'],
+        parts=[part(*p) for p in w.get('parts', ())], case=meshes[w['case']], eject_with=getattr(unreal.WeaponMotion, w.get('eject', 'SLIDE')), big_flash=w.get('big_flash', False),
+        hold_rate=w.get('hold_rate', 1.0), fire_rate=w.get('fire_rate', 1.3), ally_pace=w.get('pace', 0.8), ally=tactics(w.get('ally', {})), robot=tactics(w.get('robot', {})))
+    if 'ammo' in w: v.update(ammo=w['ammo'][0], ammo_name=unreal.Text(w['ammo'][1]), start_ammo=w['ammo'][2], ally_reserve=w['ammo'][3], ammo_per_box=w['ammo'][4])
+    if 'body' in w: v['body'] = meshes[w['body']]
+    if 'grip' in w: pitch, yaw, roll = w['grip']; v['grip'] = unreal.Transform(unreal.Vector(*PALM), unreal.Rotator(roll, pitch, yaw), unreal.Vector(1, 1, 1))
+    if 'left' in w: v.update(left_hand=unreal.Vector(*w['left'][0]), left_hand_part=w['left'][1])
+    v['left_hand_held'] = 'left' in w
+    if 'anims' in w: v.update({k: need(held[n]) for k, n in zip(('hold', 'aim', 'fire', 'reload'), w['anims'])})
+    v.update({k: sounds[n] for k, n in zip(('fire_sound', 'reload_sound'), w['sounds'])})
+    d.set_editor_properties(v); EAL.save_loaded_asset(d); return d
+weapons = {w['id']: weapon(w) for w in WEAPONS}
+log('weapons %s' % ', '.join(weapons))
 
 # --- The data asset ---
 path = f'{ROOT}/Data/DA_Night'; fresh(path)
@@ -143,6 +168,7 @@ da.set_editor_property('survivor_anim', EAL.load_blueprint_class(abp)); da.set_e
 da.set_editor_property('anims', anims); da.set_editor_property('sounds', sounds); da.set_editor_property('materials', mats); da.set_editor_property('meshes', meshes)
 for prop, mesh in (('strength', '/Game/Man/Mesh/Full/SK_Man_Full_04'), ('dexterity', '/Game/Urban_Nomad/Mesh/SKM_Urban_Nomad'), ('skill', '/Game/Man/Mesh/Full/SK_Man_Full_03')):
     v = da.get_editor_property(prop); v.set_editor_property('mesh', need(mesh)); da.set_editor_property(prop, v)
+da.set_editor_properties(dict(weapons=list(weapons.values()), sidearm=weapons[SIDEARM], fixed_gun=weapons[FIXED]))
 EAL.save_loaded_asset(da)
 g = da.get_editor_property('growth'); log('DA zombies by night %s, then %d more each night' % (list(g.get_editor_property('zombies')), g.get_editor_property('zombies_a_night')))
 log('DONE')

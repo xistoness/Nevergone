@@ -13,6 +13,7 @@
 #include "NavMesh/RecastNavMesh.h"
 #include "Night/NightNav.h"
 #include "Night/NightShelter.h"
+#include "Weapons/WeaponDefinition.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -108,13 +109,13 @@ bool FNightKeysTest::RunTest(const FString& Parameters)
 		});
 	};
 
-	auto Holds = [this, Stage](const TCHAR* What, ENightWeapon Weapon)
+	auto Holds = [this, Stage](const TCHAR* What, FName Weapon)
 	{
 		Stage->Wait(0.6);
 
 		Stage->Do([this, Stage, What, Weapon]()
 		{
-			TestTrue(What, Stage->Player().GetControlled()->GetWeapon() == Weapon);
+			TestTrue(What, Stage->Player().GetControlled()->GetWeapon()->Id == Weapon);
 		});
 	};
 
@@ -135,10 +136,10 @@ bool FNightKeysTest::RunTest(const FString& Parameters)
 	Controls(TEXT("D-pad left takes the first one"), 0);
 
 	Tap(EKeys::Q);
-	Holds(TEXT("Q changes to the shotgun"), ENightWeapon::Shotgun);
+	Holds(TEXT("Q changes to the shotgun"), TEXT("Shotgun"));
 
 	Tap(EKeys::Gamepad_FaceButton_Top);
-	Holds(TEXT("Y changes back to the pistol"), ENightWeapon::Pistol);
+	Holds(TEXT("Y changes back to the pistol"), TEXT("Pistol"));
 
 	Shoots(TEXT("The left button shoots"), EKeys::LeftMouseButton);
 	Shoots(TEXT("The right trigger shoots"), EKeys::Gamepad_RightTrigger);
@@ -237,7 +238,7 @@ bool FNightShootTest::RunTest(const FString& Parameters)
 	Stage->Do([Stage]()
 	{
 		Stage->Mode().SetAlliesActive(false);
-		Stage->Mode().SetDepot(4, 12, 2);
+		Stage->Mode().SetDepot({ { TEXT("Shells"), 4 } }, 12, 2);
 
 		Stage->Zombie = Stage->Mode().SpawnZombie(ENightZombieType::Common, Stage->Before(Stage->Post(0), 12.0f));
 		Stage->Number = Stage->Zombie->GetHealth();
@@ -257,7 +258,7 @@ bool FNightShootTest::RunTest(const FString& Parameters)
 	Stage->Do([this, Stage]()
 	{
 		TestTrue(TEXT("One pistol shot to the body does not kill"), Stage->Zombie->IsAlive());
-		TestTrue(TEXT("The magazine went down"), Stage->Person(0).GetLoaded() < Stage->Mode().GetConfig()->GetWeapon(ENightWeapon::Pistol).Magazine);
+		TestTrue(TEXT("The magazine went down"), Stage->Person(0).GetLoaded() < Stage->Mode().GetConfig()->Sidearm->Spec.Magazine);
 
 		Stage->Player().Input_Trigger(false);
 	});
@@ -277,7 +278,7 @@ bool FNightShootTest::RunTest(const FString& Parameters)
 		Stage->Player().Input_Trigger(false);
 		Stage->Player().Input_Swap();
 
-		TestTrue(TEXT("Now the shotgun"), Stage->Person(0).GetWeapon() == ENightWeapon::Shotgun);
+		TestTrue(TEXT("Now the shotgun"), Stage->Person(0).GetWeapon()->Id == TEXT("Shotgun"));
 
 		Stage->Count = Stage->Person(0).GetLoaded();
 	});
@@ -300,7 +301,7 @@ bool FNightShootTest::RunTest(const FString& Parameters)
 	Stage->Do([this, Stage]()
 	{
 		TestEqual(TEXT("With all that was left"), Stage->Person(0).GetLoaded(), 4);
-		TestEqual(TEXT("And the depot is empty"), Stage->Mode().GetShells(), 0);
+		TestEqual(TEXT("And the depot is empty"), Stage->Mode().GetAmmo(TEXT("Shells")), 0);
 	});
 
 	return true;
@@ -489,7 +490,7 @@ bool FNightShotgunTest::RunTest(const FString& Parameters)
 
 			Me.GetBody()->SetActorLocation(Stage->Before(Stage->Post(0), 6.0f) + FVector(0.0f, 0.0f, 92.0f));
 
-			if (Me.GetWeapon() != ENightWeapon::Shotgun)
+			if (Me.GetWeapon()->Id != TEXT("Shotgun"))
 			{
 				Stage->Player().Input_Swap();
 			}
@@ -658,7 +659,7 @@ bool FNightGrabSafeguardTest::RunTest(const FString& Parameters)
 
 	Stage->Do([this, Stage]()
 	{
-		Stage->Mode().SetDepot(40, 12, 1);
+		Stage->Mode().SetDepot({ { TEXT("Shells"), 40 } }, 12, 1);
 
 		Hold(*Stage, 1, true);
 
@@ -1420,7 +1421,7 @@ bool FNightBlowDodgeTest::RunTest(const FString& Parameters)
 
 		// Already upon them, with no shotgun: they are not to kill it before it
 		// strikes.
-		Stage->Person(1).SetShotgun(false);
+		Stage->Person(1).SetSecondWeapon(NAME_None);
 		Stage->Zombie->SetActorLocation(Stage->Person(1).GetBody()->GetActorLocation() + FVector(0.0f, 210.0f, 20.0f));
 
 		Stage->Mode().SetAlliesActive(true);
@@ -1639,7 +1640,7 @@ bool FNightDepotTest::RunTest(const FString& Parameters)
 		return It ? *It : nullptr;
 	};
 
-	Stage->Do([Stage]() { Stage->Mode().SetDepot(16, 7, 1); });
+	Stage->Do([Stage]() { Stage->Mode().SetDepot({ { TEXT("Shells"), 16 } }, 7, 1); });
 	Stage->Wait(0.2);
 
 	Stage->Do([this, Bench]()
@@ -1654,7 +1655,7 @@ bool FNightDepotTest::RunTest(const FString& Parameters)
 		}
 	});
 
-	Stage->Do([Stage]() { Stage->Mode().SetDepot(500, 500, 500); });
+	Stage->Do([Stage]() { Stage->Mode().SetDepot({ { TEXT("Shells"), 500 } }, 500, 500); });
 	Stage->Wait(0.2);
 
 	Stage->Do([this, Bench]()

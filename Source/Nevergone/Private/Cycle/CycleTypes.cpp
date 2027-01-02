@@ -7,7 +7,6 @@ const FName CycleItems::Shells(TEXT("Shells"));
 const FName CycleItems::Medicine(TEXT("Medicine"));
 const FName CycleItems::Food(TEXT("Food"));
 const FName CycleItems::Safeguard(TEXT("Safeguard"));
-const FName CycleItems::Shotgun(TEXT("Shotgun"));
 
 int32 FCycleStock::Get(FName Id) const
 {

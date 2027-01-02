@@ -10,6 +10,8 @@
 #include "Data/ItemDefinition.h"
 #include "Localization/LocalizationSubsystem.h"
 #include "Localization/NevergoneGameUserSettings.h"
+#include "Night/NightConfig.h"
+#include "Weapons/WeaponDefinition.h"
 #include "World/DialogueSubsystem.h"
 
 #include "Engine/GameInstance.h"
@@ -841,7 +843,7 @@ void UCycleMenu::WriteBoard()
 	const FCycleStock& Stock = State.Stock;
 
 	Figure(GetItemName(CycleItems::Material), Stock.Get(CycleItems::Material));
-	Figure(GetItemName(CycleItems::Shells), Stock.Get(CycleItems::Shells));
+	WriteAmmo();
 	Figure(GetItemName(CycleItems::Medicine), Stock.Get(CycleItems::Medicine));
 
 	// Red when the next dawn takes more than there is.
@@ -1129,6 +1131,32 @@ void UCycleMenu::TurnPost(int32 Survivor, int32 Right)
 	}
 }
 
+void UCycleMenu::WriteAmmo()
+{
+	const FCycleState& State = Cycle->GetState();
+
+	const UNightConfig* NightConfig = UNightConfig::DefaultAsset().LoadSynchronous();
+
+	if (!NightConfig)
+	{
+		return;
+	}
+
+	TSet<FName> Told;
+
+	for (const UWeaponDefinition* Weapon : NightConfig->Weapons)
+	{
+		if (Weapon->Ammo.IsNone() || Told.Contains(Weapon->Ammo) || (State.Stock.Get(Weapon->Ammo) == 0 && State.Weapons.Get(Weapon->Id) == 0))
+		{
+			continue;
+		}
+
+		Told.Add(Weapon->Ammo);
+
+		Figure(Weapon->AmmoName, State.Stock.Get(Weapon->Ammo));
+	}
+}
+
 void UCycleMenu::WriteStartNight()
 {
 	const FCycleState& State = Cycle->GetState();
@@ -1149,12 +1177,12 @@ void UCycleMenu::WriteStartNight()
 		Row.bMine = &Each == &State.Group[0];
 
 		Row.Cells.Add({ PostNames.Contains(Each.Post) ? PostNames[Each.Post] : LOCTEXT("Patrol", "Patrol") });
-		Row.Cells.Add({ Each.bShotgun ? LOCTEXT("Shotgun", "Shotgun") : LOCTEXT("Pistol", "Pistol") });
+		Row.Cells.Add({ GetWeaponName(Each.Weapon) });
 		Row.Cells.Add({ FText::GetEmpty(), CycleRules::HasSafeguard(State, Each) });
 
 		Row.Pick = [this, Id](int32 Column)
 		{
-			Column == PostColumn ? TurnPost(Id, 1) : Tried(Column == WeaponColumn ? Cycle->ToggleShotgun(Id) : Cycle->ToggleSafeguard(Id));
+			Column == PostColumn ? TurnPost(Id, 1) : Tried(Column == WeaponColumn ? Cycle->ChangeWeapon(Id) : Cycle->ToggleSafeguard(Id));
 		};
 	}
 
@@ -1170,8 +1198,13 @@ void UCycleMenu::WriteStartNight()
 	const int32 Traps = State.Mounted.FilterByPredicate([](const FCycleMounted& Each) { return Each.Kind == ECycleMount::Trap; }).Num();
 
 	Figure(GetItemName(CycleItems::Material), State.Stock.Get(CycleItems::Material));
-	Figure(GetItemName(CycleItems::Shells), State.Stock.Get(CycleItems::Shells));
-	Figure(LOCTEXT("ShotgunsFree", "Shotguns"), CycleRules::CountFreeShotguns(State));
+	WriteAmmo();
+
+	for (const FCycleItem& Each : State.Weapons.Items)
+	{
+		Figure(GetWeaponName(Each.Id), CycleRules::CountFree(State, Each.Id));
+	}
+
 	Figure(GetItemName(CycleItems::Safeguard), State.Stock.Get(CycleItems::Safeguard));
 	Figure(LOCTEXT("Traps", "Traps"), Traps);
 	Figure(LOCTEXT("Charges", "Charges"), State.Mounted.Num() - Traps);
@@ -1280,6 +1313,15 @@ FText UCycleMenu::TaskName(ECycleTask Task)
 	case ECycleTask::Research: return LOCTEXT("TaskResearch", "Research");
 	default: return LOCTEXT("TaskRest", "Rest");
 	}
+}
+
+FText UCycleMenu::GetWeaponName(FName Weapon) const
+{
+	const UNightConfig* NightConfig = UNightConfig::DefaultAsset().LoadSynchronous();
+
+	const UWeaponDefinition* Found = !NightConfig ? nullptr : Weapon.IsNone() ? NightConfig->Sidearm.Get() : NightConfig->FindWeapon(Weapon);
+
+	return Found ? Found->Name : FText::FromName(Weapon);
 }
 
 FText UCycleMenu::GetItemName(FName Item) const

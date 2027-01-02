@@ -431,9 +431,9 @@ void UCycleBotSubsystem::PlayPreparation(UCycleSubsystem& Cycle, ACycleShelterGa
 
 	for (const FCycleSurvivor& Each : TArray<FCycleSurvivor>(State.Group))
 	{
-		if (!Each.bShotgun && CycleRules::CountFreeShotguns(State) > 0)
+		if (Each.Weapon.IsNone())
 		{
-			Cycle.ToggleShotgun(Each.Id);
+			Cycle.ChangeWeapon(Each.Id);
 		}
 
 		if (!Each.bSafeguard)
@@ -502,7 +502,7 @@ FCycleBotEntry& UCycleBotSubsystem::Note(const TCHAR* Played, int32 Day)
 	for (const FCycleSurvivor& Each : State.Group)
 	{
 		Entry.Worn += Each.bSafeguard ? 1 : 0;
-		Entry.Armed += Each.bShotgun ? 1 : 0;
+		Entry.Armed += Each.Weapon.IsNone() ? 0 : 1;
 	}
 
 	const auto Average = [](const TArray<FCycleBarrier>& Barriers)

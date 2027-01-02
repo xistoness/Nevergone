@@ -2,15 +2,8 @@
 
 #include "Night/NightRules.h"
 
-void FNightCadence::Advance(float DeltaTime, bool bHeld)
-{
-	Wait = Wait > 0.0f ? Wait - DeltaTime : 0.0f;
-
-	if (!bHeld)
-	{
-		Wait = FMath::Max(0.0f, Wait);
-	}
-}
+#include "Weapons/WeaponDefinition.h"
+#include "Weapons/WeaponRules.h"
 
 void FNightProgress::Walk(uint32 Target, float Left, float Step, float Memory, float DeltaTime)
 {
@@ -58,26 +51,9 @@ void FNightProgress::Restart()
 	Last = 0;
 }
 
-float NightRules::ShotDamage(const FNightWeaponSpec& Weapon, ENightZombieType Type, float Distance, bool bHead)
+float NightRules::ShotDamage(const FWeaponSpec& Weapon, ENightZombieType Type, float Distance, bool bHead)
 {
-	if (Distance > Weapon.Range)
-	{
-		return 0.0f;
-	}
-
-	float Damage = Weapon.Damage;
-
-	if (bHead)
-	{
-		Damage *= Weapon.HeadMultiplier;
-	}
-
-	if (Type == ENightZombieType::Brute)
-	{
-		Damage *= Weapon.BruteMultiplier;
-	}
-
-	return Damage * FMath::GetMappedRangeValueClamped(FVector2f(Weapon.FalloffStart, Weapon.Range), FVector2f(1.0f, 0.25f), Distance);
+	return WeaponRules::Damage(Weapon, Distance, bHead) * (Type == ENightZombieType::Brute ? Weapon.BruteMultiplier : 1.0f);
 }
 
 int32 NightRules::PickPerimeter(TConstArrayView<FNightBarrierOption> Options, int32 MaxAttackers)
@@ -215,29 +191,6 @@ float NightRules::DawnAlpha(float KilledShare)
 	return FMath::SmoothStep(0.45f, 0.97f, KilledShare);
 }
 
-int32 NightRules::RoundsToLoad(const FNightWeaponSpec& Weapon, int32 Loaded, int32 Depot)
-{
-	const int32 Missing = FMath::Max(0, Weapon.Magazine - Loaded);
-
-	return Weapon.bInfiniteAmmo ? Missing : FMath::Clamp(Depot, 0, Missing);
-}
-
-float NightRules::PumpTravel(float Share)
-{
-	// The recoil first, then back, then home before the next shot.
-	return FMath::SmoothStep(0.2f, PumpBack, Share) * (1.0f - FMath::SmoothStep(PumpBack, 0.8f, Share));
-}
-
-float NightRules::SlideTravel(float Share)
-{
-	return FMath::Clamp(Share / SlideBack, 0.0f, 1.0f) * (1.0f - FMath::SmoothStep(0.2f, 0.6f, Share));
-}
-
-float NightRules::MagazineTravel(float Share)
-{
-	return FMath::SmoothStep(0.12f, 0.36f, Share) * (1.0f - FMath::SmoothStep(0.58f, 0.82f, Share));
-}
-
 float NightRules::TurretShotHeat(float HeatPerShot, float CoolPerSecond, float Interval, float Climb)
 {
 	const float Lost = FMath::Min(HeatPerShot, CoolPerSecond * Interval);
@@ -248,16 +201,6 @@ float NightRules::TurretShotHeat(float HeatPerShot, float CoolPerSecond, float I
 bool NightRules::IsInBurst(float Seconds)
 {
 	return Seconds >= 0.0f && FMath::Fmod(Seconds, BurstEvery) < BurstSeconds;
-}
-
-bool NightRules::ShouldLoadItself(const FNightWeaponSpec& Weapon, int32 Loaded, int32 Depot, int32 Kept)
-{
-	return Loaded <= 0 && (Weapon.bInfiniteAmmo || Depot > Kept) && RoundsToLoad(Weapon, Loaded, Depot) > 0;
-}
-
-int32 NightRules::ShellBoxes(int32 Shells)
-{
-	return FMath::DivideAndRoundUp(FMath::Max(0, Shells), 5);
 }
 
 float NightRules::SpotScore(const FNightSpot& Spot)
@@ -409,22 +352,4 @@ TArray<ENightZombieType> NightRules::BuildWave(const FNightWave& Wave, FRandomSt
 	}
 
 	return Out;
-}
-
-bool NightRules::RayHitsCapsule(const FVector& Origin, const FVector& Direction, float Length,
-	const FVector& A, const FVector& B, float Radius, float& OutDistance)
-{
-	FVector OnRay;
-	FVector OnAxis;
-
-	FMath::SegmentDistToSegmentSafe(Origin, Origin + Direction * Length, A, B, OnRay, OnAxis);
-
-	if (FVector::DistSquared(OnRay, OnAxis) > FMath::Square(Radius))
-	{
-		return false;
-	}
-
-	OutDistance = FVector::Dist(Origin, OnRay);
-
-	return true;
 }

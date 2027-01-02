@@ -11,6 +11,7 @@
 #include "Night/NightSurvivorComponent.h"
 #include "Night/NightZombie.h"
 #include "Nevergone.h"
+#include "Weapons/WeaponDefinition.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/PointLightComponent.h"
@@ -591,10 +592,10 @@ bool ANightTurret::SpendRound(float HeatClimb)
 
 	Kick = 1.0f;
 
-	NightEffects::Eject(*this, *Config, TEXT("Turret_Casing"), Gun->GetSocketTransform(TEXT("Eject")));
+	NightEffects::Eject(*this, Config->FixedGun->Case, Gun->GetSocketTransform(TEXT("Eject")));
 
 	// After a pause the time since the last shot says nothing about the cadence.
-	const float Cadence = 1.0f / Config->Turret.ShotsPerSecond;
+	const float Cadence = 1.0f / Config->FixedGun->Spec.ShotsPerSecond;
 
 	const double Now = GetWorld()->GetTimeSeconds();
 

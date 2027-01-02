@@ -15,6 +15,7 @@
 #include "Night/NightPlayerController.h"
 #include "Night/NightSurvivorComponent.h"
 #include "Night/NightZombie.h"
+#include "Weapons/WeaponDefinition.h"
 
 #include "Kismet/GameplayStatics.h"
 
@@ -73,7 +74,7 @@ void ANightHUD::DrawPrompt(FInterfacePen& Pen, const FInterfaceKey& Key, float D
 
 void ANightHUD::DrawCrosshair(FInterfacePen& Pen) const
 {
-	if (!Person->CanAct())
+	if (!Person->CanAct() || !Person->GetWeapon())
 	{
 		return;
 	}
@@ -81,7 +82,7 @@ void ANightHUD::DrawCrosshair(FInterfacePen& Pen) const
 	const float X = Pen.Wide * 0.5f;
 	const float Y = Pen.Tall * 0.5f;
 
-	const FNightWeaponSpec& Spec = Person->GetConfig()->GetWeapon(Person->GetWeapon());
+	const FWeaponSpec& Spec = Person->GetWeapon()->Spec;
 
 	const float Spread = Person->IsAiming() ? Spec.AimSpread : Spec.HipSpread;
 	const float Gap = 5.0f + Spread * (Person->IsAiming() ? 13.0f : 9.0f) + (Person->WasJustFired(0.12f) ? 7.0f : 0.0f);
@@ -149,22 +150,27 @@ void ANightHUD::DrawPerson(FInterfacePen& Pen) const
 
 	const ANightTurret* Turret = Person->GetMounted();
 
-	const bool bShotgun = !Turret && Person->GetWeapon() == ENightWeapon::Shotgun;
+	const UWeaponDefinition* Weapon = Person->GetWeapon();
 
-	const FText Weapon = Turret ? LOCTEXT("Turret", "Fixed gun") : bShotgun ? LOCTEXT("Shotgun", "Shotgun") : LOCTEXT("Pistol", "Pistol");
+	if (!Weapon)
+	{
+		return;
+	}
 
 	const int32 Loaded = Turret ? Turret->GetBelt() : Person->GetLoaded();
 
-	Write(Weapon, Right, Bottom - 84.0f, 48.0f, Style.Chalk, EInterfaceAlign::Right);
+	Write(Weapon->Name, Right, Bottom - 84.0f, 48.0f, Style.Chalk, EInterfaceAlign::Right);
 
 	// What is left in the depot, where it runs out.
 	float Edge = Right;
 
-	if (bShotgun)
+	if (!Weapon->Ammo.IsNone())
 	{
-		const FText Rest = FText::AsNumber(Mode->GetShells());
+		const int32 Depot = Mode->GetAmmo(Weapon->Ammo);
 
-		Write(Rest, Right, Bottom + 14.0f, 52.0f, Mode->GetShells() > 0 ? Style.ChalkFaint : Style.Alarm, EInterfaceAlign::Right);
+		const FText Rest = FText::AsNumber(Depot);
+
+		Write(Rest, Right, Bottom + 14.0f, 52.0f, Depot > 0 ? Style.ChalkFaint : Style.Alarm, EInterfaceAlign::Right);
 
 		Edge -= Pen.Measure(Rest, 52.0f) + 18.0f;
 	}

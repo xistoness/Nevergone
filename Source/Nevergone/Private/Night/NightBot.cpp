@@ -12,6 +12,8 @@
 #include "Night/NightShelter.h"
 #include "Night/NightSurvivorComponent.h"
 #include "Night/NightZombie.h"
+#include "Weapons/WeaponDefinition.h"
+#include "Weapons/WeaponRules.h"
 
 namespace
 {
@@ -462,7 +464,7 @@ void UNightBotComponent::Fight(float DeltaTime)
 			LookAt(Person->Post->GetStandPoint() + Person->Post->GetActorForwardVector() * 1500.0f + FVector(0.0f, 0.0f, 110.0f), DeltaTime);
 		}
 
-		if (Person->GetWeapon() != ENightWeapon::Turret && Person->GetLoaded() < Config->GetWeapon(Person->GetWeapon()).Magazine * 0.7f)
+		if (!Person->GetMounted() && Person->GetWeapon() && Person->GetLoaded() < Person->GetWeapon()->Spec.Magazine * 0.7f)
 		{
 			Player->Input_Reload();
 		}
@@ -472,32 +474,28 @@ void UNightBotComponent::Fight(float DeltaTime)
 
 	OnTarget += DeltaTime;
 
-	int32 AtHand = 0;
-
-	for (const ANightZombie* Other : GetMode()->GetZombies())
-	{
-		AtHand += Other->IsAlive() && FVector::Dist2D(Other->GetFeet(), Person->GetFeet()) < 480.0f ? 1 : 0;
-	}
-
 	const float Distance = FVector::Dist2D(Zombie->GetFeet(), Person->GetFeet());
 
-	const bool bShells = GetMode()->GetShells() + (Person->GetWeapon() == ENightWeapon::Shotgun ? Person->GetLoaded() : 1) > 0;
+	const ENightZombieType Kind = Zombie->GetType();
 
-	const bool bShotgun = bShells && ((Zombie->GetType() == ENightZombieType::Brute && Distance < 1300.0f) || (AtHand >= 3 && Distance < 480.0f));
+	const UWeaponDefinition* Other = Person->GetSecondWeapon();
 
-	if (Person->GetWeapon() != ENightWeapon::Turret && (Person->GetWeapon() == ENightWeapon::Shotgun) != bShotgun && !Person->IsReloading())
+	const bool bOther = Other && GetMode()->GetAmmo(Other->Ammo) + (Person->GetWeapon() == Other ? Person->GetLoaded() : 1) > 0
+		&& WeaponRules::IsWorthIt(Other->Robot, Kind == ENightZombieType::Brute, Kind == ENightZombieType::Leaper, Distance, GetMode()->CountNear(Person->GetFeet(), Other->Robot.CrowdRange));
+
+	if (!Person->GetMounted() && Other && (Person->GetWeapon() == Other) != bOther && !Person->IsReloading())
 	{
 		Player->Input_Swap();
 	}
 
 	// The head when it is near or already standing at the boards.
-	const bool bHead = Distance < 1500.0f && Person->GetWeapon() == ENightWeapon::Pistol;
+	const bool bHead = Distance < 1500.0f && Person->GetWeapon() == Config->Sidearm;
 
 	const float Off = LookAt(bHead ? Zombie->GetHeadLocation() : Zombie->GetChestLocation(), DeltaTime);
 
 	const bool bPull = OnTarget > Reaction && Off < 1.0f;
 
-	if (Config->GetWeapon(Person->GetWeapon()).bAutomatic)
+	if (Person->GetWeapon() && Person->GetWeapon()->Spec.bAutomatic)
 	{
 		Player->Input_Trigger(bPull);
 
