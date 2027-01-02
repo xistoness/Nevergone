@@ -477,12 +477,12 @@ void UWeaponComponent::HoldWithLeft(UNightSurvivorAnimInstance& Anim) const
 
 	const UWeaponDefinition& Weapon = *Carried->Weapon;
 
-	FVector At = Weapon.LeftHand;
+	FTransform At = Weapon.LeftHandHold;
 
 	if (Carried->Parts.IsValidIndex(Weapon.LeftHandPart))
 	{
-		At += Weapon.Parts[Weapon.LeftHandPart].Way * TravelOf(Weapon.Parts[Weapon.LeftHandPart].Motion, Carried->SinceShot * Weapon.Spec.ShotsPerSecond);
+		At.AddToTranslation(Weapon.Parts[Weapon.LeftHandPart].Way * TravelOf(Weapon.Parts[Weapon.LeftHandPart].Motion, Carried->SinceShot * Weapon.Spec.ShotsPerSecond));
 	}
 
-	Anim.SetLeftHand(Weapon.Grip.TransformPosition(At));
+	Anim.SetLeftHand(At * Weapon.Grip);
 }

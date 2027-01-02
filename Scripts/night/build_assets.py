@@ -102,7 +102,7 @@ for name, path in {
 far = f'{ROOT}/Audio/SA_NightFar'; fresh(far)
 a = tools.create_asset('SA_NightFar', f'{ROOT}/Audio', unreal.SoundAttenuation, unreal.SoundAttenuationFactory())
 s = a.get_editor_property('attenuation'); s.set_editor_property('falloff_distance', 5500.0); s.set_editor_property('attenuation_shape_extents', unreal.Vector(500, 0, 0)); a.set_editor_property('attenuation', s); EAL.save_loaded_asset(a)
-for n in ('PistolFire', 'ShotgunFire', 'TurretFire', 'Explosion', 'BruteStep', 'BruteHit', 'BarrierHit', 'BarrierCreak'):
+for n in ('PistolFire', 'ShotgunFire', 'RifleFire', 'SMGFire', 'TurretFire', 'Explosion', 'BruteStep', 'BruteHit', 'BarrierHit', 'BarrierCreak'):
     sounds[n].set_editor_property('attenuation_settings', a); EAL.save_loaded_asset(sounds[n])
 # Somebody grabbed: from further than the guns, and never the voice that gives way to them.
 cry = f'{ROOT}/Audio/SA_NightCry'; fresh(cry)
@@ -137,6 +137,9 @@ for e in ASSETS:
     for n in e['meshes']: meshes[n] = need(mesh_path(e, n))
 
 # --- The weapons ---
+def hand(wrist, fingers, palm):
+    # Where the fingers point and where the palm looks: the bone has them on +X and -Y.
+    return unreal.Transform(unreal.Vector(*wrist), unreal.MathLibrary.make_rot_from_xy(unreal.Vector(*fingers), unreal.Vector(*[-a for a in palm])), unreal.Vector(1, 1, 1))
 def weapon(w):
     path = f'{ROOT}/Weapons/WD_{w["id"]}'; fresh(path)
     f = unreal.DataAssetFactory(); c = unreal.load_class(None, '/Script/Nevergone.WeaponDefinition'); f.set_editor_property('data_asset_class', c)
@@ -151,7 +154,7 @@ def weapon(w):
     if 'ammo' in w: v.update(ammo=w['ammo'][0], ammo_name=unreal.Text(w['ammo'][1]), start_ammo=w['ammo'][2], ally_reserve=w['ammo'][3], ammo_per_box=w['ammo'][4])
     if 'body' in w: v['body'] = meshes[w['body']]
     if 'grip' in w: pitch, yaw, roll = w['grip']; v['grip'] = unreal.Transform(unreal.Vector(*PALM), unreal.Rotator(roll, pitch, yaw), unreal.Vector(1, 1, 1))
-    if 'left' in w: v.update(left_hand=unreal.Vector(*w['left'][0]), left_hand_part=w['left'][1])
+    if 'left' in w: v.update(left_hand_hold=hand(*w['left'][0]), left_hand_part=w['left'][1])
     v['left_hand_held'] = 'left' in w
     if 'anims' in w: v.update({k: need(held[n]) for k, n in zip(('hold', 'aim', 'fire', 'reload'), w['anims'])})
     v.update({k: sounds[n] for k, n in zip(('fire_sound', 'reload_sound'), w['sounds'])})

@@ -121,6 +121,15 @@ namespace
 			if (Weapon != Stage.Mode().GetConfig()->Sidearm->Id)
 			{
 				Stage.Me().SetSecondWeapon(Weapon);
+
+				TMap<FName, int32> Depot = Stage.Mode().GetAmmo();
+
+				for (const UWeaponDefinition* Each : Stage.Mode().GetConfig()->Weapons)
+				{
+					Depot.Add(Each->Ammo, 60);
+				}
+
+				Stage.Mode().SetDepot(Depot, Stage.Mode().GetMaterial(), 0);
 			}
 
 			Stage.Me().SelectWeapon(Stage.Mode().GetConfig()->FindWeapon(Weapon));
@@ -162,6 +171,39 @@ namespace
 
 		Out.Add(From(TEXT("ShotgunShot"), 0.48f, Side, Chest + FVector(-30.0f, 0.0f, 20.0f), [Stage]() { Stage.Player().Input_Trigger(true); }));
 		Out.Add(From(TEXT("ShotgunShotLater"), 0.1f, Side, Chest + FVector(-30.0f, 0.0f, 20.0f), [Stage]() { Stage.Player().Input_Trigger(false); }));
+
+		// The long ones held with both hands: the left one and its elbow, from its
+		// own side and from above.
+		const FVector LeftSide = Chest + FVector(-95.0f, 135.0f, 35.0f);
+		const FVector Above = Chest + FVector(-60.0f, 30.0f, 170.0f);
+		const FVector Hands = Chest + FVector(-35.0f, 0.0f, 12.0f);
+
+		for (const TCHAR* Gun : { TEXT("Shotgun"), TEXT("Rifle"), TEXT("SMG") })
+		{
+			const FName Weapon(Gun);
+
+			const auto Name = [Gun](const TCHAR* What) { return FString::Printf(TEXT("Long_%s_%s"), Gun, What); };
+
+			Out.Add(From(*Name(TEXT("1Hold")), 5.0f, LeftSide, Hands, [=]() { Stage.World->GetWorldSettings()->SetTimeDilation(1.0f); Stand(Weapon, false); }, 60.0f));
+			Out.Add(From(*Name(TEXT("2HoldRight")), 0.3f, Side, Hands, []() {}, 60.0f));
+			Out.Add(From(*Name(TEXT("3Aim")), 1.0f, LeftSide, Hands, [=]() { Stand(Weapon, true); }, 60.0f));
+			Out.Add(From(*Name(TEXT("4AimRight")), 0.3f, Side, Hands, []() {}, 60.0f));
+			Out.Add(From(*Name(TEXT("5AimAbove")), 0.3f, Above, Hands, []() {}, 60.0f));
+
+			// Half way of what moves after the shot, and of the reload.
+			Out.Add(From(*Name(TEXT("6Shot")), 0.5f / FMath::Max(0.1f, Stage.Mode().GetConfig()->FindWeapon(Weapon)->Spec.ShotsPerSecond), LeftSide, Hands, [Stage]()
+			{
+				Stage.World->GetWorldSettings()->SetTimeDilation(0.2f);
+				Stage.Player().Input_Trigger(true);
+			}, 60.0f));
+
+			Out.Add(From(*Name(TEXT("7Reload")), 1.2f, LeftSide, Hands, [Stage]()
+			{
+				Stage.World->GetWorldSettings()->SetTimeDilation(1.0f);
+				Stage.Player().Input_Trigger(false);
+				Stage.Player().Input_Reload();
+			}, 60.0f));
+		}
 	}
 
 	// The charge ready, its panel, and what is left after it.

@@ -173,15 +173,7 @@ FNightSetup ANightGameMode::MakeSetup() const
 		Person.Spec = Config->GetProfile(Profile);
 		Person.bSafeguard = Made.Safeguards > 0;
 
-		const int32 Index = Made.People.Num() - 1;
-
-		// One each, in the order they were asked for, and round again.
-		Person.Weapon = CommandLine.Weapons.IsEmpty() ? Config->StartWeapon : CommandLine.Weapons[Index % CommandLine.Weapons.Num()];
-
-		if (const UWeaponDefinition* Weapon = Config->FindWeapon(Person.Weapon); Weapon && !Weapon->Ammo.IsNone())
-		{
-			Made.Ammo.Add(Weapon->Ammo, Weapon->StartAmmo);
-		}
+		Person.Weapon = Config->StartWeapon;
 
 		Made.Safeguards -= Person.bSafeguard ? 1 : 0;
 	}
@@ -189,6 +181,21 @@ FNightSetup ANightGameMode::MakeSetup() const
 	if (const FNightPrep* Prep = CommandLine.bGoodPrep ? NightRules::FindPrep(Config->GoodPreps, Made.Night) : nullptr)
 	{
 		Prepare(Made, *Prep);
+	}
+
+	// One each, in the order they were asked for, and round again.
+	for (int32 Index = 0; !CommandLine.Weapons.IsEmpty() && Index < Made.People.Num(); ++Index)
+	{
+		Made.People[Index].Weapon = CommandLine.Weapons[Index % CommandLine.Weapons.Num()];
+	}
+
+	for (const FNightPerson& Person : Made.People)
+	{
+		if (const UWeaponDefinition* Weapon = Config->FindWeapon(Person.Weapon); Weapon && !Weapon->Ammo.IsNone())
+		{
+			// What the preparation left of it goes first.
+			Made.Ammo.FindOrAdd(Weapon->Ammo, Weapon->StartAmmo);
+		}
 	}
 
 	return Made;

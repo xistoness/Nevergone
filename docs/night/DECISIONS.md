@@ -80,6 +80,9 @@ Uma linha por escolha, a mais nova em cima. "Config" é `Content/Night/Data/DA_N
 | Aliado usa poucos cartuchos e guarda 16 no depósito para o jogador | Munição rara não some sozinha | `Scripts/night/weapons.py`, `ammo` |
 | Uma arma é um data asset; uma tabela em Python os cria. Arma nova que funciona como as que existem entra só por ela | Nenhum número, malha ou som de arma fica no C++ | `Scripts/night/weapons.py`, `UWeaponDefinition` |
 | Quando um aliado ou o robô troca para a segunda arma também é dado: contra quem, a que distância, com quantos zumbis em volta | Cada arma serve para uma coisa, e a regra antiga só conhecia a escopeta | `weapons.py`, `ally` e `robot` |
+| O rifle tem luneta no modelo, mas mira como as outras armas | O Briefing pede sem luneta; o modelo é o que existe | `NightPlayerController`, `UpdateCamera` |
+| Rifle: 140 no corpo, atravessa 4, um tiro a cada 1,3 s, 5 no pente. Submetralhadora: 20, 12 por segundo, 30 no pente. Munição inicial: 30 e 180 | Números propostos, sem calibração | `Scripts/night/weapons.py` |
+| A mão esquerda vai a um ponto da arma, com o giro da palma também marcado; solta na recarga, que tem animação própria | Só com o ponto, a palma ficava aberta ao lado da arma ao mirar | `weapons.py`, `left`; `NightAnim.cpp`, `ReachWithLeft` |
 | O balcão do depósito mostra as caixas de todas as munições juntas | O balcão tem um modelo de caixa só; a contagem de cada uma está no HUD da arma | `UNightConfig::CountAmmoBoxes` |
 | Agarrão sem resposta: 35% de chance de morte, senão mordida | Mordida e morte precisam ser as duas possíveis | Config, `GrabDeathChance` |
 | Os três levam pistola e escopeta; a recarga puxa do depósito de qualquer lugar | Buscar munição a pé ficou fora | `UNightSurvivorComponent` |

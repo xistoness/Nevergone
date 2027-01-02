@@ -184,8 +184,8 @@ public:
 	// The left hand goes to where the weapon is held.
 	UPROPERTY(EditAnywhere, Category = "Body") bool bLeftHandHeld = false;
 
-	// Where its wrist is, from the weapon's origin.
-	UPROPERTY(EditAnywhere, Category = "Body", meta = (EditCondition = "bLeftHandHeld")) FVector LeftHand = FVector::ZeroVector;
+	// Where its wrist is and how the hand is turned, from the weapon's origin.
+	UPROPERTY(EditAnywhere, Category = "Body", meta = (EditCondition = "bLeftHandHeld")) FTransform LeftHandHold;
 
 	// The part it moves with. INDEX_NONE: the body.
 	UPROPERTY(EditAnywhere, Category = "Body", meta = (EditCondition = "bLeftHandHeld")) int32 LeftHandPart = INDEX_NONE;

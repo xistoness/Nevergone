@@ -1,6 +1,6 @@
 # Como jogar a noite
 
-Dois cliques em `jogar-noite.bat`, na raiz do projeto. Ele pergunta qual noite (1 a 8; Enter é a primeira). Da 6 em diante pergunta também o preparo: `G` começa com o que uma campanha bem jogada tem nessa véspera (6 pessoas, 2 escopetas, barricadas gastas); Enter, com o de sempre, que perde. Abre em janela, sem o editor. Na primeira vez pode demorar enquanto o Unreal prepara os materiais.
+Dois cliques em `jogar-noite.bat`, na raiz do projeto. Ele pergunta qual noite (1 a 8; Enter é a primeira). Da 6 em diante pergunta também o preparo: `G` começa com o que uma campanha bem jogada tem nessa véspera (6 pessoas, 2 escopetas, barricadas gastas); Enter, com o de sempre, que perde. Depois, com que arma longa o grupo começa: escopetas, rifles, submetralhadoras ou uma de cada. Abre em janela, sem o editor. Na primeira vez pode demorar enquanto o Unreal prepara os materiais.
 
 **Objetivo:** matar todos os zumbis com pelo menos uma pessoa viva. Uma noite vencida dura uns 3 minutos nas duas primeiras, 4 a 5 na terceira, 6 na quarta, 7 a 8 na quinta e perto de 9 da sexta em diante, sem pausa entre as ondas. Não há contador: o céu clareia conforme eles morrem.
 
@@ -36,6 +36,9 @@ Quem você não controla defende o próprio posto sozinho. São cinco postos par
 
 - **Pistola:** munição infinita. Um tiro na cabeça mata o zumbi comum; no corpo, são quatro.
 - **Escopeta:** de perto (até 5 m), um tiro no corpo mata o zumbi comum e fere ou mata quem está logo atrás. Os cartuchos vêm de um depósito que os três dividem.
+- **Rifle:** para o Demolidor e o Saltador de longe. Um tiro atravessa até quatro na mesma linha; é lento, e de perto não dá conta. Sem luneta: a mira é a de sempre.
+- **Submetralhadora:** para muitos de perto. Atira enquanto o botão estiver apertado, gasta o pente em 2,5 s e quase nada faz ao Demolidor.
+- Rifle e submetralhadora ainda não existem na campanha: só começam com o grupo pela pergunta do `jogar-noite.bat`. Cada uma tem a própria munição, no mesmo depósito.
 - **Barricadas:** as tábuas mostram o dano. Reparar gasta material, e quem repara não atira. Trecho destruído do perímetro não volta; barricada de posto volta, mais devagar e mais cara.
 - **Brecha:** a maioria dos zumbis comuns vai atrás de gente assim que tem caminho; quatro em cada dez continuam nos postos de pé. Um posto caído expõe todos na casa, inclusive pelas costas quem está em outro posto. Fechar a brecha manda os de fora de volta às barricadas. Quem está num posto se vira para atirar em quem entrou, e a patrulha corre para a brecha.
 - **Agarrão:** acontece com uma brecha aberta ou fora do abrigo. Quem está com um safeguard se solta e o safeguard quebra; ao lado do depósito, `E` (X) pega outro, se houver. Sem ele, a pessoa grita e você tem 2 segundos para matar o zumbi que a segura. Se for quem você controla, o controle passa na hora para o mais próximo. Sem resgate, ela é mordida ou morre; quem já está infectado morre mais.

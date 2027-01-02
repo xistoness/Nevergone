@@ -83,3 +83,9 @@ save('OrderDone', place(.45, [(0, note(660, .2, .06)), (.11, note(990, .32, .09)
 save('OrderCancelled', tone(.35, 520, 300, .2) * env(.35, .006, .1), .35)
 save('OrderImpossible', place(.4, [(p, np.sign(np.sin(2 * np.pi * 150 * t(.12))) * env(.12, .003, .07)) for p in (0, .16)]), .3)
 print('sounds:', len(os.listdir(OUT)))
+
+# --- The rifle and the SMG. Last: the noise of the ones above stays as it was ---
+save('RifleFire', shot(.016, .085, 60, .55, 2.0), .92, 3.0)
+save('SMGFire', shot(.009, .03, 92, .2, .5), .72, 2.4)
+save('RifleReload', place(3.1, [(.15, click(1700, .012)), (.4, click(900, .03))] + [(.85 + i * .32, click(1250, .02)) for i in range(5)] + [(2.6, click(1000, .03)), (2.85, click(1900, .014))]), .5)
+save('SMGReload', place(1.9, [(.2, click(1300, .014)), (.35, click(700, .025)), (1.1, click(950, .025)), (1.5, click(1900, .012)), (1.62, click(1400, .02))]), .5)

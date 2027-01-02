@@ -171,7 +171,7 @@ void UNightSurvivorAnimInstance::PlayFull(UAnimSequence* Sequence, bool bLoop, f
 	bFull = Sequence != nullptr;
 }
 
-void UNightSurvivorAnimInstance::SetLeftHand(const TOptional<FVector>& Where)
+void UNightSurvivorAnimInstance::SetLeftHand(const TOptional<FTransform>& Where)
 {
 	bLeftHand = Where.IsSet();
 
@@ -244,10 +244,16 @@ void FNightSurvivorAnimProxy::ReachWithLeft(FPoseContext& Output) const
 	FTransform LowerArm = Whole.GetComponentSpaceTransform(Elbow);
 	FTransform Hand = Whole.GetComponentSpaceTransform(Left);
 
-	const FVector Goal = FMath::Lerp(Hand.GetLocation(), Whole.GetComponentSpaceTransform(Right).TransformPosition(LeftHand), LeftHandAlpha * UpperAlpha);
+	const FTransform Held = LeftHand * Whole.GetComponentSpaceTransform(Right);
+	const float Share = LeftHandAlpha * UpperAlpha;
+
+	const FVector Goal = FMath::Lerp(Hand.GetLocation(), Held.GetLocation(), Share);
 
 	// The elbow keeps to the side the animation has it on.
 	AnimationCore::SolveTwoBoneIK(UpperArm, LowerArm, Hand, LowerArm.GetLocation(), Goal, false, 1.0, 1.0);
+
+	// The palm on the weapon, however the arm comes to it.
+	Hand.SetRotation(FQuat::Slerp(Hand.GetRotation(), Held.GetRotation(), Share));
 
 	Output.Pose[Arm] = UpperArm.GetRelativeTransform(Whole.GetComponentSpaceTransform(Bones.GetParentBoneIndex(Arm)));
 	Output.Pose[Elbow] = LowerArm.GetRelativeTransform(UpperArm);

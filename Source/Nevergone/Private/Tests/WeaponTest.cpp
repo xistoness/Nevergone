@@ -256,6 +256,130 @@ bool FWeaponNewTest::RunTest(const FString&)
 	return true;
 }
 
+// What the two long ones are for: a rifle's round goes through a line of them,
+// and the SMG fires for as long as the trigger is held. Both hands on both.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWeaponLongOnesTest, "Nevergone.Weapon.TheLongOnes", NevergoneWeapons::Flags)
+
+bool FWeaponLongOnesTest::RunTest(const FString&)
+{
+	const UNightConfig* Config = UNightConfig::DefaultAsset().LoadSynchronous();
+
+	TSet<FName> Kinds;
+
+	for (const TCHAR* Id : { TEXT("Shotgun"), TEXT("Rifle"), TEXT("SMG") })
+	{
+		const UWeaponDefinition* Weapon = Config->FindWeapon(Id);
+
+		if (!TestNotNull(Id, Weapon))
+		{
+			return false;
+		}
+
+		Kinds.Add(Weapon->Ammo);
+
+		TestTrue(FString::Printf(TEXT("%s: the left hand is on it"), Id), Weapon->bLeftHandHeld);
+		TestFalse(FString::Printf(TEXT("%s: only at night"), Id), Weapon->bByDay);
+	}
+
+	TestEqual(TEXT("Each its own ammo"), Kinds.Num(), 3);
+
+	const UWeaponDefinition* Shotgun = Config->FindWeapon(TEXT("Shotgun"));
+
+	TestTrue(TEXT("On the shotgun the hand goes with the pump"), Shotgun->Parts.IsValidIndex(Shotgun->LeftHandPart) && Shotgun->Parts[Shotgun->LeftHandPart].Motion == EWeaponMotion::Pump);
+
+	TSharedRef<FNightStage> Stage = FNightStage::Open(*this);
+	TSharedRef<TArray<TWeakObjectPtr<ANightZombie>>> Line = MakeShared<TArray<TWeakObjectPtr<ANightZombie>>>();
+
+	Stage->Do([Stage]()
+	{
+		Stage->Mode().SetAlliesActive(false);
+		Stage->Mode().SetDepot({ { TEXT("RifleRounds"), 30 }, { TEXT("SMGRounds"), 60 } }, 0, 0);
+		Stage->Person(0).SetSecondWeapon(TEXT("Rifle"));
+		Stage->Player().Input_Swap();
+		Stage->Player().Input_Aim(true);
+	});
+
+	Stage->Until(TEXT("the rifle loads"), 6.0, [Stage]() { return Stage->Person(0).GetLoaded() == Stage->Person(0).GetWeapon()->Spec.Magazine; });
+
+	// Three of them, each behind the other as seen from the lens.
+	Stage->Do([Stage, Line]()
+	{
+		FVector Origin, Direction;
+
+		const FVector First = Stage->Before(Stage->Post(0), 6.0f);
+
+		Stage->LookAt(First + FVector(0.0, 0.0, 110.0));
+		Stage->Player().GetAimRay(Origin, Direction);
+
+		const FVector Way = Direction.GetSafeNormal2D();
+
+		for (int32 Each = 0; Each < 3; ++Each)
+		{
+			ANightZombie* One = Stage->Mode().SpawnZombie(ENightZombieType::Common, First + Way * (Each * 110.0));
+
+			if (One)
+			{
+				One->SetActorTickEnabled(false);
+				Line->Add(One);
+			}
+		}
+	});
+
+	Stage->Wait(0.3);
+
+	Stage->Do([this, Stage, Line]()
+	{
+		TestEqual(TEXT("Three in a line"), Line->Num(), 3);
+
+		Stage->LookAt((*Line)[0]->GetChestLocation());
+		Stage->Player().Input_Trigger(true);
+	});
+
+	Stage->Wait(0.2);
+
+	Stage->Do([this, Stage, Line]()
+	{
+		Stage->Player().Input_Trigger(false);
+
+		int32 Down = 0;
+
+		for (const TWeakObjectPtr<ANightZombie>& Each : *Line)
+		{
+			Down += !Each.IsValid() || !Each->IsAlive() ? 1 : 0;
+
+			if (Each.IsValid())
+			{
+				Each->Destroy();
+			}
+		}
+
+		TestTrue(FString::Printf(TEXT("One round through %d of them"), Down), Down >= 2);
+		TestEqual(TEXT("And one round alone"), Stage->Person(0).GetLoaded(), Stage->Person(0).GetWeapon()->Spec.Magazine - 1);
+
+		Stage->Person(0).SetSecondWeapon(TEXT("SMG"));
+
+		if (Stage->Person(0).GetWeapon()->Id != TEXT("SMG"))
+		{
+			Stage->Player().Input_Swap();
+		}
+	});
+
+	Stage->Until(TEXT("the SMG loads"), 6.0, [Stage]() { return Stage->Person(0).GetLoaded() == Stage->Person(0).GetWeapon()->Spec.Magazine; });
+	Stage->Wait(0.5);
+	Stage->Do([Stage]() { Stage->Player().Input_Trigger(true); });
+	Stage->Wait(1.0);
+	Stage->Do([this, Stage]()
+	{
+		Stage->Player().Input_Trigger(false);
+
+		const int32 Fired = Stage->Person(0).GetWeapon()->Spec.Magazine - Stage->Person(0).GetLoaded();
+
+		TestTrue(FString::Printf(TEXT("%d rounds in a second, the trigger held once"), Fired), Fired >= 10 && Fired <= 14);
+	});
+
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWeaponListTest, "Nevergone.Weapon.TheGroupCountsEachKind", NevergoneWeapons::Flags)
 
 bool FWeaponListTest::RunTest(const FString&)

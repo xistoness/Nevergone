@@ -103,7 +103,7 @@ struct FNightSurvivorAnimProxy : public FAnimInstanceProxy
 	float AimYaw = 0.0f;
 
 	// Where the left wrist goes, from the right hand's bone.
-	FVector LeftHand = FVector::ZeroVector;
+	FTransform LeftHand;
 
 	float LeftHandAlpha = 0.0f;
 
@@ -132,7 +132,7 @@ public:
 
 	// Where the left wrist goes, from the right hand's bone. Unset: where the
 	// animation has it.
-	void SetLeftHand(const TOptional<FVector>& Where);
+	void SetLeftHand(const TOptional<FTransform>& Where);
 
 	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
 
@@ -152,7 +152,7 @@ public:
 
 	float AimYaw = 0.0f;
 
-	FVector LeftHand = FVector::ZeroVector;
+	FTransform LeftHand;
 
 	float LeftHandAlpha = 0.0f;
 
