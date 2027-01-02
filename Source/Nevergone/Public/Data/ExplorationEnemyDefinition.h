@@ -66,6 +66,23 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "10.0"))
 	float TurnRateDegrees = 240.0f;
 
+	// --- Shot at ---
+
+	// The same as the night's common zombie: the pistol is the same too.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Body", meta = (ClampMin = "1.0"))
+	float Health = 130.0f;
+
+	// The middle of the head over the floor and ahead of the body, while nothing
+	// draws it, and its size.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Body", meta = (ClampMin = "0.0", Units = "cm"))
+	float HeadHeight = 160.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Body", meta = (Units = "cm"))
+	float HeadForward = 18.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Body", meta = (ClampMin = "1.0", Units = "cm"))
+	float HeadRadius = 15.0f;
+
 	// --- Perception: sight ---
 
 	// Distance at which the survivor can first be seen, in centimetres.

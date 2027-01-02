@@ -371,6 +371,34 @@ struct NEVERGONE_API FBuildingSurprises
 	UPROPERTY(EditAnywhere, Category = "Building") FExplorationLying Lying;
 };
 
+// What a shot brings from outside (UBuildingHordeSubsystem). None of it is tuned.
+USTRUCT(BlueprintType)
+struct NEVERGONE_API FBuildingHorde
+{
+	GENERATED_BODY()
+
+	// By the first shot, by the second... After the last of these they come
+	// without end.
+	UPROPERTY(EditAnywhere, Category = "Building") TArray<int32> Brought = { 1, 2, 3, 4 };
+
+	// Seconds from the shot until the first comes in, and between the others.
+	UPROPERTY(EditAnywhere, Category = "Building") float FirstLeast = 8.0f;
+	UPROPERTY(EditAnywhere, Category = "Building") float FirstMost = 12.0f;
+	UPROPERTY(EditAnywhere, Category = "Building") float ApartLeast = 1.0f;
+	UPROPERTY(EditAnywhere, Category = "Building") float ApartMost = 2.0f;
+
+	// The same, once they come without end.
+	UPROPERTY(EditAnywhere, Category = "Building") float EveryLeast = 1.0f;
+	UPROPERTY(EditAnywhere, Category = "Building") float EveryMost = 2.0f;
+
+	// From outside and alive at the same time, and how many of their bodies stay.
+	UPROPERTY(EditAnywhere, Category = "Building") int32 MostAlive = 15;
+	UPROPERTY(EditAnywhere, Category = "Building") int32 MostDead = 15;
+
+	// Nobody comes in nearer than this to a way out.
+	UPROPERTY(EditAnywhere, Category = "Building") float FromExit = 1000.0f;
+};
+
 // ---------------------------------------------------------------------------
 // UBuildingConfig
 //
@@ -406,7 +434,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Kit") TMap<FName, TSoftObjectPtr<UMaterialInterface>> Decals;
 
 	// What a building sounds like: Wind, Drip, Creak1 to Creak3, Breath,
-	// CollapseWarn and Collapse.
+	// CollapseWarn and Collapse, Howl, WindowBreak and PlanksBreak.
 	UPROPERTY(EditAnywhere, Category = "Kit") TMap<FName, TSoftObjectPtr<USoundBase>> Sounds;
 
 	// Where water drips: keys of Kinds.
@@ -444,6 +472,8 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Versions") TMap<FName, FName> Places;
 
 	UPROPERTY(EditAnywhere, Category = "Building") FBuildingSurprises Surprises;
+
+	UPROPERTY(EditAnywhere, Category = "Building") FBuildingHorde Horde;
 
 	// The flashlight of whoever the player goes as.
 	UPROPERTY(EditAnywhere, Category = "Building") float Torch = 0.6f;

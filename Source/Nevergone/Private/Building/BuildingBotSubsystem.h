@@ -63,6 +63,15 @@ struct FBuildingBotReport
 	// What it had no way to.
 	UPROPERTY() TArray<FString> NoWay;
 
+	// -BuildingShots: how many, at the main container, and how the run out ended.
+	UPROPERTY() int32 Shots = -1;
+	UPROPERTY() bool bAlive = false;
+	UPROPERTY() int32 Bites = 0;
+	UPROPERTY() float RunSeconds = 0.0f;
+
+	// Who came in from outside until then.
+	UPROPERTY() int32 Outsiders = 0;
+
 	UPROPERTY() bool bDone = false;
 };
 
@@ -77,6 +86,10 @@ struct FBuildingBotReport
 // rounds with no senses, and it only counts whose cone it was in. Bodies go
 // through each other: what it finds is where the building itself holds
 // somebody.
+//
+// With -BuildingShots=<n> it is a measure instead: nobody hunts it up to the main
+// container; there it fires that many times, everybody gets their senses back,
+// and it runs for the way out. It does not hide, turn back nor fire again.
 // ---------------------------------------------------------------------------
 UCLASS()
 class UBuildingBotSubsystem : public UTickableWorldSubsystem
@@ -120,6 +133,15 @@ private:
 	void Choose();
 
 	void Walk(float DeltaTime);
+
+	// -BuildingShots: one more, when the pistol can. The last one begins the run.
+	void Shoot();
+
+	// Dead, bitten, or still running.
+	void WatchRun();
+
+	// Everybody hears, sees and grabs again.
+	void Wake();
 	void Arrive();
 	void Watch();
 	void Finish();
@@ -148,6 +170,17 @@ private:
 
 	// 0 is the trip for the main container, 1 the tour.
 	int32 Lap = 0;
+
+	// Unset without -BuildingShots.
+	TOptional<int32> ShotsWanted;
+
+	bool bShooting = false;
+	bool bRunning = false;
+	double RunBegan = 0.0;
+
+	// -BuildingShotsStay: seconds it stays there after the last shot.
+	float StayAfter = 0.0f;
+	double LastShotAt = 0.0;
 
 	bool bPrepared = false;
 	bool bLeaving = false;

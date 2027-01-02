@@ -6,6 +6,8 @@
 #include "Nevergone.h"
 #include "ActorComponents/ExplorationEnemySignalComponent.h"
 #include "Data/ExplorationEnemyDefinition.h"
+#include "Weapons/WeaponRules.h"
+#include "World/ExcursionEncounterSubsystem.h"
 
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimSequenceBase.h"
@@ -51,6 +53,7 @@ void AExplorationEnemyCharacter::BeginPlay()
 	Super::BeginPlay();
 
 	HomeLocation = GetActorLocation();
+	Health = Definition ? Definition->Health : 0.0f;
 
 	if (!bRoundGiven)
 	{
@@ -228,6 +231,11 @@ EExplorationPatrolMode AExplorationEnemyCharacter::GetEffectivePatrolMode() cons
 		return EExplorationPatrolMode::Stationary;
 	}
 
+	if (bWandering)
+	{
+		return EExplorationPatrolMode::Wander;
+	}
+
 	if (bRoundGiven)
 	{
 		return Round.Num() < 2 ? EExplorationPatrolMode::Stationary : EExplorationPatrolMode::Route;
@@ -261,6 +269,79 @@ void AExplorationEnemyCharacter::SetPost(const FVector& Location)
 	SetRound({});
 
 	HomeLocation = Location;
+}
+
+void AExplorationEnemyCharacter::SetWandering(const FVector& Around)
+{
+	bWandering = true;
+
+	HomeLocation = Around;
+}
+
+bool AExplorationEnemyCharacter::TraceShot(const FVector& Origin, const FVector& Direction, float Length, float& OutDistance, bool& bOutHead) const
+{
+	bOutHead = false;
+
+	if (!Definition || BehaviorState == EExplorationEnemyState::Dead)
+	{
+		return false;
+	}
+
+	const FVector Ahead = GetActorForwardVector();
+	const FVector Feet = GetActorLocation() - FVector(0.0, 0.0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+
+	const bool bLies = BehaviorState == EExplorationEnemyState::Lying;
+
+	// Where the animation has it, which only a mesh that is being drawn says.
+	static const FName HeadBone(TEXT("mixamorig_Head"));
+
+	const bool bDrawn = GetMesh()->WasRecentlyRendered(0.2f) && GetMesh()->GetBoneIndex(HeadBone) != INDEX_NONE;
+
+	if (bDrawn || !bLies)
+	{
+		const FVector Head = bDrawn ? GetMesh()->GetSocketLocation(HeadBone) + FVector(0.0, 0.0, 6.0)
+			: Feet + FVector(0.0, 0.0, Definition->HeadHeight) + Ahead * Definition->HeadForward;
+
+		bOutHead = WeaponRules::RayHitsCapsule(Origin, Direction, Length, Head, Head + FVector(0.0, 0.0, 1.0), Definition->HeadRadius, OutDistance);
+
+		if (bOutHead)
+		{
+			return true;
+		}
+	}
+
+	if (bLies)
+	{
+		// As long as it is tall, on the floor ahead of where it stands.
+		const FVector Middle = Feet + Ahead * Lying.Ahead + FVector(0.0, 0.0, 22.0);
+
+		return WeaponRules::RayHitsCapsule(Origin, Direction, Length, Middle - Ahead * 65.0, Middle + Ahead * 65.0, 26.0f, OutDistance);
+	}
+
+	const double Radius = GetCapsuleComponent()->GetScaledCapsuleRadius() * 0.85;
+	const double Half = FMath::Max(1.0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - Radius);
+
+	return WeaponRules::RayHitsCapsule(Origin, Direction, Length, GetActorLocation() - FVector(0.0, 0.0, Half), GetActorLocation() + FVector(0.0, 0.0, Half * 0.9), Radius, OutDistance);
+}
+
+void AExplorationEnemyCharacter::TakeShot(float Damage, bool bHead)
+{
+	if (BehaviorState == EExplorationEnemyState::Dead)
+	{
+		return;
+	}
+
+	Health -= Damage;
+
+	UE_LOG(LogNevergone, Log, TEXT("[ExplorationEnemyCharacter] %s takes %.0f%s, %.0f left"), *GetNameSafe(this), Damage, bHead ? TEXT(" in the head") : TEXT(""), Health);
+
+	if (Health <= 0.0f)
+	{
+		if (UExcursionEncounterSubsystem* Encounter = UExcursionEncounterSubsystem::Get(this))
+		{
+			Encounter->KillEnemy(*this);
+		}
+	}
 }
 
 void AExplorationEnemyCharacter::SetLying(const FExplorationLying& How)

@@ -143,8 +143,12 @@ public:
 	// ChaseTargetAfter again with the tracking grace window open.
 	void BeginKnockdown(float Seconds, AActor* ChaseTargetAfter);
 
-	// Killed by a safeguard.
+	// Killed by a safeguard, or shot.
 	void Kill();
+
+	// A shot, which every one of them hears, wherever it is: goes to see, as for
+	// any noise, and leaves a bait for it. Who already hunts somebody goes on.
+	void HearShot(const FVector& At, AActor* Source);
 
 	// --- Strike, called by UExcursionStrikeComponent ---
 

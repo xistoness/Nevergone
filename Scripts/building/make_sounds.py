@@ -109,4 +109,20 @@ save('FallGlass', x, .9)
 x = blows(1.4, [(a, rng.uniform(.1, .35)) for a in rng.exponential(.2, 16).clip(0, 1.2)], lambda much: ring(.1, ((rng.uniform(900, 1900), 1, 1),), .014)); x += 1.8 * crash(120, 900, .06, 1.4) + .8 * crash(900, 4200, .09, 1.4)
 save('FallPot', x, .95)
 save('FallDull', blows(1.2, settling(0, .26, 5, .6), lambda much: ring(.3, ((128, 1, 1), (243, .5, .6)), .05) + .6 * band(noise(.3), 200, 1500) * np.exp(-t(.3) / .02)), .9)
+# --- Who comes in from the street ---
+# The glass of a window, all of it, and what goes on falling.
+x = blows(2.0, [(0, 1.0), (.03, .9), (.07, .8)] + [(a, rng.uniform(.1, .6)) for a in rng.exponential(.3, 60).clip(0, 1.8)], shard); x += 2.4 * crash(900, 9000, .09, 2.0) + 1.2 * crash(150, 900, .05, 2.0)
+save('WindowBreak', x, .95)
+# Planks torn off: wood that splits, three times, and falls.
+def plank(much): f = rng.uniform(140, 260); return ring(.35, ((f, 1, 1), (f * 2.3, .6, .6), (f * 4.1, .3, .4)), .035) + 1.1 * band(noise(.35), 500, 4200) * np.exp(-t(.35) / .018)
+save('PlanksBreak', blows(1.5, [(0, 1.0), (.09, .7), (.3, .9), (.36, .5), (.62, .8), (.95, .4), (1.1, .25)], plank), .95)
+# Out in the street, far away and many: one that begins, and the others over it. It is all there is to say that they come.
+sec = 5.5; u = t(sec); x = np.zeros(len(u))
+for at, f, d, p in ((.0, 210, 3.2, 1.0), (.9, 168, 3.0, .7), (1.3, 255, 2.6, .6), (1.9, 190, 3.2, .7), (2.3, 142, 2.8, .6)):
+    v = np.clip((u - at) / d, 0, 1); rise = f * (.72 + .5 * np.sin(np.pi * np.clip(v * 1.25, 0, 1)) ** .7) * (1 + .018 * np.sin(2 * np.pi * 5.2 * u + at * 9)); ph = 2 * np.pi * np.cumsum(rise) / SR
+    x += p * np.sin(np.pi * v) ** .8 * sum(np.sin(k * ph) / k ** 1.1 for k in range(1, 9)) * (.75 + .25 * np.sin(2 * np.pi * 27 * u + at))
+x = band(x + .25 * band(noise(sec), 300, 1600) * np.abs(x), 130, 1300)
+# The walls of the street give it back.
+for d_, g_ in ((.19, .4), (.43, .3), (.81, .2)): k = int(d_ * SR); x[k:] += g_ * x[:-k]
+save('Howl', x * np.clip((sec - u) / .8, 0, 1), .85)
 print('sounds:', len(os.listdir(OUT)))

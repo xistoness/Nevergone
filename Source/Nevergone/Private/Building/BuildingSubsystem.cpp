@@ -226,6 +226,7 @@ void UBuildingSubsystem::Clear()
 	}
 
 	Actors.Reset();
+	PieceActors.Reset();
 	Named.Reset();
 	Collapses.Reset();
 	KeyRooms.Reset();
@@ -235,57 +236,95 @@ void UBuildingSubsystem::Clear()
 
 void UBuildingSubsystem::PutPieces(const UBuildingConfig& Config)
 {
-	UWorld& World = *GetWorld();
+	PieceActors.Reset(Plan.Pieces.Num());
 
 	for (const FBuildingPiece& Piece : Plan.Pieces)
 	{
-		const FBuildingPieceInfo* Info = Config.Pieces.Find(Piece.Piece);
-		UStaticMesh* Mesh = Info ? Info->Mesh.LoadSynchronous() : nullptr;
-
-		if (!Mesh)
-		{
-			UE_LOG(LogNevergone, Error, TEXT("[BuildingSubsystem] No mesh for %s"), *Piece.Piece.ToString());
-			continue;
-		}
-
-		AActor* Actor = World.SpawnActor<AActor>();
-
-		// Made and set before it is registered: from then on it stands still.
-		UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(Actor);
-		Part->SetMobility(EComponentMobility::Static);
-
-		// Before its mesh: a mesh given to it is already told to the paths, at
-		// the origin, and what is out of them from then on is left there.
-		if (Piece.bGhost)
-		{
-			Part->SetCanEverAffectNavigation(false);
-		}
-
-		Part->SetStaticMesh(Mesh);
-		Part->SetRelativeLocationAndRotation(ToWorld(Piece.At), FRotator(Piece.Turn));
-
-		for (int32 Slot = 0; Slot < Piece.Wear.Num(); ++Slot)
-		{
-			if (const TSoftObjectPtr<UMaterialInterface>* Surface = Config.Surfaces.Find(Piece.Wear[Slot]))
-			{
-				Part->SetMaterial(Slot, Surface->LoadSynchronous());
-			}
-		}
-
-		Part->SetCustomPrimitiveDataFloat(0, Piece.Shift.X);
-		Part->SetCustomPrimitiveDataFloat(1, Piece.Shift.Y);
-
-		if (Piece.bGhost)
-		{
-			Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		}
-
-		Actor->SetRootComponent(Part);
-		Part->RegisterComponent();
-		Actor->AddInstanceComponent(Part);
-
-		Actors.Add(Actor);
+		PieceActors.Add(PutPiece(Config, Piece));
 	}
+}
+
+AActor* UBuildingSubsystem::PutPiece(const UBuildingConfig& Config, const FBuildingPiece& Piece)
+{
+	const FBuildingPieceInfo* Info = Config.Pieces.Find(Piece.Piece);
+	UStaticMesh* Mesh = Info ? Info->Mesh.LoadSynchronous() : nullptr;
+
+	if (!Mesh)
+	{
+		UE_LOG(LogNevergone, Error, TEXT("[BuildingSubsystem] No mesh for %s"), *Piece.Piece.ToString());
+		return nullptr;
+	}
+
+	AActor* Actor = GetWorld()->SpawnActor<AActor>();
+
+	// Made and set before it is registered: from then on it stands still.
+	UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(Actor);
+	Part->SetMobility(EComponentMobility::Static);
+
+	// Before its mesh: a mesh given to it is already told to the paths, at
+	// the origin, and what is out of them from then on is left there.
+	if (Piece.bGhost)
+	{
+		Part->SetCanEverAffectNavigation(false);
+	}
+
+	Part->SetStaticMesh(Mesh);
+	Part->SetRelativeLocationAndRotation(ToWorld(Piece.At), FRotator(Piece.Turn));
+
+	for (int32 Slot = 0; Slot < Piece.Wear.Num(); ++Slot)
+	{
+		if (const TSoftObjectPtr<UMaterialInterface>* Surface = Config.Surfaces.Find(Piece.Wear[Slot]))
+		{
+			Part->SetMaterial(Slot, Surface->LoadSynchronous());
+		}
+	}
+
+	Part->SetCustomPrimitiveDataFloat(0, Piece.Shift.X);
+	Part->SetCustomPrimitiveDataFloat(1, Piece.Shift.Y);
+
+	if (Piece.bGhost)
+	{
+		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+
+	Actor->SetRootComponent(Part);
+	Part->RegisterComponent();
+	Actor->AddInstanceComponent(Part);
+
+	Actors.Add(Actor);
+
+	return Actor;
+}
+
+bool UBuildingSubsystem::ChangePiece(FName From, const FVector3f& At, FName To)
+{
+	const int32 Index = Plan.Pieces.IndexOfByPredicate([&](const FBuildingPiece& Each) { return Each.Piece == From && Each.At.Equals(At, 1.0f); });
+
+	if (Index == INDEX_NONE || !PieceActors.IsValidIndex(Index))
+	{
+		return false;
+	}
+
+	if (AActor* Old = PieceActors[Index])
+	{
+		Actors.Remove(Old);
+		Old->Destroy();
+	}
+
+	if (To.IsNone())
+	{
+		Plan.Pieces.RemoveAt(Index);
+		PieceActors.RemoveAt(Index);
+
+		return true;
+	}
+
+	Plan.Pieces[Index].Piece = To;
+	Plan.Pieces[Index].bGhost = true;
+
+	PieceActors[Index] = PutPiece(*UBuildingConfig::Get(), Plan.Pieces[Index]);
+
+	return true;
 }
 
 void UBuildingSubsystem::PutKeyRooms()

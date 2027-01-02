@@ -22,8 +22,8 @@
 
 namespace
 {
-	constexpr float Apart = 65.0f;
-	constexpr float HoldSeconds = 1.5f;
+	constexpr float StageApart = 65.0f;
+	constexpr float StageHoldSeconds = 1.5f;
 
 	// The meshes look along their Y.
 	const FRotator MeshTurn(0.0f, -90.0f, 0.0f);
@@ -144,9 +144,9 @@ void AAnimationTestGameMode::Pose()
 
 	const bool bFaces = Entry.Facing > 0.0f;
 
-	Put(*Body, *Entry.Animation, bFaces ? FVector::ZeroVector : FVector(0.0f, -Apart, 0.0f), 0.0f);
+	Put(*Body, *Entry.Animation, bFaces ? FVector::ZeroVector : FVector(0.0f, -StageApart, 0.0f), 0.0f);
 	Put(*OtherBody, Entry.Other ? *Entry.Other : *Entry.Animation,
-		bFaces ? FVector(Entry.Facing, 0.0f, 0.0f) : FVector(0.0f, Apart, 0.0f), bFaces ? 180.0f : 0.0f);
+		bFaces ? FVector(Entry.Facing, 0.0f, 0.0f) : FVector(0.0f, StageApart, 0.0f), bFaces ? 180.0f : 0.0f);
 }
 
 void AAnimationTestGameMode::TurnCamera(float DeltaTime)
@@ -197,7 +197,7 @@ void AAnimationTestGameMode::Tick(float DeltaTime)
 
 		const FAnimationTestEntry& Entry = List->Entries[Index];
 
-		if (Entry.bHolds && Seconds > Entry.Animation->GetPlayLength() + HoldSeconds)
+		if (Entry.bHolds && Seconds > Entry.Animation->GetPlayLength() + StageHoldSeconds)
 		{
 			Seconds = 0.0f;
 		}

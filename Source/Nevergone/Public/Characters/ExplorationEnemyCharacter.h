@@ -118,6 +118,18 @@ public:
 	// where it stands when there is none, whatever its type does.
 	void SetRound(const TArray<FExplorationRoundStop>& Stops);
 
+	// Walks about around that place from now on, whatever its type does.
+	void SetWandering(const FVector& Around);
+
+	// --- Shot at ---
+
+	// The straight line meets it, and how far along.
+	bool TraceShot(const FVector& Origin, const FVector& Direction, float Length, float& OutDistance, bool& bOutHead) const;
+
+	void TakeShot(float Damage, bool bHead);
+
+	float GetHealth() const { return Health; }
+
 	// Another place to guard from now on. It has to be put there, or walks to it.
 	void SetPost(const FVector& Location);
 
@@ -178,6 +190,10 @@ private:
 	TArray<FExplorationRoundStop> Round;
 
 	bool bRoundGiven = false;
+
+	bool bWandering = false;
+
+	float Health = 0.0f;
 
 	UPROPERTY(Transient)
 	FExplorationLying Lying;

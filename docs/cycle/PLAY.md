@@ -38,6 +38,9 @@ Dois cliques em `jogar-dia.bat`, na raiz do projeto. Abre em janela, sem o edito
 - **Vista:** o zumbi que vê você primeiro para e encara. Leva uns dois segundos para ter certeza, mais se você está longe ou agachado: saia da vista antes disso.
 - **Quem procurar:** quem pode entrar no grupo está escondido, nunca na primeira sala. Barricada e janelas tapadas querem dizer que alguém se fechou ali; se a porta estiver trancada, a chave está noutra sala do prédio. Chegue perto com calma e a pessoa vem falar com você.
 - **Quem segue você:** ande contra a pessoa e ela abre passagem, até num vão de porta.
+- **Pistola:** todos saem com uma, fora da mochila, com munição infinita. `Q` (Y no controle) saca e guarda. Sacada, valem as teclas da noite: botão esquerdo (RT) atira, direito (LT) mira, `R` (B) recarrega; vazia, recarrega sozinha. Com ela sacada, o arremesso pelo teclado (`R`) pede guardá-la antes; no controle, LB continua arremessando.
+- **Pistola e cobertura:** escondido, ela não atira. Segurar a mira espia, e dali sai o tiro; atirar deixa você à vista até voltar para trás da cobertura. Por uma fresta só se olha.
+- **O preço do tiro:** todos os zumbis do prédio ouvem e vão ver onde foi. Da rua entram mais, pelas janelas: um pelo primeiro tiro, dois pelo segundo, três e quatro pelos seguintes, tenha acertado ou não. Do quinto em diante eles não param de chegar; um uivo lá fora avisa. Vêm para o lugar do tiro, não para você: atire e saia dali.
 - **Ferramentas:** cada prédio tem garrafas, tijolos e iscas em cima de caixas, da entrada ao fundo. A isca chama a 14 m. Os dois aparelhos (rádio ou gerador) ficam onde há por onde sair: ligue, esconda-se e dê a volta.
 - **Corpos no chão:** há vários em cada prédio, e às vezes um deles não está morto. Olhe as costas e ouça: ele respira.
 - **O que dá para usar:** o que se pega, liga ou vasculha ganha um contorno claro quando você chega perto.
@@ -50,7 +53,7 @@ Teclado: setas ou WASD, `Enter`, `Esc`. `Q` e `F` são os dois botões extras qu
 
 ## Um prédio só, sem campanha
 
-`jogar-predio.bat` pergunta o prédio, a semente (Enter sorteia uma, e ela aparece na janela), quantos zumbis, e se quer forçar a mudança da volta ou o zumbi deitado. Abre direto na excursão, com atributos médios. A mesma semente levanta sempre o mesmo prédio.
+`jogar-predio.bat` pergunta o prédio, a semente (Enter sorteia uma, e ela aparece na janela), quantos zumbis, e se quer forçar a mudança da volta ou o zumbi deitado, ou começar com a horda já a caminho. A pistola vai sempre junto. Abre direto na excursão, com atributos médios. A mesma semente levanta sempre o mesmo prédio.
 
 ## Para mexer nos números
 

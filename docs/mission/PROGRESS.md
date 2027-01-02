@@ -8,8 +8,8 @@ Para retomar depois de uma interrupção. Cada etapa fecha com um commit que fun
 | A animações no CM4/M6 | feita | Malha, cinco animações nossas e as dez do pacote tocam sem retarget manual; `jogar-animacoes.bat` |
 | B armas como dados | feita | `Weapons/` (comum: dados, regras, segurar, mirar, atirar, recarregar) serve a noite, os aliados e, na D, o dia. Ficou na noite: agarrão, reparo, arma fixa, depósito |
 | C rifle e submetralhadora | feita | Só dados em `weapons.py`, malhas, sons e a mão esquerda. Jogar: `jogar-noite.bat` pergunta a arma; imagens: `Scene_Pose` (`Long_*`) |
-| D tiro de dia | | |
-| Robô que atira e medições | | |
+| D tiro de dia | feita | `UExcursionPistolComponent` (sacar, mirar, atirar) e `UBuildingHordeSubsystem` (o preço). `-BuildingHorde=true` começa com a horda |
+| Robô que atira e medições | feita | `Scripts/building-shots.sh`, resultado nas Notas |
 | Revisão por subagente (B e D) | | |
 
 ## Notas

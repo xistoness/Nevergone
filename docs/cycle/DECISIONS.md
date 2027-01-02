@@ -104,6 +104,18 @@ O que o Cristopher poderia querer diferente. As mais novas em cima. As da noite 
 | Campanha antiga abre: as escopetas viram itens da lista de armas, e quem tinha uma continua com ela | O save agora é a versão 2; a 1 é convertida ao abrir | `CycleRules::Upgrade` |
 | Nas telas, os textos estão em inglês, como os da noite | O resto do jogo é escrito em inglês e traduzido depois | `UCycleMenu` |
 | O controle da pessoa certa: na noite você começa com o primeiro do grupo; na excursão, com quem saiu | É a ordem do quadro | `CycleNightLink::MakeSetup` |
+| Sacar a pistola: `Q` no teclado, Y no controle | Estão livres na excursão, e à noite são os de trocar de arma. Sacada, o gatilho direito atira em vez de golpear; `F` continua golpeando | `AExplorationPlayerController::SetupPistolInput` |
+| Com a pistola sacada, `R` recarrega; para arremessar pelo teclado é preciso guardá-la. No controle, LB arremessa sempre | `R` já era o arremesso, e as teclas da noite são as da pistola | `PistolMappingContext`, só ligado com ela na mão |
+| Espiar por uma fresta não deixa atirar, como não deixa arremessar | A fresta é só para olhar | `UExcursionPistolComponent::CanFire` |
+| Atirar espiando acaba com a proteção da cobertura até voltar para trás dela | O Briefing: o tiro expõe por inteiro | `UExcursionCoverComponent::ExposePeek` |
+| Zumbi de dia tem 130 de vida, como o comum da noite: quatro tiros no corpo ou um na cabeça | A pistola é a mesma | `UExplorationEnemyDefinition::Health` |
+| O tiro atravessa quem segue e quem está para ser resgatado | O Briefing: não os acerta | `UExcursionPistolComponent::SendPellet` |
+| Zumbi na isca larga a isca quando ouve um tiro; quem já persegue alguém continua | O tiro é ouvido por todos | `AExplorationEnemyController::HearShot` |
+| Quem vem de fora, depois de procurar no lugar do tiro, fica andando em volta dele | Precisa fazer alguma coisa, e assim o lugar do tiro continua ruim | `SetWandering` |
+| Entrada da rua: a janela menos usada que não esteja no cômodo do jogador; buraco no telhado só se não houver janela | Espalha os que vêm | `UBuildingHordeSubsystem::PickWay` |
+| Porta externa não é usada como entrada | Nos seis prédios toda porta que dá para fora é saída, e pela saída ninguém vem | `BuildingHorde::FindEntries` |
+| Horda: um a cada 1 a 2 s, até 15 de fora vivos; ficam até 15 corpos deles, somem os mais antigos fora da vista | Números propostos, sem calibração | `HORDE`, em `Scripts/building/building_data.py` |
+| Os que entram atravessam a janela de cabeça e caem deitados antes de levantar | Usa o levantar que já existe; não há animação de pular janela | `UBuildingHordeSubsystem::UpdateEntering` |
 | Golpe: gatilho direito no controle, `F` no teclado | O clique do analógico direito, sugerido, já é o agachar. O gatilho direito estava livre e é o de atirar na noite | `Scripts/cycle/build_assets.py`, no `IMC_Strike` |
 | Golpe: acerta o zumbi mais próximo à frente do corpo **ou** da câmera | Só pelo corpo, quem corre de costas para o zumbi não consegue golpear para onde olha | `UExcursionStrikeComponent::Reach` e o ângulo ao lado |
 | Golpe: exige os 25 de fôlego inteiros | Golpe que sai sem fôlego tira o peso da decisão | `StrikeRules::GetRefusal` |

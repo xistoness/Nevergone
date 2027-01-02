@@ -3,9 +3,11 @@
 #include "Building/BuildingScenes.h"
 
 #include "ActorComponents/ExcursionCoverComponent.h"
+#include "ActorComponents/ExcursionPistolComponent.h"
 #include "ActorComponents/ExcursionThrowComponent.h"
 #include "Building/BuildingBody.h"
 #include "Building/BuildingConfig.h"
+#include "Building/BuildingHordeSubsystem.h"
 #include "Building/BuildingRubble.h"
 #include "Building/BuildingSubsystem.h"
 #include "Characters/CharacterBase.h"
@@ -445,6 +447,82 @@ TArray<FNightFrame> BuildingScenes::Build(UWorld& World, const FString& Part)
 			View(FString::Printf(TEXT("Collapse%d_1Before"), Index + 1), Eye, Middle + FVector(0.0, 0.0, 190.0), 85.0f)->Wait = 1.0f;
 			View(FString::Printf(TEXT("Collapse%d_2After"), Index + 1), Eye, Middle + FVector(0.0, 0.0, 120.0), 85.0f)->Before = [Rubble]() { Rubble->Fall(false); };
 		}
+	}
+
+	// The pistol in hand, and somebody coming in by a window.
+	if (Part == TEXT("Pistol"))
+	{
+		const auto Player = [&Frames](const TCHAR* Name, float Wait, TFunction<void(UExcursionPistolComponent&)> Before, UWorld* Where)
+		{
+			FNightFrame& Frame = Frames.AddDefaulted_GetRef();
+			Frame.Name = Name;
+			Frame.Wait = Wait;
+			Frame.Before = [Where, Before = MoveTemp(Before)]()
+			{
+				if (UExcursionPistolComponent* Pistol = GetBody(*Where)->FindComponentByClass<UExcursionPistolComponent>())
+				{
+					Before(*Pistol);
+				}
+			};
+		};
+
+		// Where there is the most room ahead.
+		const FVector Stand(Plan.FindMain()->Stand);
+
+		FVector Way = FVector::ForwardVector;
+		double Most = 0.0;
+
+		for (int32 Turn = 0; Turn < 360; Turn += 15)
+		{
+			const FVector Each = FRotator(0.0, Turn, 0.0).Vector();
+			const FVector From = Stand + FVector(0.0, 0.0, 120.0);
+
+			FHitResult Hit;
+
+			const double Free = World.LineTraceSingleByChannel(Hit, From, From + Each * 1500.0, ECC_Visibility) ? Hit.Distance : 1500.0;
+
+			if (Free > Most)
+			{
+				Most = Free;
+				Way = Each;
+			}
+		}
+
+		const FVector Beside = Stand + FVector(0.0, 0.0, 130.0) + FVector(-Way.Y, Way.X, 0.0) * -170.0 + Way * 60.0;
+
+		Player(TEXT("Pistol_1Drawn"), 1.5f, [&World, Stand, Way](UExcursionPistolComponent& Pistol)
+		{
+			StandAt(World, FVector2D(Stand), FVector2D(Way));
+			Pistol.SetDrawn(true);
+		}, &World);
+		Player(TEXT("Pistol_2Aim"), 1.5f, [](UExcursionPistolComponent& Pistol) { Pistol.SetAiming(true); }, &World);
+		View(TEXT("Pistol_3AimSide"), Beside, Stand + FVector(0.0, 0.0, 130.0), 75.0f)->Wait = 0.5f;
+		Player(TEXT("Pistol_4Shot"), 0.05f, [](UExcursionPistolComponent& Pistol) { Pistol.SetTrigger(true); }, &World);
+		Player(TEXT("Pistol_5Reload"), 0.7f, [](UExcursionPistolComponent& Pistol) { Pistol.LetGo(); Pistol.Reload(); }, &World);
+		Player(TEXT("Pistol_6Away"), 1.5f, [](UExcursionPistolComponent& Pistol) { Pistol.SetDrawn(false); }, &World);
+
+		// Soon, and the camera before whichever window it is.
+		Player(TEXT("Window_1Through"), 2.55f, [&World, Stand](UExcursionPistolComponent&)
+		{
+			FBuildingHorde& Numbers = const_cast<UBuildingConfig*>(UBuildingConfig::Get())->Horde;
+			Numbers.FirstLeast = Numbers.FirstMost = 2.0f;
+
+			UBuildingHordeSubsystem* Horde = UBuildingHordeSubsystem::Get(&World);
+
+			Horde->OnBorn.AddLambda([&World, Horde](AExplorationEnemyCharacter&, const FBuildingEntry& Entry)
+			{
+				if (Horde->CountBorn() == 1)
+				{
+					const FVector Side(-Entry.Way.Y, Entry.Way.X, 0.0);
+
+					StandAt(World, FVector2D(Entry.At + Entry.Way * 210.0 + Side * 110.0), FVector2D(-Entry.Way * 210.0 - Side * 110.0));
+				}
+			});
+
+			Horde->Call(Stand);
+		}, &World);
+		Player(TEXT("Window_2Falls"), 0.45f, [](UExcursionPistolComponent&) {}, &World);
+		Player(TEXT("Window_3Up"), 1.6f, [](UExcursionPistolComponent&) {}, &World);
 	}
 
 	if (bAll || Part == TEXT("Top"))

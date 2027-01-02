@@ -4,7 +4,10 @@
 
 #include "Actors/ContainerActor.h"
 #include "Actors/Door.h"
+#include "ActorComponents/ExcursionPistolComponent.h"
+#include "ActorComponents/ExplorationModeComponent.h"
 #include "ActorComponents/ExplorationPerceptionComponent.h"
+#include "Building/BuildingHordeSubsystem.h"
 #include "Building/BuildingReturnSubsystem.h"
 #include "Building/BuildingSubsystem.h"
 #include "Characters/CharacterBase.h"
@@ -18,6 +21,7 @@
 #include "Interfaces/Interactable.h"
 #include "Level/WorldItemActor.h"
 #include "Nevergone.h"
+#include "World/ExcursionEncounterSubsystem.h"
 
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
@@ -147,6 +151,22 @@ void UBuildingBotSubsystem::Tick(float DeltaTime)
 		return;
 	}
 
+	if (bShooting)
+	{
+		Shoot();
+		return;
+	}
+
+	if (bRunning)
+	{
+		WatchRun();
+
+		if (Report.bDone)
+		{
+			return;
+		}
+	}
+
 	Walked += FVector::Dist2D(Last, Feet());
 	Last = Feet();
 
@@ -201,6 +221,20 @@ void UBuildingBotSubsystem::Prepare()
 
 	Quiet();
 
+	int32 Shots = 0;
+
+	if (FParse::Value(FCommandLine::Get(), TEXT("BuildingShots="), Shots))
+	{
+		ShotsWanted = Shots;
+		FParse::Value(FCommandLine::Get(), TEXT("BuildingShotsStay="), StayAfter);
+		Report.Shots = 0;
+
+		GetWorld()->GetSubsystem<UExcursionEncounterSubsystem>()->OnCaptureResolved.AddWeakLambda(this, [this](const ACharacter* Victim, const AExplorationEnemyCharacter*, EExcursionCaptureOutcome Outcome)
+		{
+			Report.Bites += Victim == Body.Get() && Outcome == EExcursionCaptureOutcome::Infected ? 1 : 0;
+		});
+	}
+
 	if (Plan.Return != EBuildingReturn::Nothing)
 	{
 		Report.Return = StaticEnum<EBuildingReturn>()->GetNameStringByValue(static_cast<int64>(Plan.Return));
@@ -231,6 +265,83 @@ void UBuildingBotSubsystem::Quiet()
 	}
 
 	Report.Zombies = Zombies;
+}
+
+void UBuildingBotSubsystem::Wake()
+{
+	for (TActorIterator<AExplorationEnemyCharacter> It(GetWorld()); It; ++It)
+	{
+		It->GetCapsuleComponent()->IgnoreActorWhenMoving(Body.Get(), false);
+		Body->GetCapsuleComponent()->IgnoreActorWhenMoving(*It, false);
+
+		if (UExplorationPerceptionComponent* Senses = It->GetController() ? It->GetController()->FindComponentByClass<UExplorationPerceptionComponent>() : nullptr)
+		{
+			Senses->SetSenseEnabled(UAISense_Sight::StaticClass(), true);
+			Senses->SetSenseEnabled(UAISense_Hearing::StaticClass(), true);
+			Senses->SetComponentTickEnabled(true);
+		}
+	}
+}
+
+void UBuildingBotSubsystem::Shoot()
+{
+	UExcursionPistolComponent* Pistol = Body->FindComponentByClass<UExcursionPistolComponent>();
+
+	if (!Pistol)
+	{
+		UE_LOG(LogNevergone, Error, TEXT("[BuildingBotSubsystem] No pistol"));
+		Finish();
+		return;
+	}
+
+	if (Report.Shots < ShotsWanted.GetValue())
+	{
+		Pistol->SetDrawn(true);
+
+		// Up, at nobody: what is measured is the price.
+		Report.Shots += Pistol->FireAt(Body->GetActorLocation() + Body->GetActorForwardVector() * 300.0 + FVector(0.0, 0.0, 400.0)) ? 1 : 0;
+
+		return;
+	}
+
+	LastShotAt = LastShotAt > 0.0 ? LastShotAt : GetWorld()->GetTimeSeconds();
+
+	if (GetWorld()->GetTimeSeconds() < LastShotAt + StayAfter)
+	{
+		return;
+	}
+
+	bShooting = false;
+	bRunning = true;
+	RunBegan = GetWorld()->GetTimeSeconds();
+
+	Pistol->SetDrawn(false);
+
+	Wake();
+
+	if (UExplorationModeComponent* Mode = Body->FindComponentByClass<UExplorationModeComponent>())
+	{
+		Mode->Input_SprintPressed();
+	}
+}
+
+void UBuildingBotSubsystem::WatchRun()
+{
+	const UBuildingHordeSubsystem* Horde = UBuildingHordeSubsystem::Get(this);
+	const UExcursionEncounterSubsystem* Encounter = GetWorld()->GetSubsystem<UExcursionEncounterSubsystem>();
+
+	Report.RunSeconds = GetWorld()->GetTimeSeconds() - RunBegan;
+	Report.Outsiders = Horde->CountBorn();
+
+	if (Encounter->HasPlayerDied())
+	{
+		Finish();
+	}
+	// Held: that is not being stuck.
+	else if (Encounter->IsInCapture(Body.Get()))
+	{
+		SinceMark = 0.0f;
+	}
 }
 
 void UBuildingBotSubsystem::BeginLap()
@@ -489,7 +600,12 @@ void UBuildingBotSubsystem::Walk(float DeltaTime)
 
 		SinceMark = 0.0f;
 
-		if (++Tries >= BotTries)
+		// Somebody in the way is what it is there for.
+		if (bRunning)
+		{
+			FindRoute(Going.At);
+		}
+		else if (++Tries >= BotTries)
 		{
 			Body->TeleportTo(Going.At + FVector(0.0, 0.0, Body->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.0), Body->GetActorRotation());
 			Arrive();
@@ -530,6 +646,12 @@ void UBuildingBotSubsystem::Arrive()
 		TookAt = GetWorld()->GetTimeSeconds();
 	}
 
+	if (ShotsWanted.IsSet() && Lap == 0 && Going.bContainer)
+	{
+		bShooting = true;
+		return;
+	}
+
 	if (ADoor* Door = Going.Bolted.Get())
 	{
 		Door->SetOnPaths(true);
@@ -565,6 +687,14 @@ void UBuildingBotSubsystem::Arrive()
 
 	if (!bLeaving)
 	{
+		return;
+	}
+
+	if (bRunning)
+	{
+		Report.bAlive = true;
+
+		Finish();
 		return;
 	}
 

@@ -133,6 +133,12 @@ public:
 	// Caught, or the one catching.
 	bool IsInCapture(const AActor* Actor) const;
 
+	// The player was devoured: the excursion is over.
+	bool HasPlayerDied() const { return bPlayerDied; }
+
+	// Shot dead. Whoever it was devouring is already lost.
+	void KillEnemy(AExplorationEnemyCharacter& Enemy);
+
 protected:
 
 	// Game and PIE only, like the noise subsystem.

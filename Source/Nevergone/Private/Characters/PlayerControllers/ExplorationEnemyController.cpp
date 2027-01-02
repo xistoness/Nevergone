@@ -1830,6 +1830,29 @@ void AExplorationEnemyController::Kill()
 	EnterState(EExplorationEnemyState::Dead);
 }
 
+void AExplorationEnemyController::HearShot(const FVector& At, AActor* Source)
+{
+	if (!ControlledEnemy.IsValid() || !Definition)
+	{
+		return;
+	}
+
+	// Just possessed: what it would begin with, first.
+	if (bPatrolStartPending)
+	{
+		bPatrolStartPending = false;
+
+		EnterState(ControlledEnemy->StartsLying() ? EExplorationEnemyState::Lying : EExplorationEnemyState::Patrol);
+	}
+
+	if (ControlledEnemy->GetBehaviorState() == EExplorationEnemyState::Baited)
+	{
+		GiveUpBait(TEXT("a shot"), TargetBait.Get());
+	}
+
+	HandlePlaceNoiseHeard(Source, At);
+}
+
 void AExplorationEnemyController::FinishFeeding()
 {
 	ChaseTarget = nullptr;

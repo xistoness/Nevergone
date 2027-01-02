@@ -68,6 +68,14 @@ if "%LYING%"=="2" set "MORE=%MORE% -BuildingLying=true"
 if "%LYING%"=="3" set "MORE=%MORE% -BuildingLying=false"
 
 echo.
+echo  A pistola vai sempre junto: Q saca e guarda. Cada tiro traz zumbis da rua.
+echo  1  So vem quem os tiros chamarem
+echo  2  A horda ja vem vindo desde o comeco
+set "HORDE=1"
+set /p "HORDE= Horda [1]: "
+if "%HORDE%"=="2" set "MORE=%MORE% -BuildingHorde=true"
+
+echo.
 echo  Caixote com uma cinta pede Pericia 3; com duas, 4.
 set "SKILL=4"
 set /p "SKILL= Pericia de quem sai, de 1 a 5 [4]: "

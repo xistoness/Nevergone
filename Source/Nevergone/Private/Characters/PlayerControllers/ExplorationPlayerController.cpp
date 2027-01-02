@@ -13,9 +13,11 @@
 #include "Cycle/CycleExcursionLink.h"
 #include "Building/BuildingSubsystem.h"
 #include "Cycle/CycleMenu.h"
+#include "Interface/InterfaceWidget.h"
 #include "Interface/MenuHostComponent.h"
 #include "ActorComponents/ExcursionCommandComponent.h"
 #include "ActorComponents/ExcursionCoverComponent.h"
+#include "ActorComponents/ExcursionPistolComponent.h"
 #include "ActorComponents/ExcursionThrowComponent.h"
 #include "ActorComponents/ExplorationModeComponent.h"
 #include "Characters/CharacterBase.h"
@@ -94,6 +96,7 @@ void AExplorationPlayerController::SetupInputComponent()
     }
 
     SetupStrikeInput(*EIC);
+    SetupPistolInput(*EIC);
 
     if (ToolRingInput)
     {
@@ -386,6 +389,8 @@ void AExplorationPlayerController::PostProcessInput(const float DeltaTime, const
 {
     Super::PostProcessInput(DeltaTime, bGamePaused);
 
+    SyncPistol();
+
     const ACharacterBase* Survivor = Cast<ACharacterBase>(GetPawn());
     const UExcursionCoverComponent* Cover = Survivor ? Survivor->GetCoverComponent() : nullptr;
 
@@ -399,7 +404,16 @@ void AExplorationPlayerController::PostProcessInput(const float DeltaTime, const
     const UExcursionThrowComponent* Throw = Survivor ? Survivor->FindComponentByClass<UExcursionThrowComponent>() : nullptr;
     const UExcursionCommandComponent* Command = Survivor ? Survivor->FindComponentByClass<UExcursionCommandComponent>() : nullptr;
 
-    const FVector2D Turn = Look.Take(DeltaTime, (Throw && Throw->IsAiming()) || (Command && Command->IsAiming()));
+    UExcursionPistolComponent* Pistol = GetPistol();
+
+    FVector2D Turn = Look.Take(DeltaTime, (Throw && Throw->IsAiming()) || (Command && Command->IsAiming()) || (Pistol && Pistol->IsAiming()));
+
+    if (Pistol)
+    {
+        Pistol->CorrectRecoil(Turn);
+
+        Turn += Pistol->TakeRecoil(DeltaTime, FRotator::NormalizeAxis(GetControlRotation().Pitch + RotationInput.Pitch + Turn.Y));
+    }
 
     // Not through AddYawInput: the project scales that by the engine's old 2.5.
     RotationInput.Yaw += Turn.X;
@@ -491,6 +505,107 @@ void AExplorationPlayerController::SetupStrikeInput(UEnhancedInputComponent& Inp
     }
 
     Input.BindAction(StrikeInput, ETriggerEvent::Started, this, &AExplorationPlayerController::OnStrike);
+}
+
+void AExplorationPlayerController::SetupPistolInput(UEnhancedInputComponent& Input)
+{
+    const auto Make = [this](const TCHAR* Name)
+    {
+        return NewObject<UInputAction>(this, Name);
+    };
+
+    UInputAction* Draw = Make(TEXT("PistolDraw"));
+    UInputAction* Fire = Make(TEXT("PistolFire"));
+    UInputAction* Aim = Make(TEXT("PistolAim"));
+    UInputAction* Reload = Make(TEXT("PistolReload"));
+
+    // As at night, where this button changes the weapon.
+    DrawMappingContext = NewObject<UInputMappingContext>(this, TEXT("DrawContext"));
+    DrawMappingContext->MapKey(Draw, EKeys::Q);
+    DrawMappingContext->MapKey(Draw, EKeys::Gamepad_FaceButton_Top);
+
+    PistolMappingContext = NewObject<UInputMappingContext>(this, TEXT("PistolContext"));
+    PistolMappingContext->MapKey(Fire, EKeys::LeftMouseButton);
+    PistolMappingContext->MapKey(Fire, EKeys::Gamepad_RightTrigger);
+    PistolMappingContext->MapKey(Aim, EKeys::RightMouseButton);
+    PistolMappingContext->MapKey(Aim, EKeys::Gamepad_LeftTrigger);
+    PistolMappingContext->MapKey(Reload, EKeys::R);
+    PistolMappingContext->MapKey(Reload, EKeys::Gamepad_FaceButton_Right);
+
+    const auto Bind = [this, &Input](UInputAction* Action, ETriggerEvent When, void (IExplorationInputReceiver::*What)())
+    {
+        Input.BindActionValueLambda(Action, When, [WeakThis = TWeakObjectPtr<AExplorationPlayerController>(this), What](const FInputActionValue&)
+        {
+            if (IExplorationInputReceiver* Actions = WeakThis.IsValid() ? WeakThis->GetInputReceiver() : nullptr)
+            {
+                (Actions->*What)();
+            }
+        });
+    };
+
+    Bind(Draw, ETriggerEvent::Started, &IExplorationInputReceiver::Input_DrawPressed);
+    Bind(Fire, ETriggerEvent::Started, &IExplorationInputReceiver::Input_FirePressed);
+    Bind(Fire, ETriggerEvent::Completed, &IExplorationInputReceiver::Input_FireReleased);
+    Bind(Aim, ETriggerEvent::Started, &IExplorationInputReceiver::Input_AimPressed);
+    Bind(Aim, ETriggerEvent::Completed, &IExplorationInputReceiver::Input_AimReleased);
+    Bind(Reload, ETriggerEvent::Started, &IExplorationInputReceiver::Input_ReloadPressed);
+}
+
+UExcursionPistolComponent* AExplorationPlayerController::GetPistol() const
+{
+    return GetPawn() ? GetPawn()->FindComponentByClass<UExcursionPistolComponent>() : nullptr;
+}
+
+void AExplorationPlayerController::GivePistol()
+{
+    if (!GetPawn() || GetPistol())
+    {
+        return;
+    }
+
+    UExcursionPistolComponent* Pistol = NewObject<UExcursionPistolComponent>(GetPawn(), TEXT("ExcursionPistol"));
+    Pistol->RegisterComponent();
+    Pistol->Setup(CycleExcursionLink::GetHandling(this));
+
+    if (!PistolSheet)
+    {
+        PistolSheet = UInterfaceWidget::Show(this, 95);
+    }
+
+    if (PistolSheet)
+    {
+        PistolSheet->OnInterfacePaint.BindWeakLambda(this, [this](FInterfacePen& Pen)
+        {
+            if (const UExcursionPistolComponent* Held = CurrentInputMode == EExplorationInputMode::Gameplay ? GetPistol() : nullptr)
+            {
+                Held->Draw(Pen);
+            }
+        });
+    }
+}
+
+void AExplorationPlayerController::SyncPistol()
+{
+    const UExcursionPistolComponent* Pistol = GetPistol();
+    const bool bWanted = Pistol && Pistol->IsDrawn();
+
+    UEnhancedInputLocalPlayerSubsystem* InputSubsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer());
+
+    if (bWanted == bPistolKeys || !InputSubsystem || !PistolMappingContext)
+    {
+        return;
+    }
+
+    bPistolKeys = bWanted;
+
+    if (bWanted)
+    {
+        InputSubsystem->AddMappingContext(PistolMappingContext, 1);
+    }
+    else
+    {
+        InputSubsystem->RemoveMappingContext(PistolMappingContext);
+    }
 }
 
 void AExplorationPlayerController::OnStrike()
@@ -1138,6 +1253,9 @@ void AExplorationPlayerController::BeginPlay()
             { INVTEXT("E"), INVTEXT("X"), NSLOCTEXT("Night", "HelpUse", "Use") },
             { INVTEXT("F"), INVTEXT("RT"), NSLOCTEXT("Excursion", "HelpStrike", "Strike") },
             { INVTEXT("R"), INVTEXT("LB"), NSLOCTEXT("Excursion", "HelpThrow", "Throw") },
+            { INVTEXT("Q"), INVTEXT("Y"), NSLOCTEXT("Excursion", "HelpDraw", "Draw the pistol, or put it away") },
+            { NSLOCTEXT("Night", "KeyMouse", "Mouse"), INVTEXT("RT  LT"), NSLOCTEXT("Excursion", "HelpShoot", "Drawn: shoot, aim") },
+            { INVTEXT("R"), INVTEXT("B"), NSLOCTEXT("Excursion", "HelpReload", "Drawn: reload") },
             { INVTEXT("Tab"), INVTEXT("RB"), NSLOCTEXT("Excursion", "HelpRing", "Choose what to throw") },
             { INVTEXT("C"), INVTEXT("LT"), NSLOCTEXT("Excursion", "HelpCommand", "Call or stop who follows") },
             { INVTEXT("I"), NSLOCTEXT("Night", "KeyBack", "Back"), NSLOCTEXT("Excursion", "HelpInventory", "Backpack") },
@@ -1194,6 +1312,14 @@ void AExplorationPlayerController::OnPossess(APawn* InPawn)
         InputSubsystem->AddMappingContext(StrikeMappingContext, 0);
     }
 
+    if (InputSubsystem && DrawMappingContext)
+    {
+        InputSubsystem->AddMappingContext(DrawMappingContext, 0);
+    }
+
+    // Cleared with the rest.
+    bPistolKeys = false;
+
     if (ACharacterBase* PossessedCharacter = Cast<ACharacterBase>(InPawn))
     {
         PossessedCharacter->EnableExplorationMode();
@@ -1204,6 +1330,8 @@ void AExplorationPlayerController::OnPossess(APawn* InPawn)
         {
             Building->Welcome(*PossessedCharacter);
         }
+
+        GivePistol();
     }
 
     CreateInventoryWidget();

@@ -6,11 +6,13 @@
 #include "ActorComponents/UnitStatsComponent.h"
 #include "Characters/CharacterBase.h"
 #include "Cycle/CycleConfig.h"
+#include "Cycle/CycleNightLink.h"
 #include "Cycle/CyclePlaceSubsystem.h"
 #include "Cycle/CycleSubsystem.h"
 #include "Data/ItemDefinition.h"
 #include "Data/LootTable.h"
 #include "Nevergone.h"
+#include "Night/NightConfig.h"
 #include "World/InventorySubsystem.h"
 
 #include "Engine/GameInstance.h"
@@ -121,6 +123,22 @@ void CycleExcursionLink::ApplySurvivor(ACharacterBase& Body)
 
 	UE_LOG(LogNevergone, Log, TEXT("[CycleExcursionLink] %s goes out as %s: Strength %d, steps x%.2f, confirmed in x%.2f, doors x%.2f, %d more strikes, Skill %d"),
 		*Who->Name, *GetNameSafe(&Body), Stats->Attributes.Strength, Aptitude.StepLoudness, Aptitude.SightConfirm, Aptitude.DoorLoudness, Aptitude.ExtraStrikes, Aptitude.Skill);
+}
+
+FWeaponHandling CycleExcursionLink::GetHandling(const UObject* Context)
+{
+	const UCycleSubsystem* Cycle = FindCampaign(Context);
+	const FCycleSurvivor* Who = Cycle ? Cycle->GetState().FindLeaver() : nullptr;
+	const UNightConfig* Night = UNightConfig::DefaultAsset().LoadSynchronous();
+
+	if (!Who || !Night)
+	{
+		return FWeaponHandling();
+	}
+
+	const FNightPerson Person = CycleNightLink::MakePerson(*Who, Cycle->GetNumbers(), *Night);
+
+	return { Person.Spec.ReloadSpeed, Person.Spec.RecoilScale };
 }
 
 bool CycleExcursionLink::IsInfected(const UObject* Context)

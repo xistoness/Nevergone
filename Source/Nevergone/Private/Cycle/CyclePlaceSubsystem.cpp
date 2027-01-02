@@ -7,6 +7,7 @@
 #include "Building/BuildingConfig.h"
 #include "Building/BuildingLeft.h"
 #include "Building/BuildingPlanner.h"
+#include "Building/BuildingHordeSubsystem.h"
 #include "Building/BuildingReturnSubsystem.h"
 #include "Building/BuildingSubsystem.h"
 #include "Cycle/CycleConfig.h"
@@ -100,6 +101,14 @@ void UCyclePlaceSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	Building->PutPeople();
 
 	InWorld.GetSubsystem<UBuildingReturnSubsystem>()->Begin();
+
+	bool bHorde = false;
+
+	// Without a campaign only. They come for the main thing.
+	if (const FBuildingContainer* Main = Building->GetPlan().FindMain(); Main && !CycleExcursionLink::IsOut(&InWorld) && FParse::Bool(FCommandLine::Get(), TEXT("BuildingHorde="), bHorde) && bHorde)
+	{
+		InWorld.GetSubsystem<UBuildingHordeSubsystem>()->Call(FVector(Main->Stand) + FVector(0.0, 0.0, 90.0));
+	}
 
 	// Already there, when the level was opened on its own.
 	if (const APlayerController* Player = InWorld.GetFirstPlayerController(); Player && Player->GetPawn())

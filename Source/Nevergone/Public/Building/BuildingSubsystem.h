@@ -62,6 +62,11 @@ public:
 	// In the order of the plan.
 	ABuildingRubble* FindCollapse(int32 Index) const { return Collapses.IsValidIndex(Index) ? Collapses[Index].Get() : nullptr; }
 
+	// One piece of the kit for another at the same place, or for none: for good,
+	// in the plan too. It stops nobody from then on, and the paths stay as they
+	// are. False when there is no such piece there.
+	bool ChangePiece(FName From, const FVector3f& At, FName To);
+
 	// What was to change on the way back has.
 	void EndReturn() { Plan.Return = EBuildingReturn::Nothing; }
 
@@ -98,6 +103,7 @@ private:
 	AExplorationEnemyCharacter* PutZombie(const FBuildingZombie& Each);
 
 	void PutPieces(const UBuildingConfig& Config);
+	AActor* PutPiece(const UBuildingConfig& Config, const FBuildingPiece& Piece);
 	void PutKeyRooms();
 	void PutDoors(const UBuildingConfig& Config);
 	void PutContainers(const UBuildingConfig& Config);
@@ -121,6 +127,9 @@ private:
 	FBuildingPlan Plan;
 
 	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> Actors;
+
+	// What stands for each piece of the plan, in its order. Of Actors too.
+	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> PieceActors;
 	UPROPERTY(Transient) TMap<FName, TObjectPtr<AActor>> Named;
 	UPROPERTY(Transient) TArray<TObjectPtr<class ULevelStreamingDynamic>> KeyRooms;
 	UPROPERTY(Transient) TArray<TObjectPtr<class UAudioComponent>> Air;

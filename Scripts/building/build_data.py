@@ -155,8 +155,9 @@ da.set_editor_properties(dict(
     decals={**{k: need('%s/Materials/MI_Decal_%s' % (ROOT, k)) for k in ('CrackLong', 'CrackCorner')}, **{k: need(BLOOD) for k in ('Blood', 'Drag')}}, cracked=['Plaster', 'Institution'], survivor=survivor,
     # Whoever of the group died there: the bodies of the night, in the order of Look (CycleNightLink), and its fall.
     bodies=[need(p) for p in ('/Game/Man/Mesh/Full/SK_Man_Full_04', '/Game/Urban_Nomad/Mesh/SKM_Urban_Nomad', '/Game/Man/Mesh/Full/SK_Man_Full_03')], fall=need('/Game/AnimStarterPack/Death_1'),
-    sounds={**{k: need('%s/Audio/%sLoop' % (ROOT, k)) for k in ('Wind', 'Drip', 'Breath')}, **{k: need('%s/Audio/%s' % (ROOT, k)) for k in ('Creak1', 'Creak2', 'Creak3', 'CollapseWarn', 'Collapse')}}, wet=[k for k in ('Washroom', 'Kitchen', 'StaffRoom', 'Bathroom') if k in B.KINDS],
+    sounds={**{k: need('%s/Audio/%sLoop' % (ROOT, k)) for k in ('Wind', 'Drip', 'Breath')}, **{k: need('%s/Audio/%s' % (ROOT, k)) for k in ('Creak1', 'Creak2', 'Creak3', 'CollapseWarn', 'Collapse', 'Howl', 'WindowBreak', 'PlanksBreak')}}, wet=[k for k in ('Washroom', 'Kitchen', 'StaffRoom', 'Bathroom') if k in B.KINDS],
     surprises=struct(unreal.BuildingSurprises, **{k: v for k, v in B.SURPRISES.items() if k != 'lying'}, lying=struct(unreal.ExplorationLying, rest=need(ROOT + '/Animations/A_ZombieRest'), rise=need(ROOT + '/Animations/A_ZombieRise'), breath=need(ROOT + '/Audio/BreathLoop'), **B.SURPRISES['lying'])),
+    horde=struct(unreal.BuildingHorde, **B.HORDE),
     versions={n: version(n, v) for n, v in B.VERSIONS.items()}, places=B.PLACES,
     loose={k: struct(unreal.BuildingLoose, item=need('%s/Items/ID_%s' % (ROOT, k)), count=n) for k, n in B.LOOSE.items()},
     guards=[zombie('Guard')], walkers=[zombie('Walker')]))

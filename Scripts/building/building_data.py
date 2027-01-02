@@ -356,6 +356,11 @@ VERSIONS = {
 SURPRISES = dict(return_odds=.33, lying_odds=.25, delay=2.0, unseen=700.0, clear=350.0, warning=2.0, infest=2,
                  lying=dict(wake_distance=260.0, rise_rate=1.4, ahead=100.0))
 
+# What a shot brings in from the street (FBuildingHorde): by the first, the second...
+# and after the last of them without end. Proposed numbers, not tuned.
+HORDE = dict(brought=[1, 2, 3, 4], first_least=8.0, first_most=12.0, apart_least=1.0, apart_most=2.0, every_least=1.0, every_most=2.0,
+             most_alive=15, most_dead=15, from_exit=1000.0)
+
 # What there is to take, each on the box of its set, spread over the building: how many.
 # The key is only where a door is locked.
 LOOSE = {'Bottle': 7, 'Bait': 4, 'Brick': 6, 'RoomKey': 0}

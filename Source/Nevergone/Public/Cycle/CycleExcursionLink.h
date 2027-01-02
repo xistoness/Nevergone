@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Cycle/CycleTypes.h"
 #include "Types/ExcursionTypes.h"
+#include "Weapons/WeaponComponent.h"
 
 class ACharacterBase;
 class UInventorySubsystem;
@@ -27,6 +28,9 @@ namespace CycleExcursionLink
 
 	// The body the player drives gets the attributes of whoever left.
 	NEVERGONE_API void ApplySurvivor(ACharacterBase& Body);
+
+	// How good whoever is out is with the pistol: the same as at night.
+	NEVERGONE_API FWeaponHandling GetHandling(const UObject* Context);
 
 	// Whoever is out went out infected.
 	NEVERGONE_API bool IsInfected(const UObject* Context);

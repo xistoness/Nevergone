@@ -60,6 +60,14 @@ public:
 	// Strikes the enemy in front with the melee item.
 	virtual void Input_StrikePressed() = 0;
 
+	// Draws the pistol or puts it away. Drawn, the rest is as at night.
+	virtual void Input_DrawPressed() = 0;
+	virtual void Input_FirePressed() = 0;
+	virtual void Input_FireReleased() = 0;
+	virtual void Input_AimPressed() = 0;
+	virtual void Input_AimReleased() = 0;
+	virtual void Input_ReloadPressed() = 0;
+
 	// Held to open the tool ring on the throwables; releasing chooses the
 	// highlighted one. The world keeps running meanwhile.
 	virtual void Input_ToolRingPressed() = 0;

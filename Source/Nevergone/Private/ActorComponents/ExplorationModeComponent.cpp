@@ -5,6 +5,7 @@
 #include "ActorComponents/ExcursionCommandComponent.h"
 #include "ActorComponents/ExcursionCoverComponent.h"
 #include "ActorComponents/ExcursionStrikeComponent.h"
+#include "ActorComponents/ExcursionPistolComponent.h"
 #include "ActorComponents/ExcursionThrowComponent.h"
 
 #include "Nevergone.h"
@@ -306,7 +307,7 @@ void UExplorationModeComponent::CancelInteractHold()
 void UExplorationModeComponent::Input_ThrowPressed()
 {
 	// One aim at a time: the first one held wins.
-	if (const UExcursionCommandComponent* Command = GetCommandComponent(); Command && Command->IsAiming())
+	if (const UExcursionCommandComponent* Command = GetCommandComponent(); IsPistolAimed() || (Command && Command->IsAiming()))
 	{
 		return;
 	}
@@ -392,7 +393,7 @@ void UExplorationModeComponent::UpdatePeekThrow()
 void UExplorationModeComponent::Input_CommandPressed()
 {
 	// One aim at a time: the first one held wins.
-	if (const UExcursionThrowComponent* Throw = GetThrowComponent(); Throw && (Throw->IsAiming() || Throw->IsRingOpen()))
+	if (const UExcursionThrowComponent* Throw = GetThrowComponent(); IsPistolAimed() || (Throw && (Throw->IsAiming() || Throw->IsRingOpen())))
 	{
 		return;
 	}
@@ -439,7 +440,7 @@ void UExplorationModeComponent::Input_StrikePressed()
 	FStrikeSituation Situation;
 	Situation.bInputSuspended = bInputSuspended;
 	Situation.bInCover = IsInCover();
-	Situation.bAiming = (Throw && Throw->IsAiming()) || (Command && Command->IsAiming());
+	Situation.bAiming = IsPistolAimed() || (Throw && Throw->IsAiming()) || (Command && Command->IsAiming());
 	Situation.bRingOpen = Throw && Throw->IsRingOpen();
 	Situation.bInAir = Movement && Movement->IsFalling();
 	Situation.Stamina = Stamina;
@@ -462,8 +463,85 @@ void UExplorationModeComponent::Input_StrikePressed()
 	Strike->Strike();
 }
 
+// ---------------------------------------------------------------------------
+// The pistol
+// ---------------------------------------------------------------------------
+
+UExcursionPistolComponent* UExplorationModeComponent::GetPistol() const
+{
+	return GetOwner() ? GetOwner()->FindComponentByClass<UExcursionPistolComponent>() : nullptr;
+}
+
+bool UExplorationModeComponent::IsPistolAimed() const
+{
+	const UExcursionPistolComponent* Pistol = GetPistol();
+
+	return Pistol && Pistol->IsAimHeld();
+}
+
+bool UExplorationModeComponent::IsToolInHand() const
+{
+	const UExcursionThrowComponent* Throw = GetThrowComponent();
+	const UExcursionCommandComponent* Command = GetCommandComponent();
+
+	return bPeekThrowRequested || (Throw && (Throw->IsAiming() || Throw->IsRingOpen())) || (Command && Command->IsAiming());
+}
+
+void UExplorationModeComponent::Input_DrawPressed()
+{
+	if (UExcursionPistolComponent* Pistol = GetPistol(); Pistol && !bInputSuspended && !IsToolInHand())
+	{
+		Pistol->SetDrawn(!Pistol->IsDrawn());
+	}
+}
+
+void UExplorationModeComponent::Input_FirePressed()
+{
+	if (UExcursionPistolComponent* Pistol = GetPistol(); Pistol && !bInputSuspended && !IsToolInHand())
+	{
+		Pistol->SetTrigger(true);
+	}
+}
+
+void UExplorationModeComponent::Input_FireReleased()
+{
+	if (UExcursionPistolComponent* Pistol = GetPistol())
+	{
+		Pistol->SetTrigger(false);
+	}
+}
+
+void UExplorationModeComponent::Input_AimPressed()
+{
+	if (UExcursionPistolComponent* Pistol = GetPistol(); Pistol && !bInputSuspended && !IsToolInHand())
+	{
+		Pistol->SetAiming(true);
+	}
+}
+
+void UExplorationModeComponent::Input_AimReleased()
+{
+	if (UExcursionPistolComponent* Pistol = GetPistol())
+	{
+		Pistol->SetAiming(false);
+	}
+}
+
+void UExplorationModeComponent::Input_ReloadPressed()
+{
+	if (UExcursionPistolComponent* Pistol = GetPistol(); Pistol && !bInputSuspended)
+	{
+		Pistol->Reload();
+	}
+}
+
 void UExplorationModeComponent::Input_ToolRingPressed()
 {
+	if (IsPistolAimed())
+	{
+		return;
+	}
+
 	// The ring ends an aim in progress, the throw's and the command's.
 	if (UExcursionCommandComponent* Command = GetCommandComponent())
 	{
@@ -536,6 +614,11 @@ bool UExplorationModeComponent::IsInCover() const
 
 void UExplorationModeComponent::CancelHeldAims()
 {
+	if (UExcursionPistolComponent* Pistol = GetPistol())
+	{
+		Pistol->LetGo();
+	}
+
 	if (UExcursionThrowComponent* Throw = GetThrowComponent())
 	{
 		Throw->CancelAim();
@@ -607,7 +690,7 @@ void UExplorationModeComponent::UpdateStamina(float DeltaTime)
 
 	// A sprint held when the survivor took cover is not a sprint until it
 	// leaves: pressing it again is what leaves and runs.
-	const bool bSprintWanted = bSprintRequested && !IsInCover();
+	const bool bSprintWanted = bSprintRequested && !IsInCover() && !IsPistolAimed();
 
 	// Sprinting out of a crouch stands the survivor up first.
 	if (bSprintWanted && Character->bIsCrouched && Stamina >= MinStaminaToSprint)
@@ -725,7 +808,7 @@ void UExplorationModeComponent::UpdatePanting(float DeltaTime)
 
 bool UExplorationModeComponent::AllowsCover() const
 {
-	if (bInputSuspended)
+	if (bInputSuspended || IsPistolAimed())
 	{
 		return false;
 	}

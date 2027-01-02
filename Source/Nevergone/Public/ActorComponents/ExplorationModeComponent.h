@@ -12,6 +12,7 @@ class ACharacter;
 class UCharacterMovementComponent;
 class UInteractableComponent;
 class UNoiseDefinition;
+class UExcursionPistolComponent;
 class UExcursionThrowComponent;
 class UExcursionCommandComponent;
 class UExcursionCoverComponent;
@@ -60,6 +61,12 @@ public:
 	virtual void Input_CommandPressed() override;
 	virtual void Input_CommandReleased() override;
 	virtual void Input_StrikePressed() override;
+	virtual void Input_DrawPressed() override;
+	virtual void Input_FirePressed() override;
+	virtual void Input_FireReleased() override;
+	virtual void Input_AimPressed() override;
+	virtual void Input_AimReleased() override;
+	virtual void Input_ReloadPressed() override;
 	virtual void Input_ToolRingPressed() override;
 	virtual void Input_ToolRingReleased() override;
 	virtual void Input_ToolRingPoint(const FVector2D& Delta) override;
@@ -218,6 +225,15 @@ private:
 
 	// Sibling on the same survivor. Command input is forwarded to it.
 	UExcursionCommandComponent* GetCommandComponent() const;
+
+	// Sibling on the player's body alone. The pistol's input is forwarded to it.
+	UExcursionPistolComponent* GetPistol() const;
+
+	// The pistol is being aimed: no other aim, no ring and no strike.
+	bool IsPistolAimed() const;
+
+	// Something else is being aimed or chosen: no pistol.
+	bool IsToolInHand() const;
 
 	// Sibling on the same survivor. Move input goes through it, and it takes
 	// the survivor out of cover when something else asks for the body.

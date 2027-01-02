@@ -1223,6 +1223,8 @@ void UExcursionCoverComponent::EndPeek()
 
 	Peek = FCoverPeekSpot();
 
+	bPeekExposed = false;
+
 	PeekReleasedAt.Reset();
 }
 
@@ -1427,7 +1429,7 @@ bool UExcursionCoverComponent::GetSightPoints(TArray<FVector, TInlineAllocator<4
 
 float UExcursionCoverComponent::GetSightExposure(const FVector& Viewer) const
 {
-	if (!bInCover || !IsPeeking() || !CoverRules::IsAcrossCover(Viewer, Contact.Point, Contact.Normal))
+	if (!bInCover || !IsPeeking() || bPeekExposed || !CoverRules::IsAcrossCover(Viewer, Contact.Point, Contact.Normal))
 	{
 		return 1.0f;
 	}

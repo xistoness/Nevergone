@@ -205,6 +205,9 @@ public:
 	// Something can be thrown from this peek: held, and not through a slit.
 	bool CanThrowFromPeek() const;
 
+	// A shot out of it: seen whole until this peek ends.
+	void ExposePeek() { bPeekExposed = IsPeeking(); }
+
 	// Where a throw leaves from while peeking: past the edge or above the top,
 	// as far as a sweep from the body gets. False when CanThrowFromPeek is.
 	bool GetPeekThrowOrigin(FVector& OutOrigin) const;
@@ -807,6 +810,8 @@ private:
 	FCoverPeekSpot Peek;
 
 	float PeekElapsed = 0.0f;
+
+	bool bPeekExposed = false;
 
 	TOptional<float> PeekReleasedAt;
 

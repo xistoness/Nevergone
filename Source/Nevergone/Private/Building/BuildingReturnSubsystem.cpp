@@ -6,6 +6,7 @@
 #include "Audio/AudioSubsystem.h"
 #include "Building/BuildingBody.h"
 #include "Building/BuildingConfig.h"
+#include "Building/BuildingHordeSubsystem.h"
 #include "Building/BuildingRubble.h"
 #include "Building/BuildingSubsystem.h"
 #include "Characters/ExcursionSurvivorNPC.h"
@@ -115,6 +116,13 @@ void UBuildingReturnSubsystem::Tick(float DeltaTime)
 	}
 
 	Left -= DeltaTime;
+
+	// With the horde in, the way back has changed enough.
+	if (const UBuildingHordeSubsystem* Horde = UBuildingHordeSubsystem::Get(this); Horde && Horde->IsHorde() && (Step == EStep::Looking || Step == EStep::Warned))
+	{
+		Step = EStep::Looking;
+		return;
+	}
 
 	switch (Step)
 	{

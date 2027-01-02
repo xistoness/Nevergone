@@ -129,6 +129,20 @@ public:
 
     void OnStrike();
 
+    // --- The pistol ---
+
+    // Its own button, always there; the night's own keys, only while it is
+    // drawn, over whatever they do otherwise.
+    void SetupPistolInput(class UEnhancedInputComponent& Input);
+
+    // On whoever the player goes out as.
+    void GivePistol();
+
+    // What is on the keys, and on screen, is what is in the hand.
+    void SyncPistol();
+
+    class UExcursionPistolComponent* GetPistol() const;
+
     void OnCommandStart();
 
     void OnCommandStop();
@@ -169,6 +183,18 @@ public:
 
     UPROPERTY(Transient)
     TObjectPtr<UInputMappingContext> StrikeMappingContext;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UInputMappingContext> DrawMappingContext;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UInputMappingContext> PistolMappingContext;
+
+    // PistolMappingContext is on.
+    bool bPistolKeys = false;
+
+    UPROPERTY(Transient)
+    TObjectPtr<class UInterfaceWidget> PistolSheet;
 
     // Escape, next to the keys of the default context.
     UPROPERTY(Transient)

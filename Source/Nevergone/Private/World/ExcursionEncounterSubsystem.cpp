@@ -339,6 +339,42 @@ void UExcursionEncounterSubsystem::FinishCapture(const FExcursionCaptureSequence
 	OnCaptureResolved.Broadcast(Victim, Enemy, Capture.Outcome);
 }
 
+void UExcursionEncounterSubsystem::KillEnemy(AExplorationEnemyCharacter& Enemy)
+{
+	if (Enemy.GetBehaviorState() == EExplorationEnemyState::Dead)
+	{
+		return;
+	}
+
+	const int32 Index = Captures.IndexOfByPredicate([&Enemy](const FExcursionCaptureSequence& Each) { return Each.Enemy.Get() == &Enemy; });
+
+	if (Index != INDEX_NONE)
+	{
+		// The world stands still around the player's: no shot lands there.
+		if (Captures[Index].bVictimIsPlayer)
+		{
+			return;
+		}
+
+		const FExcursionCaptureSequence Capture = Captures[Index];
+
+		Captures.RemoveAt(Index);
+
+		FinishCapture(Capture);
+	}
+
+	if (AExplorationEnemyController* Mind = Cast<AExplorationEnemyController>(Enemy.GetController()))
+	{
+		Mind->Kill();
+	}
+	else
+	{
+		Enemy.SetBehaviorState(EExplorationEnemyState::Dead);
+	}
+
+	BecomeCorpse(&Enemy, Enemy.GetDefinition() ? Enemy.GetDefinition()->SafeguardAnimation.EnemyMontage : nullptr);
+}
+
 bool UExcursionEncounterSubsystem::IsInCapture(const AActor* Actor) const
 {
 	for (const FExcursionCaptureSequence& Capture : Captures)
@@ -575,6 +611,15 @@ void UExcursionEncounterSubsystem::BecomeCorpse(ACharacter* Character, UAnimMont
 			bHeld ? TEXT("held in the last frame of its death montage") : TEXT("hidden, with no death pose to hold"));
 
 		return;
+	}
+
+	// Shot out of everybody's sight, nothing has posed it since it was spawned,
+	// and bodies of the size of the bind pose blow up.
+	if (!Mesh->WasRecentlyRendered(0.2f))
+	{
+		Mesh->TickAnimation(0.0f, false);
+		Mesh->RefreshBoneTransforms();
+		Mesh->RecreatePhysicsState();
 	}
 
 	Mesh->SetCollisionProfileName(TEXT("Ragdoll"));
