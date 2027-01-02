@@ -229,6 +229,9 @@ private:
 	void TickBaited(float DeltaTime);
 	void TickLying(float DeltaTime);
 
+	// A shot heard while it could do nothing about it.
+	void TickShotForLater();
+
 	// Gets up, to look for what is there.
 	void WakeUp(const FVector& Where, const AActor* Who);
 
@@ -353,6 +356,8 @@ private:
 
 	// Seconds until one that was lying is up. 0 while nothing woke it.
 	float RiseLeft = 0.0f;
+
+	TOptional<FVector> ShotForLater;
 
 	// Survivor to chase again once back on its feet.
 	TWeakObjectPtr<AActor> KnockdownChaseTarget;

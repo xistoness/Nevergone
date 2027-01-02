@@ -496,6 +496,8 @@ namespace NevergoneBuildingHorde
 				Test->TestTrue(TEXT("With more than the one that hit first"), Horde->GetShots() > 2);
 				Test->TestTrue(TEXT("The follower is as they were"), Follower->IsRecruited());
 
+				Test->TestTrue(TEXT("Who has just fired turns with the view"), Body->GetCharacterMovement()->bUseControllerDesiredRotation);
+
 				Mode->SetInputSuspended(true);
 				Mode->Input_DrawPressed();
 				Test->TestTrue(TEXT("With a screen open nothing of it changes"), Pistol->IsDrawn());
@@ -503,6 +505,7 @@ namespace NevergoneBuildingHorde
 
 				Mode->Input_DrawPressed();
 				Test->TestFalse(TEXT("Put away again"), Pistol->IsDrawn());
+				Test->TestFalse(TEXT("And the body is as before"), Body->GetCharacterMovement()->bUseControllerDesiredRotation);
 				Test->TestFalse(TEXT("And it does not fire"), Pistol->FireAt(Body->GetActorLocation() + Way * 300.0));
 
 				// Behind a low wall on a floor of its own.
@@ -561,6 +564,9 @@ namespace NevergoneBuildingHorde
 				Test->TestTrue(TEXT("Peeking, it fires"), Pistol->FireAt(Ahead));
 				Test->TestEqual(TEXT("And counts"), Horde->GetShots(), Shots + 1);
 				Test->TestEqual(TEXT("And whoever fired is seen whole"), Cover->GetSightExposure(Ahead), 1.0f);
+
+				Mode->Input_ThrowReleased();
+				Test->TestTrue(TEXT("The throw's button leaves this peek alone"), Body->GetCoverComponent()->CanThrowFromPeek());
 
 				Mode->Input_AimReleased();
 				Test->TestFalse(TEXT("The peek is not held any more"), Pistol->CanFire());

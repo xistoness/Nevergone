@@ -138,6 +138,7 @@ void AExplorationEnemyController::OnUnPossess()
 
 	bPatrolStartPending = false;
 	bStateStartAfterDoorway = false;
+	ShotForLater.Reset();
 	DoorwayCrossing.Reset();
 	CatchBlock = ECaptureLineBlock::None;
 	CatchBlocker = nullptr;
@@ -311,6 +312,8 @@ void AExplorationEnemyController::Tick(float DeltaTime)
 	default:
 		break;
 	}
+
+	TickShotForLater();
 
 	// A move that ended in a doorway walks out of it.
 	DoorwayCrossing.Tick(*this);
@@ -1850,7 +1853,47 @@ void AExplorationEnemyController::HearShot(const FVector& At, AActor* Source)
 		GiveUpBait(TEXT("a shot"), TargetBait.Get());
 	}
 
+	// Already getting up, for an older one.
+	if (RiseLeft > 0.0f && EnemyPerceptionComponent)
+	{
+		EnemyPerceptionComponent->SetMostRecentStimulus(At);
+
+		return;
+	}
+
 	HandlePlaceNoiseHeard(Source, At);
+
+	const EExplorationEnemyState State = ControlledEnemy->GetBehaviorState();
+
+	// On the floor, struck or eating: once it can.
+	if (!CanReactToNoise() && State != EExplorationEnemyState::Suspicious && State != EExplorationEnemyState::Lying)
+	{
+		ShotForLater = At;
+	}
+}
+
+void AExplorationEnemyController::TickShotForLater()
+{
+	if (!ShotForLater.IsSet() || !ControlledEnemy.IsValid())
+	{
+		return;
+	}
+
+	const EExplorationEnemyState State = ControlledEnemy->GetBehaviorState();
+
+	// Whoever it hunts is worth more than where somebody fired.
+	if (State == EExplorationEnemyState::Chase || State == EExplorationEnemyState::Dead)
+	{
+		ShotForLater.Reset();
+	}
+	else if (CanReactToNoise())
+	{
+		const FVector At = ShotForLater.GetValue();
+
+		ShotForLater.Reset();
+
+		HandlePlaceNoiseHeard(nullptr, At);
+	}
 }
 
 void AExplorationEnemyController::FinishFeeding()

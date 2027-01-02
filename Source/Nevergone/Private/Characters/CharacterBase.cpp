@@ -226,9 +226,9 @@ void ACharacterBase::ApplyFacing()
 		return;
 	}
 
-	const uint8 AimBit = static_cast<uint8>(1u << static_cast<uint8>(EFacingSource::Aim));
+	constexpr uint8 AimBits = (1u << static_cast<uint8>(EFacingSource::Aim)) | (1u << static_cast<uint8>(EFacingSource::Pistol));
 
-	if (FacingClaims & AimBit)
+	if (FacingClaims & AimBits)
 	{
 		// The body turns with the camera.
 		Movement->bOrientRotationToMovement = false;

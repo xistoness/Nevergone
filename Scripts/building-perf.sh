@@ -3,7 +3,7 @@
 # each version of the generated ones, or every camera of the test building's
 # maps. Run it alone, and compare only numbers taken on the same machine.
 # Usage: bash Scripts/building-perf.sh [Ring|Corridor|Hall|Shed|Workshop|Homes|L_BuildingShell|L_BuildingTest...]
-# BUILDING_SEED=7. Logs and pictures in Saved/Automation/BuildingPerf.
+# BUILDING_SEED=7, BUILDING_ARGS=-BuildingHorde=true (with the horde in). Logs and pictures in Saved/Automation/BuildingPerf.
 
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
@@ -18,7 +18,7 @@ for what in "$@"; do
   rm -f "$log"
   case "$what" in
     L_*) map="$what"; more=(-NightShotSet=Kit_ -NightShotSeconds=3) ;;
-    *) map=L_Building; more=(-NightShotSet=Scene_BuildingRooms -NightShotSeconds=2 "-BuildingVersion=$what" "-BuildingSeed=${BUILDING_SEED:-7}") ;;
+    *) map=L_Building; more=(-NightShotSet=Scene_BuildingRooms -NightShotSeconds=2 "-BuildingVersion=$what" "-BuildingSeed=${BUILDING_SEED:-7}" $BUILDING_ARGS) ;;
   esac
   MSYS2_ARG_CONV_EXCL="*" timeout 300 "$EDITOR_CMD" "$(winpath "$UPROJECT")" "/Game/Cycle/BuildingKit/Maps/$map" -game -RenderOffscreen -windowed -ForceRes -ResX=1920 -ResY=1080 \
     -unattended -nosplash -nopause -culture=en "$NO_GAMEPAD" -ExecCmds="r.VSync 0,t.MaxFPS 0" -NightShots="$(cygpath -m "$OUT/$what")" "${more[@]}" \

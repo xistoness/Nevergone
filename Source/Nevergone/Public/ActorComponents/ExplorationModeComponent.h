@@ -47,6 +47,9 @@ public:
 	virtual void EnterMode() override;
 	virtual void ExitMode() override;
 
+	// Something else than the pistol is being aimed or chosen: it waits.
+	bool IsToolInHand() const;
+
 	virtual void Input_Move(float Right, float Forward) override;
 	virtual void Input_JumpStart() override;
 	virtual void Input_JumpStop() override;
@@ -231,9 +234,6 @@ private:
 
 	// The pistol is being aimed: no other aim, no ring and no strike.
 	bool IsPistolAimed() const;
-
-	// Something else is being aimed or chosen: no pistol.
-	bool IsToolInHand() const;
 
 	// Sibling on the same survivor. Move input goes through it, and it takes
 	// the survivor out of cover when something else asks for the body.

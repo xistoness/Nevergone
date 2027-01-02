@@ -119,7 +119,7 @@ public:
 	void SetRound(const TArray<FExplorationRoundStop>& Stops);
 
 	// Walks about around that place from now on, whatever its type does.
-	void SetWandering(const FVector& Around);
+	void SetWandering(const FVector& Centre);
 
 	// --- Shot at ---
 

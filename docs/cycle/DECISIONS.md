@@ -111,6 +111,7 @@ O que o Cristopher poderia querer diferente. As mais novas em cima. As da noite 
 | Zumbi de dia tem 130 de vida, como o comum da noite: quatro tiros no corpo ou um na cabeça | A pistola é a mesma | `UExplorationEnemyDefinition::Health` |
 | O tiro atravessa quem segue e quem está para ser resgatado | O Briefing: não os acerta | `UExcursionPistolComponent::SendPellet` |
 | Zumbi na isca larga a isca quando ouve um tiro; quem já persegue alguém continua | O tiro é ouvido por todos | `AExplorationEnemyController::HearShot` |
+| Zumbi caído, atordoado ou comendo guarda o lugar do tiro e vai lá quando puder | Não some da conta de quem ouviu | `AExplorationEnemyController::TickShotForLater` |
 | Quem vem de fora, depois de procurar no lugar do tiro, fica andando em volta dele | Precisa fazer alguma coisa, e assim o lugar do tiro continua ruim | `SetWandering` |
 | Entrada da rua: a janela menos usada que não esteja no cômodo do jogador; buraco no telhado só se não houver janela | Espalha os que vêm | `UBuildingHordeSubsystem::PickWay` |
 | Porta externa não é usada como entrada | Nos seis prédios toda porta que dá para fora é saída, e pela saída ninguém vem | `BuildingHorde::FindEntries` |

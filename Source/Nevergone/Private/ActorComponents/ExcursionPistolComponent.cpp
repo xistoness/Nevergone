@@ -111,6 +111,8 @@ void UExcursionPistolComponent::SetDrawn(bool bInDrawn)
 
 	if (!bDrawn)
 	{
+		GetBody()->SetFacingClaim(EFacingSource::Pistol, false);
+
 		Weapon->Show(false);
 
 		if (UNightSurvivorAnimInstance* Anim = GetAnim())
@@ -200,6 +202,12 @@ bool UExcursionPistolComponent::CanFire() const
 		return false;
 	}
 
+	// One thing in the hands at a time.
+	if (const UExplorationModeComponent* Mode = GetOwner()->FindComponentByClass<UExplorationModeComponent>(); Mode && Mode->IsToolInHand())
+	{
+		return false;
+	}
+
 	// The same place a throw leaves from: a slit is only for looking.
 	const UExcursionCoverComponent* Cover = GetCover();
 
@@ -272,6 +280,11 @@ void UExcursionPistolComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			UpdateAimRay();
 
 			Weapon->UpdateTrigger();
+		}
+		// Held while a throw began, or behind a cover: that is not a shot for later.
+		else
+		{
+			Weapon->SetTrigger(false);
 		}
 	}
 
@@ -494,7 +507,7 @@ void UExcursionPistolComponent::UpdateBody(float DeltaTime)
 	const bool bBusy = IsBodyBusy();
 
 	// In cover the cover has the body.
-	Body->SetFacingClaim(EFacingSource::Aim, !bBusy && !bInCover && (bAiming || bFired));
+	Body->SetFacingClaim(EFacingSource::Pistol, !bBusy && !bInCover && (bAiming || bFired));
 
 	// What plays on the body needs both hands.
 	Weapon->Show(!bBusy);

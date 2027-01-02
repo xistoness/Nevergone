@@ -587,7 +587,8 @@ void AExplorationPlayerController::GivePistol()
 void AExplorationPlayerController::SyncPistol()
 {
     const UExcursionPistolComponent* Pistol = GetPistol();
-    const bool bWanted = Pistol && Pistol->IsDrawn();
+    // On a screen these keys are the screen's.
+    const bool bWanted = Pistol && Pistol->IsDrawn() && CurrentInputMode == EExplorationInputMode::Gameplay;
 
     UEnhancedInputLocalPlayerSubsystem* InputSubsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer());
 

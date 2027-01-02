@@ -271,11 +271,11 @@ void AExplorationEnemyCharacter::SetPost(const FVector& Location)
 	HomeLocation = Location;
 }
 
-void AExplorationEnemyCharacter::SetWandering(const FVector& Around)
+void AExplorationEnemyCharacter::SetWandering(const FVector& Centre)
 {
 	bWandering = true;
 
-	HomeLocation = Around;
+	HomeLocation = Centre;
 }
 
 bool AExplorationEnemyCharacter::TraceShot(const FVector& Origin, const FVector& Direction, float Length, float& OutDistance, bool& bOutHead) const

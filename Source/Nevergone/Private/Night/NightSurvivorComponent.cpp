@@ -101,6 +101,7 @@ void UNightSurvivorComponent::Setup(ANightGameMode* InMode, const FNightPerson& 
 	{
 		Weapons->Give(*Second);
 	}
+
 	BuildTorch();
 }
 

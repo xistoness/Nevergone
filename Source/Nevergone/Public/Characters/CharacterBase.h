@@ -25,6 +25,10 @@ enum class EFacingSource : uint8
 	Cover,
 
 	Aim,
+
+	// The same as Aim, and apart from it: the pistol says every frame what it
+	// wants, a throw only once.
+	Pistol,
 };
 
 UCLASS()

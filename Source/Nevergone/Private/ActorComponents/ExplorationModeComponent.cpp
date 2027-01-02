@@ -349,8 +349,8 @@ void UExplorationModeComponent::Input_ThrowReleased()
 		}
 	}
 
-	// After the throw, which leaves from the peek.
-	if (Cover)
+	// After the throw, which leaves from the peek. The pistol's own goes on.
+	if (Cover && !IsPistolAimed())
 	{
 		Cover->ReleasePeek();
 	}

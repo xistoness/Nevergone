@@ -324,11 +324,11 @@ namespace CycleRules
 
 	// --- Shared ---
 
-	// A campaign saved before the map had nobody in a place. Returns whether it
-	// changed anything.
 	// Brings a campaign of an older UCycleSaveGame::Version up to this one.
 	NEVERGONE_API void Upgrade(FCycleState& State);
 
+	// A campaign saved before the map had nobody in a place. Returns whether it
+	// changed anything.
 	NEVERGONE_API bool Mend(FCycleState& State, const FCycleNumbers& Numbers);
 
 	// How strong a thing an attribute scales is: 1 at 2, AtFour at 4, straight
